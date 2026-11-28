@@ -2,6 +2,7 @@ import "reflect-metadata";
 
 import fastifyCookie from "@fastify/cookie";
 import { NestFactory } from "@nestjs/core";
+import { BlockList, isIP } from "node:net";
 import { parse as parseFormBody } from "node:querystring";
 import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fastify";
 import { RequestMethod } from "@nestjs/common";
@@ -37,6 +38,13 @@ export interface ApiListenerConfiguration {
  * of the API and every one of them rewrites X-Forwarded-For.
  */
 const DEFAULT_TRUSTED_PROXY_HOPS = 1;
+const privateProxyAddresses = new BlockList();
+privateProxyAddresses.addSubnet("10.0.0.0", 8);
+privateProxyAddresses.addSubnet("127.0.0.0", 8);
+privateProxyAddresses.addSubnet("172.16.0.0", 12);
+privateProxyAddresses.addSubnet("192.168.0.0", 16);
+privateProxyAddresses.addSubnet("fc00::", 7, "ipv6");
+privateProxyAddresses.addAddress("::1", "ipv6");
 
 /**
  * How many reverse proxies sit in front of this API.
@@ -65,6 +73,17 @@ export const resolveTrustedProxyHops = (environment: ApiListenerEnvironment): nu
   return hops;
 };
 
+export const createProxyTrust =
+  (trustedProxyHops: number) =>
+  (address: string, hop: number): boolean => {
+    const family = isIP(address);
+    return (
+      hop < trustedProxyHops &&
+      family !== 0 &&
+      privateProxyAddresses.check(address, family === 6 ? "ipv6" : "ipv4")
+    );
+  };
+
 export const resolveApiListenerConfiguration = (
   environment: ApiListenerEnvironment,
 ): ApiListenerConfiguration => {
@@ -87,7 +106,7 @@ export const createApiApplication = async (
   const adapter = new FastifyAdapter({
     bodyLimit: 16 * 1024 * 1024,
     logger: false,
-    trustProxy: resolveTrustedProxyHops(environment),
+    trustProxy: createProxyTrust(resolveTrustedProxyHops(environment)),
   });
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, adapter, {
     bufferLogs: true,
