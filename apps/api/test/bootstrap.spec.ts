@@ -168,7 +168,7 @@ describe("forwarded client IP", () => {
     ["0", "172.20.0.2", "172.20.0.2"],
   ])("with %s trusted hops and peer %s resolves %s", async (hops, peer, expectedIp) => {
     const fastify = Fastify({ trustProxy: createProxyTrust(Number(hops)) });
-    fastify.get("/test/client-ip", async (request) => ({ ip: request.ip }));
+    fastify.get("/test/client-ip", (request) => Promise.resolve({ ip: request.ip }));
 
     try {
       const response = await fastify.inject({
