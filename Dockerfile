@@ -240,6 +240,7 @@ RUN cmake -B build -G Ninja \
       -DGGML_NATIVE=OFF \
       -DLLAMA_CURL=OFF \
       -DLLAMA_BUILD_TESTS=OFF \
+      -DLLAMA_BUILD_UI=OFF \
       -DLLAMA_BUILD_EXAMPLES=OFF \
     # Keep the build within the small local/Railway builder memory envelope;
     # llama.cpp's full multimodal server can otherwise make BuildKit disappear
