@@ -88,7 +88,8 @@ describe("OAuth controller input handling", () => {
     expect(oauth.createAuthorizationRequest).toHaveBeenCalledOnce();
     expect(send).toHaveBeenCalledWith(expect.stringContaining('name="request_id"'));
     expect(send).toHaveBeenCalledWith(expect.stringContaining("View stock items and locations"));
-    expect(send).toHaveBeenCalledWith(expect.stringContaining("Secure connection"));
+    expect(send).toHaveBeenCalledWith(expect.stringContaining("Connect your assistant"));
+    expect(send).toHaveBeenCalledWith(expect.not.stringContaining("ChatGPT"));
     expect(send).toHaveBeenCalledWith(expect.not.stringContaining("<script>"));
     expect(send).toHaveBeenCalledWith(expect.not.stringContaining('state-"'));
     const policy = oauthConsentContentSecurityPolicy(
@@ -123,11 +124,16 @@ describe("OAuth controller input handling", () => {
     const { reply, send } = replyFor();
 
     await controller.authorizeScreen(
-      { query: validQuery, url: "/oauth/authorize" } as FastifyRequest,
+      {
+        query: { ...validQuery, redirect_uri: configuration.redirectUris[1] },
+        url: "/oauth/authorize",
+      } as FastifyRequest,
       reply,
     );
 
     expect(send).toHaveBeenCalledWith(expect.stringContaining("Sign in to continue"));
+    expect(send).toHaveBeenCalledWith(expect.stringContaining("requested by your assistant"));
+    expect(send).toHaveBeenCalledWith(expect.not.stringContaining("ChatGPT"));
     expect(send).toHaveBeenCalledWith(expect.stringContaining("opaque-request-handle"));
     expect(send).toHaveBeenCalledWith(expect.not.stringContaining('state-"'));
     expect(oauth.createAuthorizationRequest).toHaveBeenCalledWith(
@@ -152,6 +158,9 @@ describe("OAuth controller input handling", () => {
       user.id,
     );
     expect(send).toHaveBeenCalledWith(expect.stringContaining('name="request_id"'));
+    expect(send).toHaveBeenCalledWith(expect.stringContaining("Connect your assistant"));
+    expect(send).toHaveBeenCalledWith(expect.stringContaining("View stock items and locations"));
+    expect(send).toHaveBeenCalledWith(expect.not.stringContaining("ChatGPT"));
   });
 
   it("rejects mixed authorization and resume parameters", async () => {
