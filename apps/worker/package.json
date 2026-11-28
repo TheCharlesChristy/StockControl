@@ -16,8 +16,8 @@
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1110.0",
-    "@nestjs/common": "^11.1.29",
-    "@nestjs/core": "^11.1.29",
+    "@nestjs/common": "^11.2.4",
+    "@nestjs/core": "^11.2.4",
     "@stockcontrol/contracts": "workspace:*",
     "@stockcontrol/module-stock-capture": "workspace:*",
     "@stockcontrol/module-system": "workspace:*",
