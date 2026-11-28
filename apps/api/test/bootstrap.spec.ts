@@ -1,6 +1,7 @@
 import { createServer } from "node:net";
 
 import type { AddressInfo } from "node:net";
+import Fastify from "fastify";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { destroyDatabase } = vi.hoisted(() => ({
@@ -33,6 +34,7 @@ vi.mock("@stockcontrol/platform-database", () => ({
 }));
 
 import {
+  createProxyTrust,
   resolveApiListenerConfiguration,
   resolveTrustedProxyHops,
   startApi,
@@ -155,6 +157,32 @@ describe("trusted proxy hops", () => {
     expect(() => resolveTrustedProxyHops({ TRUSTED_PROXY_HOPS: value })).toThrow(
       `Invalid TRUSTED_PROXY_HOPS value: ${value}`,
     );
+  });
+});
+
+describe("forwarded client IP", () => {
+  it.each([
+    ["1", "::ffff:172.20.0.2", "198.51.100.4"],
+    ["1", "fd00::2", "198.51.100.4"],
+    ["1", "203.0.113.6", "203.0.113.6"],
+    ["0", "172.20.0.2", "172.20.0.2"],
+  ])("with %s trusted hops and peer %s resolves %s", async (hops, peer, expectedIp) => {
+    const fastify = Fastify({ trustProxy: createProxyTrust(Number(hops)) });
+    fastify.get("/test/client-ip", async (request) => ({ ip: request.ip }));
+
+    try {
+      const response = await fastify.inject({
+        method: "GET",
+        url: "/test/client-ip",
+        remoteAddress: peer,
+        headers: { "x-forwarded-for": "198.51.100.99, 198.51.100.4" },
+      });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.json()).toEqual({ ip: expectedIp });
+    } finally {
+      await fastify.close();
+    }
   });
 });
 

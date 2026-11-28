@@ -73,6 +73,17 @@ export const resolveTrustedProxyHops = (environment: ApiListenerEnvironment): nu
   return hops;
 };
 
+export const createProxyTrust =
+  (trustedProxyHops: number) =>
+  (address: string, hop: number): boolean => {
+    const family = isIP(address);
+    return (
+      hop < trustedProxyHops &&
+      family !== 0 &&
+      privateProxyAddresses.check(address, family === 6 ? "ipv6" : "ipv4")
+    );
+  };
+
 export const resolveApiListenerConfiguration = (
   environment: ApiListenerEnvironment,
 ): ApiListenerConfiguration => {
@@ -92,18 +103,10 @@ export const resolveApiListenerConfiguration = (
 export const createApiApplication = async (
   environment: ApiListenerEnvironment = process.env,
 ): Promise<NestFastifyApplication> => {
-  const trustedProxyHops = resolveTrustedProxyHops(environment);
   const adapter = new FastifyAdapter({
     bodyLimit: 16 * 1024 * 1024,
     logger: false,
-    trustProxy: (address, hop) => {
-      const family = isIP(address);
-      return (
-        hop < trustedProxyHops &&
-        family !== 0 &&
-        privateProxyAddresses.check(address, family === 6 ? "ipv6" : "ipv4")
-      );
-    },
+    trustProxy: createProxyTrust(resolveTrustedProxyHops(environment)),
   });
   const app = await NestFactory.create<NestFastifyApplication>(AppModule, adapter, {
     bufferLogs: true,
