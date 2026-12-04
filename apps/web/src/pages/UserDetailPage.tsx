@@ -475,7 +475,7 @@ export function UserDetailPage(): ReactElement {
                 </Typography>
                 <Button
                   component={RouterLink}
-                  to={`/transactions?actorUserId=${encodeURIComponent(userId)}`}
+                  to={`/activity?actorUserId=${encodeURIComponent(userId)}`}
                   data-help-target="user-full-log"
                   size="small"
                 >

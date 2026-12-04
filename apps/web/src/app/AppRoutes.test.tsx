@@ -235,7 +235,7 @@ describe("StockControl application routes", () => {
     "/sign-in",
     /* A section, not a record: signing in again starts at the dashboard. */
     "/inventory?query=bolts#results",
-    "/transactions",
+    "/activity",
   ])("falls back to the dashboard for redirect state %#", async (from) => {
     renderSignInWithRedirect(from);
 
@@ -326,6 +326,76 @@ describe("StockControl application routes", () => {
       expect(screen.queryByRole("link", { name: "Team & access" })).not.toBeInTheDocument();
     },
   );
+
+  // Engineers have no use for the ChatGPT activity tab, and the server refuses
+  // them too. The feature is switched on here so that the role, not the
+  // feature flag, is what is being tested.
+  it("gives an Engineer no ChatGPT tab, and sends a direct link to the movements", async () => {
+    renderRoute(
+      "/activity/chatgpt",
+      createStubAuthClient({
+        role: "Engineer",
+        features: { stockCapture: true, mcpActivity: true },
+      }),
+    );
+
+    expect(await screen.findByRole("heading", { name: "Your activity" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "ChatGPT" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "ChatGPT activity" })).not.toBeInTheDocument();
+  });
+
+  it.each(["Office", "Admin"] as const)(
+    "gives %s Activity with a ChatGPT tab, and no separate menu entry",
+    async (role) => {
+      renderRoute(
+        "/activity",
+        createStubAuthClient({ role, features: { stockCapture: true, mcpActivity: true } }),
+      );
+
+      expect(await screen.findByRole("tab", { name: "ChatGPT" })).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: "Stock movements" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      expect(screen.getByRole("link", { name: "Activity" })).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Transactions" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "ChatGPT activity" })).not.toBeInTheDocument();
+    },
+  );
+
+  it("hides the tab when ChatGPT access is not switched on, even for an Admin", async () => {
+    renderRoute("/activity", createStubAuthClient({ role: "Admin" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Every change, and who made it" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "ChatGPT" })).not.toBeInTheDocument();
+  });
+
+  // Links, bookmarks and the old menu entries all pointed at these.
+  it("sends the old Transactions address to Activity, keeping its filters", async () => {
+    renderRoute("/transactions?itemId=ITM-0001", createStubAuthClient({ role: "Office" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Every change, and who made it" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/Item/u)).toHaveValue("ITM-0001");
+  });
+
+  it("sends the old ChatGPT activity address to its tab, keeping its filters", async () => {
+    renderRoute(
+      "/mcp-activity?outcome=Incomplete",
+      createStubAuthClient({
+        role: "Office",
+        features: { stockCapture: true, mcpActivity: true },
+      }),
+    );
+
+    expect(await screen.findByRole("tab", { name: "ChatGPT" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
 
   it("gives an Admin the team section", async () => {
     renderRoute("/team", new FakeAuthClient(userForRole("Admin")));

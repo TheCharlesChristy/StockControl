@@ -396,7 +396,7 @@ function OfficeDashboard({
       <Panel
         title="Recent activity"
         action={
-          <Button component={RouterLink} to="/transactions" size="small">
+          <Button component={RouterLink} to="/activity" size="small">
             See the full log
           </Button>
         }
