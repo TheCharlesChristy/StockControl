@@ -15,6 +15,12 @@ const answer = (data: unknown, status = 200): Response =>
     headers: { "content-type": "application/json" },
   });
 
+const answerWithError = (message: string): Response =>
+  new Response(JSON.stringify({ errors: [{ message, extensions: { code: "BAD_USER_INPUT" } }] }), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+
 const days = ["2026-12-03", "2026-12-04"];
 const now = new Date("2026-12-04T10:00:00.000Z");
 
@@ -310,17 +316,18 @@ describe("reading usage from Railway", () => {
     const data = await new RailwayClient(configuration, fetch).load(month, now);
 
     const usageCalls = base.bodies.filter((body) => body.query.includes("BillingUsage"));
-    expect(usageCalls).toHaveLength(8);
+    expect(usageCalls).toHaveLength(16);
     for (const call of usageCalls) {
-      expect(call.query.match(/\bd\d+: usage/gu)?.length ?? 0).toBeLessThanOrEqual(4);
+      expect(call.query.match(/\bd\d+: usage/gu)?.length ?? 0).toBeLessThanOrEqual(2);
     }
     expect(data.days.map((day) => day.date)).toEqual(month);
   });
 
   // Staging: "Too many usage queries are running at once. Please retry in 120
-  // seconds. Limit: 16 concurrent usage queries per client." Railway counts each
-  // aliased usage field, and the page had 33 of them in flight together.
-  it("never has more than ten usage queries in flight, however long the window", async () => {
+  // seconds. Limit: 16 concurrent usage queries per client." Counting aliased
+  // fields (at most nine in flight) was still refused, so what is held down now
+  // is fields times measurements, the larger reading of what Railway counts.
+  it("never has more than eight measurements of usage in flight, however long the window", async () => {
     const month = Array.from({ length: 31 }, (_, index) => {
       const date = new Date(Date.UTC(2026, 10, 4 + index));
       return date.toISOString().slice(0, 10);
@@ -329,21 +336,124 @@ describe("reading usage from Railway", () => {
     let peak = 0;
     const base = routed({});
     const fetch: FetchFunction = async (url, init) => {
-      const { query } = JSON.parse(init.body as string) as { query: string };
-      const fields = query.match(/\busage\(/gu)?.length ?? 0;
-      inFlight += fields;
+      const { query, variables } = JSON.parse(init.body as string) as {
+        query: string;
+        variables: { measurements?: readonly string[] };
+      };
+      const units =
+        (query.match(/\busage\(/gu)?.length ?? 0) * (variables.measurements?.length ?? 0);
+      inFlight += units;
       peak = Math.max(peak, inFlight);
       await new Promise((resolve) => setTimeout(resolve, 5));
-      inFlight -= fields;
+      inFlight -= units;
       return base.fetch(url, init);
     };
 
     const data = await new RailwayClient(configuration, fetch).load(month, now);
 
     expect(peak).toBeGreaterThan(0);
-    expect(peak).toBeLessThanOrEqual(10);
+    expect(peak).toBeLessThanOrEqual(8);
     expect(data.days).toHaveLength(31);
     expect(data.degraded).toEqual([]);
+  });
+
+  describe("days that are finished", () => {
+    const month = Array.from({ length: 31 }, (_, index) => {
+      const date = new Date(Date.UTC(2026, 10, 4 + index));
+      return date.toISOString().slice(0, 10);
+    });
+
+    const daysAsked = (bodies: { query: string; variables: Record<string, unknown> }[]): string[] =>
+      bodies
+        .filter((body) => body.query.includes("BillingUsage"))
+        .flatMap((body) =>
+          Object.entries(body.variables)
+            .filter(([key]) => /^s\d+$/u.test(key))
+            .map(([, value]) => String(value).slice(0, 10)),
+        );
+
+    // The point of the cache: a page that asks for thirty days every ten
+    // minutes is what ran into Railway's limit, and past days never change.
+    it("are read once, so a later read asks only for the days still moving", async () => {
+      const base = routed({});
+      const client = new RailwayClient(configuration, base.fetch);
+      await client.load(month, now);
+      const firstRead = daysAsked(base.bodies);
+      expect(firstRead).toHaveLength(31);
+
+      base.bodies.length = 0;
+      const later = new Date(now.getTime() + 10 * 60_000);
+      const data = await client.load(month, later);
+
+      expect(daysAsked(base.bodies)).toEqual(["2026-12-04"]);
+      expect(data.days.map((day) => day.date)).toEqual(month);
+    });
+
+    it("leaves yesterday to be read again until Railway has had an hour to finish it", async () => {
+      const base = routed({});
+      const client = new RailwayClient(configuration, base.fetch);
+      const justAfterMidnight = new Date("2026-12-04T00:20:00.000Z");
+      await client.load(month, justAfterMidnight);
+
+      base.bodies.length = 0;
+      await client.load(month, new Date("2026-12-04T00:40:00.000Z"));
+      expect(daysAsked(base.bodies)).toEqual(["2026-12-03", "2026-12-04"]);
+
+      // Read at 00:40 it was still too fresh to keep; read again at 01:30 it is.
+      base.bodies.length = 0;
+      await client.load(month, new Date("2026-12-04T01:30:00.000Z"));
+      expect(daysAsked(base.bodies)).toEqual(["2026-12-03", "2026-12-04"]);
+
+      base.bodies.length = 0;
+      await client.load(month, new Date("2026-12-04T01:40:00.000Z"));
+      expect(daysAsked(base.bodies)).toEqual(["2026-12-04"]);
+    });
+
+    // Staging's first read was refused part-way; asking for the whole month
+    // again would have been refused at the same point.
+    it("are kept when Railway refuses part-way, so the next read carries on from there", async () => {
+      const base = routed({});
+      let usageCalls = 0;
+      const fetch: FetchFunction = (url, init) => {
+        const { query } = JSON.parse(init.body as string) as { query: string };
+        if (query.includes("BillingUsage")) {
+          usageCalls += 1;
+          if (usageCalls === 6) {
+            return Promise.resolve(
+              answerWithError(
+                "Too many usage queries are running at once. Please retry in 120 seconds. Limit: 16 concurrent usage queries per client.",
+              ),
+            );
+          }
+        }
+        return base.fetch(url, init);
+      };
+      const client = new RailwayClient(configuration, fetch);
+
+      await expect(client.load(month, now)).rejects.toMatchObject({ kind: "rate-limited" });
+      base.bodies.length = 0;
+      const data = await client.load(month, now);
+
+      // The five requests that were answered, ten days, are not asked for again.
+      const asked = daysAsked(base.bodies);
+      expect(asked.length).toBeLessThanOrEqual(21);
+      for (const kept of month.slice(0, 10)) {
+        expect(asked).not.toContain(kept);
+      }
+      expect(data.days.map((day) => day.date)).toEqual(month);
+    });
+
+    it("are forgotten once the window has moved past them", async () => {
+      const base = routed({});
+      const client = new RailwayClient(configuration, base.fetch);
+      await client.load(["2026-12-01", "2026-12-02"], now);
+      base.bodies.length = 0;
+      await client.load(["2026-12-02", "2026-12-03"], now);
+      base.bodies.length = 0;
+      await client.load(["2026-12-01", "2026-12-02"], now);
+
+      expect(daysAsked(base.bodies)).toEqual(["2026-12-01"]);
+    });
   });
 
   it("stops waiting for a turn when the overall deadline passes", async () => {
@@ -371,8 +481,8 @@ describe("reading usage from Railway", () => {
     controller.abort();
 
     await expect(loading).rejects.toBeInstanceOf(RailwayRequestError);
-    // Two batches had their turn; the rest never sent anything.
-    expect(held).toBe(2);
+    // One request had its turn; the rest never sent anything.
+    expect(held).toBe(1);
   });
 
   it("reads Railway's concurrency refusal as a rate limit and keeps how long to wait", async () => {
@@ -499,25 +609,35 @@ describe("reading usage from Railway", () => {
       return { fetch, peak: () => peak, order: () => order };
     }
 
-    it("reads the month in a handful of round trips, not one request after another", async () => {
-      const latency = 60;
-      const { fetch } = slow(latency);
-      const started = Date.now();
+    // Slower than the old four-at-a-time reading, on purpose: Railway refused
+    // that one. The first read after a restart takes about a dozen round trips,
+    // and every read after it asks for a day or two.
+    it("sends one usage request at a time, with the customer read alongside", async () => {
+      const base = routed({});
+      let usageInFlight = 0;
+      let usagePeak = 0;
+      let allInFlight = 0;
+      let allPeak = 0;
+      const fetch: FetchFunction = async (url, init) => {
+        const { query } = JSON.parse(init.body as string) as { query: string };
+        const isUsage = /\busage\(/u.test(query);
+        allInFlight += 1;
+        allPeak = Math.max(allPeak, allInFlight);
+        if (isUsage) {
+          usageInFlight += 1;
+          usagePeak = Math.max(usagePeak, usageInFlight);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        allInFlight -= 1;
+        if (isUsage) {
+          usageInFlight -= 1;
+        }
+        return base.fetch(url, init);
+      };
       await new RailwayClient(configuration, fetch).load(month, now);
-      const elapsed = Date.now() - started;
 
-      // One after another would be twelve round trips (720ms). The project, then
-      // four waves of day batches two at a time (the concurrency gate), with the
-      // customer, period and estimate fitting in alongside, is about five.
-      expect(elapsed).toBeLessThan(latency * 8);
-    });
-
-    it("keeps within six requests at a time, well inside Railway's per-second limit", async () => {
-      const { fetch, peak } = slow(20);
-      await new RailwayClient(configuration, fetch).load(month, now);
-
-      expect(peak()).toBeLessThanOrEqual(6);
-      expect(peak()).toBeGreaterThan(1);
+      expect(usagePeak).toBe(1);
+      expect(allPeak).toBeGreaterThan(1);
     });
 
     it("still reads the project first and the billing period after the customer", async () => {
