@@ -183,6 +183,8 @@ interface StatTileProps {
   readonly value: string;
   readonly caption?: string | undefined;
   readonly tone?: "neutral" | "primary" | "warning" | undefined;
+  /** Holds the tile's place, at its final size, while its figure is still being worked out. */
+  readonly loading?: boolean | undefined;
 }
 
 const tones = {
@@ -191,7 +193,13 @@ const tones = {
   warning: { background: "#FEF3C7", foreground: "#92400E" },
 } as const;
 
-export function StatTile({ label, value, caption, tone = "neutral" }: StatTileProps): ReactElement {
+export function StatTile({
+  label,
+  value,
+  caption,
+  tone = "neutral",
+  loading = false,
+}: StatTileProps): ReactElement {
   const palette = tones[tone];
 
   return (
@@ -203,13 +211,14 @@ export function StatTile({ label, value, caption, tone = "neutral" }: StatTilePr
       variant="outlined"
       role="group"
       aria-label={label}
+      aria-busy={loading}
       sx={{ p: 2, flex: 1, minWidth: 140, bgcolor: palette.background, borderColor: "divider" }}
     >
       <Typography variant="caption" sx={{ fontWeight: 750, color: palette.foreground }}>
         {label}
       </Typography>
       <Typography variant="h3" component="p" sx={{ mt: 0.5, color: palette.foreground }}>
-        {value}
+        {loading ? <Skeleton width="60%" aria-label="Loading" /> : value}
       </Typography>
       {caption !== undefined && (
         <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.25 }}>

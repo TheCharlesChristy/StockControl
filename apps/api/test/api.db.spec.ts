@@ -313,10 +313,14 @@ describe("authorisation is enforced on the server", () => {
   });
 
   it("keeps what the service costs to the Admin, who is the one paying for it", async () => {
-    expect((await request(engineer, "GET", "/billing")).status).toBe(403);
-    expect((await request(office, "GET", "/billing")).status).toBe(403);
-    expect((await request(null, "GET", "/billing")).status).toBe(401);
-    expect((await request(admin, "GET", "/billing")).status).toBe(200);
+    // Each half is its own route, so each is checked: protecting one and
+    // forgetting the other would leave the figures readable.
+    for (const path of ["/billing/ai", "/billing/railway"]) {
+      expect((await request(engineer, "GET", path)).status).toBe(403);
+      expect((await request(office, "GET", path)).status).toBe(403);
+      expect((await request(null, "GET", path)).status).toBe(401);
+      expect((await request(admin, "GET", path)).status).toBe(200);
+    }
   });
 
   it("lets every role read the inventory", async () => {

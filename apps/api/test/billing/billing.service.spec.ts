@@ -15,7 +15,7 @@ const configuration: BillingConfiguration = {
   aiMonthlyBudgetUsd: null,
 };
 
-const noLogging = { warn: vi.fn() };
+const noLogging = { warn: vi.fn(), log: vi.fn() };
 
 const usageRaw = (): RailwayRawData => ({
   projectName: "Plumbing",
@@ -62,42 +62,93 @@ const service = (
   now: () => Date = clock(),
 ): BillingService => new BillingService(config, railway, ai, noLogging, now);
 
-describe("the billing overview", () => {
-  it("combines hosting and AI spend into one picture", async () => {
-    const overview = await service(
-      { load: () => Promise.resolve(usageRaw()) },
-      { rows: () => Promise.resolve([aiRow()]) },
-    ).overview(false);
+const never = (): Promise<never> => new Promise<never>(() => undefined);
 
-    expect(overview.railway.state).toBe("ready");
-    expect(overview.ai.state).toBe("ready");
-    expect(overview.combinedLastWindowUsd).toBeCloseTo(0.463 + 0.008, 3);
-    expect(overview.window.days).toBe(31);
+describe("the AI half of the costs page", () => {
+  it("reports AI spend from the ledger", async () => {
+    const response = await service(null, { rows: () => Promise.resolve([aiRow()]) }).ai();
+
+    expect(response.ai.state).toBe("ready");
+    expect(response.window.days).toBe(31);
+  });
+
+  // The page used to ask for hosting and AI together, so a slow Railway left
+  // the whole page blank even though the AI half is one local query.
+  it("answers without waiting for Railway", async () => {
+    const load = vi.fn(never);
+    const response = await service({ load }, { rows: () => Promise.resolve([aiRow()]) }).ai();
+
+    expect(response.ai.state).toBe("ready");
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("says so, without the driver's message, when the ledger cannot be read", async () => {
+    const response = await service(null, {
+      rows: () => Promise.reject(new Error("password=hunter2")),
+    }).ai();
+
+    expect(response.ai).toEqual({
+      state: "unavailable",
+      reason: "The AI usage record could not be read just now.",
+    });
+    expect(JSON.stringify(noLogging.warn.mock.calls)).not.toContain("hunter2");
+  });
+
+  it("measures AI spend against the monthly budget when one is set", async () => {
+    const response = await service(
+      null,
+      { rows: () => Promise.resolve([aiRow({ date: "2026-12-02", costMicroUsd: 2_000_000 })]) },
+      { ...configuration, railway: null, aiMonthlyBudgetUsd: 10 },
+    ).ai();
+
+    expect(response.ai.state === "ready" && response.ai.budget).toMatchObject({
+      monthlyBudgetUsd: 10,
+      monthToDateUsd: 2,
+      fractionUsed: 0.2,
+    });
+  });
+
+  it("only carries advice about AI, because hosting arrives separately", async () => {
+    const response = await service(
+      { load: never },
+      { rows: () => Promise.resolve([aiRow({ calls: 20, failedCalls: 10 })]) },
+    ).ai();
+
+    expect(response.advice.length).toBeGreaterThan(0);
+    expect(response.advice.every((item) => item.area === "ai")).toBe(true);
+  });
+});
+
+describe("the hosting half of the costs page", () => {
+  const ai = { rows: () => Promise.resolve([]) };
+
+  it("reads Railway's usage into costs", async () => {
+    const response = await service({ load: () => Promise.resolve(usageRaw()) }, ai).railway(false);
+
+    expect(response.railway.state).toBe("ready");
+    expect(response.refreshing).toBe(false);
   });
 
   it("explains how to set Railway up instead of failing when there is no token", async () => {
-    const overview = await service(null, { rows: () => Promise.resolve([]) }).overview(false);
+    const response = await service(null, ai).railway(false);
 
-    expect(overview.railway.state).toBe("not-configured");
-    expect(overview.ai.state).toBe("idle");
-    // AI is zero and Railway is unknown, so no combined figure is claimed.
-    expect(overview.combinedLastWindowUsd).toBeNull();
+    expect(response.railway.state).toBe("not-configured");
   });
 
   it("says plainly what went wrong when Railway refuses the token, without exposing its message", async () => {
-    const overview = await service(
+    const response = await service(
       { load: () => Promise.reject(new RailwayRequestError("unauthorised")) },
-      { rows: () => Promise.resolve([]) },
-    ).overview(false);
+      ai,
+    ).railway(false);
 
-    expect(overview.railway).toMatchObject({ state: "unavailable" });
-    expect(JSON.stringify(overview.railway)).toMatch(/did not accept the API token/u);
+    expect(response.railway).toMatchObject({ state: "unavailable" });
+    expect(JSON.stringify(response.railway)).toMatch(/did not accept the API token/u);
   });
 
   // Staff saw only "not in the shape this page expects" and could not say which
   // of Railway's queries had been refused, or why.
   it("names the refused request and Railway's error class on the page, and still hides its text", async () => {
-    const overview = await service(
+    const response = await service(
       {
         load: () =>
           Promise.reject(
@@ -111,10 +162,10 @@ describe("the billing overview", () => {
             ),
           ),
       },
-      { rows: () => Promise.resolve([]) },
-    ).overview(false);
+      ai,
+    ).railway(false);
 
-    const reason = overview.railway.state === "unavailable" ? overview.railway.reason : "";
+    const reason = response.railway.state === "unavailable" ? response.railway.reason : "";
     expect(reason).toContain('the "usage" request');
     expect(reason).toContain("BAD_USER_INPUT");
     expect(reason).toContain("HTTP 400");
@@ -125,7 +176,7 @@ describe("the billing overview", () => {
   });
 
   it("logs which optional Railway queries failed while still showing the page", async () => {
-    const overview = await service(
+    const response = await service(
       {
         load: () =>
           Promise.resolve({
@@ -135,80 +186,73 @@ describe("the billing overview", () => {
             ],
           }),
       },
-      { rows: () => Promise.resolve([]) },
-    ).overview(false);
+      ai,
+    ).railway(false);
 
-    expect(overview.railway.state).toBe("ready");
+    expect(response.railway.state).toBe("ready");
     expect(noLogging.warn).toHaveBeenCalledWith({
       event: "billing.railway_partial",
       steps: ["estimate:rejected:BAD_USER_INPUT"],
     });
   });
 
-  it("still shows AI spend when Railway is down, and the reverse", async () => {
-    const railwayDown = await service(
-      { load: () => Promise.reject(new RailwayRequestError("unreachable")) },
-      { rows: () => Promise.resolve([aiRow()]) },
-    ).overview(false);
-    const aiDown = await service(
-      { load: () => Promise.resolve(usageRaw()) },
-      { rows: () => Promise.reject(new Error("password=hunter2")) },
-    ).overview(false);
-
-    expect(railwayDown.ai.state).toBe("ready");
-    expect(aiDown.railway.state).toBe("ready");
-    expect(aiDown.ai).toEqual({
-      state: "unavailable",
-      reason: "The AI usage record could not be read just now.",
-    });
-    expect(JSON.stringify(noLogging.warn.mock.calls)).not.toContain("hunter2");
-  });
-
   it("flags when its own arithmetic disagrees with the total Railway reports", async () => {
     const raw = usageRaw();
-    const overview = await service(
+    const response = await service(
       {
         load: () =>
           Promise.resolve({ ...raw, customer: { ...raw.customer!, currentUsageUsd: 46 } }),
       },
-      { rows: () => Promise.resolve([]) },
-    ).overview(false);
+      ai,
+    ).railway(false);
 
-    expect(overview.railway.state === "ready" && overview.railway.reconciliation?.agrees).toBe(
+    expect(response.railway.state === "ready" && response.railway.reconciliation?.agrees).toBe(
       false,
     );
   });
 
-  it("measures AI spend against the monthly budget when one is set", async () => {
-    const overview = await service(
-      null,
-      { rows: () => Promise.resolve([aiRow({ date: "2026-12-02", costMicroUsd: 2_000_000 })]) },
-      { ...configuration, railway: null, aiMonthlyBudgetUsd: 10 },
-    ).overview(false);
+  it("only carries advice about hosting, because the AI half arrives separately", async () => {
+    const raw = usageRaw();
+    const response = await service(
+      {
+        load: () =>
+          Promise.resolve({
+            ...raw,
+            customer: { ...raw.customer!, currentUsageUsd: 46 },
+          }),
+      },
+      ai,
+    ).railway(false);
 
-    expect(overview.ai.state === "ready" && overview.ai.budget).toMatchObject({
-      monthlyBudgetUsd: 10,
-      monthToDateUsd: 2,
-      fractionUsed: 0.2,
-    });
+    expect(response.advice.length).toBeGreaterThan(0);
+    expect(response.advice.every((item) => item.area === "railway")).toBe(true);
   });
 
   it("answers repeat visits from memory, so opening the page does not spend Railway's rate limit", async () => {
     const load = vi.fn(() => Promise.resolve(usageRaw()));
-    const billing = service({ load }, { rows: () => Promise.resolve([]) });
+    const billing = service({ load }, ai);
 
-    await billing.overview(false);
-    await billing.overview(false);
-    await billing.overview(true);
+    await billing.railway(false);
+    await billing.railway(false);
+    await billing.railway(true);
 
     expect(load).toHaveBeenCalledTimes(1);
   });
 
+  it("tells the page a refresh was too soon to be worth making, rather than seeming to ignore it", async () => {
+    const billing = service({ load: () => Promise.resolve(usageRaw()) }, ai);
+
+    await billing.railway(false);
+    const second = await billing.railway(true);
+
+    expect(second.refreshDeclined).toBe(true);
+  });
+
   it("shares one trip to Railway between two people opening the page together", async () => {
     const load = vi.fn(() => Promise.resolve(usageRaw()));
-    const billing = service({ load }, { rows: () => Promise.resolve([]) });
+    const billing = service({ load }, ai);
 
-    await Promise.all([billing.overview(false), billing.overview(false)]);
+    await Promise.all([billing.railway(false), billing.railway(false)]);
 
     expect(load).toHaveBeenCalledTimes(1);
   });
@@ -216,17 +260,124 @@ describe("the billing overview", () => {
   it("lets a refresh through once the figures are a minute old", async () => {
     let at = Date.parse("2026-12-04T12:00:00.000Z");
     const load = vi.fn(() => Promise.resolve(usageRaw()));
-    const billing = service(
-      { load },
-      { rows: () => Promise.resolve([]) },
-      configuration,
-      () => new Date(at),
-    );
+    const billing = service({ load }, ai, configuration, () => new Date(at));
 
-    await billing.overview(false);
+    await billing.railway(false);
     at += 61_000;
-    await billing.overview(true);
+    const refreshed = await billing.railway(true);
 
     expect(load).toHaveBeenCalledTimes(2);
+    expect(refreshed.refreshDeclined).toBe(false);
+  });
+
+  // The point of the cache: after ten minutes a visit used to wait the whole
+  // trip to Railway again, with nothing on screen.
+  it("shows the last figures at once when they are old, and reads new ones behind them", async () => {
+    let at = Date.parse("2026-12-04T12:00:00.000Z");
+    let release: (raw: RailwayRawData) => void = () => undefined;
+    const load = vi
+      .fn<RailwayUsageSource["load"]>()
+      .mockResolvedValueOnce(usageRaw())
+      .mockImplementationOnce(
+        () =>
+          new Promise<RailwayRawData>((resolve) => {
+            release = resolve;
+          }),
+      );
+    const billing = service({ load }, ai, configuration, () => new Date(at));
+
+    await billing.railway(false);
+    at += 11 * 60_000;
+    const stale = await billing.railway(false);
+
+    expect(stale.railway.state).toBe("ready");
+    expect(stale.refreshing).toBe(true);
+    expect(stale.generatedAt).toBe("2026-12-04T12:00:00.000Z");
+    expect(load).toHaveBeenCalledTimes(2);
+
+    release(usageRaw());
+    await vi.waitFor(async () => {
+      const fresh = await billing.railway(false);
+      expect(fresh.refreshing).toBe(false);
+      expect(fresh.generatedAt).not.toBe("2026-12-04T12:00:00.000Z");
+    });
+  });
+
+  // Without this the page, polling for the new figures every few seconds,
+  // would start a fresh trip to a failing Railway each time.
+  it("does not retry a failed background read on every visit", async () => {
+    let at = Date.parse("2026-12-04T12:00:00.000Z");
+    const load = vi
+      .fn<RailwayUsageSource["load"]>()
+      .mockResolvedValueOnce(usageRaw())
+      .mockRejectedValue(new RailwayRequestError("unreachable"));
+    const billing = service({ load }, ai, configuration, () => new Date(at));
+
+    await billing.railway(false);
+    at += 11 * 60_000;
+    await billing.railway(false);
+    await vi.waitFor(() => {
+      expect(load).toHaveBeenCalledTimes(2);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    at += 3_000;
+    const later = await billing.railway(false);
+    await billing.railway(false);
+
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(later.refreshing).toBe(false);
+    expect(later.railway.state).toBe("ready");
+  });
+
+  it("keeps the last figures, and says why, when a refresh cannot reach Railway", async () => {
+    let at = Date.parse("2026-12-04T12:00:00.000Z");
+    const load = vi
+      .fn<RailwayUsageSource["load"]>()
+      .mockResolvedValueOnce(usageRaw())
+      .mockRejectedValueOnce(new RailwayRequestError("timed-out", "usage"));
+    const billing = service({ load }, ai, configuration, () => new Date(at));
+
+    await billing.railway(false);
+    at += 61_000;
+    const refreshed = await billing.railway(true);
+
+    expect(refreshed.railway.state).toBe("ready");
+    expect(refreshed.refreshFailure).toMatch(/took too long/u);
+  });
+
+  it("gives Railway a deadline, and says it was too slow when the deadline is missed", async () => {
+    const load = vi.fn<RailwayUsageSource["load"]>(
+      (_days, _now, signal) =>
+        new Promise<RailwayRawData>((_resolve, reject) => {
+          signal.addEventListener("abort", () => {
+            reject(new RailwayRequestError("timed-out", "usage"));
+          });
+        }),
+    );
+    const response = await new BillingService(
+      configuration,
+      { load },
+      ai,
+      noLogging,
+      clock(),
+      20,
+    ).railway(false);
+
+    expect(response.railway).toMatchObject({ state: "unavailable" });
+    expect(JSON.stringify(response.railway)).toMatch(/took too long/u);
+  });
+
+  it("does not remember a failure, so the next visit tries Railway again", async () => {
+    const load = vi
+      .fn<RailwayUsageSource["load"]>()
+      .mockRejectedValueOnce(new RailwayRequestError("unreachable"))
+      .mockResolvedValueOnce(usageRaw());
+    const billing = service({ load }, ai);
+
+    const first = await billing.railway(false);
+    const second = await billing.railway(false);
+
+    expect(first.railway.state).toBe("unavailable");
+    expect(second.railway.state).toBe("ready");
   });
 });

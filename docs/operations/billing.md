@@ -18,9 +18,26 @@ The page reads two things and writes neither:
 - The `ai_usage_events` ledger in our own database. Rows are written only when
   somebody presses an AI button; the Costs page never starts an AI request.
 
-Results are cached in the API process for ten minutes, and Refresh is honoured
-at most once a minute, so the page cannot be used to hammer Railway's rate limit
-(1,000 requests an hour on Hobby, 10,000 on Pro; one page load is four requests).
+The page asks for its two halves separately (`GET /api/v1/billing/ai` and
+`GET /api/v1/billing/railway`), so the AI figures, which come from our own
+database, appear straight away instead of waiting for Railway.
+
+Railway's side is read in three round trips (the project, then the billing
+period, with the daily usage and the estimate alongside it) and the whole read
+is given 25 seconds, which is inside the 60 seconds the web server in front of
+the API will wait. After a slow or failed read the page says so, in that
+section only, and offers Try again.
+
+Results are kept in the API process. For ten minutes they are returned as they
+are. After that the last figures are returned at once, marked as updating, while
+a new read happens behind them; only the first visit after the API restarts has
+to wait. Refresh waits for a new read and is honoured at most once a minute, so
+the page cannot be used to hammer Railway's rate limit (1,000 requests an hour
+on Hobby, 10,000 on Pro; one read is eight requests). A read that fails is not
+retried by every visit: the next attempt waits at least a minute.
+
+Each successful read writes a `billing.railway_loaded` log line with its
+`durationMs`, which is the real figure for how long Railway takes.
 
 ## Connecting Railway
 
