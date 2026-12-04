@@ -122,12 +122,12 @@ export default defineRailway((ctx, project) => {
   } as const;
 
   // AI is all or nothing: the API and the worker refuse to start when only some
-  // of URL, key and model are set. Set AI_API_KEY and AI_MODEL in Railway
-  // BEFORE applying this file, or both services will fail their next deploy.
-  const ai = {
+  // of URL, key and model are set (a worker deploy crash-looped on exactly that
+  // in staging). The key and model are set once, on api; the worker below
+  // references them so the two cannot drift apart. Set them on api in Railway
+  // BEFORE applying this file.
+  const aiShared = {
     AI_API_URL: "https://api.openai.com/v1",
-    AI_API_KEY: preserve(),
-    AI_MODEL: preserve(),
     // Stops further paid calls for the rest of the calendar month once the
     // recorded estimate reaches it. With no value there is no cap at all.
     AI_MONTHLY_BUDGET_USD: "20",
@@ -158,7 +158,9 @@ export default defineRailway((ctx, project) => {
       STOCK_CAPTURE_ENABLED: preserve(),
       GITHUB_REPOSITORY: preserve(),
       GITHUB_TOKEN: preserve(),
-      ...ai,
+      ...aiShared,
+      AI_API_KEY: preserve(),
+      AI_MODEL: preserve(),
       // The admin Costs page reads Railway's usage API with this. It is
       // sensitive: it can read the project's spend.
       RAILWAY_API_TOKEN: preserve(),
@@ -237,7 +239,9 @@ export default defineRailway((ctx, project) => {
       NODE_ENV: "production",
       DATABASE_URL: preserve(),
       ...mediaStorage,
-      ...ai,
+      ...aiShared,
+      AI_API_KEY: api.env.AI_API_KEY,
+      AI_MODEL: api.env.AI_MODEL,
       // Left over from the self-hosted recognition services. The worker ignores
       // them; they stay declared only so the first apply deletes nothing. Remove
       // them in the same change that retires recognition-core and -fusion.
