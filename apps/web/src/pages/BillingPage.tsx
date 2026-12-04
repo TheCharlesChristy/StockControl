@@ -9,9 +9,11 @@ import {
   Box,
   Button,
   Chip,
+  CircularProgress,
   Collapse,
   LinearProgress,
   Paper,
+  Skeleton,
   Stack,
   Table,
   TableBody,
@@ -21,19 +23,24 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
-import type {
-  AiBillingReady,
-  BillingAdvice,
-  BillingOverviewResponse,
-  CostForecast,
-  DailyCostPoint,
-  RailwayBillingReady,
-  RailwayResource,
+import {
+  compareAdvice,
+  type AiBillingReady,
+  type AiBillingView,
+  type BillingAdvice,
+  type BillingAiResponse,
+  type BillingRailwayResponse,
+  type BillingWindow,
+  type CostForecast,
+  type DailyCostPoint,
+  type RailwayBillingReady,
+  type RailwayBillingView,
+  type RailwayResource,
 } from "@stockcontrol/contracts";
-import { useCallback, useState, type ReactElement, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from "react";
 
-import { useApi, useResource } from "../api/ApiContext";
-import { ErrorState, LoadingRows, PageHeader, StatTile } from "../components/DataStates";
+import { useApi } from "../api/ApiContext";
+import { ErrorState, PageHeader, StatTile } from "../components/DataStates";
 import {
   DailyColumns,
   ForecastChart,
@@ -42,6 +49,7 @@ import {
   SegmentedBar,
   SERIES,
 } from "../features/billing/BillingCharts";
+import { useBillingSection } from "../features/billing/useBillingSection";
 import {
   featureLabel,
   formatCount,
@@ -69,17 +77,25 @@ const RESOURCE_ORDER: readonly RailwayResource[] = ["cpu", "memory", "network", 
 function Section({
   title,
   description,
+  status,
+  busy = false,
   children,
 }: {
   readonly title: string;
   readonly description?: string;
+  /** When these figures are from, and whether newer ones are on the way. */
+  readonly status?: ReactNode;
+  readonly busy?: boolean;
   readonly children: ReactNode;
 }): ReactElement {
   return (
-    <Box component="section" aria-label={title} sx={{ mt: 4 }}>
-      <Typography component="h2" variant="h3">
-        {title}
-      </Typography>
+    <Box component="section" aria-label={title} aria-busy={busy} sx={{ mt: 4 }}>
+      <Stack direction="row" spacing={1.5} alignItems="center" useFlexGap flexWrap="wrap">
+        <Typography component="h2" variant="h3">
+          {title}
+        </Typography>
+        {status}
+      </Stack>
       {description !== undefined && (
         <Typography color="text.secondary" sx={{ mt: 0.5, mb: 2, maxWidth: 720 }}>
           {description}
@@ -257,11 +273,7 @@ function AdviceList({ advice }: { readonly advice: readonly BillingAdvice[] }): 
   );
 }
 
-function RailwaySection({
-  railway,
-}: {
-  readonly railway: BillingOverviewResponse["railway"];
-}): ReactElement {
+function RailwaySection({ railway }: { readonly railway: RailwayBillingView }): ReactElement {
   if (railway.state === "not-configured") {
     return (
       <Alert severity="info" icon={<InfoOutlined />}>
@@ -489,7 +501,7 @@ function BudgetMeter({
   );
 }
 
-function AiSection({ ai }: { readonly ai: BillingOverviewResponse["ai"] }): ReactElement {
+function AiSection({ ai }: { readonly ai: AiBillingView }): ReactElement {
   if (ai.state === "unavailable") {
     return (
       <Alert severity="warning">
@@ -625,15 +637,191 @@ function AiSection({ ai }: { readonly ai: BillingOverviewResponse["ai"] }): Reac
   );
 }
 
+function PanelSkeleton({ chart = true }: { readonly chart?: boolean }): ReactElement {
+  return (
+    <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
+      <Skeleton variant="text" width={220} height={32} />
+      <Skeleton variant="text" width="70%" />
+      {chart && <Skeleton variant="rounded" height={200} sx={{ mt: 1.5 }} />}
+    </Paper>
+  );
+}
+
+function useElapsedSeconds(): number {
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    const started = Date.now();
+    const timer = setInterval(() => {
+      setSeconds(Math.floor((Date.now() - started) / 1000));
+    }, 1000);
+    return (): void => {
+      clearInterval(timer);
+    };
+  }, []);
+  return seconds;
+}
+
+/**
+ * Railway is another company's server and can take a while, so the wait says
+ * what is being waited for, and says more as it goes on, rather than leaving a
+ * spinner that could mean anything.
+ */
+function RailwayWaiting(): ReactElement {
+  const seconds = useElapsedSeconds();
+  const message =
+    seconds < 5
+      ? "Asking Railway for this month's usage…"
+      : seconds < 30
+        ? "Still waiting on Railway. This can take up to 30 seconds."
+        : "Railway is taking longer than usual. The AI costs on this page are already up to date.";
+  return (
+    <Stack spacing={2.5} role="status" aria-live="polite" aria-label="Loading hosting costs">
+      <Stack direction="row" spacing={1.5} alignItems="center">
+        <CircularProgress size={18} aria-hidden />
+        <Typography color="text.secondary">{message}</Typography>
+      </Stack>
+      <PanelSkeleton />
+      <PanelSkeleton chart={false} />
+    </Stack>
+  );
+}
+
+function AiWaiting(): ReactElement {
+  return (
+    <Stack spacing={2.5} role="status" aria-live="polite" aria-label="Loading AI costs">
+      <PanelSkeleton />
+      <PanelSkeleton chart={false} />
+    </Stack>
+  );
+}
+
+function AdviceWaiting(): ReactElement {
+  return (
+    <Stack spacing={1.5} role="status" aria-live="polite" aria-label="Working out where to save">
+      <Skeleton variant="rounded" height={88} />
+      <Skeleton variant="rounded" height={88} />
+    </Stack>
+  );
+}
+
+const timeOfDay = (iso: string): string =>
+  new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+
+function Freshness({
+  at,
+  updating,
+}: {
+  readonly at: string;
+  readonly updating: boolean;
+}): ReactElement {
+  return (
+    <Stack direction="row" spacing={1} alignItems="center">
+      <Typography variant="body2" color="text.secondary">
+        Figures from {timeOfDay(at)}
+      </Typography>
+      {updating && (
+        <Chip
+          size="small"
+          variant="outlined"
+          label="Updating…"
+          icon={<CircularProgress size={12} aria-hidden />}
+        />
+      )}
+    </Stack>
+  );
+}
+
+/** What each half knows about its own total, or null when it cannot say. */
+const aiTotalOf = (ai: AiBillingView | undefined): number | null =>
+  ai === undefined || ai.state === "unavailable" ? null : ai.state === "idle" ? 0 : ai.totalUsd;
+const aiForecastOf = (ai: AiBillingView | undefined): number | null =>
+  ai === undefined || ai.state === "unavailable"
+    ? null
+    : ai.state === "idle"
+      ? 0
+      : ai.forecast.expectedUsd;
+const railwayTotalOf = (railway: RailwayBillingView | undefined): number | null =>
+  railway?.state === "ready" ? railway.totalUsd : null;
+const railwayForecastOf = (railway: RailwayBillingView | undefined): number | null =>
+  railway?.state === "ready" ? railway.forecast.expectedUsd : null;
+
+const sumKnown = (...parts: readonly (number | null)[]): number | null =>
+  parts.some((part) => part === null)
+    ? null
+    : parts.reduce<number>((sum, part) => sum + (part ?? 0), 0);
+
+const money = (value: number | null): string => (value === null ? "Not known" : formatUsd(value));
+
+function AdviceSection({
+  advice,
+  waiting,
+  missing,
+}: {
+  readonly advice: readonly BillingAdvice[];
+  readonly waiting: boolean;
+  /** Which half could not be read, so "nothing stands out" is not claimed on half the evidence. */
+  readonly missing: string | null;
+}): ReactElement {
+  if (waiting && advice.length === 0) {
+    return <AdviceWaiting />;
+  }
+  return (
+    <>
+      {advice.length === 0 && missing !== null ? (
+        <Alert severity="info" icon={<InfoOutlined />}>
+          Nothing to suggest from the figures that could be read. {missing}
+        </Alert>
+      ) : (
+        <AdviceList advice={advice} />
+      )}
+      {waiting && (
+        <Typography variant="body2" color="text.secondary" role="status">
+          Still working out suggestions about hosting…
+        </Typography>
+      )}
+      {!waiting && missing !== null && advice.length > 0 && (
+        <Typography variant="body2" color="text.secondary">
+          {missing}
+        </Typography>
+      )}
+    </>
+  );
+}
+
 export function BillingPage(): ReactElement {
   const api = useApi();
-  const [refreshes, setRefreshes] = useState(0);
-  const load = useCallback(
-    (signal: AbortSignal) => api.getBillingOverview(refreshes > 0, signal),
-    [api, refreshes],
+  const loadAi = useCallback(
+    (_refresh: boolean, signal: AbortSignal) => api.getBillingAi(signal),
+    [api],
   );
-  const overview = useResource(load);
-  const data = overview.data;
+  const loadRailway = useCallback(
+    (refresh: boolean, signal: AbortSignal) => api.getBillingRailway(refresh, signal),
+    [api],
+  );
+  const ai = useBillingSection<BillingAiResponse>(loadAi);
+  const railway = useBillingSection<BillingRailwayResponse>(
+    loadRailway,
+    (response) => response.refreshing,
+  );
+
+  const aiPending = ai.fetching && ai.data === undefined;
+  const railwayPending = railway.fetching && railway.data === undefined;
+  const busy = ai.fetching || railway.fetching;
+
+  const aiView = ai.data?.ai;
+  const railwayView = railway.data?.railway;
+  const window: BillingWindow | undefined = ai.data?.window ?? railway.data?.window;
+
+  const advice = [...(ai.data?.advice ?? []), ...(railway.data?.advice ?? [])].sort(compareAdvice);
+  const missing =
+    railwayPending || railwayView?.state === "ready"
+      ? null
+      : "Suggestions about hosting need Railway's figures.";
+
+  const refreshAll = (): void => {
+    ai.refresh();
+    railway.refresh();
+  };
 
   return (
     <Box>
@@ -644,111 +832,138 @@ export function BillingPage(): ReactElement {
         actions={
           <Button
             variant="outlined"
-            startIcon={<AutorenewRounded />}
-            onClick={() => setRefreshes((count) => count + 1)}
-            disabled={overview.status === "loading"}
+            startIcon={busy ? <CircularProgress size={16} aria-hidden /> : <AutorenewRounded />}
+            onClick={refreshAll}
+            disabled={busy}
           >
-            Refresh
+            {busy ? "Refreshing…" : "Refresh"}
           </Button>
         }
       />
 
-      {overview.status === "loading" && data === undefined && <LoadingRows label="Loading costs" />}
-      {overview.status === "error" && overview.error !== undefined && (
-        <ErrorState error={overview.error} onRetry={overview.reload} />
-      )}
+      <Alert severity="info" icon={<InfoOutlined />} sx={{ mb: 3 }}>
+        These are estimates worked out from usage and published prices, not invoices. Railway and
+        your AI provider's own billing pages are the final word. Opening this page never makes an AI
+        request.
+      </Alert>
 
-      {data !== undefined && (
-        <>
-          <Alert severity="info" icon={<InfoOutlined />} sx={{ mb: 3 }}>
-            These are estimates worked out from usage and published prices, not invoices. Railway
-            and your AI provider's own billing pages are the final word. Opening this page never
-            makes an AI request.
+      <Box
+        sx={{
+          display: "grid",
+          gap: 1.5,
+          gridTemplateColumns: { xs: "1fr 1fr", md: "repeat(4, 1fr)" },
+        }}
+      >
+        <StatTile
+          label="Last 31 days, all"
+          loading={aiPending || railwayPending}
+          value={money(sumKnown(aiTotalOf(aiView), railwayTotalOf(railwayView)))}
+          caption="Hosting plus AI"
+          tone="primary"
+        />
+        <StatTile
+          label="Hosting, last 31 days"
+          loading={railwayPending}
+          value={money(railwayTotalOf(railwayView))}
+          caption={
+            railwayView?.state === "ready"
+              ? railwayView.projectName
+              : railwayView?.state === "not-configured"
+                ? "Railway is not connected"
+                : railwayPending
+                  ? "Asking Railway"
+                  : "Railway could not be read"
+          }
+        />
+        <StatTile
+          label="AI, last 31 days"
+          loading={aiPending}
+          value={money(aiTotalOf(aiView))}
+          caption={
+            aiView?.state === "ready" ? `${formatCount(aiView.calls)} requests` : "Pay per use"
+          }
+        />
+        <StatTile
+          label="Forecast, this period"
+          loading={aiPending || railwayPending}
+          value={money(sumKnown(aiForecastOf(aiView), railwayForecastOf(railwayView)))}
+          caption="Hosting plus AI, end of period"
+        />
+      </Box>
+
+      <Section
+        title="How to spend less"
+        description="Specific to your own figures. A saving is only quoted where it can be worked out from recorded usage."
+        busy={aiPending || railwayPending}
+      >
+        <AdviceSection advice={advice} waiting={aiPending || railwayPending} missing={missing} />
+      </Section>
+
+      <Section
+        title="Hosting on Railway"
+        description="Memory, processor, network traffic and storage for every service, converted to dollars at Railway's published prices."
+        busy={railway.fetching}
+        status={
+          railway.data !== undefined &&
+          railway.data.railway.state === "ready" && (
+            <Freshness
+              at={railway.data.generatedAt}
+              updating={railway.fetching || railway.data.refreshing}
+            />
+          )
+        }
+      >
+        {railwayPending && <RailwayWaiting />}
+        {railway.error !== undefined && railway.data === undefined && (
+          <ErrorState error={railway.error} onRetry={railway.retry} />
+        )}
+        {railway.error !== undefined && railway.data !== undefined && (
+          <Alert severity="warning">
+            Could not update hosting costs just now, so these are the figures from{" "}
+            {timeOfDay(railway.data.generatedAt)}. {railway.error.message}
           </Alert>
-
-          <Box
-            sx={{
-              display: "grid",
-              gap: 1.5,
-              gridTemplateColumns: { xs: "1fr 1fr", md: "repeat(4, 1fr)" },
-            }}
-          >
-            <StatTile
-              label="Last 31 days, all"
-              value={
-                data.combinedLastWindowUsd === null
-                  ? "Not known"
-                  : formatUsd(data.combinedLastWindowUsd)
-              }
-              caption="Hosting plus AI"
-              tone="primary"
-            />
-            <StatTile
-              label="Hosting, last 31 days"
-              value={
-                data.railway.state === "ready" ? formatUsd(data.railway.totalUsd) : "Not known"
-              }
-              caption={
-                data.railway.state === "ready"
-                  ? data.railway.projectName
-                  : "Railway is not connected"
-              }
-            />
-            <StatTile
-              label="AI, last 31 days"
-              value={
-                data.ai.state === "ready"
-                  ? formatUsd(data.ai.totalUsd)
-                  : data.ai.state === "idle"
-                    ? "$0.00"
-                    : "Not known"
-              }
-              caption={
-                data.ai.state === "ready" ? `${formatCount(data.ai.calls)} requests` : "Pay per use"
-              }
-            />
-            <StatTile
-              label="Forecast, this period"
-              value={
-                data.combinedForecastUsd === null
-                  ? "Not known"
-                  : formatUsd(data.combinedForecastUsd)
-              }
-              caption="Hosting plus AI, end of period"
-            />
+        )}
+        {railway.data?.refreshFailure !== undefined && railway.data.refreshFailure !== null && (
+          <Alert severity="warning">
+            Railway could not be read just now, so these are the figures from{" "}
+            {timeOfDay(railway.data.generatedAt)}. {railway.data.refreshFailure}
+          </Alert>
+        )}
+        {railway.data?.refreshDeclined === true && !railway.fetching && (
+          <Alert severity="info" icon={<InfoOutlined />}>
+            Hosting figures were read from Railway less than a minute ago, so they are already up to
+            date.
+          </Alert>
+        )}
+        {railway.data !== undefined && <RailwaySection railway={railway.data.railway} />}
+        {railway.data?.railway.state === "unavailable" && (
+          <Box>
+            <Button size="small" variant="outlined" onClick={railway.retry}>
+              Try again
+            </Button>
           </Box>
+        )}
+      </Section>
 
-          <Section
-            title="How to spend less"
-            description="Specific to your own figures. A saving is only quoted where it can be worked out from recorded usage."
-          >
-            <AdviceList advice={data.advice} />
-          </Section>
+      <Section
+        title="AI requests"
+        description="Every AI request is recorded when someone presses an AI button, so this is a count of real spend, priced from a built-in rate card."
+        busy={ai.fetching}
+        status={
+          ai.data !== undefined && <Freshness at={ai.data.generatedAt} updating={ai.fetching} />
+        }
+      >
+        {aiPending && <AiWaiting />}
+        {ai.error !== undefined && ai.data === undefined && (
+          <ErrorState error={ai.error} onRetry={ai.retry} />
+        )}
+        {ai.data !== undefined && <AiSection ai={ai.data.ai} />}
+      </Section>
 
-          <Section
-            title="Hosting on Railway"
-            description="Memory, processor, network traffic and storage for every service, converted to dollars at Railway's published prices."
-          >
-            <RailwaySection railway={data.railway} />
-          </Section>
-
-          <Section
-            title="AI requests"
-            description="Every AI request is recorded when someone presses an AI button, so this is a count of real spend, priced from a built-in rate card."
-          >
-            <AiSection ai={data.ai} />
-          </Section>
-
-          <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 3 }}>
-            Figures for {formatDay(data.window.from)} to {formatDay(data.window.to)} (UTC days).
-            Updated{" "}
-            {new Date(data.generatedAt).toLocaleTimeString(undefined, {
-              hour: "2-digit",
-              minute: "2-digit",
-            })}
-            .
-          </Typography>
-        </>
+      {window !== undefined && (
+        <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 3 }}>
+          Figures for {formatDay(window.from)} to {formatDay(window.to)} (UTC days).
+        </Typography>
       )}
     </Box>
   );

@@ -182,14 +182,57 @@ export interface BillingAdvice {
   readonly estimatedMonthlySavingUsd: number | null;
 }
 
-export interface BillingOverviewResponse {
+const severityRank: Readonly<Record<BillingAdviceSeverity, number>> = {
+  saving: 0,
+  watch: 1,
+  info: 2,
+};
+
+/**
+ * Money-saving advice first, then the biggest saving. Shared so that the two
+ * halves of the page, which arrive separately, merge into the same order the
+ * server would have produced for one list.
+ */
+export function compareAdvice(left: BillingAdvice, right: BillingAdvice): number {
+  return (
+    severityRank[left.severity] - severityRank[right.severity] ||
+    (right.estimatedMonthlySavingUsd ?? 0) - (left.estimatedMonthlySavingUsd ?? 0)
+  );
+}
+
+/**
+ * The page asks for its two halves separately, because they have very
+ * different costs: the AI half is one read of our own ledger and answers in a
+ * fraction of a second, while the hosting half is several calls to Railway.
+ * Joined into one request, the fast half waited for the slow one and the page
+ * sat blank. Each half carries the advice that belongs to it, and the page adds
+ * the two totals together once both are known.
+ */
+export interface BillingAiResponse {
+  readonly generatedAt: string;
+  readonly window: BillingWindow;
+  readonly currency: "USD";
+  readonly ai: AiBillingView;
+  readonly advice: readonly BillingAdvice[];
+}
+
+export interface BillingRailwayResponse {
+  /** When these figures were read from Railway; for an error, when it happened. */
   readonly generatedAt: string;
   readonly window: BillingWindow;
   readonly currency: "USD";
   readonly railway: RailwayBillingView;
-  readonly ai: AiBillingView;
-  /** Both providers' last-window spend, summed where both are known. */
-  readonly combinedLastWindowUsd: number | null;
-  readonly combinedForecastUsd: number | null;
   readonly advice: readonly BillingAdvice[];
+  /**
+   * True when these are the last known figures and a fresh read is under way,
+   * so the page can show them at once and say they are being updated.
+   */
+  readonly refreshing: boolean;
+  /** True when a refresh was asked for but the figures were too recent to read again. */
+  readonly refreshDeclined: boolean;
+  /**
+   * Set when a refresh was attempted and Railway would not answer, so these
+   * are older figures kept rather than lost; says why, in plain words.
+   */
+  readonly refreshFailure: string | null;
 }

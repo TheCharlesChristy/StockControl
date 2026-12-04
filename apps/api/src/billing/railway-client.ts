@@ -14,7 +14,8 @@ const REQUEST_TIMEOUT_MS = 20_000;
 
 const DAYS_PER_REQUEST = 8;
 
-export type RailwayFailureKind = "unauthorised" | "rate-limited" | "unreachable" | "rejected";
+export type RailwayFailureKind =
+  "unauthorised" | "rate-limited" | "unreachable" | "timed-out" | "rejected";
 
 /**
  * Carries a kind, never Railway's own message. A GraphQL error body can echo
@@ -156,6 +157,7 @@ export class RailwayClient {
     step: string,
     query: string,
     variables: Record<string, unknown>,
+    signal: AbortSignal,
   ): Promise<Json> {
     let response: Response;
     try {
@@ -166,10 +168,15 @@ export class RailwayClient {
           authorization: `Bearer ${this.configuration.token}`,
         },
         body: JSON.stringify({ query, variables }),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        signal: AbortSignal.any([signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
       });
-    } catch {
-      throw new RailwayRequestError("unreachable", step);
+    } catch (error) {
+      // A timeout is worth telling apart from a network failure: the first
+      // says "Railway is slow, try again", the second "something is broken".
+      throw new RailwayRequestError(
+        error instanceof Error && error.name === "TimeoutError" ? "timed-out" : "unreachable",
+        step,
+      );
     }
 
     if (response.status === 401 || response.status === 403) {
@@ -220,7 +227,7 @@ export class RailwayClient {
     return body["data"];
   }
 
-  private async loadProject(): Promise<{
+  private async loadProject(signal: AbortSignal): Promise<{
     name: string;
     workspaceId: string | null;
     services: ServiceName[];
@@ -235,6 +242,7 @@ export class RailwayClient {
         }
       }`,
       { projectId: this.configuration.projectId },
+      signal,
     );
     const project = data["project"];
     if (!isRecord(project)) {
@@ -260,7 +268,10 @@ export class RailwayClient {
     };
   }
 
-  private async loadCustomer(workspaceId: string): Promise<RailwayCustomerData> {
+  private async loadCustomer(
+    workspaceId: string,
+    signal: AbortSignal,
+  ): Promise<RailwayCustomerData> {
     const data = await this.query(
       "customer",
       `query BillingCustomer($workspaceId: String!) {
@@ -273,6 +284,7 @@ export class RailwayClient {
         }
       }`,
       { workspaceId },
+      signal,
     );
     const workspace = data["workspace"];
     const customer = isRecord(workspace) ? workspace["customer"] : undefined;
@@ -295,52 +307,64 @@ export class RailwayClient {
    * One 31-field query was the original shape; Railway documents no limit on
    * aliases or query cost, so whether it hits one is unknown, and if it does
    * the whole page is lost with an error that cannot say so. Eight days a
-   * request is four requests, sent one after another to stay inside Railway's
-   * per-second limit (10 on Hobby, 50 on Pro).
+   * request is four requests. They used to be sent one after another to stay
+   * inside Railway's per-second limit, which made the page wait for four round
+   * trips in a row; four at once is well inside the ten a second a Hobby plan
+   * allows, and it is the single biggest saving in the page's load time.
    */
-  private async loadDays(days: readonly string[], now: Date): Promise<DailyUsage[]> {
-    const result: DailyUsage[] = [];
+  private async loadDays(
+    days: readonly string[],
+    now: Date,
+    signal: AbortSignal,
+  ): Promise<DailyUsage[]> {
+    const batches: (readonly string[])[] = [];
     for (let offset = 0; offset < days.length; offset += DAYS_PER_REQUEST) {
-      const batch = days.slice(offset, offset + DAYS_PER_REQUEST);
-      const variableDefinitions = batch.flatMap((_, index) => [
-        `$s${String(index)}: DateTime!`,
-        `$e${String(index)}: DateTime!`,
-      ]);
-      const dayFields = batch.map(
-        (_, index) =>
-          `d${String(index)}: usage(projectId: $projectId, measurements: $measurements, groupBy: [SERVICE_ID], startDate: $s${String(index)}, endDate: $e${String(index)}) { measurement value tags { serviceId } }`,
-      );
-      const variables: Record<string, unknown> = {
-        projectId: this.configuration.projectId,
-        measurements: RAILWAY_MEASUREMENT_NAMES,
-      };
-      batch.forEach((day, index) => {
-        variables[`s${String(index)}`] = startOfDay(day).toISOString();
-        const next = startOfDay(addDays(day, 1));
-        variables[`e${String(index)}`] = new Date(
-          Math.min(next.getTime(), now.getTime()),
-        ).toISOString();
-      });
+      batches.push(days.slice(offset, offset + DAYS_PER_REQUEST));
+    }
+    const loaded = await Promise.all(
+      batches.map(async (batch): Promise<DailyUsage[]> => {
+        const variableDefinitions = batch.flatMap((_, index) => [
+          `$s${String(index)}: DateTime!`,
+          `$e${String(index)}: DateTime!`,
+        ]);
+        const dayFields = batch.map(
+          (_, index) =>
+            `d${String(index)}: usage(projectId: $projectId, measurements: $measurements, groupBy: [SERVICE_ID], startDate: $s${String(index)}, endDate: $e${String(index)}) { measurement value tags { serviceId } }`,
+        );
+        const variables: Record<string, unknown> = {
+          projectId: this.configuration.projectId,
+          measurements: RAILWAY_MEASUREMENT_NAMES,
+        };
+        batch.forEach((day, index) => {
+          variables[`s${String(index)}`] = startOfDay(day).toISOString();
+          const next = startOfDay(addDays(day, 1));
+          variables[`e${String(index)}`] = new Date(
+            Math.min(next.getTime(), now.getTime()),
+          ).toISOString();
+        });
 
-      const data = await this.query(
-        "usage",
-        `query BillingUsage($projectId: String!, $measurements: [MetricMeasurement!]!, ${variableDefinitions.join(", ")}) {
+        const data = await this.query(
+          "usage",
+          `query BillingUsage($projectId: String!, $measurements: [MetricMeasurement!]!, ${variableDefinitions.join(", ")}) {
         ${dayFields.join("\n        ")}
       }`,
-        variables,
-      );
-      batch.forEach((date, index) => {
-        result.push({ date, rows: parseUsageRows(data[`d${String(index)}`]) });
-      });
-    }
-    return result;
+          variables,
+          signal,
+        );
+        return batch.map((date, index) => ({
+          date,
+          rows: parseUsageRows(data[`d${String(index)}`]),
+        }));
+      }),
+    );
+    return loaded.flat();
   }
 
   /**
    * Railway's own total for the billing period, from an explicit start date
    * rather than whatever default the server picks when none is given.
    */
-  private async loadPeriod(startIso: string): Promise<UsageRow[]> {
+  private async loadPeriod(startIso: string, signal: AbortSignal): Promise<UsageRow[]> {
     const data = await this.query(
       "period",
       `query BillingPeriodUsage($projectId: String!, $measurements: [MetricMeasurement!]!, $start: DateTime!) {
@@ -351,22 +375,33 @@ export class RailwayClient {
         measurements: RAILWAY_MEASUREMENT_NAMES,
         start: startIso,
       },
+      signal,
     );
     return parseUsageRows(data["usage"]);
   }
 
-  private async loadEstimate(): Promise<UsageRow[]> {
+  private async loadEstimate(signal: AbortSignal): Promise<UsageRow[]> {
     const data = await this.query(
       "estimate",
       `query BillingEstimate($projectId: String!, $measurements: [MetricMeasurement!]!) {
           estimatedUsage(projectId: $projectId, measurements: $measurements) { measurement estimatedValue }
         }`,
       { projectId: this.configuration.projectId, measurements: RAILWAY_MEASUREMENT_NAMES },
+      signal,
     );
     return parseEstimateRows(data["estimatedUsage"]);
   }
 
-  public async load(days: readonly string[], now: Date): Promise<RailwayRawData> {
+  /**
+   * Three round trips deep instead of eight: the project (which names the
+   * workspace), then the customer-then-period chain, the day batches and the
+   * estimate side by side. `signal` is the caller's overall deadline.
+   */
+  public async load(
+    days: readonly string[],
+    now: Date,
+    signal: AbortSignal = new AbortController().signal,
+  ): Promise<RailwayRawData> {
     const degraded: RailwayDegradation[] = [];
     // Billing-period details, the period total and the estimate are extras: the
     // daily usage is the point, so losing one of them must not lose the page.
@@ -382,26 +417,48 @@ export class RailwayClient {
       }
     };
 
-    const project = await this.loadProject();
+    // If the days cannot be read nothing else is worth waiting for, so the
+    // sibling requests are called off rather than left to finish unseen.
+    const abandon = new AbortController();
+    const linked = AbortSignal.any([signal, abandon.signal]);
+
+    const project = await this.loadProject(linked);
     const workspaceId = this.configuration.workspaceId ?? project.workspaceId;
-    const customer =
-      workspaceId === null
-        ? null
-        : await optional("customer", () => this.loadCustomer(workspaceId));
 
-    const periodStart = customer?.periodStart ?? startOfDay(monthStart(utcDay(now))).toISOString();
-    const dailyUsage = await this.loadDays(days, now);
-    const periodUsage = await optional("period", () => this.loadPeriod(periodStart));
-    const estimate = await optional("estimate", () => this.loadEstimate());
-
-    return {
-      projectName: project.name,
-      services: project.services,
-      days: dailyUsage,
-      periodUsage: periodUsage ?? [],
-      estimate,
-      customer,
-      degraded,
+    const billingPeriod = async (): Promise<{
+      customer: RailwayCustomerData | null;
+      periodUsage: UsageRow[] | null;
+    }> => {
+      const customer =
+        workspaceId === null
+          ? null
+          : await optional("customer", () => this.loadCustomer(workspaceId, linked));
+      const periodStart =
+        customer?.periodStart ?? startOfDay(monthStart(utcDay(now))).toISOString();
+      return {
+        customer,
+        periodUsage: await optional("period", () => this.loadPeriod(periodStart, linked)),
+      };
     };
+
+    try {
+      const [dailyUsage, period, estimate] = await Promise.all([
+        this.loadDays(days, now, linked),
+        billingPeriod(),
+        optional("estimate", () => this.loadEstimate(linked)),
+      ]);
+      return {
+        projectName: project.name,
+        services: project.services,
+        days: dailyUsage,
+        periodUsage: period.periodUsage ?? [],
+        estimate,
+        customer: period.customer,
+        degraded,
+      };
+    } catch (error) {
+      abandon.abort();
+      throw error;
+    }
   }
 }

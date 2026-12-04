@@ -320,4 +320,120 @@ describe("reading usage from Railway", () => {
     expect(usageCall?.variables["e1"]).toBe(now.toISOString());
     expect(usageCall?.variables["e0"]).toBe("2026-12-04T00:00:00.000Z");
   });
+
+  // The page waited for these one after another: eight round trips in a row
+  // before anything was shown. Only the project (which names the workspace)
+  // and the customer (which gives the period) genuinely have to come first.
+  describe("how the requests are scheduled", () => {
+    const month = Array.from({ length: 31 }, (_, index) => {
+      const date = new Date(Date.UTC(2026, 10, 4 + index));
+      return date.toISOString().slice(0, 10);
+    });
+
+    /** Answers every request after `latencyMs`, recording how many were in flight at once. */
+    function slow(latencyMs: number): {
+      fetch: FetchFunction;
+      peak: () => number;
+      order: () => string[];
+    } {
+      const base = routed({});
+      let inFlight = 0;
+      let peak = 0;
+      const order: string[] = [];
+      const fetch: FetchFunction = async (url, init) => {
+        inFlight += 1;
+        peak = Math.max(peak, inFlight);
+        const name = /query (\w+)/u.exec(JSON.parse(init.body as string).query as string)?.[1];
+        order.push(`start ${name ?? "?"}`);
+        await new Promise((resolve) => setTimeout(resolve, latencyMs));
+        inFlight -= 1;
+        order.push(`end ${name ?? "?"}`);
+        return base.fetch(url, init);
+      };
+      return { fetch, peak: () => peak, order: () => order };
+    }
+
+    it("reads the month in about three round trips instead of eight", async () => {
+      const latency = 60;
+      const { fetch } = slow(latency);
+      const started = Date.now();
+      await new RailwayClient(configuration, fetch).load(month, now);
+      const elapsed = Date.now() - started;
+
+      // Eight in a row would be 480ms; three stages is 180ms. Allow for timers.
+      expect(elapsed).toBeLessThan(latency * 5);
+    });
+
+    it("keeps within six requests at a time, well inside Railway's per-second limit", async () => {
+      const { fetch, peak } = slow(20);
+      await new RailwayClient(configuration, fetch).load(month, now);
+
+      expect(peak()).toBeLessThanOrEqual(6);
+      expect(peak()).toBeGreaterThan(1);
+    });
+
+    it("still reads the project first and the billing period after the customer", async () => {
+      const { fetch, order } = slow(10);
+      await new RailwayClient(configuration, fetch).load(month, now);
+
+      const log = order();
+      expect(log[0]).toBe("start ProjectServices");
+      expect(log.indexOf("end ProjectServices")).toBeLessThan(log.indexOf("start BillingCustomer"));
+      expect(log.indexOf("end BillingCustomer")).toBeLessThan(
+        log.indexOf("start BillingPeriodUsage"),
+      );
+    });
+
+    it("returns the days in order even though the batches finish in any order", async () => {
+      const base = routed({});
+      let calls = 0;
+      const fetch: FetchFunction = async (url, init) => {
+        const body = JSON.parse(init.body as string) as { query: string };
+        if (body.query.includes("BillingUsage")) {
+          calls += 1;
+          // The first batch is the slowest, so it finishes last.
+          await new Promise((resolve) => setTimeout(resolve, calls === 1 ? 40 : 1));
+        }
+        return base.fetch(url, init);
+      };
+      const data = await new RailwayClient(configuration, fetch).load(month, now);
+
+      expect(data.days.map((day) => day.date)).toEqual(month);
+    });
+
+    it("calls off the other requests when the days cannot be read", async () => {
+      const aborted: string[] = [];
+      const base = routed({ usage: () => new Response("{}", { status: 429 }) });
+      const fetch: FetchFunction = (url, init) => {
+        const query = JSON.parse(init.body as string).query as string;
+        if (query.includes("BillingEstimate")) {
+          return new Promise<Response>((_resolve, reject) => {
+            init.signal?.addEventListener("abort", () => {
+              aborted.push("estimate");
+              reject(new DOMException("aborted", "AbortError"));
+            });
+          });
+        }
+        return base.fetch(url, init);
+      };
+
+      await expect(new RailwayClient(configuration, fetch).load(month, now)).rejects.toMatchObject({
+        kind: "rate-limited",
+      });
+      expect(aborted).toEqual(["estimate"]);
+    });
+
+    it("reports a request that ran out of time as timed out, not as a broken network", async () => {
+      const fetch: FetchFunction = (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init.signal?.addEventListener("abort", () => {
+            reject(init.signal?.reason as Error);
+          });
+        });
+
+      await expect(
+        new RailwayClient(configuration, fetch).load(days, now, AbortSignal.timeout(20)),
+      ).rejects.toMatchObject({ kind: "timed-out" });
+    });
+  });
 });

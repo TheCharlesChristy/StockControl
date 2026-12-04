@@ -1,8 +1,9 @@
-import type {
-  AiBillingView,
-  BillingAdvice,
-  RailwayBillingReady,
-  RailwayBillingView,
+import {
+  compareAdvice,
+  type AiBillingView,
+  type BillingAdvice,
+  type RailwayBillingReady,
+  type RailwayBillingView,
 } from "@stockcontrol/contracts";
 
 import { roundUsd } from "./dates";
@@ -19,8 +20,6 @@ import { roundUsd } from "./dates";
 
 const THIN_BILL_USD = 1;
 
-const severityRank = { saving: 0, watch: 1, info: 2 } as const;
-
 const percent = (fraction: number): string => `${String(Math.round(fraction * 100))}%`;
 const dollars = (value: number): string => `$${value.toFixed(value < 10 ? 2 : 0)}`;
 
@@ -28,8 +27,9 @@ const dollars = (value: number): string => `$${value.toFixed(value < 10 ? 2 : 0)
 const SMALL_MODEL = /(?:mini|nano|small|lite|haiku|flash)/iu;
 
 export interface AdviceInput {
-  readonly railway: RailwayBillingView;
-  readonly ai: AiBillingView;
+  /** Null when this half of the page is being built on its own. */
+  readonly railway: RailwayBillingView | null;
+  readonly ai: AiBillingView | null;
   readonly windowDays: number;
 }
 
@@ -343,13 +343,9 @@ function aiAdvice(ai: AiBillingView, windowDays: number): BillingAdvice[] {
 
 export function buildAdvice(input: AdviceInput): readonly BillingAdvice[] {
   const advice = [
-    ...(input.railway.state === "ready" ? railwayAdvice(input.railway) : []),
-    ...aiAdvice(input.ai, input.windowDays),
+    ...(input.railway?.state === "ready" ? railwayAdvice(input.railway) : []),
+    ...(input.ai === null ? [] : aiAdvice(input.ai, input.windowDays)),
   ];
 
-  return advice.sort(
-    (left, right) =>
-      severityRank[left.severity] - severityRank[right.severity] ||
-      (right.estimatedMonthlySavingUsd ?? 0) - (left.estimatedMonthlySavingUsd ?? 0),
-  );
+  return advice.sort(compareAdvice);
 }
