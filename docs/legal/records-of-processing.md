@@ -152,9 +152,10 @@ is certified under it.
 Two practical points that matter more than the paperwork:
 
 - **Check for strays.** The Railway audit of 4 December 2026 found an unattached
-  5 GB volume in `sfo` that is probably a former database. If it holds personal
-  data it is a US-region copy this register does not describe. Verify and delete
-  it.
+  5 GB volume in `sfo`, probably a former database. It was deleted the same day.
+  A copy of the database left in another region would be a transfer this
+  register does not describe, so look for unattached volumes whenever the
+  project changes.
 - **Pick the region deliberately.** Railway offers EU regions. An installation
   serving UK or EU staff should use one, which turns the largest transfer into
   no transfer at all. Record the chosen region here.

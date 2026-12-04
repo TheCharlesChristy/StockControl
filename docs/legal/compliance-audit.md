@@ -133,11 +133,12 @@ Nothing below has been guessed. Each is blank on the pages until supplied.
    retention, confirm whether image inputs are covered, and note that API
    content is otherwise kept up to 30 days for abuse monitoring. None of this
    can be changed on an existing project.
-3. **Delete the orphaned 5 GB Railway volume in `sfo`** after checking it holds
-   nothing needed (flagged in the Railway audit). It is probably an old
-   database, which would mean personal data in a US region that the
-   [transfer register](./records-of-processing.md#international-transfers)
-   says does not exist.
+3. **Keep the Railway project free of strays.** The Railway audit of 4 December
+   2026 found an unattached 5 GB volume in `sfo` and a leftover `bootstrap`
+   service holding a superuser database URL. Both were deleted the same day.
+   Check for unattached volumes and old services whenever the project changes,
+   because a copy of the database in a US region would contradict the
+   [transfer register](./records-of-processing.md#international-transfers).
 4. **Find out how long Railway keeps logs** on this plan, and record it.
    The notice currently says "the limited time its logs last".
 5. **Schedule `pnpm db:retain`** if it is not yet running daily.
