@@ -8,7 +8,7 @@ import { ApplicationFailureException } from "@stockcontrol/platform";
 import { AiError, type AiClient, type AiRequest, type AiResponse } from "@stockcontrol/platform-ai";
 
 /*
- * Every AI feature in the API goes through here, which is what lets the rules
+ * Every AI call in the API goes through here, which is what lets the rules
  * about money live in one place:
  *
  * - A press is one person asking for one thing. The gateway allows a person one
@@ -30,7 +30,10 @@ export interface AiActor {
 /** What a feature uses to talk to the provider during one press. */
 export interface AiPress {
   call(
-    request: Pick<AiRequest, "messages" | "maxOutputTokens" | "responseSchema" | "tools">,
+    request: Pick<
+      AiRequest,
+      "messages" | "maxOutputTokens" | "responseSchema" | "tools" | "onTextDelta" | "signal"
+    >,
   ): Promise<AiResponse>;
   cost(): AiCostView;
 }
@@ -56,9 +59,9 @@ const refusalDetail = (error: AiError): string => {
     return `${what}. An administrator should check the API key and model name.`;
   }
   if (status !== undefined && status >= 400 && status < 500) {
-    return `${what}. An administrator should check that the model name suits chat with tools; pressing again will not help.`;
+    return `${what}. An administrator should check that the model name suits chat with tools; sending again will not help.`;
   }
-  return `${what}. Press the button again to try once more.`;
+  return `${what}. Send your message again to try once more.`;
 };
 
 export const aiFailureFor = (error: AiError): ApplicationFailureException => {
@@ -71,18 +74,23 @@ export const aiFailureFor = (error: AiError): ApplicationFailureException => {
     case "ai.rate_limited":
       return unavailable(
         "ai.provider_busy",
-        "The AI provider is busy. Wait a moment, then press the button again.",
+        "The AI provider is busy. Wait a moment, then send your message again.",
       );
     case "ai.timed_out":
     case "ai.unreachable":
       return unavailable(
         "ai.provider_unreachable",
-        "The AI provider did not answer. Nothing has changed; press the button again to try once more.",
+        "The AI provider did not answer. Nothing has changed; send your message again to try once more.",
+      );
+    case "ai.cancelled":
+      return unavailable(
+        "ai.cancelled",
+        "You stopped that answer. Anything the assistant had already looked up is unchanged, and nothing was changed.",
       );
     case "ai.invalid_response":
       return unavailable(
         "ai.unusable_answer",
-        "The AI gave an answer that could not be used. That attempt may still have been charged; press the button again to try once more.",
+        "The AI gave an answer that could not be used. That attempt may still have been charged; send your message again to try once more.",
       );
     case "ai.ledger_unavailable":
       return unavailable(
@@ -125,7 +133,7 @@ export class AiGateway {
     };
   }
 
-  /** Runs one person's button press. Provider failures leave as plain-English failures. */
+  /** Runs one person's press of Send. Provider failures leave as plain-English failures. */
   public async press<T>(
     actor: AiActor,
     feature: AiFeature,
@@ -135,7 +143,7 @@ export class AiGateway {
     if (client === undefined) {
       throw unavailable(
         "ai.not_configured",
-        "AI has not been set up. An administrator needs to add an AI provider before this button can be used.",
+        "AI has not been set up. An administrator needs to add an AI provider before the assistant can be used.",
       );
     }
 
@@ -165,7 +173,7 @@ export class AiGateway {
     if (this.inFlight.has(actorId)) {
       throw unavailable(
         "ai.already_working",
-        "The AI is still working on your last request. Wait for it to finish before pressing again.",
+        "The assistant is still working on your last message. Wait for it to finish, or stop it, before sending another.",
       );
     }
 
@@ -177,7 +185,7 @@ export class AiGateway {
       this.presses.set(actorId, recent);
       throw unavailable(
         "ai.slow_down",
-        "That is a lot of AI requests in a minute. Wait a little before pressing again.",
+        "That is a lot of AI messages in a minute. Wait a little before sending another.",
       );
     }
     this.presses.set(actorId, [...recent, now]);

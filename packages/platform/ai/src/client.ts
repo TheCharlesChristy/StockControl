@@ -34,6 +34,7 @@ export type AiErrorCode =
   | "ai.timed_out"
   | "ai.unreachable"
   | "ai.invalid_response"
+  | "ai.cancelled"
   | "ai.ledger_unavailable";
 
 /**
@@ -101,6 +102,16 @@ export interface AiRequest {
     readonly schema: Readonly<Record<string, unknown>>;
   };
   readonly tools?: readonly AiToolDefinition[];
+  /**
+   * Asks the provider to stream, and hands each piece of visible answer text
+   * to this callback as it arrives. The returned `AiResponse` is still built
+   * from the provider's final response object, never from the pieces, so a
+   * dropped or reordered chunk can change what the person watched but not what
+   * is recorded or billed.
+   */
+  readonly onTextDelta?: (delta: string) => void;
+  /** Lets the person stop a streamed answer; the call is then recorded as failed. */
+  readonly signal?: AbortSignal;
 }
 
 export interface AiResponse {
@@ -251,6 +262,74 @@ const toInputItems = (messages: readonly AiMessage[]): readonly unknown[] =>
     return [{ role: message.role, content: toInputContent(message.content) }];
   });
 
+interface StreamResult {
+  /** The provider's own final `response` object, from its terminal event. */
+  readonly final: unknown;
+  /** The short identifier of an `error` event, when the stream ended in one. */
+  readonly errorCode: string | undefined;
+  readonly errored: boolean;
+}
+
+const TERMINAL_EVENTS = new Set(["response.completed", "response.incomplete", "response.failed"]);
+
+/**
+ * Reads a Responses API server-sent-event stream. Only two things are taken
+ * from it: the text deltas, which exist to be shown while the answer is still
+ * being written, and the `response` object carried by the terminal event,
+ * which is the same object a non-streaming call returns and so goes through
+ * the same parsing. Everything between (item added, part done, argument
+ * deltas) is deliberately ignored: that is what makes this tolerant of events
+ * the provider adds later.
+ */
+const readEventStream = async (
+  response: Response,
+  onTextDelta: (delta: string) => void,
+): Promise<StreamResult> => {
+  const reader = response.body?.getReader();
+  if (reader === undefined) return { final: undefined, errorCode: undefined, errored: false };
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let final: unknown;
+  let errorCode: string | undefined;
+  let errored = false;
+
+  const handle = (block: string): void => {
+    const data = block
+      .split(/\r?\n/u)
+      .filter((line) => line.startsWith("data:"))
+      .map((line) => line.slice(5).replace(/^ /u, ""))
+      .join("\n");
+    if (data.length === 0 || data === "[DONE]") return;
+    let event: unknown;
+    try {
+      event = JSON.parse(data);
+    } catch {
+      return;
+    }
+    if (!isRecord(event) || typeof event.type !== "string") return;
+    if (event.type === "response.output_text.delta" && typeof event.delta === "string") {
+      onTextDelta(event.delta);
+    } else if (TERMINAL_EVENTS.has(event.type) && isRecord(event.response)) {
+      final = event.response;
+    } else if (event.type === "error") {
+      errored = true;
+      const code = event.code;
+      errorCode = typeof code === "string" && IDENTIFIER.test(code) ? code : undefined;
+    }
+  };
+
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (value !== undefined) buffer += decoder.decode(value, { stream: !done });
+    const blocks = buffer.split(/\r?\n\r?\n/u);
+    buffer = blocks.pop() ?? "";
+    blocks.forEach(handle);
+    if (done) break;
+  }
+  if (buffer.trim().length > 0) handle(buffer);
+  return { final, errorCode, errored };
+};
+
 export class AiClient {
   public readonly providerHost: string;
 
@@ -321,6 +400,11 @@ export class AiClient {
     const timer = setTimeout(() => {
       controller.abort();
     }, this.configuration.timeoutMilliseconds);
+    const signal =
+      request.signal === undefined
+        ? controller.signal
+        : AbortSignal.any([controller.signal, request.signal]);
+    const cancelled = (): boolean => request.signal?.aborted === true && !controller.signal.aborted;
 
     let response: Response;
     try {
@@ -331,11 +415,14 @@ export class AiClient {
           authorization: `Bearer ${this.configuration.apiKey}`,
         },
         body: JSON.stringify(this.buildBody(request)),
-        signal: controller.signal,
+        signal,
       });
     } catch {
       clearTimeout(timer);
       await record("failed", none, null);
+      if (cancelled()) {
+        throw new AiError("ai.cancelled", "The request was stopped before the provider answered.");
+      }
       if (controller.signal.aborted) {
         throw new AiError("ai.timed_out", "The AI provider took too long to answer.");
       }
@@ -363,10 +450,34 @@ export class AiClient {
 
       let body: unknown;
       try {
-        body = await response.json();
-      } catch {
+        if (request.onTextDelta === undefined) {
+          body = await response.json();
+        } else {
+          const streamed = await readEventStream(response, request.onTextDelta);
+          if (streamed.errored || streamed.final === undefined) {
+            // A stream that ends in an error event, or without a terminal
+            // event, may still have been billed for what it produced, but no
+            // usage figure was delivered to record.
+            await record("failed", none, requestId);
+            if (streamed.errored) {
+              throw new AiError(
+                "ai.provider_rejected",
+                "The AI provider could not produce an answer.",
+                undefined,
+                streamed.errorCode,
+              );
+            }
+            throw new AiError("ai.invalid_response", "The AI provider's answer ended early.");
+          }
+          body = streamed.final;
+        }
+      } catch (error: unknown) {
+        if (error instanceof AiError) throw error;
         // Aborting mid-body surfaces here, not at the fetch above.
         await record("failed", none, requestId);
+        if (cancelled()) {
+          throw new AiError("ai.cancelled", "The request was stopped before the answer finished.");
+        }
         throw controller.signal.aborted
           ? new AiError("ai.timed_out", "The AI provider took too long to answer.")
           : new AiError(
@@ -429,6 +540,7 @@ export class AiClient {
       // needs, and a stockroom's catalogue and photographs have no reason to
       // sit in a provider's response store.
       store: false,
+      ...(request.onTextDelta === undefined ? {} : { stream: true }),
       ...(this.configuration.reasoningEffort === undefined
         ? {}
         : { reasoning: { effort: this.configuration.reasoningEffort } }),

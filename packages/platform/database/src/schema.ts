@@ -541,8 +541,52 @@ export interface AiUsageEventsTable {
   readonly actor_user_id: ImmutableColumn<string>;
 }
 
+export type AssistantActionStatus = "Pending" | "Confirmed" | "Cancelled" | "Expired" | "Failed";
+
+export interface AssistantConversationsTable {
+  readonly id: ImmutableColumn<string>;
+  readonly user_id: ImmutableColumn<string>;
+  readonly title: string;
+  readonly created_at: GeneratedImmutableColumn<Date>;
+  readonly updated_at: Generated<Date>;
+}
+
+export interface AssistantMessagesTable {
+  readonly id: ImmutableColumn<string>;
+  readonly conversation_id: ImmutableColumn<string>;
+  readonly seq: ImmutableColumn<number>;
+  readonly role: ImmutableColumn<"user" | "assistant">;
+  readonly body: ImmutableColumn<string>;
+  /** Serialised JSON: what the assistant looked up, shown under its answer. */
+  readonly steps: ColumnType<JsonValue, string | undefined, never>;
+  readonly image_count: GeneratedImmutableColumn<number>;
+  readonly cost_micro_usd: ColumnType<string, number | string | undefined, never>;
+  readonly model_calls: GeneratedImmutableColumn<number>;
+  readonly priced: GeneratedImmutableColumn<boolean>;
+  readonly created_at: GeneratedImmutableColumn<Date>;
+}
+
+export interface AssistantActionsTable {
+  readonly id: ImmutableColumn<string>;
+  readonly user_id: ImmutableColumn<string>;
+  readonly conversation_id: ImmutableColumn<string | null>;
+  readonly message_id: ImmutableColumn<string | null>;
+  readonly tool_name: ImmutableColumn<string>;
+  readonly arguments: JSONColumnType<JsonObject, string, never>;
+  readonly summary: ImmutableColumn<string>;
+  readonly status: AssistantActionStatus;
+  readonly result: JSONColumnType<JsonObject | null, string | null | undefined, string | null>;
+  readonly failure_code: string | null;
+  readonly created_at: GeneratedImmutableColumn<Date>;
+  readonly expires_at: ImmutableColumn<Date>;
+  readonly decided_at: Date | null;
+}
+
 export interface StockControlDatabase {
   readonly ai_usage_events: AiUsageEventsTable;
+  readonly assistant_actions: AssistantActionsTable;
+  readonly assistant_conversations: AssistantConversationsTable;
+  readonly assistant_messages: AssistantMessagesTable;
   readonly item_visual_examples: ItemVisualExamplesTable;
   readonly items: ItemsTable;
   readonly job_assignments: JobAssignmentsTable;
