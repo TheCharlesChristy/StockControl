@@ -25,6 +25,7 @@ import {
   resourceExpired,
   resourceUnavailable,
   safeguardApprovalRequired,
+  serviceUnavailable,
   succeeded,
   validationFailed,
   type ApplicationFailureKind,
@@ -94,6 +95,7 @@ describe("application failure vocabulary", () => {
       resourceExpired(),
       idempotencyConflict(),
       optimisticConflict(),
+      serviceUnavailable(),
       internalFailure(),
     ].map(({ kind }) => kind);
 

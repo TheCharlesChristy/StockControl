@@ -175,9 +175,6 @@ const clientReturning = (
   return { client: { complete } as unknown as AiClient, complete };
 };
 
-const userContent = (request: AiRequest | undefined): { type: string; text?: string }[] =>
-  (request?.messages[1] as unknown as { content: { type: string; text?: string }[] }).content;
-
 describe("reading photographs with the provider", () => {
   const input = {
     images: [

@@ -107,14 +107,15 @@ shows only the finished state is not evidence of anything.
 
 ## The EU AI Act
 
-Assisted stock capture uses machine learning to suggest which catalogue item a
-photograph shows. Where the integration is enabled, the business is a
+Assisted stock capture, delivery-note reading and the other AI buttons use a
+third-party AI model to suggest which catalogue item a photograph shows, or what
+a piece of text means for the stock. Where the integration is enabled, the business is a
 **deployer** of an AI system.
 
 **Classification: minimal risk.** It recognises objects on a shelf. It is not
 listed in Annex III, it makes no decision about a person, it does not infer
-emotion, and it performs no biometric identification — the similarity vectors
-are of stock items, not of people. The prohibitions in Article 5 are not
+emotion, and it performs no biometric identification — it is asked about stock items, not
+people. The prohibitions in Article 5 are not
 engaged and the high-risk obligations in Chapter III do not apply.
 
 Two things still do:
@@ -129,7 +130,7 @@ Two things still do:
   score as a probability to a person, which is the right instinct and worth
   keeping.
 
-If the recogniser is ever pointed at people, or its output used to assess
+If the AI is ever pointed at people, or its output used to assess
 anybody, this classification is void and the assessment must be redone before
 that ships.
 

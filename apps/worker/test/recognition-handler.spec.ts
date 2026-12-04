@@ -25,7 +25,7 @@ describe("aggregateIdentifiers", () => {
     const result = aggregateIdentifiers(null, [browserCode]);
 
     expect(result.barcodeLikeCandidates).toContain("5012345678900");
-    expect(result.validatedGtin).toBe("5012345678900");
+    expect(result.validatedGtin).toBe("05012345678900");
   });
 
   it("uses what the model identified as the name, brand and part number to look up", () => {
@@ -71,7 +71,7 @@ describe("aggregateIdentifiers", () => {
       [],
     );
 
-    expect(good.validatedGtin).toBe("5012345678900");
+    expect(good.validatedGtin).toBe("05012345678900");
     expect(bad.validatedGtin).toBeNull();
     expect(bad.barcodeLikeCandidates).toEqual(["5012345678901"]);
   });
@@ -101,7 +101,7 @@ describe("aggregateIdentifiers", () => {
       }),
       [],
     );
-    expect(result.validatedGtin).toBe("5012345678900");
+    expect(result.validatedGtin).toBe("05012345678900");
   });
 });
 

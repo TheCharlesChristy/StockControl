@@ -1,4 +1,4 @@
-import { AiClient, type AiContentPart } from "@stockcontrol/platform-ai";
+import type { AiClient, AiContentPart } from "@stockcontrol/platform-ai";
 
 /*
  * Stage 6 of the capture pipeline: one call to the configured AI provider that
