@@ -36,6 +36,13 @@ const expiredParentIds = (
 ): SelectQueryBuilder<StockControlDatabase, never, { id: string }> => {
   const database = withSchema(executor);
 
+  if (parent === "conversations") {
+    return database
+      .selectFrom("assistant_conversations")
+      .select("id")
+      .where("updated_at", "<", cutoff);
+  }
+
   if (parent === "toolCalls") {
     return database.selectFrom("mcp_tool_calls").select("id").where("received_at", "<", cutoff);
   }

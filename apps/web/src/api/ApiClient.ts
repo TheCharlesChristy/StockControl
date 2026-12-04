@@ -1,12 +1,10 @@
 import type {
   AiStatusResponse,
-  AskStockResponse,
-  DeliveryNoteScanResponse,
-  DuplicateFinderResponse,
-  AiImageInput,
-  ItemSuggestionResponse,
-  JobPartsResponse,
-  ReorderResponse,
+  AssistantActionView,
+  AssistantConversationListResponse,
+  AssistantConversationView,
+  AssistantSendRequest,
+  AssistantStreamEvent,
   ChangePasswordRequest,
   ResetPasswordRequest,
   CreateItemRequest,
@@ -744,34 +742,128 @@ export class ApiClient {
     return this.send("POST", `/stock-capture/batches/${batchId}/entries`, { body });
   }
 
-  // ---- AI features. Each paid call is a POST made by pressing a button -------
+  // ---- AI assistant. The only paid call is sending a message, and only a press does that ----
 
   /** Free: reads configuration and this month's recorded spend and calls nobody. */
   public aiStatus(signal?: AbortSignal): Promise<AiStatusResponse> {
     return this.send("GET", "/ai/status", { ...(signal === undefined ? {} : { signal }) });
   }
 
-  public aiReadDeliveryNote(images: readonly AiImageInput[]): Promise<DeliveryNoteScanResponse> {
-    return this.send("POST", "/ai/delivery-note", { body: { images } });
+  public assistantConversations(signal?: AbortSignal): Promise<AssistantConversationListResponse> {
+    return this.send("GET", "/assistant/conversations", {
+      ...(signal === undefined ? {} : { signal }),
+    });
   }
 
-  public aiSuggestJobParts(description: string): Promise<JobPartsResponse> {
-    return this.send("POST", "/ai/job-parts", { body: { description } });
+  public assistantConversation(
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<AssistantConversationView> {
+    return this.send("GET", `/assistant/conversations/${encodeURIComponent(id)}`, {
+      ...(signal === undefined ? {} : { signal }),
+    });
   }
 
-  public aiSuggestReorders(): Promise<ReorderResponse> {
-    return this.send("POST", "/ai/reorder");
+  public async assistantDeleteConversation(id: string): Promise<void> {
+    await this.sendForNothing("DELETE", `/assistant/conversations/${encodeURIComponent(id)}`);
   }
 
-  public aiAskStock(question: string): Promise<AskStockResponse> {
-    return this.send("POST", "/ai/ask", { body: { question } });
+  /** Free: confirming or cancelling a proposed change makes no provider call. */
+  public assistantDecide(
+    actionId: string,
+    decision: "confirm" | "cancel",
+  ): Promise<AssistantActionView> {
+    return this.send("POST", `/assistant/actions/${encodeURIComponent(actionId)}/${decision}`);
   }
 
-  public aiSuggestItemTidy(itemId: string): Promise<ItemSuggestionResponse> {
-    return this.send("POST", `/ai/items/${encodeURIComponent(itemId)}/suggestion`);
+  /**
+   * Sends one message and hands every server-sent event to `onEvent` as it
+   * arrives. Resolves when the stream ends; rejects with an `ApiError` when the
+   * message was refused before a stream began. Aborting `signal` closes the
+   * connection, which is what stops the provider call on the server.
+   */
+  public async assistantSend(
+    body: AssistantSendRequest,
+    onEvent: (event: AssistantStreamEvent) => void,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const response = await this.fetchImplementation(`${this.baseUrl}/assistant/messages`, {
+      method: "POST",
+      credentials: "include",
+      headers: { Accept: "text/event-stream", "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    if (!response.ok) {
+      const text = await response.text();
+      let parsed: unknown;
+      try {
+        parsed = text.length > 0 ? JSON.parse(text) : undefined;
+      } catch {
+        throw new ApiError(
+          response.status,
+          `http.${String(response.status)}`,
+          "StockControl is not responding properly at the moment. Please try again.",
+        );
+      }
+      throw toApiError(response.status, parsed);
+    }
+
+    const reader = response.body?.getReader();
+    if (reader === undefined) {
+      throw new ApiError(
+        response.status,
+        "response.unreadable",
+        "StockControl sent a reply this app could not read. Please try again.",
+      );
+    }
+
+    const decoder = new TextDecoder();
+    let buffer = "";
+    const handle = (block: string): void => {
+      const data = block
+        .split(/\r?\n/u)
+        .filter((line) => line.startsWith("data:"))
+        .map((line) => line.slice(5).replace(/^ /u, ""))
+        .join("\n");
+      if (data.length === 0) return;
+      try {
+        onEvent(JSON.parse(data) as AssistantStreamEvent);
+      } catch {
+        // A piece that is not JSON is a proxy's doing, not the assistant's.
+      }
+    };
+
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (value !== undefined) buffer += decoder.decode(value, { stream: !done });
+      const blocks = buffer.split(/\r?\n\r?\n/u);
+      buffer = blocks.pop() ?? "";
+      blocks.forEach(handle);
+      if (done) break;
+    }
+    if (buffer.trim().length > 0) handle(buffer);
   }
 
-  public aiFindDuplicates(): Promise<DuplicateFinderResponse> {
-    return this.send("POST", "/ai/duplicates");
+  private async sendForNothing(method: "DELETE" | "POST", path: string): Promise<void> {
+    const response = await this.fetchImplementation(`${this.baseUrl}${path}`, {
+      method,
+      credentials: "include",
+      headers: { Accept: "application/json" },
+    });
+    if (response.ok) return;
+    const text = await response.text();
+    let parsed: unknown;
+    try {
+      parsed = text.length > 0 ? JSON.parse(text) : undefined;
+    } catch {
+      throw new ApiError(
+        response.status,
+        `http.${String(response.status)}`,
+        "StockControl is not responding properly at the moment. Please try again.",
+      );
+    }
+    throw toApiError(response.status, parsed);
   }
 }

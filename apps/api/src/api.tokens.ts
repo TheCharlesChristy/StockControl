@@ -1,10 +1,6 @@
 export const API_TOKENS = {
   aiGateway: Symbol("ai.gateway"),
-  askStockService: Symbol("ai.ask-stock-service"),
-  deliveryNoteService: Symbol("ai.delivery-note-service"),
-  itemTidyService: Symbol("ai.item-tidy-service"),
-  jobPartsService: Symbol("ai.job-parts-service"),
-  reorderService: Symbol("ai.reorder-service"),
+  assistantService: Symbol("assistant.service"),
   authenticationGuard: Symbol("auth.guard"),
   catalogueService: Symbol("inventory.catalogue-service"),
   dashboardService: Symbol("dashboard.service"),

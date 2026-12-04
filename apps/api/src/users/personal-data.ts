@@ -11,7 +11,8 @@ const SCHEMA = "stockcontrol" as const;
  * straight at `users`. `viaSession` is for a table that only points at a
  * `stock_recognition_sessions` row, which is itself what points at the
  * person — the raw capture evidence, not just the session record built from
- * it. `mcpToolCallsActor` is the one genuinely special case: a tool call is
+ * it. `viaConversation` is the same idea for assistant chat messages, which
+ * only point at the conversation that belongs to the person. `mcpToolCallsActor` is the one genuinely special case: a tool call is
  * inserted before it is authorised, so its own `actor_user_id` can still be
  * null when the row is written, and the actor is only known for certain once
  * a later event on the same call records it — the same resolution
@@ -27,6 +28,7 @@ const SCHEMA = "stockcontrol" as const;
 export type PersonalDataScope =
   | { readonly kind: "direct"; readonly columns: readonly string[] }
   | { readonly kind: "viaSession"; readonly column: string }
+  | { readonly kind: "viaConversation"; readonly column: string }
   | { readonly kind: "mcpToolCallsActor" }
   | { readonly kind: "mcpToolCallEventsActor" };
 
@@ -202,6 +204,24 @@ export const PERSONAL_DATA_SOURCES: readonly PersonalDataSource[] = Object.freez
     orderBy: "occurred_at",
   },
   {
+    label: "Your assistant chats",
+    table: "assistant_conversations",
+    scope: { kind: "direct", columns: ["user_id"] },
+    orderBy: "updated_at",
+  },
+  {
+    label: "What you and the assistant said in those chats",
+    table: "assistant_messages",
+    scope: { kind: "viaConversation", column: "conversation_id" },
+    orderBy: "created_at",
+  },
+  {
+    label: "Changes the assistant proposed to you",
+    table: "assistant_actions",
+    scope: { kind: "direct", columns: ["user_id"] },
+    orderBy: "created_at",
+  },
+  {
     label: "Stock you added by photograph",
     table: "stock_capture_batches",
     scope: { kind: "direct", columns: ["actor_user_id"] },
@@ -348,6 +368,12 @@ const matchExpression = (source: PersonalDataSource, userId: string) => (builder
         sql.ref(source.scope.column),
         "in",
         sql`(select id from ${sql.raw(`${SCHEMA}.stock_recognition_sessions`)} where actor_user_id = ${userId})`,
+      );
+    case "viaConversation":
+      return (builder as ExpressionBuilderLike)(
+        sql.ref(source.scope.column),
+        "in",
+        sql`(select id from ${sql.raw(`${SCHEMA}.assistant_conversations`)} where user_id = ${userId})`,
       );
     case "mcpToolCallsActor":
       return mcpToolCallsActorMatches(userId);

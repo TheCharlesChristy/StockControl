@@ -7,7 +7,7 @@ import { AccessDeniedPage, ErrorPage, LoadingPage, NotFoundPage } from "../compo
 import { AppShell } from "../layout/AppShell";
 import { LegalFrame } from "../legal/LegalFrame";
 import { canAccessNavigationItem, navigationItems } from "../navigation";
-import { AiAssistantPage } from "../pages/AiAssistantPage";
+import { AssistantPage } from "../features/assistant/AssistantPage";
 import { DashboardPage } from "../pages/DashboardPage";
 import { InventoryPage } from "../pages/InventoryPage";
 import { ItemDetailPage } from "../pages/ItemDetailPage";
@@ -139,13 +139,14 @@ export function AppRoutes(): ReactElement {
               }
             />
             <Route
-              path="/ai"
+              path="/assistant"
               element={
-                <Guarded path="/ai">
-                  <AiAssistantPage />
+                <Guarded path="/assistant">
+                  <AssistantPage />
                 </Guarded>
               }
             />
+            <Route path="/ai" element={<Navigate to="/assistant" replace />} />
             <Route path="/jobs" element={<JobsPage />} />
             <Route path="/jobs/:jobId" element={<JobDetailPage />} />
             <Route

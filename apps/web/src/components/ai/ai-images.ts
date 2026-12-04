@@ -28,7 +28,7 @@ function load(file: File): Promise<HTMLImageElement> {
  */
 export async function prepareAiImage(file: File): Promise<AiImageInput> {
   if (!file.type.startsWith("image/")) {
-    throw new Error("Choose a photo of the delivery note.");
+    throw new Error("Choose a photo.");
   }
   const image = await load(file);
   const scale = Math.min(1, LONGEST_SIDE / Math.max(image.naturalWidth, image.naturalHeight));

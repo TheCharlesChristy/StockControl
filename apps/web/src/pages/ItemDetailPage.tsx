@@ -33,7 +33,6 @@ import { useCallback, useState, type ChangeEvent, type ReactElement } from "reac
 import { Link as RouterLink, useParams } from "react-router-dom";
 
 import { useApi, useResource } from "../api/ApiContext";
-import { ItemTidyPanel } from "../components/ai/ItemTidyPanel";
 import { useAuth } from "../auth/AuthContext";
 import { useCapability } from "../auth/useCapability";
 import { ApiError } from "../api/ApiClient";
@@ -431,11 +430,6 @@ export function ItemDetailPage(): ReactElement {
 
           <Stack spacing={3}>
             <ItemPhotoGallery item={data} canManage={canManageCatalogue} onChanged={item.reload} />
-            {canManageCatalogue && data.isActive && (
-              <Box className="no-print">
-                <ItemTidyPanel itemId={data.id} onApplied={item.reload} />
-              </Box>
-            )}
             {/*
              * Five figures that only make sense in relation to each other, so
              * each says what it counts. Every one carries the unit: a row where

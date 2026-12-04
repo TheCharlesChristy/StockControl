@@ -71,8 +71,8 @@ export function SubprocessorsPage(): ReactElement {
         <Rows
           rows={[
             [
-              "The AI provider the business has set up — AI buttons",
-              "Receives what an AI button sends: a photograph of stock, text somebody typed or stock figures, and never anybody's name. Nothing is sent unless the feature has been switched on for this installation and somebody presses the button, and the provider is named beside the button. If it is a United States company such as OpenAI, the transfer relies on the safeguards in its data processing terms. Do not photograph or type about people, and do not put customer details into an AI request.",
+              "The AI provider the business has set up — the Assistant page",
+              "Receives what the Assistant page sends: text somebody typed, a photograph they attached and the stock figures looked up to answer them, and never anybody's name. Nothing is sent unless the feature has been switched on for this installation and somebody presses Send, and the provider is named beside the message box. If it is a United States company such as OpenAI, the transfer relies on the safeguards in its data processing terms. Do not photograph or type about people, and do not put customer details into an AI request.",
             ],
             [
               "OpenAI — the ChatGPT assistant",

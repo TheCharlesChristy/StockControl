@@ -96,6 +96,7 @@ On the retention job:
 | ------------------------ | ------- | -------------------------------------------- |
 | `RETENTION_AUDIT_DAYS`   | `365`   | Assistant activity, grant history, map edits |
 | `RETENTION_CAPTURE_DAYS` | `90`    | Assisted capture session records             |
+| `RETENTION_CHAT_DAYS`    | `90`    | Assistant chats (what was said, not changes) |
 
 **Schedule a daily Railway cron service** from
 `/infra/railway/retain.railway.json` (`RUNTIME_TARGET=api`, cron schedule
