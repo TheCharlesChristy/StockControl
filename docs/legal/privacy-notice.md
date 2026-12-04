@@ -8,9 +8,17 @@ Written for staff, in the words they would use. Article 13 requires that a
 notice be concise, transparent, intelligible and in clear and plain language;
 that is a legal requirement, not a style preference.
 
-Two placeholders are filled in per installation, from
-`VITE_DATA_CONTROLLER_NAME` and `VITE_PRIVACY_CONTACT`. Until they are set,
-the page says plainly that nobody has been named.
+The controller's details are filled in per installation, from
+`VITE_DATA_CONTROLLER_NAME`, `VITE_PRIVACY_CONTACT`, `VITE_COMPANY_NUMBER`,
+`VITE_REGISTERED_OFFICE` and `VITE_ICO_REGISTRATION_NUMBER`. Until they are
+set, the page says plainly that nobody has been named, and a field nobody has
+supplied reads "Not yet recorded" rather than being invented.
+
+Sibling pages: [cookie policy](../../apps/web/src/pages/CookiePolicyPage.tsx),
+[terms of use](../../apps/web/src/pages/TermsPage.tsx),
+[sub-processors](../../apps/web/src/pages/SubprocessorsPage.tsx) and
+[accessibility](../../apps/web/src/pages/AccessibilityPage.tsx). Each is public
+and linked from the footer.
 
 ---
 
@@ -39,13 +47,21 @@ from your profile at any time.
 **When you sign in** — enough to keep you signed in and to stop somebody
 guessing their way into your account.
 
+**Your connection.** Like any website, the servers see the address of the
+device you connect from and the page you asked for. That is used to keep the
+service secure and to find faults. It is not used to look at what you
+personally are doing, and the hosting company keeps it only for the limited
+time its logs last.
+
 **What you do with stock.** Every time stock is received, issued, moved,
 adjusted, reserved or collected, StockControl records what moved, where, and
 that it was you. This is the part of the record that matters most, and the part
 you cannot switch off — it is how a business knows what it owns.
 
 **Requests and jobs** — stock you asked for, decisions you made on someone
-else's request, and the jobs you were assigned to.
+else's request, and the jobs you were assigned to. A job can carry a customer's
+name and address. That is the customer's information, so type only what the
+job needs.
 
 **Changes you make to a map** — who moved a location, and what it looked like
 beforehand.
@@ -53,7 +69,13 @@ beforehand.
 **Photographs you take to identify stock**, if your installation has assisted
 stock capture switched on. The photographs are deleted within 30 days of the
 session ending — usually straight away, always by then — and only the stock
-they produced stays.
+they produced stays. Photograph stock, not people.
+
+**What you send to an AI feature**, if your installation has AI switched on.
+Whatever the button you press says it sends — a photograph of stock, text you
+typed or stock figures — goes to the AI provider named beside the button, and
+the fact that you used it is recorded here. Do not put information about people
+in it.
 
 **Anything you ask an assistant to do**, if your installation is connected to
 ChatGPT. What you asked it to do is recorded here; what you typed into ChatGPT
@@ -68,7 +90,8 @@ because there is no way to give you access without them.
 
 None of it rests on you agreeing to it, so withdrawing agreement is not
 something you need to do. If you object to a particular use of it, say so and
-it has to be considered on its merits.
+it has to be considered on its merits. You cannot use StockControl without the
+account details and the stock record.
 
 StockControl is not used to score you, rank you, rate your productivity, or
 make any decision about you automatically.
@@ -97,24 +120,28 @@ issue tracker that anyone can read. Your name is not attached — a reference
 code is, so the team can come back to you. Do not put customer details in a
 report.
 
-**OpenAI**, only if your installation is connected to ChatGPT, and only what
-you ask it. Nothing is sent there unless somebody connects an account
-deliberately.
+**OpenAI**, only if your installation is connected to ChatGPT, and only what you
+ask it. Nothing is sent there unless somebody connects an account deliberately.
 
 **The AI provider**, only if your installation has AI switched on, and only
 when somebody presses an AI button. That sends the photographs, text or stock
 figures that button describes, and never anybody's name. Which provider it is
 shows beside the button.
 
+The full list, with where each one operates, is on the sub-processors page.
 Some of these are outside the UK and the EU. Where that is the case, the
-transfer relies on the safeguards those companies have in place for it.
+transfer relies on the safeguards those companies have in place for it: the UK
+and EU standard contractual clauses, or the data privacy framework where the
+company is certified under it. You can ask for a copy of the safeguards.
 
 ### Cookies
 
 StockControl sets one cookie, and only once you sign in. It is what keeps you
 signed in, it holds nothing but a random value, and it is deleted when you sign
-out. There is no tracking, no advertising and no analytics here, which is why
-there is no banner asking you to accept anything.
+out. If you use assisted stock capture it also keeps two reference numbers in
+your browser so a reload does not lose your place. There is no tracking, no
+advertising and no analytics here, which is why there is no banner asking you
+to accept anything. The cookie policy lists everything.
 
 ### What you can ask for
 
@@ -132,11 +159,22 @@ account stays with them.
 **To object, or to restrict how it is used.** Say so, and it has to be
 considered. You will get a reason either way.
 
-Requests are answered within one month. If you are not happy with the answer,
-you can complain to the Information Commissioner's Office at
+**Not to be decided about by a machine.** Nothing about you is decided
+automatically, so there is nothing to opt out of.
+
+Your profile page has a section that sets out each of these and how to ask. A
+request does not have to use any particular words and does not have to be in
+writing. Requests are answered within one month, and the time can be extended
+by up to two more for a complex request, in which case you will be told why
+before the first month is up.
+
+### If you are not happy
+
+Please tell us first if you can. A complaint is acknowledged within 30 days and
+you will be kept up to date until it is dealt with. You do not have to come to
+us first. You can complain straight to the Information Commissioner's Office at
 [ico.org.uk](https://ico.org.uk/make-a-complaint/), or to the data protection
-authority where you live. You can go to them directly — you do not have to come
-to us first.
+authority where you live, and you can ask a court to enforce your rights.
 
 ### If something goes wrong
 
@@ -147,7 +185,7 @@ trouble for raising it.
 
 ---
 
-_Last reviewed 23 August 2026._
+_Last reviewed 4 December 2026._
 
 ## A note on the cookie position
 
@@ -160,7 +198,12 @@ the user has explicitly requested. A session cookie that exists solely to keep
 somebody signed in is the textbook example of that exemption.
 
 StockControl sets exactly one cookie, on sign-in, holding a random session
-identifier. There is no analytics, no advertising, no embedded third-party
+identifier, and one local storage entry holding two random identifiers when
+assisted capture is in use, so a reload resumes a batch. Regulation 6 covers
+local storage as well as cookies, and the same exemption applies: it is needed
+for something the user asked for. Both are listed on the cookie policy page,
+and `apps/web/src/legal/browser-storage.test.ts` fails if anything else is
+stored in the browser. There is no analytics, no advertising, no embedded third-party
 content, and no third-party font host — the fonts are served by the
 application, which the Content Security Policy enforces rather than trusting.
 

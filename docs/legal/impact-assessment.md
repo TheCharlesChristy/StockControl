@@ -105,12 +105,36 @@ The four "was" rows are the findings this assessment was written alongside.
 They are recorded as they were, rather than tidied away, because a DPIA that
 shows only the finished state is not evidence of anything.
 
+## Photographs sent to an external AI provider
+
+Added 4 December 2026, alongside the move from self-hosted recognition to an
+external AI provider the business configures. This changes the assisted capture
+risk above: a photograph used to stay on services the installation ran, and now
+leaves it, for a processor in another jurisdiction.
+
+What does not change: the purpose (identify stock), the basis, and the fact that
+nothing is decided about a person. What does:
+
+| Risk                                                              | Likelihood | Impact | What reduces it                                                                                                                                                                                                                                      |
+| ----------------------------------------------------------------- | ---------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A photograph shows a colleague, customer, vehicle plate or house  | Medium     | Medium | Staff are told to photograph stock, not people. Images should be resized and stripped of metadata before sending (to be confirmed for every button that sends one). The provider keeps nothing under zero data retention, or up to 30 days otherwise |
+| Data is used to train the provider's models                       | Low        | High   | API data is not used for training by default; the project is configured not to opt in                                                                                                                                                                |
+| Spend or data leaves the installation without anybody choosing it | Low        | Medium | Every call is started by a button press. No background, timed or automatic-retry calls. Usage is logged with no content                                                                                                                              |
+| Transfer to a country without UK or EU adequacy                   | Medium     | Medium | European data residency on a new API project where eligible; otherwise the standard clauses with the UK addendum, or the Data Privacy Framework                                                                                                      |
+| Staff cannot tell what was sent                                   | Medium     | Low    | The sub-processor page and the notice name the provider and what it receives. The usage log is in each person's export                                                                                                                               |
+
+The rules that keep these true are in [AI features](./ai-features.md). Breaking
+one means redoing this section first.
+
 ## The EU AI Act
 
 Assisted stock capture, delivery-note reading and the other AI buttons use a
 third-party AI model to suggest which catalogue item a photograph shows, or what
 a piece of text means for the stock. Where the integration is enabled, the business is a
 **deployer** of an AI system.
+
+Whether the Act applies to a UK-only deployer is covered in [AI
+features](./ai-features.md#the-eu-ai-act); the position below holds either way.
 
 **Classification: minimal risk.** It recognises objects on a shelf. It is not
 listed in Annex III, it makes no decision about a person, it does not infer
@@ -120,12 +144,14 @@ engaged and the high-risk obligations in Chapter III do not apply.
 
 Two things still do:
 
-- **Article 4, AI literacy**, in force since 2 February 2025. Deployers must
-  take measures to ensure staff using an AI system understand it well enough to
-  use it sensibly. In practice: tell people the suggestions are guesses, that
+- **Article 4, AI literacy**, in force since 2 February 2025 and softened by
+  the 2026 omnibus to a duty to take measures that _support_ staff
+  understanding. Deployers should still help staff use an AI system sensibly. In practice: tell people the suggestions are guesses, that
   confidence is shown as a band rather than a number precisely so it is not
   read as certainty, and that they are expected to check before confirming.
   The [user guide](../user-guide/add-stock.md) is where that belongs.
+- **Article 50, transparency**, from 2 August 2026. AI output is labelled as
+  AI where a person sees it, and nothing presents itself as a person.
 - **Not misrepresenting it.** The product already refuses to show a fusion
   score as a probability to a person, which is the right instinct and worth
   keeping.

@@ -14,6 +14,7 @@ import { useAuth } from "../auth/AuthContext";
 import { CHANGE_PASSWORD_PATH } from "../auth/RouteGuards";
 import { PageHeader } from "../components/DataStates";
 import { ImagePreview } from "../components/ImagePreview";
+import { YourRights } from "../legal/YourRights";
 import { readImageFile } from "../components/photo-files";
 
 function initials(displayName: string): string {
@@ -221,6 +222,8 @@ export function ProfilePage(): ReactElement {
             Download my information
           </Button>
         </Stack>
+        <Divider sx={{ my: 3 }} />
+        <YourRights username={user.username} />
       </Paper>
     </Box>
   );

@@ -2,7 +2,13 @@ import { useEffect, useRef, type ReactElement } from "react";
 import { useLocation } from "react-router-dom";
 import { CHANGE_PASSWORD_PATH } from "../auth/RouteGuards";
 import { navigationItems } from "../navigation";
-import { PRIVACY_PATH } from "./paths";
+import {
+  ACCESSIBILITY_PATH,
+  COOKIES_PATH,
+  PRIVACY_PATH,
+  SUBPROCESSORS_PATH,
+  TERMS_PATH,
+} from "./paths";
 
 const fixedRouteTitles: Readonly<Record<string, string>> = {
   "/sign-in": "Sign in",
@@ -11,6 +17,10 @@ const fixedRouteTitles: Readonly<Record<string, string>> = {
   "/profile": "Profile",
   [CHANGE_PASSWORD_PATH]: "Change password",
   [PRIVACY_PATH]: "Privacy notice",
+  [COOKIES_PATH]: "Cookie policy",
+  [TERMS_PATH]: "Terms of use",
+  [SUBPROCESSORS_PATH]: "Sub-processors",
+  [ACCESSIBILITY_PATH]: "Accessibility",
 };
 
 /*

@@ -15,7 +15,6 @@ import {
   ListItemIcon,
   ListItemText,
   ListSubheader,
-  Link as MuiLink,
   Stack,
   Toolbar,
   Tooltip,
@@ -26,7 +25,6 @@ import { useTheme } from "@mui/material/styles";
 import { useCallback, useState, type ReactElement } from "react";
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 
-import { PRIVACY_PATH } from "../app/paths";
 import { useApi, useResource } from "../api/ApiContext";
 import { useAuth } from "../auth/AuthContext";
 import { Brand } from "../components/Brand";
@@ -35,6 +33,7 @@ import { ImagePreview } from "../components/ImagePreview";
 import { PageHelp } from "../components/PageHelp";
 import { ReportIssueDialog } from "../components/ReportIssueDialog";
 import { ScanFab } from "../components/ScanFab";
+import { LegalLinks } from "../legal/LegalLinks";
 import { navigationForUser, navigationItems } from "../navigation";
 
 const drawerWidth = 272;
@@ -410,11 +409,7 @@ export function AppShell(): ReactElement | null {
           */}
           {!isLocationWorkspace && (
             <Box component="footer" sx={{ mt: 6, pt: 2, borderTop: 1, borderColor: "divider" }}>
-              <Typography variant="caption" color="text.secondary">
-                <MuiLink component={RouterLink} to={PRIVACY_PATH} color="inherit">
-                  How your information is used
-                </MuiLink>
-              </Typography>
+              <LegalLinks />
             </Box>
           )}
         </Box>
