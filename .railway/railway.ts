@@ -52,12 +52,14 @@ export default defineRailway((ctx, project) => {
 
   const media = bucket("media", { region: "ams" });
 
-  // Volume sizes are what each environment has today. Railway can grow a volume
-  // in place but treats shrinking one as destructive, so never "tidy" these down.
-  const postgresDatabase = postgres("Postgres", {
-    region: REGION,
-    volume: { region: REGION, sizeMB: production ? 500 : 5000 },
-  });
+  // The data volume is deliberately not declared. The `volume` option arrived in
+  // railway SDK 3.20.2, but Railway CLI 5.77.1 (the newest at the time) rejects
+  // it with `Unknown field "volume"`, so the SDK is pinned to 3.20.1. The volume
+  // is production 500 MB, staging 5000 MB. Railway can grow one in place but
+  // treats shrinking one as destructive: if a plan ever shows the Postgres
+  // volume being resized or deleted, stop. Declare the size here once a CLI
+  // release accepts it, and move the SDK pin up with it.
+  const postgresDatabase = postgres("Postgres", { region: REGION });
 
   const source = github(REPOSITORY, {
     branch: production ? "main" : "develop",

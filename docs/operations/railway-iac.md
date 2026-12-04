@@ -37,7 +37,16 @@ and is never read by Railway.
 2. Check the three values this change guessed, all in one place in the file:
    `AI_API_URL` (OpenAI's documented base URL), `AI_MONTHLY_BUDGET_USD` (`20`;
    with no value there is no cap), and the legal `VITE_*` values.
-3. Install the Railway CLI (a current release, since `railway config` is new) and `railway login`.
+3. Install the newest Railway CLI and `railway login`. `railway config` is new, so
+   `railway --version` should say 5.77.1 or later. If `npm i -g @railway/cli@latest`
+   warns that the install script was blocked, rerun it as
+   `npm i -g @railway/cli@latest --allow-scripts=@railway/cli`; the script is what
+   downloads the program itself. `railway upgrade` also works.
+
+   The `railway` package in `package.json` (the SDK that types this file) is
+   pinned to the release that matches the CLI. A newer SDK can emit fields an
+   older CLI rejects (3.20.2's Postgres `volume` did, as `Unknown field "volume"`),
+   so raise the pin only when the CLI supports it.
 
 ## Adopting the existing project
 
