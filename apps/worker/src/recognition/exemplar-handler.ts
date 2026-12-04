@@ -9,6 +9,7 @@ import type { STOCKCONTROL_SCHEMA, StockControlDatabase } from "@stockcontrol/pl
 import { RecognitionCoreClient, type CoreCropBox, type CoreImageQuality } from "./core-client";
 import type { ImageStorage } from "./image-storage";
 import type { RecognitionPipelineConfiguration } from "./recognition-configuration";
+import { waitUntilServiceReady } from "./service-wake";
 
 /*
  * The "BuildExemplars" job handler, specification section 9.1's
@@ -107,6 +108,19 @@ export const createExemplarHandler = (
       .where("embedding", "is not", null)
       .orderBy("ordinal")
       .execute();
+
+    const wake = await waitUntilServiceReady(`${configuration.recognitionCoreUrl}/health/ready`, {
+      budgetMilliseconds: configuration.recognitionServiceWakeMilliseconds,
+    });
+    if (!wake.ready) {
+      logger.log({
+        event: "recognition.service_wake",
+        service: "recognition-core",
+        ready: false,
+        attempts: wake.attempts,
+        waitedMilliseconds: wake.waitedMilliseconds,
+      });
+    }
 
     const client = new RecognitionCoreClient({
       baseUrl: configuration.recognitionCoreUrl,

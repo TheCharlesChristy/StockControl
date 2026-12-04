@@ -191,6 +191,7 @@ describe.sequential("recognition handler", () => {
         recognitionFusionApiKey: undefined,
         recognitionFusionTimeoutMilliseconds: 1_000,
         recognitionFusionConcurrency: 2,
+        recognitionServiceWakeMilliseconds: 1_000,
         braveSearchApiKey: undefined,
         webFetchTimeoutMilliseconds: 1_000,
         visualIndexEmbeddingModel: "unset",

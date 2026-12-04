@@ -24,6 +24,8 @@ export interface RecognitionPipelineConfiguration {
   readonly recognitionFusionApiKey: string | undefined;
   readonly recognitionFusionTimeoutMilliseconds: number;
   readonly recognitionFusionConcurrency: number;
+  /** How long to wait for a sleeping model service to wake before calling it. */
+  readonly recognitionServiceWakeMilliseconds: number;
   readonly braveSearchApiKey: string | undefined;
   readonly webFetchTimeoutMilliseconds: number;
   readonly visualIndexEmbeddingModel: string;
@@ -57,6 +59,11 @@ export const loadRecognitionPipelineConfiguration = (
     environment,
     "RECOGNITION_FUSION_CONCURRENCY",
     2,
+  ),
+  recognitionServiceWakeMilliseconds: readPositiveInteger(
+    environment,
+    "RECOGNITION_SERVICE_WAKE_MS",
+    60_000,
   ),
   braveSearchApiKey: trimmedOrUndefined(environment.BRAVE_SEARCH_API_KEY),
   webFetchTimeoutMilliseconds: readPositiveInteger(environment, "WEB_FETCH_TIMEOUT_MS", 5_000),
