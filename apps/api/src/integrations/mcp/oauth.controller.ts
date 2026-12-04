@@ -127,7 +127,7 @@ const loginHandoffDocument = (signInUrl: string): string => `<!doctype html>
       <section class="card" aria-labelledby="sign-in-title">
         <div class="brand">StockControl</div>
         <h1 id="sign-in-title">Sign in to continue</h1>
-        <p>Sign in to StockControl to approve the secure ChatGPT connection. Your requested permissions will be shown after sign-in.</p>
+        <p>Sign in to StockControl to review the permissions requested by your assistant.</p>
         <a href="${signInUrl}" target="_top">Continue to StockControl sign in</a>
         <p class="note">The connection request is kept pending for a short time and can only be used once.</p>
       </section>
@@ -154,7 +154,7 @@ const consentDocument = (
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="referrer" content="no-referrer">
-    <title>Connect StockControl to ChatGPT</title>
+    <title>Connect your assistant to StockControl</title>
     <style>
       :root { color-scheme: light; font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
       * { box-sizing: border-box; }
@@ -182,13 +182,13 @@ const consentDocument = (
       <section class="card" aria-labelledby="connection-title">
         <div class="brand"><span class="mark" aria-hidden="true">S</span><span>StockControl</span></div>
         <p class="eyebrow">Secure connection</p>
-        <h1 id="connection-title">Connect to ChatGPT</h1>
-        <p>Allow ChatGPT to use StockControl tools with the permissions below. Your current StockControl role still controls what it can access.</p>
+        <h1 id="connection-title">Connect your assistant</h1>
+        <p>Allow your assistant to use StockControl tools with the permissions below. Your current StockControl role still controls what it can access.</p>
         <section class="permissions" aria-labelledby="permissions-title">
-          <h2 id="permissions-title">ChatGPT will be able to:</h2>
+          <h2 id="permissions-title">Your assistant will be able to</h2>
           <ul>${permissions}</ul>
         </section>
-        <!-- Top-level navigation is required when ChatGPT renders this page in a sandboxed frame. -->
+        <!-- Top-level navigation is required when the assistant renders this page in a sandboxed frame. -->
         <form method="post" action="${action}" target="_top">
           <input type="hidden" name="request_id" value="${encodedRequestId}">
           <div style="display:grid;gap:10px">
