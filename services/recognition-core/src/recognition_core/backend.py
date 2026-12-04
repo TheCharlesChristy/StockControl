@@ -86,6 +86,14 @@ def return_freed_memory_to_the_system() -> None:
         ctypes.CDLL("libc.so.6").malloc_trim(0)
 
 
+# After a reload fails, every stage of every photograph would otherwise try
+# the whole load again: up to ten attempts in a five-photo request, each one
+# allocating under the memory pressure that made the first attempt fail, and
+# together long enough to run past the worker's request timeout and lose the
+# barcode results too. Short enough that the next capture session retries.
+_RELOAD_RETRY_SECONDS = 30.0
+
+
 class OnDemandModels:
     """Holds the ONNX sessions only while the service is in use.
 
@@ -115,6 +123,7 @@ class OnDemandModels:
         self._lock = threading.Lock()
         self._in_flight = 0
         self._last_used = clock()
+        self._load_failed_at: float | None = None
         self.ocr: OcrBackend = _OnDemandOcr(self)
         self.embedding: EmbeddingBackend = _OnDemandEmbedding(self)
 
@@ -127,6 +136,13 @@ class OnDemandModels:
         with self._lock:
             loaded = self._loaded
             if loaded is None:
+                if (
+                    self._load_failed_at is not None
+                    and self._clock() - self._load_failed_at < _RELOAD_RETRY_SECONDS
+                ):
+                    raise ModelUnavailableError(
+                        "recognition.models_unavailable", "The recognition models could not load."
+                    )
                 try:
                     loaded = self._load()
                 except Exception as error:  # noqa: BLE001
@@ -134,9 +150,11 @@ class OnDemandModels:
                     # onnxruntime exception hierarchy. Startup already proved
                     # these files load, so this is a transient failure such as
                     # memory pressure: the stage degrades, the service stays up.
+                    self._load_failed_at = self._clock()
                     raise ModelUnavailableError(
                         "recognition.models_unavailable", "The recognition models could not load."
                     ) from error
+                self._load_failed_at = None
                 self._loaded = loaded
             self._in_flight += 1
         try:

@@ -160,4 +160,33 @@ def test_a_failed_reload_degrades_the_stage_instead_of_failing_the_request() -> 
         models.ocr.recognise_text(_PIXELS)
 
     loader.fail = False
+    clock.now += 30
     assert models.embedding.embed_image(_PIXELS).vector == [1.0]
+
+
+# A reload that failed under memory pressure used to be retried by every stage
+# of every photograph, which could run a five-photo request past the worker's
+# timeout and lose the barcode results along with it.
+def test_a_failed_reload_is_not_retried_for_every_photograph() -> None:
+    loader, clock = _Loader(), _FakeClock()
+    released: list[bool] = []
+    models = _models(loader, clock, released)
+    clock.now += 120
+    models.unload_if_idle()
+    loader.fail = True
+    loads_before = loader.loads
+
+    for _ in range(5):
+        with pytest.raises(ModelUnavailableError):
+            models.ocr.recognise_text(_PIXELS)
+        with pytest.raises(ModelUnavailableError):
+            models.embedding.embed_image(_PIXELS)
+
+    assert loader.loads == loads_before + 1
+
+    loader.fail = False
+    clock.now += 29
+    with pytest.raises(ModelUnavailableError):
+        models.ocr.recognise_text(_PIXELS)
+    clock.now += 1
+    assert [line.text for line in models.ocr.recognise_text(_PIXELS)] == ["SKU-1"]
