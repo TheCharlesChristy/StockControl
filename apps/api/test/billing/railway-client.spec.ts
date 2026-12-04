@@ -300,7 +300,7 @@ describe("reading usage from Railway", () => {
     expect(fallback?.variables["start"]).toBe("2026-12-01T00:00:00Z");
   });
 
-  it("reads a month in batches so no single request carries 31 aliased queries", async () => {
+  it("reads a month in small batches, so no single request carries 31 aliased queries", async () => {
     const month = Array.from({ length: 31 }, (_, index) => {
       const date = new Date(Date.UTC(2026, 10, 4 + index));
       return date.toISOString().slice(0, 10);
@@ -310,11 +310,117 @@ describe("reading usage from Railway", () => {
     const data = await new RailwayClient(configuration, fetch).load(month, now);
 
     const usageCalls = base.bodies.filter((body) => body.query.includes("BillingUsage"));
-    expect(usageCalls).toHaveLength(4);
+    expect(usageCalls).toHaveLength(8);
     for (const call of usageCalls) {
-      expect(call.query.match(/\bd\d+: usage/gu)?.length ?? 0).toBeLessThanOrEqual(8);
+      expect(call.query.match(/\bd\d+: usage/gu)?.length ?? 0).toBeLessThanOrEqual(4);
     }
     expect(data.days.map((day) => day.date)).toEqual(month);
+  });
+
+  // Staging: "Too many usage queries are running at once. Please retry in 120
+  // seconds. Limit: 16 concurrent usage queries per client." Railway counts each
+  // aliased usage field, and the page had 33 of them in flight together.
+  it("never has more than ten usage queries in flight, however long the window", async () => {
+    const month = Array.from({ length: 31 }, (_, index) => {
+      const date = new Date(Date.UTC(2026, 10, 4 + index));
+      return date.toISOString().slice(0, 10);
+    });
+    let inFlight = 0;
+    let peak = 0;
+    const base = routed({});
+    const fetch: FetchFunction = async (url, init) => {
+      const { query } = JSON.parse(init.body as string) as { query: string };
+      const fields = query.match(/\busage\(/gu)?.length ?? 0;
+      inFlight += fields;
+      peak = Math.max(peak, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      inFlight -= fields;
+      return base.fetch(url, init);
+    };
+
+    const data = await new RailwayClient(configuration, fetch).load(month, now);
+
+    expect(peak).toBeGreaterThan(0);
+    expect(peak).toBeLessThanOrEqual(10);
+    expect(data.days).toHaveLength(31);
+    expect(data.degraded).toEqual([]);
+  });
+
+  it("stops waiting for a turn when the overall deadline passes", async () => {
+    const month = Array.from({ length: 31 }, (_, index) => {
+      const date = new Date(Date.UTC(2026, 10, 4 + index));
+      return date.toISOString().slice(0, 10);
+    });
+    const base = routed({});
+    const controller = new AbortController();
+    let held = 0;
+    const fetch: FetchFunction = (url, init) => {
+      if (!(JSON.parse(init.body as string) as { query: string }).query.includes("BillingUsage")) {
+        return base.fetch(url, init);
+      }
+      held += 1;
+      return new Promise<Response>((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => {
+          reject(new DOMException("aborted", "AbortError"));
+        });
+      });
+    };
+
+    const loading = new RailwayClient(configuration, fetch).load(month, now, controller.signal);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    controller.abort();
+
+    await expect(loading).rejects.toBeInstanceOf(RailwayRequestError);
+    // Two batches had their turn; the rest never sent anything.
+    expect(held).toBe(2);
+  });
+
+  it("reads Railway's concurrency refusal as a rate limit and keeps how long to wait", async () => {
+    const { fetch } = routed({
+      usage: () =>
+        new Response(
+          JSON.stringify({
+            errors: [
+              {
+                message:
+                  "Too many usage queries are running at once. Please retry in 120 seconds. Limit: 16 concurrent usage queries per client.",
+                extensions: { code: "BAD_USER_INPUT" },
+                traceId: "trace-1",
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+    });
+
+    const failure = (await new RailwayClient(configuration, fetch)
+      .load(days, now)
+      .catch((error: unknown) => error)) as RailwayRequestError;
+
+    expect(failure).toMatchObject({
+      kind: "rate-limited",
+      step: "usage",
+      errorCode: "BAD_USER_INPUT",
+      retryAfterSeconds: 120,
+    });
+    expect(failure.providerMessage).toContain("Too many usage queries");
+  });
+
+  it("keeps a Retry-After header from an HTTP 429, within sane bounds", async () => {
+    const respond = (retryAfter: string) => () =>
+      new Response("{}", { status: 429, headers: { "retry-after": retryAfter } });
+    const wait = async (retryAfter: string): Promise<number | undefined> => {
+      const { fetch } = routed({ project: respond(retryAfter) });
+      const failure = (await new RailwayClient(configuration, fetch)
+        .load(days, now)
+        .catch((error: unknown) => error)) as RailwayRequestError;
+      return failure.retryAfterSeconds;
+    };
+
+    expect(await wait("30")).toBe(30);
+    expect(await wait("100000")).toBe(900);
+    expect(await wait("Wed, 21 Oct 2026 07:28:00 GMT")).toBeUndefined();
+    expect(await wait("0")).toBeUndefined();
   });
 
   // Railway's documented error object is { message, extensions: { code },
@@ -393,15 +499,17 @@ describe("reading usage from Railway", () => {
       return { fetch, peak: () => peak, order: () => order };
     }
 
-    it("reads the month in about three round trips instead of eight", async () => {
+    it("reads the month in a handful of round trips, not one request after another", async () => {
       const latency = 60;
       const { fetch } = slow(latency);
       const started = Date.now();
       await new RailwayClient(configuration, fetch).load(month, now);
       const elapsed = Date.now() - started;
 
-      // Eight in a row would be 480ms; three stages is 180ms. Allow for timers.
-      expect(elapsed).toBeLessThan(latency * 5);
+      // One after another would be twelve round trips (720ms). The project, then
+      // four waves of day batches two at a time (the concurrency gate), with the
+      // customer, period and estimate fitting in alongside, is about five.
+      expect(elapsed).toBeLessThan(latency * 8);
     });
 
     it("keeps within six requests at a time, well inside Railway's per-second limit", async () => {
@@ -442,25 +550,19 @@ describe("reading usage from Railway", () => {
     });
 
     it("calls off the other requests when the days cannot be read", async () => {
-      const aborted: string[] = [];
+      const sent: string[] = [];
       const base = routed({ usage: () => new Response("{}", { status: 429 }) });
       const fetch: FetchFunction = (url, init) => {
-        const query = JSON.parse(init.body as string).query as string;
-        if (query.includes("BillingEstimate")) {
-          return new Promise<Response>((_resolve, reject) => {
-            init.signal?.addEventListener("abort", () => {
-              aborted.push("estimate");
-              reject(new DOMException("aborted", "AbortError"));
-            });
-          });
-        }
+        sent.push(/query (\w+)/u.exec(JSON.parse(init.body as string).query as string)?.[1] ?? "?");
         return base.fetch(url, init);
       };
 
       await expect(new RailwayClient(configuration, fetch).load(month, now)).rejects.toMatchObject({
         kind: "rate-limited",
       });
-      expect(aborted).toEqual(["estimate"]);
+      // The estimate was queued behind the day batches, and was dropped from the
+      // queue when they failed rather than sent to a service that is saying no.
+      expect(sent).not.toContain("BillingEstimate");
     });
 
     it("reports a request that ran out of time as timed out, not as a broken network", async () => {

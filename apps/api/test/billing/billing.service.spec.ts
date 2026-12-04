@@ -62,7 +62,80 @@ const service = (
   now: () => Date = clock(),
 ): BillingService => new BillingService(config, railway, ai, noLogging, now);
 
+const steppedClock = (): { now: () => Date; advance: (milliseconds: number) => void } => {
+  let at = Date.parse("2026-12-04T12:00:00.000Z");
+  return {
+    now: () => new Date(at),
+    advance: (milliseconds) => {
+      at += milliseconds;
+    },
+  };
+};
+
 const never = (): Promise<never> => new Promise<never>(() => undefined);
+
+const concurrencyRefusal = (): RailwayRequestError =>
+  new RailwayRequestError(
+    "rate-limited",
+    "usage",
+    "Too many usage queries are running at once. Please retry in 120 seconds.",
+    "BAD_USER_INPUT",
+    200,
+    "trace-2",
+    120,
+  );
+
+describe("when Railway says to wait", () => {
+  it("tells the person how long, in plain words", async () => {
+    const response = await service(
+      { load: () => Promise.reject(concurrencyRefusal()) },
+      { rows: () => Promise.resolve([]) },
+    ).railway(false);
+
+    const reason = response.railway.state === "unavailable" ? response.railway.reason : "";
+    expect(reason).toContain("asked us to wait about 2 minutes");
+    expect(reason).toContain("AI figures are not affected");
+  });
+
+  // Asking again while Railway is saying "too many queries" only makes it say
+  // so again, and a page that polls would do that every few seconds.
+  it("does not ask Railway again until the wait is over, however often the page is opened", async () => {
+    const clock = steppedClock();
+    const load = vi.fn(() => Promise.reject(concurrencyRefusal()));
+    const costs = service({ load }, { rows: () => Promise.resolve([]) }, configuration, clock.now);
+
+    await costs.railway(false);
+    clock.advance(30_000);
+    const second = await costs.railway(false);
+    clock.advance(30_000);
+    const refreshed = await costs.railway(true);
+
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(second.railway.state).toBe("unavailable");
+    expect(refreshed.refreshDeclined).toBe(true);
+
+    clock.advance(61_000);
+    await costs.railway(false);
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps showing the last good figures during the wait", async () => {
+    const clock = steppedClock();
+    const load = vi
+      .fn<() => Promise<RailwayRawData>>()
+      .mockResolvedValueOnce(usageRaw())
+      .mockRejectedValue(concurrencyRefusal());
+    const costs = service({ load }, { rows: () => Promise.resolve([]) }, configuration, clock.now);
+
+    await costs.railway(false);
+    clock.advance(11 * 60_000);
+    await costs.railway(true);
+    const during = await costs.railway(false);
+
+    expect(during.railway.state).toBe("ready");
+    expect(load).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe("the AI half of the costs page", () => {
   it("reports AI spend from the ledger", async () => {
