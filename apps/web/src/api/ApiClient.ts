@@ -53,7 +53,8 @@ import type {
   McpActivityListResponse,
   McpActivityQuery,
   McpConnectionListResponse,
-  BillingOverviewResponse,
+  BillingAiResponse,
+  BillingRailwayResponse,
 } from "@stockcontrol/contracts";
 
 /**
@@ -628,11 +629,13 @@ export class ApiClient {
     });
   }
 
-  public getBillingOverview(
-    refresh = false,
-    signal?: AbortSignal,
-  ): Promise<BillingOverviewResponse> {
-    return this.send("GET", "/billing", {
+  /** From our own ledger, so it answers quickly; hosting is a separate request. */
+  public getBillingAi(signal?: AbortSignal): Promise<BillingAiResponse> {
+    return this.send("GET", "/billing/ai", { ...(signal === undefined ? {} : { signal }) });
+  }
+
+  public getBillingRailway(refresh = false, signal?: AbortSignal): Promise<BillingRailwayResponse> {
+    return this.send("GET", "/billing/railway", {
       ...(refresh ? { query: { refresh: "true" } } : {}),
       ...(signal === undefined ? {} : { signal }),
     });
