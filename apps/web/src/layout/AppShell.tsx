@@ -111,7 +111,8 @@ export function AppShell(): ReactElement | null {
   const secondaryNavigation = roleNavigation.filter(
     (item) => !primaryNavigationPaths.has(item.path),
   );
-  const isLocationWorkspace = location.pathname === "/locations";
+  const isLocationWorkspace =
+    location.pathname === "/locations" || location.pathname === "/assistant";
   /*
    * The capture page opens the same scan sheet from inside its own batch, so a
    * floating button that opened a second, batch-less one would be the same

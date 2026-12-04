@@ -17,7 +17,7 @@ import { createApiApplication } from "../src/bootstrap";
 
 /*
  * No AI_* variable is set for this file, which is the state of every existing
- * installation when it deploys this change: the routes exist, the buttons are
+ * installation when it deploys this change: the routes exist, they are
  * guarded, and nothing can reach a provider because there is none.
  */
 describe("AI routes with no provider configured", () => {
@@ -70,16 +70,17 @@ describe("AI routes with no provider configured", () => {
     await migrator.destroy();
   });
 
-  const post = (
+  const assistant = (
     role: "Office" | "Engineer",
+    method: "GET" | "POST",
     url: string,
-    payload: unknown = {},
+    payload?: object,
   ): ReturnType<NestFastifyApplication["inject"]> =>
     app.inject({
-      method: "POST",
-      url: `/api/v1/ai/${url}`,
+      method,
+      url: `/api/v1/assistant/${url}`,
       headers: { cookie: cookies[role] },
-      payload: payload as object,
+      ...(payload === undefined ? {} : { payload }),
     });
 
   it("says AI is off, without calling anybody", async () => {
@@ -93,52 +94,48 @@ describe("AI routes with no provider configured", () => {
     expect(response.json()).toMatchObject({ enabled: false, model: null, monthlyLimitUsd: null });
   });
 
-  it.each([
-    ["reorder", {}],
-    ["duplicates", {}],
-    ["ask", { question: "How many 15mm elbows do we have?" }],
-    ["job-parts", { description: "Replace a combi boiler" }],
-    ["delivery-note", { images: [] }],
-    [`items/${randomUUID()}/suggestion`, {}],
-  ])("answers %s with a plain failure that names the missing setup", async (url, payload) => {
-    const response = await post("Office", url, payload);
+  it("answers a message with a plain failure that names the missing setup", async () => {
+    const response = await assistant("Office", "POST", "messages", {
+      text: "What is in the inventory?",
+    });
 
-    expect(response.statusCode).toBe(
-      url === "delivery-note" ? 422 : url.startsWith("items/") ? 404 : 503,
-    );
-    if (response.statusCode === 503) {
-      expect(response.json()).toMatchObject({ code: "ai.not_configured" });
-    }
+    // The stream is already open by the time the gateway refuses, so the
+    // refusal arrives as its terminal event rather than as a status code.
+    expect(response.body).toContain('"type":"error"');
+    expect(response.body).toContain("ai.not_configured");
+    expect(response.body).not.toContain('"type":"done"');
   });
 
-  // Every press costs the business money, and an Engineer cannot see what.
-  it.each(["reorder", "duplicates", "ask", "job-parts", "delivery-note", "items/x/suggestion"])(
-    "refuses an Engineer on %s",
-    async (url) => {
-      expect((await post("Engineer", url, { question: "q", description: "d" })).statusCode).toBe(
-        403,
-      );
-    },
-  );
+  it("still lets a person read their saved chats when AI is off", async () => {
+    const response = await assistant("Office", "GET", "conversations");
 
-  it("refuses an Engineer the status too", async () => {
-    const response = await app.inject({
+    expect(response.statusCode).toBe(200);
+  });
+
+  // Every message costs the business money, and an Engineer cannot see what.
+  it("refuses an Engineer the status, the chats and sending", async () => {
+    const status = await app.inject({
       method: "GET",
       url: "/api/v1/ai/status",
       headers: { cookie: cookies.Engineer },
     });
-    expect(response.statusCode).toBe(403);
+    expect(status.statusCode).toBe(403);
+    expect((await assistant("Engineer", "GET", "conversations")).statusCode).toBe(403);
+    expect((await assistant("Engineer", "POST", "messages", { text: "hello" })).statusCode).toBe(
+      403,
+    );
   });
 
-  // A GET that could start a paid call would be reachable by a link preview or
-  // a prefetching browser.
+  // The buttons the chat replaced were POST-only routes; their paths must not
+  // linger as something a link preview or a prefetching browser could hit.
   it.each(["reorder", "ask", "duplicates", "job-parts", "delivery-note"])(
-    "has no GET for %s, so loading a page cannot start one",
+    "no longer has the old %s route",
     async (url) => {
       const response = await app.inject({
-        method: "GET",
+        method: "POST",
         url: `/api/v1/ai/${url}`,
         headers: { cookie: cookies.Office },
+        payload: {},
       });
       expect(response.statusCode).toBe(404);
     },

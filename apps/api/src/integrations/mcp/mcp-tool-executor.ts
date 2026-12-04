@@ -4,20 +4,16 @@ import {
   capabilitiesForRole,
   roleHasCapability,
   idempotencyConflict,
-  resourceUnavailable,
-  type DashboardResponse,
-  type ImageUploadRequest,
 } from "@stockcontrol/contracts";
 import { ApplicationFailureException } from "@stockcontrol/platform";
 import type { FastifyRequest } from "fastify";
 
 import type { CatalogueService } from "../../inventory/catalogue.service";
-import { requireQuantity, type StockService } from "../../inventory/stock.service";
+import type { StockService } from "../../inventory/stock.service";
 import type { DashboardService } from "../../dashboard/dashboard.service";
 import type { JobsService } from "../../jobs/jobs.service";
 import type { LocationsService } from "../../locations/locations.service";
 import type { PhotosService } from "../../media/photos.service";
-import { listOpenReservations } from "../../persistence/read-models";
 import type { StockRequestsService } from "../../requests/requests.service";
 import type { UsersService } from "../../users/users.service";
 import type { CorrelationContext, StructuredLogger } from "@stockcontrol/platform";
@@ -79,17 +75,7 @@ const record = (value: unknown): Readonly<Record<string, unknown>> =>
     : {};
 
 const asString = (value: unknown): string => value as string;
-const asOptionalString = (value: unknown): string | undefined => value as string | undefined;
 const asNumber = (value: unknown): number => value as number;
-
-/** `undefined` leaves a field alone; `null` clears it. */
-const optionalField = <T>(
-  input: Readonly<Record<string, unknown>>,
-  field: string,
-): Readonly<Record<string, T>> =>
-  Object.prototype.hasOwnProperty.call(input, field) && input[field] !== undefined
-    ? ({ [field]: input[field] } as Readonly<Record<string, T>>)
-    : {};
 
 export class McpToolExecutor {
   private readonly activeCalls = new Set<string>();

@@ -69,9 +69,10 @@ export const navigationItems: readonly NavigationItem[] = [
     requiresFeature: "stockCapture",
   },
   {
-    path: "/ai",
-    label: "AI tools",
-    description: "Ask about your stock, read a delivery note and get reorder suggestions.",
+    path: "/assistant",
+    label: "Assistant",
+    description:
+      "Chat with StockControl: ask about your stock, send a photo, or ask it to make a change.",
     roles: ["Office", "Admin"],
     icon: AutoAwesomeRounded,
   },

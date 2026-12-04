@@ -394,6 +394,31 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
     );
   }
 
+  if (path === "/assistant") {
+    return content(
+      "Assistant",
+      "Ask about your stock in your own words, and ask for changes that you then confirm.",
+      [
+        guidedStep(
+          "Ask like you would ask a colleague",
+          "Type a question such as “What are we running low on?”. Suggestions only fill in the message box. Nothing goes to the AI until you press Send, and the page says which provider it goes to.",
+        ),
+        guidedStep(
+          "Check what it looked up",
+          "Under each answer you can see the lookups it made. Looking things up is free; the cost of the answer is shown beneath it.",
+        ),
+        guidedStep(
+          "Nothing changes until you confirm",
+          "If you ask for a change, it appears as a Proposed change card with real names and quantities. Press Confirm to make it, or Cancel. It lapses after 15 minutes.",
+        ),
+        guidedStep(
+          "Your chats are private",
+          "Old chats are listed on the left. Only you can see them, you can delete one at any time, and they are removed after 90 days.",
+        ),
+      ],
+    );
+  }
+
   if (path === "/billing") {
     return content(
       "Costs",

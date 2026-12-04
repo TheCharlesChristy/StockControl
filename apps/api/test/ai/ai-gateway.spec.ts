@@ -184,7 +184,7 @@ describe("explaining a provider failure", () => {
     ).failure.detail;
 
     expect(detail).toMatch(/error 400: unsupported_parameter, param max_tokens/u);
-    expect(detail).toMatch(/pressing again will not help/u);
+    expect(detail).toMatch(/sending again will not help/u);
   });
 
   it("points at the API key and model when the provider rejects credentials, and not otherwise", () => {

@@ -285,7 +285,7 @@ const readEventStream = async (
   response: Response,
   onTextDelta: (delta: string) => void,
 ): Promise<StreamResult> => {
-  const reader = response.body?.getReader();
+  const reader: ReadableStreamDefaultReader<Uint8Array> | undefined = response.body?.getReader();
   if (reader === undefined) return { final: undefined, errorCode: undefined, errored: false };
   const decoder = new TextDecoder();
   let buffer = "";

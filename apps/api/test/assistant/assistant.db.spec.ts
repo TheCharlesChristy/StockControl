@@ -178,7 +178,9 @@ describe.sequential("the assistant", () => {
     };
   };
 
-  const doneOf = (events: readonly AssistantStreamEvent[]) =>
+  const doneOf = (
+    events: readonly AssistantStreamEvent[],
+  ): Extract<AssistantStreamEvent, { type: "done" }> =>
     events.find((event) => event.type === "done") as Extract<
       AssistantStreamEvent,
       { type: "done" }
@@ -326,9 +328,7 @@ describe.sequential("the assistant", () => {
       url: `/api/v1/assistant/conversations/${done.message.id === "" ? "" : (result.events.find((e) => e.type === "conversation") as { conversation: { id: string } }).conversation.id}`,
       headers: { cookie: people.carol.cookie },
     });
-    const messages = (
-      reloaded.json() as { messages: { actions: { status: string; outcome: string }[] }[] }
-    ).messages;
+    const messages = reloaded.json().messages;
     expect(messages[1]?.actions[0]).toMatchObject({ status: "Confirmed" });
     expect(messages[1]?.actions[0]?.outcome).toMatch(/^Done\./u);
   });
@@ -390,7 +390,7 @@ describe.sequential("the assistant", () => {
     });
 
     expect(response.json()).toMatchObject({ status: "Failed" });
-    expect((response.json() as { outcome: string }).outcome).toMatch(/^That did not go through/u);
+    expect(response.json().outcome).toMatch(/^That did not go through/u);
     expect([await quantityIn(store.id), await quantityIn(van.id)]).toEqual(before);
   });
 
@@ -641,7 +641,7 @@ describe.sequential("the assistant", () => {
     let stopped: { body: string; steps: unknown } | undefined;
     for (let attempt = 0; attempt < 60 && stopped === undefined; attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 100));
-      stopped = (await db()
+      stopped = await db()
         .selectFrom("assistant_messages")
         .innerJoin(
           "assistant_conversations",
@@ -651,7 +651,7 @@ describe.sequential("the assistant", () => {
         .select(["assistant_messages.body as body", "assistant_messages.steps as steps"])
         .where("assistant_conversations.title", "=", "Write a very long answer")
         .where("assistant_messages.role", "=", "assistant")
-        .executeTakeFirst()) as typeof stopped;
+        .executeTakeFirst();
     }
     expect(stopped).toBeDefined();
     expect(JSON.stringify(stopped?.steps)).toContain("Stopped");

@@ -71,11 +71,14 @@ stock capture switched on. The photographs are deleted within 30 days of the
 session ending — usually straight away, always by then — and only the stock
 they produced stays. Photograph stock, not people.
 
-**What you send to an AI feature**, if your installation has AI switched on.
-Whatever the button you press says it sends — a photograph of stock, text you
-typed or stock figures — goes to the AI provider named beside the button, and
-the fact that you used it is recorded here. Do not put information about people
-in it.
+**What you say to the Assistant page**, if your installation has AI switched on.
+Whatever you type or attach when you press Send, together with the stock
+information it looks up to answer you, goes to the AI provider named beside the
+message box. Your chats are saved so you can pick them up again; only you can see
+them, you can delete one at any time, and they are deleted automatically after
+90 days. A photograph you send is passed on and not kept. The fact that you
+sent a message, and what it cost, is also recorded. Do not put information about
+people in it.
 
 **Anything you ask an assistant to do**, if your installation is connected to
 ChatGPT. What you asked it to do is recorded here; what you typed into ChatGPT
@@ -101,6 +104,7 @@ make any decision about you automatically.
 |                                     |                                                                                                                                                                                                                                        |
 | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Stock movements                     | Six years. They are the company's accounting records, and the law sets that period, not us.                                                                                                                                            |
+| Your Assistant chats                | Ninety days, or sooner if you delete them.                                                                                                                                                                                             |
 | Assistant activity and map changes  | Twelve months, then deleted automatically.                                                                                                                                                                                             |
 | Photographs taken to identify stock | Within thirty days at the latest, and usually as soon as the session finishes.                                                                                                                                                         |
 | Sign-in sessions                    | Removed once they expire.                                                                                                                                                                                                              |
@@ -124,9 +128,9 @@ report.
 ask it. Nothing is sent there unless somebody connects an account deliberately.
 
 **The AI provider**, only if your installation has AI switched on, and only
-when somebody presses an AI button. That sends the photographs, text or stock
-figures that button describes, and never anybody's name. Which provider it is
-shows beside the button.
+when somebody presses Send on the Assistant page. That sends what they typed or
+attached and the stock information looked up to answer it, and never anybody's
+name. Which provider it is shows beside the message box.
 
 The full list, with where each one operates, is on the sub-processors page.
 Some of these are outside the UK and the EU. Where that is the case, the

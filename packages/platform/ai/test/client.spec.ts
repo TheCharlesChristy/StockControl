@@ -436,6 +436,148 @@ describe("the AI client", () => {
   });
 });
 
+/*
+ * The streamed shape is the documented Responses server-sent events: each
+ * event is a `data:` line holding JSON with a `type`, text arrives in
+ * `response.output_text.delta`, and the finished `response` object (the same
+ * thing the non-streaming call returns, with usage) closes the stream.
+ */
+const sse = (...events: unknown[]): string =>
+  events.map((event) => `event: x\ndata: ${JSON.stringify(event)}\n\n`).join("");
+
+/** A fetch that, like the real one, fails at once if already aborted and otherwise when aborted. */
+const respectingAbort = (_url: string, init: RequestInit): Promise<Response> =>
+  new Promise((_resolve, reject) => {
+    if (init.signal?.aborted === true) {
+      reject(new Error("aborted"));
+      return;
+    }
+    init.signal?.addEventListener("abort", () => {
+      reject(new Error("aborted"));
+    });
+  });
+
+const streamResponse = (text: string): Response =>
+  new Response(text, { status: 200, headers: { "content-type": "text/event-stream" } });
+
+describe("the AI client, streaming", () => {
+  const completed = { type: "response.completed", response: okBody };
+
+  it("hands text to the caller as it arrives, and still returns the whole answer with its usage", async () => {
+    const fetchImpl = vi.fn(() =>
+      Promise.resolve(
+        streamResponse(
+          sse(
+            { type: "response.created", response: { id: "resp_1" } },
+            { type: "response.output_text.delta", delta: "h" },
+            { type: "response.output_text.delta", delta: "i" },
+            completed,
+          ),
+        ),
+      ),
+    );
+    const { client, records } = harness(fetchImpl);
+    const deltas: string[] = [];
+
+    const answer = await client.complete({ ...request, onTextDelta: (d) => deltas.push(d) });
+
+    expect(bodyOf(fetchImpl)).toMatchObject({ stream: true, store: false });
+    expect(deltas).toEqual(["h", "i"]);
+    expect(answer).toMatchObject({ text: "hi", priced: true });
+    expect(records).toEqual([
+      expect.objectContaining({ outcome: "succeeded", inputTokens: 1_000 }),
+    ]);
+  });
+
+  it("does not ask for a stream when nobody is listening for one", async () => {
+    const fetchImpl = vi.fn(() => Promise.resolve(json(okBody)));
+    await harness(fetchImpl).client.complete(request);
+
+    expect(bodyOf(fetchImpl)).not.toHaveProperty("stream");
+  });
+
+  it("copes with an event split across chunks and with events it does not know", async () => {
+    const whole = sse(
+      { type: "response.reasoning_summary_text.delta", delta: "ignored" },
+      { type: "response.output_text.delta", delta: "a" },
+      completed,
+    );
+    const encoder = new TextEncoder();
+    const bytes = encoder.encode(whole);
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes.slice(0, 40));
+        controller.enqueue(bytes.slice(40, 90));
+        controller.enqueue(bytes.slice(90));
+        controller.close();
+      },
+    });
+    const { client } = harness(() => Promise.resolve(new Response(body, { status: 200 })));
+    const deltas: string[] = [];
+
+    await client.complete({ ...request, onTextDelta: (d) => deltas.push(d) });
+
+    expect(deltas).toEqual(["a"]);
+  });
+
+  it("records a stream that ends in an error event as failed, keeping only the code", async () => {
+    const { client, records } = harness(() =>
+      Promise.resolve(
+        streamResponse(
+          sse({
+            type: "error",
+            code: "server_error",
+            message: "secret detail that must not travel",
+          }),
+        ),
+      ),
+    );
+
+    await expect(
+      client.complete({ ...request, onTextDelta: () => undefined }),
+    ).rejects.toMatchObject({
+      code: "ai.provider_rejected",
+      providerReason: "server_error",
+    });
+    expect(records).toEqual([expect.objectContaining({ outcome: "failed" })]);
+    expect(JSON.stringify(records)).not.toContain("secret detail");
+  });
+
+  it("records a stream that stops without a final event as failed rather than inventing an answer", async () => {
+    const { client, records } = harness(() =>
+      Promise.resolve(streamResponse(sse({ type: "response.output_text.delta", delta: "half" }))),
+    );
+
+    await expect(
+      client.complete({ ...request, onTextDelta: () => undefined }),
+    ).rejects.toMatchObject({
+      code: "ai.invalid_response",
+    });
+    expect(records).toEqual([expect.objectContaining({ outcome: "failed" })]);
+  });
+
+  // Stop button: closing the browser connection must stop paying for the answer.
+  it("stops when the caller aborts, and says it was cancelled rather than timed out", async () => {
+    const controller = new AbortController();
+    const { client, records } = harness(respectingAbort);
+
+    const pending = client.complete({ ...request, signal: controller.signal });
+    controller.abort();
+
+    await expect(pending).rejects.toMatchObject({ code: "ai.cancelled" });
+    expect(records).toEqual([expect.objectContaining({ outcome: "failed" })]);
+  });
+
+  it("gives up at once when the caller had already stopped", async () => {
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(
+      harness(respectingAbort).client.complete({ ...request, signal: controller.signal }),
+    ).rejects.toMatchObject({ code: "ai.cancelled" });
+  });
+});
+
 describe("the monthly limit", () => {
   it("refuses before sending anything once the limit is reached", async () => {
     const fetchImpl = vi.fn(() => Promise.resolve(json(okBody)));

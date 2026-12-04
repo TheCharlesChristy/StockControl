@@ -64,3 +64,86 @@ describe("ApiClient error handling", () => {
     await expect(client.dashboard()).resolves.toBeUndefined();
   });
 });
+
+describe("ApiClient assistant stream", () => {
+  const sseResponse = (chunks: readonly string[], status = 200): Response => {
+    const encoder = new TextEncoder();
+    return new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+          controller.close();
+        },
+      }),
+      { status, headers: { "content-type": "text/event-stream" } },
+    );
+  };
+
+  it("hands over each event as it arrives, even when one is split across reads", async () => {
+    const client = clientReturning(
+      sseResponse([
+        'data: {"type":"text","del',
+        'ta":"Hel"}\n\n: keep-alive\n\ndata: {"type":"text","delta":"lo"}\n\n',
+        'data: {"type":"text","delta":"!"}',
+      ]),
+    );
+    const seen: unknown[] = [];
+
+    await client.assistantSend({ text: "hi" }, (event) => seen.push(event));
+
+    expect(seen).toEqual([
+      { type: "text", delta: "Hel" },
+      { type: "text", delta: "lo" },
+      { type: "text", delta: "!" },
+    ]);
+  });
+
+  it("ignores a piece a proxy injected that is not JSON", async () => {
+    const client = clientReturning(
+      sseResponse(["data: <html>\n\n", 'data: {"type":"text","delta":"ok"}\n\n']),
+    );
+    const seen: unknown[] = [];
+
+    await client.assistantSend({ text: "hi" }, (event) => seen.push(event));
+
+    expect(seen).toEqual([{ type: "text", delta: "ok" }]);
+  });
+
+  it("rejects with the server's own wording when the message is refused before a stream begins", async () => {
+    const client = clientReturning(
+      new Response(
+        JSON.stringify({ code: "ai.budget_exhausted", detail: "The limit has been reached." }),
+        {
+          status: 429,
+          headers: { "content-type": "application/json" },
+        },
+      ),
+    );
+
+    await expect(client.assistantSend({ text: "hi" }, () => undefined)).rejects.toMatchObject({
+      status: 429,
+      code: "ai.budget_exhausted",
+    });
+  });
+
+  it("turns an HTML error page in place of a stream into a readable failure", async () => {
+    const client = clientReturning(new Response("<html>504</html>", { status: 504 }));
+
+    await expect(client.assistantSend({ text: "hi" }, () => undefined)).rejects.toMatchObject({
+      status: 504,
+    });
+  });
+
+  it("asks for an event stream and sends the cookie, so the session is what authorises it", async () => {
+    let seen: RequestInit | undefined;
+    const client = new ApiClient((_url, init) => {
+      seen = init;
+      return Promise.resolve(sseResponse([]));
+    });
+
+    await client.assistantSend({ text: "hi" }, () => undefined);
+
+    expect(seen?.credentials).toBe("include");
+    expect((seen?.headers as Record<string, string>).Accept).toBe("text/event-stream");
+  });
+});

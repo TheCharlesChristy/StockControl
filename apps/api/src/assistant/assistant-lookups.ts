@@ -44,10 +44,13 @@ export interface ChangeLookups {
 }
 
 export const createChangeLookups = (database: Kysely<StockControlDatabase>): ChangeLookups => {
-  const db = database.withSchema(SCHEMA);
+  // Resolved per call rather than at construction, so building the service
+  // never touches the database.
+  const schema = (): ReturnType<Kysely<StockControlDatabase>["withSchema"]> =>
+    database.withSchema(SCHEMA);
 
   const item = async (id: string): Promise<ItemName | undefined> => {
-    const row = await db
+    const row = await schema()
       .selectFrom("items")
       .select(["reference", "name", "unit"])
       .where("id", "=", id)
@@ -58,7 +61,7 @@ export const createChangeLookups = (database: Kysely<StockControlDatabase>): Cha
   };
 
   const job = async (id: string): Promise<string | undefined> => {
-    const row = await db
+    const row = await schema()
       .selectFrom("jobs")
       .select(["number", "name"])
       .where("id", "=", id)
@@ -70,7 +73,7 @@ export const createChangeLookups = (database: Kysely<StockControlDatabase>): Cha
     item,
     job,
     location: async (id) => {
-      const row = await db
+      const row = await schema()
         .selectFrom("locations")
         .select("name")
         .where("id", "=", id)
@@ -78,7 +81,7 @@ export const createChangeLookups = (database: Kysely<StockControlDatabase>): Cha
       return row === undefined ? undefined : sanitise(row.name, 80);
     },
     user: async (id) => {
-      const row = await db
+      const row = await schema()
         .selectFrom("users")
         .select("display_name")
         .where("id", "=", id)
@@ -86,7 +89,7 @@ export const createChangeLookups = (database: Kysely<StockControlDatabase>): Cha
       return row === undefined ? undefined : sanitise(row.display_name, 80);
     },
     request: async (id) => {
-      const row = await db
+      const row = await schema()
         .selectFrom("stock_requests")
         .select(["reference", "quantity", "item_id", "status"])
         .where("id", "=", id)
@@ -101,7 +104,7 @@ export const createChangeLookups = (database: Kysely<StockControlDatabase>): Cha
           };
     },
     reservation: async (id) => {
-      const row = await db
+      const row = await schema()
         .selectFrom("reservations")
         .select(["item_id", "job_id", "quantity_reserved", "quantity_collected"])
         .where("id", "=", id)
@@ -115,7 +118,7 @@ export const createChangeLookups = (database: Kysely<StockControlDatabase>): Cha
           };
     },
     recorded: async (itemId, locationId) => {
-      const row = await db
+      const row = await schema()
         .selectFrom("stock_levels")
         .select("quantity")
         .where("item_id", "=", itemId)

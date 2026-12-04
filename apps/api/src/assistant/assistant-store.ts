@@ -79,8 +79,11 @@ export const toMessageView = (
   createdAt: message.createdAt.toISOString(),
 });
 
-const readSteps = (value: JsonValue): readonly AssistantStepView[] =>
-  Array.isArray(value) ? (value as unknown as readonly AssistantStepView[]) : [];
+// Written only by this service, so the shape is ours; the column is untyped JSON.
+const readSteps = (value: JsonValue): readonly AssistantStepView[] => {
+  const steps: unknown = value;
+  return Array.isArray(steps) ? (steps as AssistantStepView[]) : [];
+};
 
 /**
  * Every query here is keyed on the signed-in person. A conversation id from
