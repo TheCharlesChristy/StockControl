@@ -13,6 +13,7 @@ import {
 import {
   authenticationRequired,
   capabilitiesForRole,
+  roleHasCapability,
   passwordPolicyErrors,
   validationFailed,
   type SessionResponse,
@@ -79,7 +80,9 @@ export class AuthController {
       capabilities: capabilitiesForRole(session.user.role),
       features: {
         stockCapture: isStockCaptureEnabled(),
-        ...(isMcpEnabled() ? { mcpActivity: true } : {}),
+        ...(isMcpEnabled() && roleHasCapability(session.user.role, "viewAllActivity")
+          ? { mcpActivity: true }
+          : {}),
       },
     };
   }
@@ -141,7 +144,9 @@ export class AuthController {
       capabilities: capabilitiesForRole(outcome.session.user.role),
       features: {
         stockCapture: isStockCaptureEnabled(),
-        ...(isMcpEnabled() ? { mcpActivity: true } : {}),
+        ...(isMcpEnabled() && roleHasCapability(outcome.session.user.role, "viewAllActivity")
+          ? { mcpActivity: true }
+          : {}),
       },
     };
   }

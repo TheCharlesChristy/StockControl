@@ -49,6 +49,11 @@ export class McpActivityController {
     @Inject(API_TOKENS.mcpOAuthService) private readonly oauth: OAuthService,
   ) {}
 
+  /*
+   * Engineers are not shown ChatGPT activity at all: it is an Office and Admin
+   * screen. The service still narrows an Engineer's rows to their own as a
+   * second line of defence, but the route does not rely on that.
+   */
   @Get()
   public async list(
     @Req() request: FastifyRequest,
@@ -61,7 +66,7 @@ export class McpActivityController {
     @Query("limit") limit?: string,
     @Query("offset") offset?: string,
   ): Promise<McpActivityListResponse> {
-    const user = requireCapability(request, "view");
+    const user = requireCapability(request, "viewAllActivity");
     const parsedLimit = boundedInteger(limit, "limit", 50, 1, 100);
     const parsedOffset = boundedInteger(offset, "offset", 0, 0, 10_000);
     const fromTimestamp = parseTimestamp(from, "from")?.toISOString();
@@ -108,7 +113,7 @@ export class McpActivityController {
 
   @Get("connections")
   public connections(@Req() request: FastifyRequest): Promise<McpConnectionListResponse> {
-    const user = requireCapability(request, "view");
+    const user = requireCapability(request, "viewAllActivity");
     return this.activity.connections({ id: user.id, role: user.role });
   }
 

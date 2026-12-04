@@ -101,7 +101,7 @@ export const navigationItems: readonly NavigationItem[] = [
     path: "/mcp-activity",
     label: "ChatGPT activity",
     description: "Inspect the StockControl activity performed through ChatGPT.",
-    roles: [],
+    roles: ["Office", "Admin"],
     icon: ManageSearchRounded,
     requiresFeature: "mcpActivity",
   },

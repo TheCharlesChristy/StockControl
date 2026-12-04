@@ -327,6 +327,32 @@ describe("StockControl application routes", () => {
     },
   );
 
+  // Engineers have no use for the ChatGPT activity screen, and the server
+  // refuses them too. The feature is switched on here so that the role, not the
+  // feature flag, is what is being tested.
+  it("keeps ChatGPT activity away from an Engineer, in the menu and by direct link", async () => {
+    renderRoute(
+      "/mcp-activity",
+      createStubAuthClient({
+        role: "Engineer",
+        features: { stockCapture: true, mcpActivity: true },
+      }),
+    );
+
+    expect(await screen.findByRole("heading", { name: "Access restricted" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "ChatGPT activity" })).not.toBeInTheDocument();
+  });
+
+  it.each(["Office", "Admin"] as const)("still shows ChatGPT activity to %s", async (role) => {
+    renderRoute(
+      "/mcp-activity",
+      createStubAuthClient({ role, features: { stockCapture: true, mcpActivity: true } }),
+    );
+
+    expect(await screen.findByRole("link", { name: "ChatGPT activity" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Access restricted" })).not.toBeInTheDocument();
+  });
+
   it("gives an Admin the team section", async () => {
     renderRoute("/team", new FakeAuthClient(userForRole("Admin")));
 
