@@ -25,7 +25,8 @@ AI work. The rules below exist to keep it small.
    there is no automatic retry loop that spends money or sends data again. This
    is both a cost control and the reason the processing is proportionate.
 2. **Send the least that does the job.** Resize and strip metadata (location,
-   device, timestamps) from images before sending. Send no username, display
+   device, timestamps) from images before sending (confirm this for every
+   button that sends an image). Send no username, display
    name or email. Prefer the item's name to the whole record.
 3. **Record that a call happened, not what was in it.** The usage log holds who,
    when, which feature, which model, tokens and estimated cost — no prompt, no

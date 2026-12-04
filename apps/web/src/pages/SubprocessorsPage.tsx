@@ -62,8 +62,12 @@ export function SubprocessorsPage(): ReactElement {
         <Rows
           rows={[
             [
-              "OpenAI — AI features and the ChatGPT assistant",
-              "Receives what is sent to an AI feature, which can include a photograph of stock or the text of a question about stock, and what you ask the ChatGPT assistant to do. Nothing is sent to OpenAI unless the feature has been switched on for this installation. OpenAI is a United States company; the transfer relies on the safeguards in its data processing terms. Do not photograph or type about people, and do not put customer details into an AI request.",
+              "The AI provider the business has set up — AI buttons",
+              "Receives what an AI button sends: a photograph of stock, text somebody typed or stock figures, and never anybody's name. Nothing is sent unless the feature has been switched on for this installation and somebody presses the button, and the provider is named beside the button. If it is a United States company such as OpenAI, the transfer relies on the safeguards in its data processing terms. Do not photograph or type about people, and do not put customer details into an AI request.",
+            ],
+            [
+              "OpenAI — the ChatGPT assistant",
+              "Only if your installation is connected to ChatGPT: it receives what you ask the assistant to do. OpenAI is a United States company; the transfer relies on the safeguards in its data processing terms.",
             ],
             [
               "GitHub (Microsoft) — issue reports",

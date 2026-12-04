@@ -386,7 +386,7 @@ describe("assisted stock capture: commitEntry", () => {
     expect(feedback.final_item_id).toBe(activeItemId);
   });
 
-  it("creates item, balance, transaction, feedback and exemplar job atomically for a new item", async () => {
+  it("creates item, balance, transaction, and feedback atomically for a new item", async () => {
     const batchId = await openBatch();
     const sessionId = await reviewReadySessionWithoutCandidate(batchId);
     const clientEntryId = randomUUID();
@@ -421,13 +421,15 @@ describe("assisted stock capture: commitEntry", () => {
       .executeTakeFirstOrThrow();
     expect(Number(levels.quantity)).toBe(5);
 
-    const jobs = await schema()
+    // The similarity model that learned from committed photographs is retired,
+    // so nothing is queued for it any more.
+    const exemplarJobs = await schema()
       .selectFrom("stock_recognition_jobs")
-      .select(["job_type", "deduplication_key"])
+      .select("job_type")
       .where("session_id", "=", sessionId)
       .where("job_type", "=", "BuildExemplars")
       .execute();
-    expect(jobs).toHaveLength(1);
+    expect(exemplarJobs).toEqual([]);
 
     // A committed session no longer needs its photographs — the capture
     // janitor is queued in the same transaction as the receipt itself.

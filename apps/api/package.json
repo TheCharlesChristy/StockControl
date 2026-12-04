@@ -29,6 +29,7 @@
     "@stockcontrol/module-stock-capture": "workspace:*",
     "@stockcontrol/module-system": "workspace:*",
     "@stockcontrol/platform": "workspace:*",
+    "@stockcontrol/platform-ai": "workspace:*",
     "@stockcontrol/platform-database": "workspace:*",
     "fastify": "5.12.5",
     "kysely": "^0.28.0",

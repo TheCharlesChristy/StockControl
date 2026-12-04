@@ -24,6 +24,7 @@ export const applicationFailureKinds = [
   "ResourceExpired",
   "IdempotencyConflict",
   "OptimisticConflict",
+  "ServiceUnavailable",
   "InternalFailure",
 ] as const;
 
@@ -97,6 +98,12 @@ export const APPLICATION_FAILURE_POLICY: Readonly<
     status: 409,
     code: "resource.conflict",
     title: "Resource conflict",
+    retryable: true,
+  }),
+  ServiceUnavailable: Object.freeze({
+    status: 503,
+    code: "service.unavailable",
+    title: "Service unavailable",
     retryable: true,
   }),
   InternalFailure: Object.freeze({
@@ -272,6 +279,9 @@ export const validationFailed = (
 
 export const resourceUnavailable = (options?: ApplicationFailureOptions): ApplicationFailure =>
   applicationFailure("ResourceUnavailable", options);
+
+export const serviceUnavailable = (options?: ApplicationFailureOptions): ApplicationFailure =>
+  applicationFailure("ServiceUnavailable", options);
 
 export const resourceExpired = (options?: ApplicationFailureOptions): ApplicationFailure =>
   applicationFailure("ResourceExpired", options);

@@ -18,13 +18,10 @@ export interface StockCaptureConfiguration {
    * product queue keeps both for the same bounded review period.
    */
   readonly sessionLifetimeSeconds: number;
-  /** Attempts a recognition job gets before it dead-letters visibly. */
-  readonly recognitionMaxAttempts: number;
 }
 
 const DEFAULT_UPLOAD_GRANT_SECONDS = 600;
 const DEFAULT_SESSION_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
-const DEFAULT_RECOGNITION_MAX_ATTEMPTS = 3;
 const MAXIMUM_OBJECT_LIFETIME_SECONDS = 30 * 24 * 60 * 60;
 
 const readPositiveInteger = (
@@ -78,10 +75,5 @@ export const loadStockCaptureConfiguration = (
       DEFAULT_UPLOAD_GRANT_SECONDS,
     ),
     sessionLifetimeSeconds,
-    recognitionMaxAttempts: readPositiveInteger(
-      environment,
-      "STOCK_CAPTURE_MAX_ATTEMPTS",
-      DEFAULT_RECOGNITION_MAX_ATTEMPTS,
-    ),
   };
 };

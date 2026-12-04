@@ -1,4 +1,9 @@
 import { Module, type Provider } from "@nestjs/common";
+import {
+  AiClient,
+  createKyselyAiUsageLedger,
+  loadAiConfiguration,
+} from "@stockcontrol/platform-ai";
 import type { Kysely } from "kysely";
 
 import { type ReadinessChecks, type VersionInformationProvider } from "@stockcontrol/module-system";
@@ -19,7 +24,6 @@ import {
 import { DatabaseLifecycle } from "./database-lifecycle";
 import { createCaptureCleanupHandler } from "./recognition/capture-cleanup-handler";
 import { sweepCaptureLifecycle } from "./recognition/capture-expiry-sweeper";
-import { createExemplarHandler } from "./recognition/exemplar-handler";
 import { S3ImageStorage, type ImageStorage } from "./recognition/image-storage";
 import {
   RecognitionDispatcher,
@@ -79,14 +83,30 @@ const providers: Provider[] = [
     ) => {
       const jobs = new BackgroundJobDispatcher(context, logger);
       const configuration = loadRecognitionPipelineConfiguration(process.env);
+      /*
+       * Read here so a half-set AI_API_URL / AI_API_KEY / AI_MODEL stops the
+       * worker at startup, naming what is missing. With none of them set there
+       * is no client and the reading stage reports itself unavailable.
+       */
+      const aiConfiguration = loadAiConfiguration(process.env);
+      const ai =
+        aiConfiguration === undefined
+          ? undefined
+          : new AiClient(aiConfiguration, createKyselyAiUsageLedger(database), {
+              log: (entry) => {
+                logger.warn(entry);
+              },
+            });
       jobs.register(
         "Recognize",
-        createRecognitionHandler({ database, imageStorage, configuration, logger }),
+        createRecognitionHandler({ database, imageStorage, configuration, ai, logger }),
       );
-      jobs.register(
-        "BuildExemplars",
-        createExemplarHandler({ database, imageStorage, configuration, logger }),
-      );
+      /*
+       * Visual examples were built here from the self-hosted similarity model,
+       * which has been retired. Jobs queued before that change are completed
+       * without doing anything rather than left to fail and retry.
+       */
+      jobs.register("BuildExemplars", () => Promise.resolve());
       jobs.register(
         "DeleteObjects",
         createCaptureCleanupHandler({ database, imageStorage, logger }),

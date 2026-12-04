@@ -62,14 +62,14 @@ and edits to location maps. Same basis, same reasoning, shorter retention.
 
 ### 3. Assisted stock capture — _only where `STOCK_CAPTURE_ENABLED=true`_
 
-|            |                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Why**    | To identify stock from a photograph instead of typing it in                                                                                                                                                                                                                                                                                                                                                               |
-| **People** | Whoever takes the photograph, and anybody incidentally in shot                                                                                                                                                                                                                                                                                                                                                            |
-| **Data**   | Photographs of a stockroom, derived similarity vectors, what the recogniser proposed, and whether the person accepted it                                                                                                                                                                                                                                                                                                  |
-| **Basis**  | Article 6(1)(f) — legitimate interests in an accurate, quickly captured inventory                                                                                                                                                                                                                                                                                                                                         |
-| **Kept**   | Photographs ≤ 30 days; session records 90 days                                                                                                                                                                                                                                                                                                                                                                            |
-| **Note**   | Where recognition is done by an external AI provider rather than the installation's own services, the photograph leaves the installation: see activity 4a. A photograph taken in a working stockroom can catch a colleague in the background. It is not taken for that, is not searched for people, and is deleted quickly — which is why the retention job treats these rows as evidence rather than as business records |
+|            |                                                                                                                                                                                                                                                                |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Why**    | To identify stock from a photograph instead of typing it in                                                                                                                                                                                                    |
+| **People** | Whoever takes the photograph, and anybody incidentally in shot                                                                                                                                                                                                 |
+| **Data**   | Photographs of a stockroom, what the AI provider proposed, and whether the person accepted it. The photographs are sent to the provider only when a person presses Identify with AI                                                                            |
+| **Basis**  | Article 6(1)(f) — legitimate interests in an accurate, quickly captured inventory                                                                                                                                                                              |
+| **Kept**   | Photographs ≤ 30 days; session records 90 days                                                                                                                                                                                                                 |
+| **Note**   | A photograph taken in a working stockroom can catch a colleague in the background. It is not taken for that, is not searched for people, and is deleted quickly — which is why the retention job treats these rows as evidence rather than as business records |
 
 ### 4. The ChatGPT assistant — _only where `MCP_ENABLED=true`_
 
@@ -82,20 +82,19 @@ and edits to location maps. Same basis, same reasoning, shorter retention.
 | **Kept**        | 12 months                                                                                                        |
 | **Shared with** | OpenAI — see below                                                                                               |
 
-### 4a. AI features — _only where an AI provider is configured_
+### 5. The AI buttons — _only where `AI_API_URL`, `AI_API_KEY` and `AI_MODEL` are set_
 
-|                 |                                                                                                                                                                                                                      |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Why**         | To help a person recognise stock, read a delivery note or draft a description, on request                                                                                                                            |
-| **People**      | The member of staff who presses the button, and anybody incidentally in a photograph                                                                                                                                 |
-| **Data sent**   | Photographs of stock, item names and part descriptions, delivery note images, job descriptions and stock quantities, depending on the feature. No usernames or email addresses                                       |
-| **Data kept**   | A usage record: who, when, which feature, which model, tokens and estimated cost. Never the prompt, image or response                                                                                                |
-| **Basis**       | Article 6(1)(f) — legitimate interests in faster, more accurate stock capture and in controlling AI spend                                                                                                            |
-| **Kept**        | Usage record 12 months. At the provider: up to 30 days for abuse monitoring by default, or none under zero data retention                                                                                            |
-| **Shared with** | The AI provider — see [processors](#processors) and [AI features](./ai-features.md)                                                                                                                                  |
-| **Note**        | Every call is started by a button press. Photographs can show colleagues, customers or vehicles by accident; they are minimised and stripped of metadata before sending, and staff are told not to photograph people |
+|                 |                                                                                                                                                                                                                                                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Why**         | To read delivery notes, suggest parts for a job, suggest reorders, answer questions about stock and tidy the catalogue                                                                                                                                                                      |
+| **People**      | Office and Admin staff who press a button; customer names if they are in a job description they typed                                                                                                                                                                                       |
+| **Data**        | What the button describes: photographs, text the person typed, item names and stock figures. Never usernames. The application records who pressed it, when, the model and the cost                                                                                                          |
+| **Basis**       | Article 6(1)(f) — legitimate interests in faster, more accurate stock handling                                                                                                                                                                                                              |
+| **Kept**        | The usage record 12 months. Prompts and answers are not kept by StockControl; at the provider, up to 30 days for abuse monitoring by default or none under zero data retention, governed by its terms                                                                                       |
+| **Shared with** | The AI provider the installation configures — named beside every button and in the privacy notice                                                                                                                                                                                           |
+| **Note**        | Nothing is sent unless a person presses a button. Free-text fields can contain personal data, which is why the button says what it sends and the guide tells people to keep it out. Photographs can show colleagues, customers or vehicles by accident: see [AI features](./ai-features.md) |
 
-### 5. Issue reports
+### 6. Issue reports
 
 |           |                                                                                                                                                                             |
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -104,7 +103,7 @@ and edits to location maps. Same basis, same reasoning, shorter retention.
 | **Basis** | Article 6(1)(f) — legitimate interests in fixing the software                                                                                                               |
 | **Note**  | Published to a world-readable tracker. The reporter's name and role are not sent. The dialog says so before they write anything, and asks them to keep customer details out |
 
-### 6. Server logs
+### 7. Server logs
 
 |                 |                                                                                                                                                            |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -130,12 +129,13 @@ those customers a notice too — see the
 
 ## Processors
 
-| Processor          | What they do                                                                                                                       | Where                                                 | Contract                                             |
-| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------- |
-| Railway            | Hosts the application, the database and the object storage                                                                         | _installation_ — confirm the region                   | Railway's DPA                                        |
-| Tigris Data        | Provides the object storage behind Railway's Buckets; the StockControl server writes photographs to it; the browser never connects | US company; data location follows the Railway Bucket  | Sub-processor of Railway — confirm on Railway's list |
-| GitHub (Microsoft) | Receives issue reports; hosts the source                                                                                           | US                                                    | GitHub's DPA                                         |
-| OpenAI             | Receives assistant requests and AI feature requests, where either is on                                                            | US; European residency available for new API projects | OpenAI's DPA and the customer's own terms            |
+| Processor          | What they do                                                                                                                       | Where                                                                                    | Contract                                             |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Railway            | Hosts the application, the database and the object storage                                                                         | _installation_ — confirm the region                                                      | Railway's DPA                                        |
+| Tigris Data        | Provides the object storage behind Railway's Buckets; the StockControl server writes photographs to it; the browser never connects | US company; data location follows the Railway Bucket                                     | Sub-processor of Railway — confirm on Railway's list |
+| GitHub (Microsoft) | Receives issue reports; hosts the source                                                                                           | US                                                                                       | GitHub's DPA                                         |
+| OpenAI             | Receives assistant requests and AI feature requests, where either is on                                                            | US; European residency available for new API projects                                    | OpenAI's DPA and the customer's own terms            |
+| The AI provider    | Receives what an AI button sends, where AI is switched on                                                                          | _installation_ — as configured; European residency available for new OpenAI API projects | The provider's DPA and the customer's own terms      |
 
 Also to confirm, as the Railway audit leaves it open: who handles DNS and TLS
 for the installation's domain. If a proxy or CDN sits in front of it, add it

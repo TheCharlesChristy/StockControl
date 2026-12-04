@@ -77,7 +77,7 @@ export function PrivacyNoticePage(): ReactElement {
             ],
             [
               "What you send to an AI feature",
-              "If your installation has an AI feature switched on, whatever you choose to send it — a photograph of stock, or a question about stock — goes to the AI provider named under who else sees it, and the fact that you used it is recorded here. Do not include information about people.",
+              "If your installation has AI switched on, whatever the button you press says it sends — a photograph of stock, text you typed or stock figures — goes to the AI provider named beside the button, and the fact that you used it is recorded here. Do not put information about people in it.",
             ],
             [
               "Anything you ask an assistant to do",
@@ -141,7 +141,11 @@ export function PrivacyNoticePage(): ReactElement {
             ],
             [
               "OpenAI",
-              "Only if your installation is connected to ChatGPT or has an AI feature switched on, and only what you ask it or send it. Nothing is sent there unless somebody connects an account or switches the feature on deliberately.",
+              "Only if your installation is connected to ChatGPT, and only what you ask it. Nothing is sent there unless somebody connects an account deliberately.",
+            ],
+            [
+              "The AI provider",
+              "Only if your installation has AI switched on, and only when somebody presses an AI button. That sends the photographs, text or stock figures that button describes, and never anybody's name. Which provider it is shows beside the button.",
             ],
           ]}
         />

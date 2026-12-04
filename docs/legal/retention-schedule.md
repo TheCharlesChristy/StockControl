@@ -18,6 +18,7 @@ they are what they are.
 | Assistant activity (`mcp_*`)                   | 12 months | Long enough to investigate a disputed action. Committed to in ADR 0010.                         |
 | Assistant grant history (`oauth_grant_events`) | 12 months | Same window; it is the record of who connected what.                                            |
 | Map edits (`map_edit_events`)                  | 12 months | Operational history. A year covers "who moved this and when" and no business need runs past it. |
+| AI usage log (`ai_usage_events`)               | 12 months | Who pressed an AI button, when, and what it cost. No prompt or photograph is kept.              |
 | Capture session working state                  | 90 days   | The receipt is in `transactions`; this is the working-out. A quarter covers a disputed count.   |
 | Capture photographs (object storage)           | ≤ 30 days | Enforced separately by the worker's expiry sweep, against `delete_after`.                       |
 | Sign-in sessions (`sessions`)                  | To expiry | Swept hourly by the API once expired.                                                           |

@@ -212,7 +212,7 @@ describe("offering to add it as a new item", () => {
 
     await pressShutter(user);
 
-    const add = await screen.findByRole("button", { name: /add this as a new item/iu });
+    const add = await screen.findByRole("button", { name: /identify with ai/iu });
     expect(onIdentifyPhotos).not.toHaveBeenCalled();
     expect(requests.filter((request) => request.method !== "GET")).toHaveLength(0);
 
@@ -266,9 +266,7 @@ describe("offering to add it as a new item", () => {
     await pressShutter(user);
 
     expect(await screen.findByText(/not recognised/iu)).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /add this as a new item/iu }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /identify with ai/iu })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /try again/iu })).toBeEnabled();
   });
 
@@ -279,9 +277,7 @@ describe("offering to add it as a new item", () => {
     await pressShutter(user);
 
     expect(await screen.findByText(/not recognised/iu)).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /add this as a new item/iu }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /identify with ai/iu })).not.toBeInTheDocument();
   });
 
   /* Extra angles are the one thing that reliably improves a recognition
@@ -295,7 +291,7 @@ describe("offering to add it as a new item", () => {
     await user.click(await screen.findByRole("button", { name: /another angle/iu }));
     await user.click(screen.getByRole("button", { name: /take a photo/iu }));
 
-    await user.click(await screen.findByRole("button", { name: /add this as a new item/iu }));
+    await user.click(await screen.findByRole("button", { name: /identify with ai/iu }));
 
     expect(onIdentifyPhotos.mock.calls[0]?.[0]).toHaveLength(2);
   });
@@ -321,7 +317,7 @@ describe("offering to add it as a new item", () => {
     renderSheet({ onIdentifyPhotos: vi.fn() });
 
     await pressShutter(user);
-    await user.click(await screen.findByRole("button", { name: /add this as a new item/iu }));
+    await user.click(await screen.findByRole("button", { name: /identify with ai/iu }));
 
     expect(created).toHaveLength(1);
     expect(revoked).not.toContain(created[0]);

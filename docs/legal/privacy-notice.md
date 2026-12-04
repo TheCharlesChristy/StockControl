@@ -71,10 +71,11 @@ stock capture switched on. The photographs are deleted within 30 days of the
 session ending — usually straight away, always by then — and only the stock
 they produced stays. Photograph stock, not people.
 
-**What you send to an AI feature**, if your installation has one switched on.
-Whatever you choose to send it — a photograph of stock, or a question about
-stock — goes to the AI provider named under who else sees it, and the fact that
-you used it is recorded here. Do not include information about people.
+**What you send to an AI feature**, if your installation has AI switched on.
+Whatever the button you press says it sends — a photograph of stock, text you
+typed or stock figures — goes to the AI provider named beside the button, and
+the fact that you used it is recorded here. Do not put information about people
+in it.
 
 **Anything you ask an assistant to do**, if your installation is connected to
 ChatGPT. What you asked it to do is recorded here; what you typed into ChatGPT
@@ -119,9 +120,13 @@ issue tracker that anyone can read. Your name is not attached — a reference
 code is, so the team can come back to you. Do not put customer details in a
 report.
 
-**OpenAI**, only if your installation is connected to ChatGPT or has an AI
-feature switched on, and only what you ask it or send it. Nothing is sent there
-unless somebody connects an account or switches the feature on deliberately.
+**OpenAI**, only if your installation is connected to ChatGPT, and only what you
+ask it. Nothing is sent there unless somebody connects an account deliberately.
+
+**The AI provider**, only if your installation has AI switched on, and only
+when somebody presses an AI button. That sends the photographs, text or stock
+figures that button describes, and never anybody's name. Which provider it is
+shows beside the button.
 
 The full list, with where each one operates, is on the sub-processors page.
 Some of these are outside the UK and the EU. Where that is the case, the

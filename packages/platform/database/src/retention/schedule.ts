@@ -156,6 +156,13 @@ export const RETENTION_RULES: readonly RetentionRule[] = Object.freeze([
       "A revoked, or naturally expired, assistant connection should not outlive its own end forever.",
   },
   {
+    table: "ai_usage_events",
+    window: "auditDays",
+    scope: { kind: "own", column: "occurred_at" },
+    reason:
+      "Which person pressed an AI button, when, and what it cost. A year covers a billing dispute and a year-on-year comparison; the text sent to the provider is never stored.",
+  },
+  {
     table: "map_edit_events",
     window: "auditDays",
     scope: { kind: "own", column: "occurred_at" },

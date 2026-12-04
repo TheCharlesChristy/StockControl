@@ -81,6 +81,7 @@ const descriptions: Readonly<Record<Capability, string>> = {
   viewAllActivity: "see other people's activity",
   manageUsers: "manage users",
   manageLocations: "manage locations and maps",
+  useAi: "use the AI features",
 };
 
 function describe(capability: Capability): string {

@@ -46,6 +46,10 @@ export default defineConfig({
         import.meta.dirname,
         "../../packages/platform/core/src/index.ts",
       ),
+      "@stockcontrol/platform-ai": path.resolve(
+        import.meta.dirname,
+        "../../packages/platform/ai/src/index.ts",
+      ),
       "@stockcontrol/platform-database": path.resolve(
         import.meta.dirname,
         "../../packages/platform/database/src/index.ts",

@@ -38,9 +38,9 @@ interface UnidentifiedPanelProps {
  *
  * A match needs no screen — the sheet leaves for the item's page. This is the
  * other half, and it exists to make the dead end into a question: yes, this is
- * something new, add it.
+ * something new, have it identified.
  *
- * Answering yes is also the opt-in. Photos taken here are read on the device,
+ * Pressing the button is also the opt-in. Photos taken here are read on the device,
  * which is how the barcode path costs nothing and discloses nothing; sending
  * them to be identified is a different act, so it is never a side effect of
  * taking a photo and never remembered between scans. This button is the only
@@ -106,10 +106,10 @@ export function UnidentifiedPanel({
         <>
           <Typography variant="body2">
             {hasPhotos
-              ? "Is it something new? StockControl can read your photo to work out what it is — you can still match it to an item already in the catalogue before anything changes in stock."
+              ? "Is it something new? An AI service can look at your photo and suggest what it is. You can still match it to an item already in the catalogue before anything changes in stock."
               : addPhoto.kind === "camera"
-                ? "Take a photo of it and StockControl can work out what it is."
-                : "Add a photo of it and StockControl can work out what it is."}
+                ? "Take a photo of it and an AI service can suggest what it is."
+                : "Add a photo of it and an AI service can suggest what it is."}
           </Typography>
 
           {hasPhotos && (
@@ -117,8 +117,8 @@ export function UnidentifiedPanel({
               <LockOutlined fontSize="small" color="action" sx={{ mt: 0.25 }} />
               <Typography variant="caption" color="text.secondary">
                 {one
-                  ? "Nothing has left this device. Choosing this sends the photo to StockControl to be identified."
-                  : `Nothing has left this device. Choosing this sends all ${String(photoCount)} photos to StockControl to be identified.`}
+                  ? "Nothing has left this device. Pressing the button sends the photo to the AI provider, which may use AI credit."
+                  : `Nothing has left this device. Pressing the button sends all ${String(photoCount)} photos to the AI provider, which may use AI credit.`}
               </Typography>
             </Stack>
           )}
@@ -132,7 +132,7 @@ export function UnidentifiedPanel({
                   startIcon={<AutoAwesomeRounded />}
                   onClick={onAddItem}
                 >
-                  Add this as a new item
+                  Identify with AI
                 </Button>
                 <Stack direction="row" spacing={1}>
                   {/* Extra angles are the one thing that reliably improves a
