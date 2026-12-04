@@ -14,6 +14,8 @@ export type DatabaseRuntimePrivilege = "select" | "insert" | "update" | "delete"
  * not make it runtime-accessible until its minimum privileges are reviewed here.
  */
 export const RUNTIME_TABLE_PRIVILEGES = Object.freeze({
+  // A ledger of AI spend: the runtime role can add to it and read it, never edit or erase it.
+  ai_usage_events: ["select", "insert"],
   items: ["select", "insert", "update"],
   job_assignments: ["select", "insert", "delete"],
   jobs: ["select", "insert", "update"],

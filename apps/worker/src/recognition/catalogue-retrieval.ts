@@ -131,3 +131,46 @@ export const queryCatalogue = async (
 
   return [...byItemId.values()].slice(0, MAX_TOTAL_MATCHES);
 };
+
+export interface RecentCatalogueEntry {
+  readonly itemId: string;
+  readonly name: string;
+  readonly partNumber: string | null;
+  readonly barcode: string | null;
+}
+
+/**
+ * The active items most recently moved, newest first. This is what the AI
+ * reading is told the firm already stocks, so it is capped: the list is billed
+ * by the token, and an item nobody has touched in a year is the least likely
+ * thing to be sitting in somebody's hand.
+ */
+export const loadRecentCatalogue = async (
+  database: Database,
+  limit: number,
+): Promise<readonly RecentCatalogueEntry[]> => {
+  const rows = await database
+    .withSchema(SCHEMA)
+    .selectFrom("items")
+    .leftJoin("transactions", "transactions.item_id", "items.id")
+    .select((eb) => [
+      "items.id as id",
+      "items.name as name",
+      "items.part_number as partNumber",
+      "items.barcode as barcode",
+      eb.fn.max("transactions.occurred_at").as("moved"),
+    ])
+    .where("items.is_active", "=", true)
+    .groupBy(["items.id", "items.name", "items.part_number", "items.barcode"])
+    .orderBy(sql`max(transactions.occurred_at) desc nulls last`)
+    .orderBy("items.name")
+    .limit(limit)
+    .execute();
+
+  return rows.map((row) => ({
+    itemId: row.id,
+    name: row.name,
+    partNumber: row.partNumber,
+    barcode: row.barcode,
+  }));
+};

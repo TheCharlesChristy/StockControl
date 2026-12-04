@@ -22,8 +22,20 @@ import {
   PostgresReadinessCheck,
   type StockControlDatabase,
 } from "@stockcontrol/platform-database";
+import {
+  AiClient,
+  createKyselyAiUsageLedger,
+  loadAiConfiguration,
+} from "@stockcontrol/platform-ai";
 import type { Kysely } from "kysely";
 
+import { AiController } from "./ai/ai.controller";
+import { AiGateway } from "./ai/ai-gateway";
+import { AskStockService } from "./ai/ask-stock.service";
+import { DeliveryNoteService } from "./ai/delivery-note.service";
+import { ItemTidyService } from "./ai/item-tidy.service";
+import { JobPartsService } from "./ai/job-parts.service";
+import { ReorderService } from "./ai/reorder.service";
 import { API_TOKENS } from "./api.tokens";
 import { AuthController } from "./auth/auth.controller";
 import { AuthenticationGuard } from "./auth/auth.guard";
@@ -210,6 +222,54 @@ const providers: Provider[] = [
   },
   {
     /*
+     * Read once at startup so a half-set AI_API_URL / AI_API_KEY / AI_MODEL stops
+     * the process here, with a message naming what is missing, instead of
+     * leaving an installation whose AI buttons silently never appear. With none
+     * of the three set there is no client and every AI route says so.
+     */
+    provide: API_TOKENS.aiGateway,
+    useFactory: (database: Database, logger: StructuredLogger) => {
+      const configuration = loadAiConfiguration();
+      return new AiGateway(
+        configuration === undefined
+          ? undefined
+          : new AiClient(configuration, createKyselyAiUsageLedger(database), {
+              log: (entry) => {
+                logger.warn(entry);
+              },
+            }),
+      );
+    },
+    inject: [SYSTEM_TOKENS.database, SYSTEM_TOKENS.logger],
+  },
+  {
+    provide: API_TOKENS.deliveryNoteService,
+    useFactory: (database: Database, gateway: AiGateway) =>
+      new DeliveryNoteService(database, gateway),
+    inject: [SYSTEM_TOKENS.database, API_TOKENS.aiGateway],
+  },
+  {
+    provide: API_TOKENS.jobPartsService,
+    useFactory: (database: Database, gateway: AiGateway) => new JobPartsService(database, gateway),
+    inject: [SYSTEM_TOKENS.database, API_TOKENS.aiGateway],
+  },
+  {
+    provide: API_TOKENS.reorderService,
+    useFactory: (database: Database, gateway: AiGateway) => new ReorderService(database, gateway),
+    inject: [SYSTEM_TOKENS.database, API_TOKENS.aiGateway],
+  },
+  {
+    provide: API_TOKENS.askStockService,
+    useFactory: (database: Database, gateway: AiGateway) => new AskStockService(database, gateway),
+    inject: [SYSTEM_TOKENS.database, API_TOKENS.aiGateway],
+  },
+  {
+    provide: API_TOKENS.itemTidyService,
+    useFactory: (database: Database, gateway: AiGateway) => new ItemTidyService(database, gateway),
+    inject: [SYSTEM_TOKENS.database, API_TOKENS.aiGateway],
+  },
+  {
+    /*
      * Run the browser-origin check before authentication. Sign-in and sign-out
      * are public routes, but they still mutate authentication state.
      */
@@ -385,6 +445,7 @@ const mcpProviders: Provider[] = mcpEnabled
     StockRequestsController,
     UsersController,
     LocationsController,
+    AiController,
     ...(stockCaptureEnabled ? [StockCaptureController] : []),
     ...(mcpEnabled ? [OAuthController, McpController, McpActivityController] : []),
   ],

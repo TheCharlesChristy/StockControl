@@ -40,6 +40,7 @@ import {
   StatTile,
   transactionKindLabels,
 } from "../components/DataStates";
+import { JobPartsPanel } from "../components/ai/JobPartsPanel";
 import { ItemAvatar } from "../components/ItemAvatar";
 
 function asApiError(caught: unknown): ApiError {
@@ -595,6 +596,10 @@ export function JobDetailPage(): ReactElement {
             </Stack>
 
             <AssigneesPanel job={data} canManage={canManageJobs} onChanged={job.reload} />
+
+            {data.status === "Open" && canManageJobs && (
+              <JobPartsPanel initialDescription={`${data.name} for ${data.customer}`} />
+            )}
 
             <Paper variant="outlined">
               <Typography variant="h3" component="h2" sx={{ px: 2.5, py: 2 }}>

@@ -62,7 +62,7 @@ and edits to location maps. Same basis, same reasoning, shorter retention.
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Why**    | To identify stock from a photograph instead of typing it in                                                                                                                                                                                                    |
 | **People** | Whoever takes the photograph, and anybody incidentally in shot                                                                                                                                                                                                 |
-| **Data**   | Photographs of a stockroom, derived similarity vectors, what the recogniser proposed, and whether the person accepted it                                                                                                                                       |
+| **Data**   | Photographs of a stockroom, what the AI provider proposed, and whether the person accepted it. The photographs are sent to the provider only when a person presses Identify with AI                                                                            |
 | **Basis**  | Article 6(1)(f) — legitimate interests in an accurate, quickly captured inventory                                                                                                                                                                              |
 | **Kept**   | Photographs ≤ 30 days; session records 90 days                                                                                                                                                                                                                 |
 | **Note**   | A photograph taken in a working stockroom can catch a colleague in the background. It is not taken for that, is not searched for people, and is deleted quickly — which is why the retention job treats these rows as evidence rather than as business records |
@@ -78,7 +78,19 @@ and edits to location maps. Same basis, same reasoning, shorter retention.
 | **Kept**        | 12 months                                                                                                        |
 | **Shared with** | OpenAI — see below                                                                                               |
 
-### 5. Issue reports
+### 5. The AI buttons — _only where `AI_API_URL`, `AI_API_KEY` and `AI_MODEL` are set_
+
+|                 |                                                                                                                                                                                    |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Why**         | To read delivery notes, suggest parts for a job, suggest reorders, answer questions about stock and tidy the catalogue                                                             |
+| **People**      | Office and Admin staff who press a button; customer names if they are in a job description they typed                                                                              |
+| **Data**        | What the button describes: photographs, text the person typed, item names and stock figures. Never usernames. The application records who pressed it, when, the model and the cost |
+| **Basis**       | Article 6(1)(f) — legitimate interests in faster, more accurate stock handling                                                                                                     |
+| **Kept**        | The usage record 12 months. Prompts and answers are not kept by StockControl; the provider's own retention is governed by its terms                                                |
+| **Shared with** | The AI provider the installation configures — named beside every button and in the privacy notice                                                                                  |
+| **Note**        | Nothing is sent unless a person presses a button. Free-text fields can contain personal data, which is why the button says what it sends and the guide tells people to keep it out |
+
+### 6. Issue reports
 
 |           |                                                                                                                                                                             |
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -101,11 +113,12 @@ job, and it falls under the same six-year accounting retention.
 
 ## Processors
 
-| Processor          | What they do                                               | Where                               | Contract                                  |
-| ------------------ | ---------------------------------------------------------- | ----------------------------------- | ----------------------------------------- |
-| Railway            | Hosts the application, the database and the object storage | _installation_ — confirm the region | Railway's DPA                             |
-| GitHub (Microsoft) | Receives issue reports; hosts the source                   | US                                  | GitHub's DPA                              |
-| OpenAI             | Receives assistant requests, where the integration is on   | US                                  | OpenAI's DPA and the customer's own terms |
+| Processor          | What they do                                               | Where                               | Contract                                        |
+| ------------------ | ---------------------------------------------------------- | ----------------------------------- | ----------------------------------------------- |
+| Railway            | Hosts the application, the database and the object storage | _installation_ — confirm the region | Railway's DPA                                   |
+| GitHub (Microsoft) | Receives issue reports; hosts the source                   | US                                  | GitHub's DPA                                    |
+| OpenAI             | Receives assistant requests, where the integration is on   | US                                  | OpenAI's DPA and the customer's own terms       |
+| The AI provider    | Receives what an AI button sends, where AI is switched on  | _installation_ — as configured      | The provider's DPA and the customer's own terms |
 
 Nobody else. There is no analytics provider, no error-reporting service, no
 advertising network, no CDN, and no third-party font host — the fonts are

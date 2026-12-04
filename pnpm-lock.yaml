@@ -105,6 +105,9 @@ importers:
       '@stockcontrol/platform':
         specifier: workspace:*
         version: link:../../packages/platform/core
+      '@stockcontrol/platform-ai':
+        specifier: workspace:*
+        version: link:../../packages/platform/ai
       '@stockcontrol/platform-database':
         specifier: workspace:*
         version: link:../../packages/platform/database
@@ -254,6 +257,9 @@ importers:
       '@stockcontrol/platform':
         specifier: workspace:*
         version: link:../../packages/platform/core
+      '@stockcontrol/platform-ai':
+        specifier: workspace:*
+        version: link:../../packages/platform/ai
       '@stockcontrol/platform-database':
         specifier: workspace:*
         version: link:../../packages/platform/database
@@ -334,6 +340,28 @@ importers:
       '@stockcontrol/contracts':
         specifier: workspace:*
         version: link:../../contracts
+    devDependencies:
+      '@types/node':
+        specifier: ^26.2.0
+        version: 26.2.0
+      '@vitest/coverage-v8':
+        specifier: 'catalog:'
+        version: 4.1.10(vitest@4.1.10)
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 4.1.10(@types/node@26.2.0)(@vitest/coverage-v8@4.1.10)(jsdom@30.0.1)(vite@8.4.0(@types/node@26.2.0)(esbuild@0.28.1)(tsx@4.23.12))
+
+  packages/platform/ai:
+    dependencies:
+      '@stockcontrol/platform-database':
+        specifier: workspace:*
+        version: link:../database
+      kysely:
+        specifier: ^0.28.0
+        version: 0.28.17
     devDependencies:
       '@types/node':
         specifier: ^26.2.0
@@ -1369,9 +1397,6 @@ packages:
 
   '@types/json-schema@7.0.15':
     resolution: {integrity: sha512-5+fP8P8MFNC+AyZCDxrB2pkZFPGzqQWUzpSeuuVLvm8VMcorNYavBqoFcxK8bQz4Qsbn4oUEEem4wDLfcysGHA==}
-
-  '@types/node@24.13.3':
-    resolution: {integrity: sha512-Dh8vAsV36ig5wa9OX4pXvMc9D3Veibfw2wix0CUwYODLD8nkj9UsLjASr49nPg+2eKzxhBV+v7L8pXvT4e639Q==}
 
   '@types/node@26.2.0':
     resolution: {integrity: sha512-5IviulTZeRNp2vAJ514cc/HUlY5nZ9fCbq9DMyC52BrhFZACo3nI0R7qBxhQmo/d27NFe96ur/b7Wwxklda+kg==}
@@ -2773,9 +2798,6 @@ packages:
     resolution: {integrity: sha512-rvKSBiC5zqCCiDZ9kAOszZcDvdAHwwIKJG33Ykj43OKcWsnmcBRL09YTU4nOeHZ8Y2a7l1MgTd08SBe9A8Qj6A==}
     engines: {node: '>=18'}
 
-  undici-types@7.18.2:
-    resolution: {integrity: sha512-AsuCzffGHJybSaRrmr5eHr81mwJU3kjw6M+uprWvCXiNeN9SOGwQ3Jn8jb8m3Z6izVgknn1R0FTCEAP2QrLY/w==}
-
   undici-types@8.3.0:
     resolution: {integrity: sha512-j375ScV60dom+YkPFIfTLcOiPxkN/buHz5GobjLhixFuANaNs3C9l4GmrWqejgXWJ7BbJcFYpTEUkS1Ge8bpZQ==}
 
@@ -3915,10 +3937,6 @@ snapshots:
 
   '@types/json-schema@7.0.15': {}
 
-  '@types/node@24.13.3':
-    dependencies:
-      undici-types: 7.18.2
-
   '@types/node@26.2.0':
     dependencies:
       undici-types: 8.3.0
@@ -3927,7 +3945,7 @@ snapshots:
 
   '@types/pg@8.23.1':
     dependencies:
-      '@types/node': 24.13.3
+      '@types/node': 26.2.0
       pg-protocol: 1.15.0
       pg-types: 2.2.0
 
@@ -5298,8 +5316,6 @@ snapshots:
       '@lukeed/csprng': 1.1.0
 
   uint8array-extras@1.5.0: {}
-
-  undici-types@7.18.2: {}
 
   undici-types@8.3.0: {}
 

@@ -27,6 +27,7 @@ import {
   mcpEffectLinkTypesMigration,
   mcpEffectLinkTypesMigrationIntegrity,
 } from "./0012-mcp-effect-link-types";
+import { aiUsageEventsMigration, aiUsageEventsMigrationIntegrity } from "./0013-ai-usage-events";
 import type { MigrationIntegrityDescriptor } from "./integrity";
 
 export const MIGRATION_NAMES = [
@@ -42,6 +43,7 @@ export const MIGRATION_NAMES = [
   "0010_mcp_oauth_authorization_requests",
   "0011_mcp_oauth_interoperability",
   "0012_mcp_effect_link_types",
+  "0013_ai_usage_events",
 ] as const;
 
 const migrations: Readonly<Record<(typeof MIGRATION_NAMES)[number], Migration>> = Object.freeze({
@@ -57,6 +59,7 @@ const migrations: Readonly<Record<(typeof MIGRATION_NAMES)[number], Migration>> 
   "0010_mcp_oauth_authorization_requests": mcpOAuthAuthorizationRequestsMigration,
   "0011_mcp_oauth_interoperability": mcpOAuthInteroperabilityMigration,
   "0012_mcp_effect_link_types": mcpEffectLinkTypesMigration,
+  "0013_ai_usage_events": aiUsageEventsMigration,
 });
 
 export const MIGRATION_INTEGRITY_MANIFEST = Object.freeze({
@@ -72,6 +75,7 @@ export const MIGRATION_INTEGRITY_MANIFEST = Object.freeze({
   "0010_mcp_oauth_authorization_requests": mcpOAuthAuthorizationRequestsMigrationIntegrity,
   "0011_mcp_oauth_interoperability": mcpOAuthInteroperabilityMigrationIntegrity,
   "0012_mcp_effect_link_types": mcpEffectLinkTypesMigrationIntegrity,
+  "0013_ai_usage_events": aiUsageEventsMigrationIntegrity,
 }) satisfies Readonly<Record<(typeof MIGRATION_NAMES)[number], MigrationIntegrityDescriptor>>;
 
 export class StockControlMigrationProvider implements MigrationProvider {

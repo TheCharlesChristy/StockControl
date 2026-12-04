@@ -449,7 +449,13 @@ export class StockCaptureService {
         payloadVersion: 1,
         payload: { sessionId },
         deduplicationKey: `recognize:${sessionId}`,
-        maxAttempts: this.configuration.recognitionMaxAttempts,
+        /*
+         * One attempt, and not configurable. The job makes a paid call to the AI
+         * provider, and the person agreed to one press, not to however many
+         * retries a setting allowed. A job that is lost and cannot finish ends
+         * as a visible failure, and pressing again is their choice.
+         */
+        maxAttempts: 1,
       });
 
       return moved;
@@ -661,18 +667,7 @@ export class StockCaptureService {
 
       await this.recordFeedback(tx, command, itemId);
 
-      await enqueueJob(tx, {
-        id: randomUUID(),
-        sessionId: command.sessionId,
-        jobType: "BuildExemplars",
-        payloadVersion: 1,
-        payload: { sessionId: command.sessionId, itemId },
-        deduplicationKey: `build-exemplars:${command.sessionId}`,
-        maxAttempts: 3,
-      });
-
-      // The photographs have done their job — the item is committed and
-      // BuildExemplars has its own copy of whatever it needs from them.
+      // The photographs have done their job: the item is committed.
       await this.scheduleObjectDeletion(tx, command.sessionId);
 
       return {

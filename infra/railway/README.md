@@ -14,9 +14,12 @@ migrate (private, runs to completion) -> PostgreSQL
 Run one `web` and one `api` replica in Railway EU West (Amsterdam). Only `web`
 receives a public domain.
 
-`worker`, `recognition-core` and `recognition-fusion` are optional services
-for the assisted stock capture feature (gated off by `STOCK_CAPTURE_ENABLED`
-until a customer opts in) and are not part of this base installation. See
+`worker` is an optional service for the assisted stock capture feature (gated
+off by `STOCK_CAPTURE_ENABLED` until a customer opts in) and is not part of this
+base installation. Photographs are identified by an external AI provider set up
+with `AI_API_URL`, `AI_API_KEY` and `AI_MODEL`, so there are no model services
+to run; installations that still have `recognition-core` and `recognition-fusion`
+can retire them. See
 [`docs/operations/railway-stock-capture.md`](../../docs/operations/railway-stock-capture.md)
 before deploying any of them.
 

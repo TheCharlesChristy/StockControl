@@ -7,13 +7,11 @@ import {
   categoryStageResult,
   catalogueStageResult,
   runFusion,
-  visualStageResult,
   vlmStageResult,
   webStageResult,
 } from "../src/recognition/candidate-fusion";
 import type { CatalogueMatch } from "../src/recognition/catalogue-retrieval";
-import type { VlmProposal } from "../src/recognition/fusion-client";
-import type { VisualNeighbour } from "../src/recognition/visual-index";
+import type { VlmProposal } from "../src/recognition/ai-reader";
 import type { WebSearchResult } from "../src/recognition/web-evidence";
 
 describe("barcodeStageResult", () => {
@@ -60,16 +58,6 @@ describe("catalogueStageResult", () => {
     expect(catalogueStageResult({ ...match, matchedBy: "Name" }, 1, 1).summary).toBe(
       "Matched by name",
     );
-  });
-});
-
-describe("visualStageResult", () => {
-  it("maps a neighbour to a VisualExample result carrying a percentage summary", () => {
-    const neighbour: VisualNeighbour = { itemId: "item-1", similarity: 0.87 };
-    const result = visualStageResult(neighbour, 1, 2);
-    expect(result.stage).toBe("VisualExample");
-    expect(result.identity).toEqual({ itemId: "item-1" });
-    expect(result.summary).toContain("87%");
   });
 });
 

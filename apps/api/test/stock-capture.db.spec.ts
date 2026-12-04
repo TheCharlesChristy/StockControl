@@ -610,11 +610,14 @@ describe("assisted stock capture", () => {
 
       const jobs = await schema()
         .selectFrom("stock_recognition_jobs")
-        .select("id")
+        .select(["id", "max_attempts"])
         .where("session_id", "=", session?.id ?? "")
         .where("job_type", "=", "Recognize")
         .execute();
       expect(jobs).toHaveLength(1);
+      // The job makes a paid AI call the person agreed to once. A retry would
+      // be a second charge they did not ask for.
+      expect(jobs[0]?.max_attempts).toBe(1);
     });
 
     it("hides another actor's session behind a not-found", async () => {

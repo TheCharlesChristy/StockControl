@@ -33,11 +33,13 @@ where the stock summary, the location breakdown and **Receive stock** already li
 
 You get one question instead:
 
-> **Not recognised.** Is it something new? StockControl can read your photo to work out what it is.
+> **Not recognised.** Is it something new? An AI service can look at your photo and suggest what it is.
 
-Office and Admin users can answer it with **Add this as a new item**. That is the point at which the
-photo is sent, and it is the only thing that sends it — taking a photo never does. The panel says how
-many photos will go before you choose.
+Office and Admin users can answer it with **Identify with AI**. That is the point at which the
+photo is sent to the AI provider, and it is the only thing that sends it — taking a photo never does.
+The panel says how many photos will go before you choose, and the press may use AI credit. It is
+tried once: if it fails you are told, and nothing is retried unless you press the button again. The
+AI only suggests — you still choose the item, the quantity and the location before stock changes.
 
 Before answering you can:
 
@@ -111,8 +113,8 @@ first.
 - **The photos could not be sent** — they are still on screen. **Send them again** retries with the
   same photos; **Discard these photos** throws them away.
 - **This item was not recognised** — photograph it again, or add it from inventory without
-  photographs. This appears when the recognition service is unavailable, which your administrator
-  can confirm.
+  photographs. This appears when AI is not switched on, the monthly AI spending limit has been reached, or the
+  AI service could not give an answer, which your administrator can confirm.
 - **This item expired** — it waited too long and its photographs were cleared away. Photograph it
   again.
 - **StockControl cannot reach the server** — nothing has been lost. Check your connection; the page

@@ -22,6 +22,7 @@
     "@stockcontrol/module-stock-capture": "workspace:*",
     "@stockcontrol/module-system": "workspace:*",
     "@stockcontrol/platform": "workspace:*",
+    "@stockcontrol/platform-ai": "workspace:*",
     "@stockcontrol/platform-database": "workspace:*",
     "kysely": "^0.28.0",
     "reflect-metadata": "^0.2.2",
