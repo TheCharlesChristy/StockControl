@@ -1,69 +1,120 @@
 import type { LocalBarcodeObservation } from "@stockcontrol/contracts";
 import { describe, expect, it } from "vitest";
 
-import type { CorePhotoResult } from "../src/recognition/core-client";
+import type { AiReading } from "../src/recognition/ai-reader";
 import {
-  buildPerPhotoVlmRequests,
-  mergeDetectedBarcodes,
+  aggregateIdentifiers,
   suggestedDraftFromEvidence,
 } from "../src/recognition/recognition-handler";
 
-const photoResult = (barcodes: CorePhotoResult["barcodes"], imageOrdinal = 1): CorePhotoResult => ({
-  imageOrdinal,
-  barcodeOutcome: barcodes.length > 0 ? "Succeeded" : "NotApplicable",
-  barcodes,
-  ocrOutcome: "NotApplicable",
-  ocrLines: [],
-  identifiers: {
-    manufacturerTokens: [],
-    nameFragments: [],
-    partNumberCandidates: [],
-    barcodeLikeCandidates: [],
-    variantAttributes: [],
-    labelledPackQuantity: null,
-  },
-  embeddingOutcome: "NotApplicable",
-  embedding: null,
-  categoryOutcome: "NotApplicable",
-  categories: [],
-  quality: { blurScore: 0, foregroundAreaRatio: 0 },
-  crops: [],
+const reading = (overrides: Partial<AiReading> = {}): AiReading => ({
+  photos: [],
+  proposal: { kind: "Unknown" },
+  ...overrides,
 });
 
-describe("mergeDetectedBarcodes", () => {
-  it("retains a barcode decoded by recognition-core for later review", () => {
-    expect(
-      mergeDetectedBarcodes([], [photoResult([{ value: "5012345678900", symbology: "EAN-13" }])]),
-    ).toEqual([
-      {
-        value: "5012345678900",
-        symbology: "EAN-13",
-        imageOrdinal: 1,
-        readerVersion: "recognition-core",
-      },
-    ]);
+const browserCode: LocalBarcodeObservation = {
+  value: "5012345678900",
+  symbology: "EAN-13",
+  imageOrdinal: 1,
+  readerVersion: "browser-reader",
+};
+
+describe("aggregateIdentifiers", () => {
+  it("takes a browser scan as a validated lookup code", () => {
+    const result = aggregateIdentifiers(null, [browserCode]);
+
+    expect(result.barcodeLikeCandidates).toContain("5012345678900");
+    expect(result.validatedGtin).toBe("5012345678900");
   });
 
-  it("deduplicates a server decode already supplied by the browser", () => {
-    const browser: LocalBarcodeObservation = {
-      value: "5012345678900",
-      symbology: "EAN-13",
-      imageOrdinal: 1,
-      readerVersion: "browser-reader",
-    };
+  it("uses what the model identified as the name, brand and part number to look up", () => {
+    const result = aggregateIdentifiers(
+      reading({
+        proposal: {
+          kind: "ExternalIdentity",
+          manufacturer: "Honeywell",
+          name: "Excel 10 Fan Coil Controller",
+          partNumber: "W7752E2004",
+          barcode: null,
+          variantAttributes: [],
+          evidenceImageOrdinals: [1],
+        },
+      }),
+      [],
+    );
 
-    expect(
-      mergeDetectedBarcodes(
-        [browser],
-        [photoResult([{ value: "5012345678900", symbology: "EAN-13" }])],
-      ),
-    ).toEqual([browser]);
+    expect(result).toMatchObject({
+      manufacturerTokens: ["Honeywell"],
+      nameFragments: ["Excel 10 Fan Coil Controller"],
+      partNumberCandidates: ["W7752E2004"],
+      validatedGtin: null,
+    });
+  });
+
+  // A model can misread digits off a pack. Only a code whose check digit works
+  // counts as a GTIN; the rest is kept as a lookup string that, if wrong, finds
+  // nothing.
+  it("counts a code the model read as a GTIN only when its check digit is right", () => {
+    const good = aggregateIdentifiers(
+      reading({
+        photos: [{ imageOrdinal: 1, textLines: [], codes: ["5012345678900"], category: null }],
+      }),
+      [],
+    );
+    const bad = aggregateIdentifiers(
+      reading({
+        photos: [
+          { imageOrdinal: 1, textLines: [], codes: ["5012345678901", "AB"], category: null },
+        ],
+      }),
+      [],
+    );
+
+    expect(good.validatedGtin).toBe("5012345678900");
+    expect(bad.validatedGtin).toBeNull();
+    expect(bad.barcodeLikeCandidates).toEqual(["5012345678901"]);
+  });
+
+  it("finds nothing when nothing was read and nothing scanned", () => {
+    expect(aggregateIdentifiers(null, [])).toEqual({
+      barcodeLikeCandidates: [],
+      partNumberCandidates: [],
+      nameFragments: [],
+      manufacturerTokens: [],
+      validatedGtin: null,
+    });
+  });
+
+  it("reads a barcode the model attached to its identity", () => {
+    const result = aggregateIdentifiers(
+      reading({
+        proposal: {
+          kind: "ExternalIdentity",
+          manufacturer: null,
+          name: "Thing",
+          partNumber: null,
+          barcode: "5012345678900",
+          variantAttributes: [],
+          evidenceImageOrdinals: [],
+        },
+      }),
+      [],
+    );
+    expect(result.validatedGtin).toBe("5012345678900");
   });
 });
 
 describe("suggestedDraftFromEvidence", () => {
-  it("preserves OCR fields for the editable form when there is no catalogue match", () => {
-    const photo = photoResult([]);
+  const empty = {
+    barcodeLikeCandidates: [],
+    partNumberCandidates: [],
+    nameFragments: [],
+    manufacturerTokens: [],
+    validatedGtin: null,
+  };
+
+  it("preserves what was read for the editable form when there is no catalogue match", () => {
     const result = suggestedDraftFromEvidence(
       {
         barcodeLikeCandidates: ["5023226600023"],
@@ -72,21 +123,21 @@ describe("suggestedDraftFromEvidence", () => {
         manufacturerTokens: ["Honeywell"],
         validatedGtin: "5023226600023",
       },
-      [
-        {
-          ...photo,
-          identifiers: {
-            ...photo.identifiers,
-            variantAttributes: [{ label: "voltage", value: "230 V" }],
-          },
-        },
-      ],
+      {
+        kind: "ExternalIdentity",
+        manufacturer: "Honeywell",
+        name: "Excel 10 Fan Coil Controller",
+        partNumber: "W7752E2004",
+        barcode: null,
+        variantAttributes: [{ label: "voltage", value: "230 V" }],
+        evidenceImageOrdinals: [1],
+      },
       [],
     );
 
     expect(result).toEqual({
       manufacturer: "Honeywell",
-      name: "Honeywell Excel 10 Fan Coil Controller",
+      name: "Excel 10 Fan Coil Controller",
       partNumber: "W7752E2004",
       barcode: "5023226600023",
       unit: null,
@@ -94,52 +145,14 @@ describe("suggestedDraftFromEvidence", () => {
     });
   });
 
-  it("returns no draft when recognition found no usable product detail", () => {
-    expect(
-      suggestedDraftFromEvidence(
-        {
-          barcodeLikeCandidates: [],
-          partNumberCandidates: [],
-          nameFragments: [],
-          manufacturerTokens: [],
-          validatedGtin: null,
-        },
-        [],
-        [],
-      ),
-    ).toBeNull();
+  it("falls back to a scanned code when that is all there is", () => {
+    expect(suggestedDraftFromEvidence(empty, null, [browserCode])).toMatchObject({
+      name: "",
+      barcode: "5012345678900",
+    });
   });
-});
 
-describe("buildPerPhotoVlmRequests", () => {
-  it("keeps every photograph in its own bounded VLM request", () => {
-    const first = {
-      ...photoResult([], 1),
-      ocrLines: [{ text: "Honeywell", score: 0.9 }],
-      categories: [{ label: "Controller", score: 0.8 }],
-    };
-    const second = {
-      ...photoResult([], 2),
-      ocrLines: [{ text: "W7752E2004", score: 0.9 }],
-      categories: [{ label: "HVAC part", score: 0.7 }],
-    };
-
-    const requests = buildPerPhotoVlmRequests(
-      [
-        { ordinal: 1, bytes: Buffer.from("first"), mediaType: "image/jpeg" },
-        { ordinal: 2, bytes: Buffer.from("second"), mediaType: "image/jpeg" },
-      ],
-      [first, second],
-      [],
-      [],
-    );
-
-    expect(requests).toHaveLength(2);
-    expect(requests.map(({ request }) => request.images)).toEqual([
-      [{ ordinal: 1, base64: Buffer.from("first").toString("base64"), mediaType: "image/jpeg" }],
-      [{ ordinal: 2, base64: Buffer.from("second").toString("base64"), mediaType: "image/jpeg" }],
-    ]);
-    expect(requests[0]?.request.observations).toEqual([{ imageOrdinal: 1, text: "Honeywell" }]);
-    expect(requests[1]?.request.observations).toEqual([{ imageOrdinal: 2, text: "W7752E2004" }]);
+  it("returns no draft when nothing usable was found", () => {
+    expect(suggestedDraftFromEvidence(empty, { kind: "Unknown" }, [])).toBeNull();
   });
 });
