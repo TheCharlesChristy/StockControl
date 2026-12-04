@@ -3,6 +3,7 @@ import { Alert, Box, Button, CircularProgress, Stack, Typography } from "@mui/ma
 import type { AiCostView, AiStatusResponse } from "@stockcontrol/contracts";
 import { useCallback, type ReactElement, type ReactNode } from "react";
 
+import type { ApiError } from "../../api/ApiClient";
 import { useApi, useResource } from "../../api/ApiContext";
 import { useCapability } from "../../auth/useCapability";
 import type { AiAction } from "./use-ai-action";
@@ -12,6 +13,16 @@ export function formatUsd(value: number): string {
     return "less than $0.01";
   }
   return `$${value.toFixed(2)}`;
+}
+
+/*
+ * A refused question comes back as "Validation failed" with the real reason
+ * ("Type your question first.") in the field errors. Showing only the banner
+ * left a stockroom with nothing to act on, so the field's own sentence wins.
+ */
+function failureText(error: ApiError): string {
+  const [first] = Object.values(error.errors ?? {}).flat();
+  return first ?? error.message;
 }
 
 /** What one press cost, said in the same place the answer appears. */
@@ -128,7 +139,7 @@ export function AiPanel<Result>({
 
         <Box aria-live="polite">
           {action.state.phase === "failed" && (
-            <Alert severity="error">{action.state.error.message}</Alert>
+            <Alert severity="error">{failureText(action.state.error)}</Alert>
           )}
           {action.state.phase === "done" && (
             <Stack spacing={1.5}>

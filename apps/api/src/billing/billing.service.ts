@@ -56,7 +56,7 @@ const setupSteps: RailwayBillingNotConfigured["steps"] = [
 const reasonFor = (error: RailwayRequestError): string => {
   switch (error.kind) {
     case "unauthorised":
-      return "Railway did not accept the API token for this project. Check that RAILWAY_API_TOKEN is a current account or workspace token that can see the project.";
+      return "Railway did not accept the API token for this project. RAILWAY_API_TOKEN must be an account or workspace token (a project token is refused) that can see the project; create one under Railway account settings, then Tokens.";
     case "rate-limited":
       return "Railway is limiting how often its API can be read. Try again in a few minutes.";
     case "unreachable":
