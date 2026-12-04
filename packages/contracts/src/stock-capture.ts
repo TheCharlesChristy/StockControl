@@ -113,7 +113,7 @@ export interface StockCaptureBatchView {
   readonly defaultLocationId: string | null;
   readonly createdAt: string;
   readonly closedAt: string | null;
-  readonly sessions: readonly RecognitionSessionSummaryView[];
+  readonly sessions: readonly RecognitionQueueRowView[];
   readonly committedEntryCount: number;
 }
 
@@ -132,6 +132,35 @@ export interface RecognitionSessionSummaryView {
   readonly expiresAt: string;
   readonly committedItemId: string | null;
   readonly failureCode: string | null;
+}
+
+/**
+ * What the review queue needs to tell one waiting item from another. Only the
+ * batch listing carries it: everywhere else a session is addressed by id and
+ * these would be work done for a screen that never shows them.
+ */
+export interface RecognitionQueueRowView extends RecognitionSessionSummaryView {
+  /** The first retained photograph, served through the authenticated API. */
+  readonly thumbnailUrl: string | null;
+  /** What the recogniser thinks it is, in the words a stockroom would use. */
+  readonly bestGuess: QueueBestGuess | null;
+  /** Why there is nothing to suggest, when the recogniser said so. */
+  readonly problem: string | null;
+}
+
+export interface QueueBestGuess {
+  readonly name: string;
+  /** Null when the guess is an editable draft rather than a ranked candidate. */
+  readonly confidence: ConfidenceBand | null;
+  /** True when it matched an item already in the catalogue. */
+  readonly inCatalogue: boolean;
+}
+
+/** How much is waiting, for the sidebar and the Assistant. No photographs, no names. */
+export interface StockCaptureQueueSummary {
+  readonly ready: number;
+  readonly working: number;
+  readonly stuck: number;
 }
 
 /** One row per photograph the browser must upload. */

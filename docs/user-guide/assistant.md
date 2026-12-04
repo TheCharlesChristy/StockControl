@@ -29,6 +29,10 @@ Please keep customer names and addresses out of anything you type.
   (say the stock has moved since), the card says why and nothing is half done.
 - **Photos**: attach up to three photos of a delivery note or a part. They are sent with your
   message and are not kept.
+- **Your review queue**: "Is anything waiting for me?" gives the counts of photographed items
+  waiting, being read and stuck, with a link to [Review queue](add-stock.md). Looking is free. It
+  shows only that you have items there; to check one, open the queue. It appears only when your
+  administrator has turned on assisted stock capture.
 
 Changes to users, deleting locations or photos, and map editing are not something the Assistant can do.
 

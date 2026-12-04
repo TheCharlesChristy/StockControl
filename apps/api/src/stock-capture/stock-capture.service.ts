@@ -10,6 +10,7 @@ import type {
   RecognitionSessionSummaryView,
   RecognitionSessionView,
   StockCaptureBatchView,
+  StockCaptureQueueSummary,
 } from "@stockcontrol/contracts";
 import { resourceUnavailable, validationFailed } from "@stockcontrol/contracts";
 import {
@@ -46,6 +47,7 @@ import {
   sessionNotReady,
   uploadInvalid,
 } from "./capture-failures";
+import { countQueue, loadQueueExtras } from "./queue-rows";
 import { presentRecognitionSession } from "./recognition-presenter";
 
 const SCHEMA: typeof STOCKCONTROL_SCHEMA = "stockcontrol";
@@ -181,6 +183,10 @@ export class StockCaptureService {
       .executeTakeFirst();
 
     return batch === undefined ? null : this.presentBatch(batch.id, actorUserId);
+  }
+
+  public getQueueSummary(actorUserId: string): Promise<StockCaptureQueueSummary> {
+    return countQueue(this.database, actorUserId);
   }
 
   public async completeBatch(batchId: string, actorUserId: string): Promise<StockCaptureBatchView> {
@@ -909,13 +915,18 @@ export class StockCaptureService {
         .execute(),
     ]);
 
+    const extras = await loadQueueExtras(this.database, sessions);
+
     return {
       id: batch.id,
       status: batch.status,
       defaultLocationId: batch.default_location_id,
       createdAt: batch.created_at.toISOString(),
       closedAt: batch.closed_at?.toISOString() ?? null,
-      sessions: sessions.map((session) => this.presentSession(session)),
+      sessions: sessions.map((session) => ({
+        ...this.presentSession(session),
+        ...(extras.get(session.id) ?? { thumbnailUrl: null, bestGuess: null, problem: null }),
+      })),
       committedEntryCount: entries.length,
     };
   }
@@ -930,6 +941,7 @@ interface SessionRow {
   readonly photo_count: number;
   readonly committed_item_id: string | null;
   readonly failure_code: string | null;
+  readonly model_manifest: unknown;
   readonly created_at: Date;
   readonly expires_at: Date;
 }

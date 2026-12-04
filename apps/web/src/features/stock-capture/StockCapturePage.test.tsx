@@ -9,7 +9,7 @@ import type {
   StockCaptureBatchView,
 } from "@stockcontrol/contracts";
 import { MemoryRouter } from "react-router-dom";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiClient } from "../../api/ApiClient";
 import { ApiProvider } from "../../api/ApiContext";
@@ -18,6 +18,7 @@ import { createStubAuthClient } from "../../test/auth";
 import type { BarcodeProvider } from "../scan/barcode/provider";
 import { loadCaptureProgress, saveCaptureProgress } from "./capture-storage";
 import { discardOfferedPhotos } from "./handoff";
+import { QUEUE_CHANGED_EVENT } from "./queue-events";
 import { StockCapturePage, type CaptureImagePipeline } from "./StockCapturePage";
 
 const noBarcodes: BarcodeProvider = {
@@ -222,12 +223,6 @@ function createStockCaptureApi(
           : json({ detail: "That could not be saved just now.", code: "test.transient" }, 503),
       );
     }
-    if (path === `/stock-capture/batches/${openBatch.id}/complete` && method === "POST") {
-      return Promise.resolve(
-        json({ batch: { ...openBatch, status: "Completed", committedEntryCount: 0 } }),
-      );
-    }
-
     return Promise.resolve(
       json({ detail: `No fake for ${method} ${path}`, code: "test.missing" }, 404),
     );
@@ -381,28 +376,33 @@ describe("StockCapturePage", () => {
     expect(keys[0]).toBe(keys[1]);
   });
 
+  it("tells the sidebar when the queue has been read", async () => {
+    const heard = vi.fn();
+    window.addEventListener(QUEUE_CHANGED_EVENT, heard);
+    try {
+      renderPage(createStockCaptureApi());
+      await waitFor(() => {
+        expect(screen.getByText(/nothing is waiting/iu)).toBeInTheDocument();
+      });
+      expect(heard).toHaveBeenCalled();
+    } finally {
+      window.removeEventListener(QUEUE_CHANGED_EVENT, heard);
+    }
+  });
+
   /*
-   * Finishing used to leave a dead-end screen whose only way forward was a
-   * button called "Start another batch" — a step that existed because the code
-   * needed it, not because anybody had a decision to make. The next delivery
-   * is now open by the time the confirmation is read.
+   * The queue used to end in a "Finish this delivery" button that only flipped
+   * a status on the server. Nothing in the page may call that route any more.
    */
-  it("opens the next delivery as soon as one is finished", async () => {
-    const user = userEvent.setup();
+  it("never closes the batch behind the person's back", async () => {
     const requests: string[] = [];
     renderPage(createStockCaptureApi((method, path) => requests.push(`${method} ${path}`)));
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /finish this delivery/iu })).toBeEnabled();
+      expect(screen.getByText(/nothing is waiting/iu)).toBeInTheDocument();
     });
-    await user.click(screen.getByRole("button", { name: /finish this delivery/iu }));
-
-    await waitFor(() => {
-      expect(screen.getByText(/that delivery is finished/iu)).toBeInTheDocument();
-    });
-    expect(screen.getByText(/nothing is waiting/iu)).toBeInTheDocument();
-    expect(requests).toContain(`POST /stock-capture/batches/${openBatch.id}/complete`);
-    expect(requests.filter((entry) => entry === "POST /stock-capture/batches")).toHaveLength(2);
+    expect(requests.some((entry) => entry.endsWith("/complete"))).toBe(false);
+    expect(screen.queryByRole("button", { name: /finish/iu })).not.toBeInTheDocument();
   });
 
   /*

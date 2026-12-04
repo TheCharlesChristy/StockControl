@@ -4,6 +4,8 @@ import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import type { InjectOptions } from "fastify";
 import type {
   CaptureUploadGrantResponse,
+  RecognitionQueueRowView,
+  RecognitionSessionStatus,
   RecognitionSessionSummaryView,
   RecognitionSessionView,
   StockCaptureBatchView,
@@ -63,6 +65,7 @@ let stranger: Actor;
 let activeItemId: string;
 let archivedItemId: string;
 let locationId: string;
+const createdActorIds: string[] = [];
 
 const schema = (): ReturnType<Kysely<StockControlDatabase>["withSchema"]> =>
   migrator.withSchema(STOCKCONTROL_SCHEMA);
@@ -92,6 +95,7 @@ async function createUser(username: string, role: "Engineer" | "Office" | "Admin
       is_active: true,
     })
     .execute();
+  createdActorIds.push(id);
   return { id, username, cookie: await signIn(username) };
 }
 
@@ -257,7 +261,7 @@ describe("assisted stock capture", () => {
      * this same database next and claims whatever it finds `Ready` — a stray
      * leftover here silently steals a claim meant for that suite's own job.
      */
-    const actorIds = [office.id, engineer.id, stranger.id];
+    const actorIds = createdActorIds;
     const capturedSessions = schema()
       .selectFrom("stock_recognition_sessions")
       .select("id")
@@ -717,6 +721,226 @@ describe("assisted stock capture", () => {
       expect(view.detectedBarcodes).toContainEqual(
         expect.objectContaining({ value: ACTIVE_ITEM_BARCODE, imageOrdinal: 1 }),
       );
+    });
+  });
+
+  describe("the review queue's rows", () => {
+    let owner: Actor;
+    let batchId: string;
+
+    const sessionIn = async (
+      status: RecognitionSessionStatus,
+      manifest: Record<string, unknown> = {},
+    ): Promise<string> => {
+      const { session } = await startSession(owner, batchId, { photoCount: 2 });
+      const id = session?.id ?? "";
+      await schema()
+        .updateTable("stock_recognition_sessions")
+        .set({ status, model_manifest: JSON.stringify(manifest) })
+        .where("id", "=", id)
+        .execute();
+      return id;
+    };
+
+    const addImage = async (
+      sessionId: string,
+      ordinal: number,
+      deleted = false,
+    ): Promise<string> => {
+      const id = randomUUID();
+      await schema()
+        .insertInto("stock_recognition_images")
+        .values({
+          id,
+          session_id: sessionId,
+          ordinal,
+          object_key: `stock-capture/${sessionId}/${id}`,
+          sha256: "b".repeat(64),
+          media_type: "image/jpeg",
+          byte_length: 1_000,
+          width: 800,
+          height: 600,
+          delete_after: new Date(Date.now() + 86_400_000),
+          deleted_at: deleted ? new Date() : null,
+        })
+        .execute();
+      return id;
+    };
+
+    const addCandidate = async (
+      sessionId: string,
+      kind: "ExternalDraft" | "InternalItem",
+      identity: Record<string, unknown>,
+      band: "Possible" | "Strong" | "Weak",
+      itemId: string | null = null,
+    ): Promise<void> => {
+      await schema()
+        .insertInto("stock_recognition_candidates")
+        .values({
+          id: randomUUID(),
+          session_id: sessionId,
+          rank: 1,
+          kind,
+          item_id: itemId,
+          identity: JSON.stringify(identity),
+          confidence_band: band,
+          fusion_score: 0.9,
+          evidence: JSON.stringify([]),
+          model_manifest: JSON.stringify({}),
+        })
+        .execute();
+    };
+
+    const rowsOf = async (): Promise<readonly RecognitionQueueRowView[]> => {
+      const response = await request(owner, "GET", `/stock-capture/batches/${batchId}`);
+      return (response.body as { readonly batch: StockCaptureBatchView }).batch.sessions;
+    };
+
+    beforeAll(async () => {
+      owner = await createUser("capture.queue-owner", "Office");
+      batchId = await openBatch(owner);
+    });
+
+    /*
+     * Four waiting items that all read "2 photos, 5 minutes ago" were why the
+     * queue was redesigned: the only way to tell them apart was to open each.
+     */
+    it("names an item already in the catalogue, with the first photograph", async () => {
+      const id = await sessionIn("ReviewReady");
+      await addImage(id, 2);
+      const first = await addImage(id, 1);
+      await addCandidate(id, "InternalItem", {}, "Strong", activeItemId);
+
+      const row = (await rowsOf()).find((entry) => entry.id === id);
+
+      expect(row?.bestGuess).toEqual({
+        name: "CAP-ACTIVE test item",
+        confidence: "Strong",
+        inCatalogue: true,
+      });
+      expect(row?.thumbnailUrl).toBe(`/api/v1/stock-capture/sessions/${id}/images/${first}`);
+    });
+
+    it("names a new item from the recogniser's draft and does not repeat the brand", async () => {
+      const id = await sessionIn("ReviewReady");
+      await addCandidate(
+        id,
+        "ExternalDraft",
+        { manufacturer: "Pegler", name: "Pegler 22 mm elbow" },
+        "Possible",
+      );
+      const other = await sessionIn("ReviewReady");
+      await addCandidate(
+        other,
+        "ExternalDraft",
+        { manufacturer: "Pegler", name: "22 mm elbow" },
+        "Weak",
+      );
+
+      const rows = await rowsOf();
+
+      expect(rows.find((entry) => entry.id === id)?.bestGuess).toEqual({
+        name: "Pegler 22 mm elbow",
+        confidence: "Possible",
+        inCatalogue: false,
+      });
+      expect(rows.find((entry) => entry.id === other)?.bestGuess?.name).toBe("Pegler 22 mm elbow");
+    });
+
+    it("falls back to the editable draft when no candidate was ranked", async () => {
+      const id = await sessionIn("ReviewReady", {
+        suggestedDraft: { manufacturer: null, name: "Brass ball valve" },
+      });
+
+      const row = (await rowsOf()).find((entry) => entry.id === id);
+
+      expect(row?.bestGuess).toEqual({
+        name: "Brass ball valve",
+        confidence: null,
+        inCatalogue: false,
+      });
+      expect(row?.problem).toBeNull();
+    });
+
+    /* The reading stage's own sentence is what lets somebody tell "the limit
+     * was reached" from "it could not tell" without opening the item. */
+    it("says why there is nothing to suggest, in the reading stage's own words", async () => {
+      const id = await sessionIn("ReviewReady", {
+        stageReports: [
+          {
+            stage: "Vlm",
+            outcome: "Unavailable",
+            imageOrdinal: null,
+            observations: ["This month's AI spending limit has been reached."],
+          },
+        ],
+      });
+
+      const row = (await rowsOf()).find((entry) => entry.id === id);
+
+      expect(row?.bestGuess).toBeNull();
+      expect(row?.problem).toBe("This month's AI spending limit has been reached.");
+    });
+
+    it("has no thumbnail for a photograph that has already been cleared away", async () => {
+      const id = await sessionIn("Failed");
+      await addImage(id, 1, true);
+      const noPhotos = await sessionIn("AwaitingUpload");
+
+      const rows = await rowsOf();
+
+      expect(rows.find((entry) => entry.id === id)?.thumbnailUrl).toBeNull();
+      expect(rows.find((entry) => entry.id === noPhotos)?.thumbnailUrl).toBeNull();
+    });
+  });
+
+  describe("the queue summary", () => {
+    let counter: Actor;
+
+    beforeAll(async () => {
+      counter = await createUser("capture.queue-counter", "Office");
+      const batchId = await openBatch(counter);
+      const make = async (status: RecognitionSessionStatus): Promise<void> => {
+        const { session } = await startSession(counter, batchId, { photoCount: 1 });
+        await schema()
+          .updateTable("stock_recognition_sessions")
+          .set({ status })
+          .where("id", "=", session?.id ?? "")
+          .execute();
+      };
+      for (const status of [
+        "ReviewReady",
+        "ReviewReady",
+        "ProcessingImages",
+        "Queued",
+        "Failed",
+        "Committed",
+        "Cancelled",
+        "Expired",
+      ] as const) {
+        await make(status);
+      }
+    });
+
+    /* Expired and committed are things that happened, not things waiting on
+     * somebody, so counting them would put a number on the sidebar that no
+     * amount of clicking could clear. */
+    it("counts what is waiting, still being read and stuck, and nothing else", async () => {
+      const response = await request(counter, "GET", "/stock-capture/queue-summary");
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual({ queue: { ready: 2, working: 2, stuck: 1 } });
+    });
+
+    it("counts only the signed-in person's own queue", async () => {
+      const response = await request(stranger, "GET", "/stock-capture/queue-summary");
+
+      expect(response.body).toEqual({ queue: { ready: 0, working: 0, stuck: 0 } });
+    });
+
+    it("is not available to a role that cannot manage stock", async () => {
+      expect((await request(engineer, "GET", "/stock-capture/queue-summary")).status).toBe(403);
+      expect((await request(null, "GET", "/stock-capture/queue-summary")).status).toBe(401);
     });
   });
 });

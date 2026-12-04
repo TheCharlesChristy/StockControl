@@ -7,6 +7,7 @@ import type {
   RecognitionSessionSummaryView,
   RecognitionSessionView,
   StockCaptureBatchView,
+  StockCaptureQueueSummary,
 } from "@stockcontrol/contracts";
 import {
   CAPTURE_MAX_PHOTOS,
@@ -73,6 +74,14 @@ export class StockCaptureController {
   ): Promise<{ readonly batch: StockCaptureBatchView | null }> {
     const user = requireCapability(request, "manageStock");
     return { batch: await this.capture.getOpenBatch(user.id) };
+  }
+
+  @Get("stock-capture/queue-summary")
+  public async getQueueSummary(
+    @Req() request: FastifyRequest,
+  ): Promise<{ readonly queue: StockCaptureQueueSummary }> {
+    const user = requireCapability(request, "manageStock");
+    return { queue: await this.capture.getQueueSummary(user.id) };
   }
 
   @Get("stock-capture/batches/:batchId")

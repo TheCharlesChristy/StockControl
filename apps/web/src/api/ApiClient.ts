@@ -48,6 +48,7 @@ import type {
   StartCaptureBatchRequest,
   StartRecognitionSessionRequest,
   StockCaptureBatchView,
+  StockCaptureQueueSummary,
   McpActivityListResponse,
   McpActivityQuery,
   McpConnectionListResponse,
@@ -681,12 +682,13 @@ export class ApiClient {
     return batch;
   }
 
-  public async completeCaptureBatch(batchId: string): Promise<StockCaptureBatchView> {
-    const { batch } = await this.send<{ batch: StockCaptureBatchView }>(
-      "POST",
-      `/stock-capture/batches/${batchId}/complete`,
+  public async getCaptureQueueSummary(signal?: AbortSignal): Promise<StockCaptureQueueSummary> {
+    const { queue } = await this.send<{ queue: StockCaptureQueueSummary }>(
+      "GET",
+      "/stock-capture/queue-summary",
+      { ...(signal === undefined ? {} : { signal }) },
     );
-    return batch;
+    return queue;
   }
 
   public startCaptureSession(body: StartRecognitionSessionRequest): Promise<{

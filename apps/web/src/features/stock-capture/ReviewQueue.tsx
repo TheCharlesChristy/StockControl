@@ -1,14 +1,10 @@
-import CheckCircleOutlineRounded from "@mui/icons-material/CheckCircleOutlineRounded";
 import PhotoCameraRounded from "@mui/icons-material/PhotoCameraRounded";
 import {
   Alert,
+  Box,
   Button,
   Chip,
-  Divider,
-  List,
-  ListItem,
-  ListItemIcon,
-  ListItemText,
+  Link,
   MenuItem,
   Paper,
   Stack,
@@ -16,41 +12,36 @@ import {
   Typography,
 } from "@mui/material";
 import type {
+  ConfidenceBand,
   LocationView,
+  RecognitionQueueRowView,
   RecognitionSessionStatus,
-  RecognitionSessionSummaryView,
   StockCaptureBatchView,
 } from "@stockcontrol/contracts";
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { Link as RouterLink } from "react-router-dom";
 
-import { formatQuantity } from "../../components/DataStates";
-import type { AddedEntry } from "./capture-reducer";
-
-const statusLabels: Readonly<Record<RecognitionSessionStatus, string>> = {
+const workingLabels: Readonly<Partial<Record<RecognitionSessionStatus, string>>> = {
   AwaitingUpload: "Sending photos",
   Queued: "Waiting its turn",
   ProcessingBarcode: "Checking barcodes",
   ProcessingImages: "Reading photos",
   Enriching: "Checking matches",
   Fusing: "Preparing suggestions",
-  ReviewReady: "Ready to review",
-  Committed: "Added",
-  Failed: "Could not be read",
-  Cancelled: "Removed",
-  Expired: "Expired",
 };
 
-const workingStatuses: ReadonlySet<RecognitionSessionStatus> = new Set([
-  "AwaitingUpload",
-  "Queued",
-  "ProcessingBarcode",
-  "ProcessingImages",
-  "Enriching",
-  "Fusing",
-]);
+const workingStatuses: ReadonlySet<RecognitionSessionStatus> = new Set(
+  Object.keys(workingLabels) as RecognitionSessionStatus[],
+);
 
 const stuckStatuses: ReadonlySet<RecognitionSessionStatus> = new Set(["Failed", "Expired"]);
+
+/* A band only helps if the reader knows what it is claiming. */
+const confidenceLabels: Readonly<Record<ConfidenceBand, string>> = {
+  Strong: "Strong match",
+  Possible: "Possible match, check it",
+  Weak: "A long shot, check it carefully",
+};
 
 /**
  * How long ago, in the words somebody would use out loud. Which item is stuck
@@ -75,48 +66,163 @@ export const howLongAgo = (iso: string, now: number = Date.now()): string => {
 const photoCountLabel = (count: number): string =>
   count === 1 ? "1 photo" : `${String(count)} photos`;
 
-interface QueueRowProps {
-  readonly session: RecognitionSessionSummaryView;
-  readonly action: string;
-  readonly primary: boolean;
-  readonly onOpen: () => void;
-  readonly onRemove: (() => void) | undefined;
+/*
+ * Said in words because the reader is choosing between items that look alike
+ * in a list, and "Failed" would not tell them whether photographing it again
+ * is worth the trouble.
+ */
+const stuckReason = (session: RecognitionQueueRowView): string => {
+  if (session.status === "Expired") {
+    return "It waited too long and its photos were cleared away.";
+  }
+  switch (session.failureCode) {
+    case "capture.upload_invalid":
+      return "The photos could not be read. A closer, better lit shot usually works.";
+    case "capture.recognition_unavailable":
+      return "No usable photo reached StockControl.";
+    default:
+      return "StockControl could not work out what this is.";
+  }
+};
+
+interface RowContent {
+  readonly title: string;
+  readonly detail: string;
 }
 
-function QueueRow({ session, action, primary, onOpen, onRemove }: QueueRowProps): ReactElement {
+const contentFor = (session: RecognitionQueueRowView): RowContent => {
+  const when = `Photographed ${howLongAgo(session.createdAt)}`;
+
+  if (session.status === "ReviewReady") {
+    if (session.bestGuess !== null) {
+      const { name, confidence, inCatalogue } = session.bestGuess;
+      const how = confidence === null ? "Suggested" : confidenceLabels[confidence];
+      return {
+        title: name,
+        detail: `${how}, ${inCatalogue ? "already in your catalogue" : "not in your catalogue yet"}. ${when}.`,
+      };
+    }
+    return {
+      title: "Nothing recognised",
+      detail: `${session.problem ?? "Nothing matched."} You can still type it in. ${when}.`,
+    };
+  }
+
+  if (stuckStatuses.has(session.status)) {
+    return {
+      title: session.status === "Expired" ? "Expired" : "Not recognised",
+      detail: `${stuckReason(session)} ${when}.`,
+    };
+  }
+
+  return {
+    title: `${workingLabels[session.status] ?? "Working on it"}…`,
+    detail: `${when}. It carries on if you leave this page.`,
+  };
+};
+
+interface QueueRowProps {
+  readonly session: RecognitionQueueRowView;
+  readonly primary: boolean;
+  readonly onOpen: (() => void) | undefined;
+  readonly onPhotographAgain: (() => void) | undefined;
+  readonly onRemove: () => void;
+}
+
+/*
+ * The photo is fetched separately from the row and can be gone by the time it
+ * is asked for (cleared on a cancel, or the store unreachable). A row that
+ * says what an item is should not turn into a broken-image icon over it.
+ */
+function Thumbnail({ session }: { readonly session: RecognitionQueueRowView }): ReactElement {
+  const [failed, setFailed] = useState(false);
+
   return (
-    <Paper variant="outlined" sx={{ p: 1.75 }}>
+    <Box sx={{ position: "relative", flex: "none" }}>
+      <Box
+        sx={{
+          width: 56,
+          height: 56,
+          borderRadius: 1.5,
+          overflow: "hidden",
+          bgcolor: "action.hover",
+          display: "grid",
+          placeItems: "center",
+        }}
+      >
+        {session.thumbnailUrl === null || failed ? (
+          <PhotoCameraRounded color="disabled" />
+        ) : (
+          <img
+            src={session.thumbnailUrl}
+            alt="First photo of this item"
+            loading="lazy"
+            onError={() => setFailed(true)}
+            style={{ width: "100%", height: "100%", objectFit: "cover" }}
+          />
+        )}
+      </Box>
+      <Chip
+        size="small"
+        label={String(session.photoCount)}
+        aria-label={photoCountLabel(session.photoCount)}
+        sx={{
+          position: "absolute",
+          right: -8,
+          bottom: -8,
+          height: 20,
+          bgcolor: "grey.900",
+          color: "common.white",
+          "& .MuiChip-label": { px: 0.75, fontSize: "0.7rem", fontWeight: 700 },
+        }}
+      />
+    </Box>
+  );
+}
+
+function QueueRow({
+  session,
+  primary,
+  onOpen,
+  onPhotographAgain,
+  onRemove,
+}: QueueRowProps): ReactElement {
+  const { title, detail } = contentFor(session);
+
+  return (
+    <Paper
+      variant="outlined"
+      sx={{ p: 1.5, ...(primary ? { borderColor: "primary.main", bgcolor: "action.hover" } : {}) }}
+    >
       <Stack
         direction={{ xs: "column", sm: "row" }}
         spacing={1.5}
         alignItems={{ xs: "stretch", sm: "center" }}
       >
-        <Stack direction="row" spacing={1.25} alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
-          <PhotoCameraRounded color="action" />
+        <Stack direction="row" spacing={1.75} alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
+          <Thumbnail session={session} />
           <Stack sx={{ minWidth: 0 }}>
-            <Typography sx={{ fontWeight: 700 }}>{photoCountLabel(session.photoCount)}</Typography>
-            <Typography variant="caption" color="text.secondary">
-              Photographed {howLongAgo(session.createdAt)}
+            <Typography sx={{ fontWeight: 700, overflowWrap: "anywhere" }}>{title}</Typography>
+            <Typography variant="body2" color="text.secondary">
+              {detail}
             </Typography>
           </Stack>
         </Stack>
 
-        <Chip
-          size="small"
-          label={statusLabels[session.status]}
-          color={primary ? "primary" : "default"}
-          variant={primary ? "filled" : "outlined"}
-        />
-
         <Stack direction="row" spacing={1}>
-          <Button variant={primary ? "contained" : "outlined"} size="small" onClick={onOpen}>
-            {action}
-          </Button>
-          {onRemove !== undefined && (
-            <Button size="small" color="inherit" onClick={onRemove}>
-              Remove
+          {onOpen !== undefined && (
+            <Button variant="contained" size="small" onClick={onOpen}>
+              Review
             </Button>
           )}
+          {onPhotographAgain !== undefined && (
+            <Button variant="outlined" size="small" onClick={onPhotographAgain}>
+              Photograph again
+            </Button>
+          )}
+          <Button size="small" color="inherit" onClick={onRemove}>
+            Remove
+          </Button>
         </Stack>
       </Stack>
     </Paper>
@@ -134,7 +240,7 @@ function QueueGroup({ title, explanation, children }: QueueGroupProps): ReactEle
     <Stack spacing={1.25} component="section" aria-label={title}>
       <Stack spacing={0.25}>
         <Typography variant="h4" component="h2">
-          {title}
+          {title} · {children.length}
         </Typography>
         <Typography variant="body2" color="text.secondary">
           {explanation}
@@ -147,67 +253,55 @@ function QueueGroup({ title, explanation, children }: QueueGroupProps): ReactEle
 
 interface ReviewQueueProps {
   readonly batch: StockCaptureBatchView;
-  readonly added: readonly AddedEntry[];
   readonly locations: readonly LocationView[];
   readonly defaultLocationId: string;
   readonly notice: string | null;
   readonly error: string | null;
-  readonly finishing: boolean;
   readonly onDefaultLocationChange: (locationId: string) => void;
   readonly onDismissNotice: () => void;
   readonly onScan: () => void;
-  readonly onOpenSession: (session: RecognitionSessionSummaryView) => void;
-  readonly onRemoveSession: (session: RecognitionSessionSummaryView) => void;
-  readonly onFinishDelivery: () => void;
+  readonly onOpenSession: (session: RecognitionQueueRowView) => void;
+  readonly onPhotographAgain: (session: RecognitionQueueRowView) => void;
+  readonly onRemoveSession: (session: RecognitionQueueRowView) => void;
 }
 
 /**
  * The queue, sorted by what it wants from you.
  *
- * This page used to lead with a button for photographing an item, which is no
- * longer where photographing an item starts — that is the scan button, on
- * every screen. What is left is the part only this page can do: seeing what is
- * still being read, what is waiting to be checked, and what got stuck, and
- * being able to act on any of it without opening each one to find out.
+ * Photographing an item starts at the scan button, on every screen, so this
+ * page has no button for it while anything is queued. What is left is the part
+ * only this page can do: seeing what is still being read, what is waiting to
+ * be checked and what got stuck, and acting on any of it without opening each
+ * one to find out.
  *
  * Grouped by required action rather than by status, because "Enriching" and
  * "Fusing" are the same fact to the person reading them — it is not ready yet
  * — while "Ready to review" is the only row that wants them now.
+ *
+ * There is no "finish this delivery". It only changed a status on the server,
+ * blocked itself while anything was queued, and left a person wondering what
+ * pressing it had done. Items stay until they are reviewed or removed, and
+ * what has been booked in is in Transactions, which is where stock history
+ * lives everywhere else.
  */
 export function ReviewQueue({
   batch,
-  added,
   locations,
   defaultLocationId,
   notice,
   error,
-  finishing,
   onDefaultLocationChange,
   onDismissNotice,
   onScan,
   onOpenSession,
+  onPhotographAgain,
   onRemoveSession,
-  onFinishDelivery,
 }: ReviewQueueProps): ReactElement {
   const ready = batch.sessions.filter((session) => session.status === "ReviewReady");
   const working = batch.sessions.filter((session) => workingStatuses.has(session.status));
   const stuck = batch.sessions.filter((session) => stuckStatuses.has(session.status));
   const stores = locations.filter((location) => location.kind === "Store" && location.isActive);
-
-  /*
-   * Items committed on an earlier visit have no name here — the batch carries a
-   * count and an id, not a catalogue row — so they fall back to a plain row
-   * that still links through rather than costing one request each.
-   */
-  const earlierCommitted = batch.sessions.filter(
-    (session) =>
-      session.status === "Committed" &&
-      session.committedItemId !== null &&
-      !added.some((entry) => entry.itemId === session.committedItemId),
-  );
-
   const nothingQueued = ready.length + working.length + stuck.length === 0;
-  const addedCount = added.length + earlierCommitted.length;
 
   return (
     <Stack spacing={3}>
@@ -234,8 +328,34 @@ export function ReviewQueue({
             <Button variant="contained" startIcon={<PhotoCameraRounded />} onClick={onScan}>
               Photograph an item
             </Button>
+            <Typography variant="body2" color="text.secondary">
+              Want to ask about your stock instead? Try the{" "}
+              <Link component={RouterLink} to="/assistant">
+                Assistant
+              </Link>
+              .
+            </Typography>
           </Stack>
         </Paper>
+      )}
+
+      {!nothingQueued && (
+        <TextField
+          select
+          size="small"
+          label="Receiving into"
+          value={defaultLocationId}
+          helperText="Fills in the store for each item. You can change it per item."
+          sx={{ maxWidth: 360 }}
+          onChange={(event) => onDefaultLocationChange(event.target.value)}
+        >
+          <MenuItem value="">No default, choose per item</MenuItem>
+          {stores.map((store) => (
+            <MenuItem key={store.id} value={store.id}>
+              {store.code} — {store.name}
+            </MenuItem>
+          ))}
+        </TextField>
       )}
 
       {ready.length > 0 && (
@@ -247,9 +367,9 @@ export function ReviewQueue({
             <QueueRow
               key={session.id}
               session={session}
-              action="Review"
               primary
               onOpen={() => onOpenSession(session)}
+              onPhotographAgain={undefined}
               onRemove={() => onRemoveSession(session)}
             />
           ))}
@@ -265,9 +385,9 @@ export function ReviewQueue({
             <QueueRow
               key={session.id}
               session={session}
-              action="Open"
               primary={false}
-              onOpen={() => onOpenSession(session)}
+              onOpen={undefined}
+              onPhotographAgain={undefined}
               onRemove={() => onRemoveSession(session)}
             />
           ))}
@@ -277,110 +397,28 @@ export function ReviewQueue({
       {stuck.length > 0 && (
         <QueueGroup
           title="Could not be read"
-          explanation="Photograph these again, or remove them from the queue."
+          explanation="Photograph these again, or remove them from the queue. You can also add the item from Inventory."
         >
           {stuck.map((session) => (
             <QueueRow
               key={session.id}
               session={session}
-              action="Open"
               primary={false}
-              onOpen={() => onOpenSession(session)}
+              onOpen={undefined}
+              onPhotographAgain={() => onPhotographAgain(session)}
               onRemove={() => onRemoveSession(session)}
             />
           ))}
         </QueueGroup>
       )}
 
-      {!nothingQueued && (
-        <Button
-          variant="outlined"
-          startIcon={<PhotoCameraRounded />}
-          onClick={onScan}
-          sx={{ alignSelf: "flex-start" }}
-        >
-          Photograph another item
-        </Button>
-      )}
-
-      {addedCount > 0 && (
-        <Stack spacing={0.5} component="section" aria-label="Added to stock">
-          <Typography variant="h4" component="h2">
-            Added to stock
-          </Typography>
-          <List dense disablePadding>
-            {added.map((entry) => (
-              <ListItem key={`${entry.itemId}-${entry.reference}-${entry.quantity}`} disableGutters>
-                <ListItemIcon sx={{ minWidth: 34 }}>
-                  <CheckCircleOutlineRounded color="success" fontSize="small" />
-                </ListItemIcon>
-                <ListItemText
-                  primary={`${formatQuantity(entry.quantity)} ${entry.unit} — ${entry.name}`}
-                  secondary={entry.reference}
-                />
-                <Button size="small" component={RouterLink} to={`/inventory/${entry.itemId}`}>
-                  View
-                </Button>
-              </ListItem>
-            ))}
-            {earlierCommitted.map((session) => (
-              <ListItem key={session.id} disableGutters>
-                <ListItemIcon sx={{ minWidth: 34 }}>
-                  <CheckCircleOutlineRounded color="success" fontSize="small" />
-                </ListItemIcon>
-                <ListItemText primary="Item added" secondary={howLongAgo(session.createdAt)} />
-                <Button
-                  size="small"
-                  component={RouterLink}
-                  to={`/inventory/${session.committedItemId ?? ""}`}
-                >
-                  View
-                </Button>
-              </ListItem>
-            ))}
-          </List>
-        </Stack>
-      )}
-
-      <Divider />
-
-      {/*
-       * The delivery itself, kept deliberately quiet at the bottom: one store
-       * for the whole delivery saves picking it per item, and finishing is a
-       * once-a-delivery act, not the thing this page is for.
-       */}
-      <Stack spacing={1.5} component="section" aria-label="This delivery">
-        <Typography variant="subtitle2">This delivery</Typography>
-        <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} alignItems="flex-start">
-          <TextField
-            select
-            size="small"
-            label="Where it is going"
-            value={defaultLocationId}
-            helperText="Used as the starting point for each item. You can change it per item."
-            sx={{ minWidth: 280 }}
-            onChange={(event) => onDefaultLocationChange(event.target.value)}
-          >
-            <MenuItem value="">No default — choose per item</MenuItem>
-            {stores.map((store) => (
-              <MenuItem key={store.id} value={store.id}>
-                {store.code} — {store.name}
-              </MenuItem>
-            ))}
-          </TextField>
-          <Button
-            onClick={onFinishDelivery}
-            disabled={finishing || ready.length + working.length > 0}
-          >
-            {finishing ? "Finishing…" : "Finish this delivery"}
-          </Button>
-        </Stack>
-        {ready.length + working.length > 0 && (
-          <Typography variant="caption" color="text.secondary">
-            Review or remove everything above before finishing.
-          </Typography>
-        )}
-      </Stack>
+      <Typography variant="body2" color="text.secondary">
+        Already booked in? See{" "}
+        <Link component={RouterLink} to="/transactions">
+          Transactions
+        </Link>
+        .
+      </Typography>
     </Stack>
   );
 }
