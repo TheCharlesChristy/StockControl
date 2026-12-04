@@ -1,5 +1,11 @@
 # Railway production MVP
 
+> **Moving to code.** The project is now also described in
+> [`.railway/railway.ts`](../../.railway/railway.ts), which replaces the Config as
+> Code files below once it has been adopted
+> ([how](../../docs/operations/railway-iac.md)). Until then this directory remains
+> the source of truth.
+
 This directory is the deployment source of truth for one small StockControl
 customer installation on Railway. The intended production shape is:
 
