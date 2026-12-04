@@ -18,21 +18,20 @@ export type RailwayFailureKind =
   "unauthorised" | "rate-limited" | "unreachable" | "timed-out" | "rejected";
 
 /**
- * Carries a kind, never Railway's own message. A GraphQL error body can echo
- * the query, and the request carries a credential, so the text stays out of
- * responses entirely.
+ * `step` names which of our queries failed. `providerMessage` is Railway's own
+ * error text for a refused request, shortened and with the token blanked out.
  *
- * `step` names which of our queries failed, and `schemaProblem` is kept only
- * when Railway's message is one of its fixed schema complaints ("Cannot query
- * field ..."), which names fields from our own query and nothing a person or
- * a token could have supplied. Without them "rejected" cannot be told from a
- * renamed field.
+ * It used to be dropped, on the worry that a GraphQL error can echo the
+ * request. In practice Railway's messages describe the argument it did not
+ * like, and without them "BAD_USER_INPUT" cannot be acted on: it cost a whole
+ * round trip on staging. The token travels in a header, which Railway does not
+ * echo, and is redacted anyway; the page that shows this is Admin-only.
  */
 export class RailwayRequestError extends Error {
   public constructor(
     public readonly kind: RailwayFailureKind,
     public readonly step?: string,
-    public readonly schemaProblem?: string,
+    public readonly providerMessage?: string,
     /**
      * `extensions.code` of Railway's first error (`GRAPHQL_VALIDATION_FAILED`,
      * `BAD_USER_INPUT`, `INTERNAL_SERVER_ERROR`, ...), kept only when it looks
@@ -50,24 +49,31 @@ export class RailwayRequestError extends Error {
   }
 }
 
-const SCHEMA_COMPLAINT =
-  /^(?:Cannot query field|Unknown argument|Unknown type|Unknown directive|Field "[A-Za-z_]+" argument|Variable "\$[A-Za-z0-9_]+")[^\n]{0,160}$/u;
-
 const IDENTIFIER = /^[A-Za-z0-9_.-]{1,64}$/u;
 
 const identifierOf = (value: unknown): string | undefined =>
   typeof value === "string" && IDENTIFIER.test(value) ? value : undefined;
 
-/** The first GraphQL error that is a schema complaint, or nothing. */
-const schemaProblemIn = (errors: readonly unknown[]): string | undefined => {
-  for (const entry of errors) {
-    const message = isRecord(entry) ? entry["message"] : undefined;
-    if (typeof message === "string" && SCHEMA_COMPLAINT.test(message)) {
-      return message;
-    }
-  }
-  return undefined;
+const MAX_PROVIDER_MESSAGE = 300;
+
+/** One line, no control characters, capped, and never the token. */
+const readableMessage = (message: unknown, token: string): string | undefined => {
+  if (typeof message !== "string") return undefined;
+  const text = message
+    .replaceAll(token, "[token]")
+    // eslint-disable-next-line no-control-regex -- stripping them is the point
+    .replace(/[\u0000-\u001f\u007f]+/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim();
+  return text.length === 0 ? undefined : text.slice(0, MAX_PROVIDER_MESSAGE);
 };
+
+/**
+ * Railway's DateTime is documented as RFC 3339 UTC, "2007-12-03T10:15:30Z".
+ * Every example in its docs and support answers is written that way, with no
+ * fractional seconds, so that is what is sent.
+ */
+export const railwayDateTime = (instant: Date): string => `${instant.toISOString().slice(0, 19)}Z`;
 
 export interface RailwayCustomerData {
   readonly currentUsageUsd: number | null;
@@ -213,7 +219,12 @@ export class RailwayClient {
       throw new RailwayRequestError(
         unauthorised ? "unauthorised" : "rejected",
         step,
-        unauthorised ? undefined : schemaProblemIn(errors as readonly unknown[]),
+        unauthorised
+          ? undefined
+          : readableMessage(
+              isRecord(first) ? first["message"] : undefined,
+              this.configuration.token,
+            ),
         identifierOf(extensions["code"]),
         response.status,
         isRecord(first) ? identifierOf(first["traceId"]) : undefined,
@@ -336,11 +347,11 @@ export class RailwayClient {
           measurements: RAILWAY_MEASUREMENT_NAMES,
         };
         batch.forEach((day, index) => {
-          variables[`s${String(index)}`] = startOfDay(day).toISOString();
+          variables[`s${String(index)}`] = railwayDateTime(startOfDay(day));
           const next = startOfDay(addDays(day, 1));
-          variables[`e${String(index)}`] = new Date(
-            Math.min(next.getTime(), now.getTime()),
-          ).toISOString();
+          variables[`e${String(index)}`] = railwayDateTime(
+            new Date(Math.min(next.getTime(), now.getTime())),
+          );
         });
 
         const data = await this.query(
@@ -434,7 +445,7 @@ export class RailwayClient {
           ? null
           : await optional("customer", () => this.loadCustomer(workspaceId, linked));
       const periodStart =
-        customer?.periodStart ?? startOfDay(monthStart(utcDay(now))).toISOString();
+        customer?.periodStart ?? railwayDateTime(startOfDay(monthStart(utcDay(now))));
       return {
         customer,
         periodUsage: await optional("period", () => this.loadPeriod(periodStart, linked)),
