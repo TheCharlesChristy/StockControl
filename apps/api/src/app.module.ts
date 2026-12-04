@@ -31,6 +31,10 @@ import { ExpiredSessionSweeper } from "./auth/expired-session-sweeper";
 import { loadPublicAppOrigin, RequestOriginGuard } from "./auth/request-origin.guard";
 import { SessionService } from "./auth/session-service";
 import { SignInRateLimiter } from "./auth/sign-in-rate-limiter";
+import { AiUsageReader } from "./billing/ai-usage-reader";
+import { loadBillingConfiguration } from "./billing/billing-configuration";
+import { BillingController } from "./billing/billing.controller";
+import { BillingService } from "./billing/billing.service";
 import { DashboardController } from "./dashboard/dashboard.controller";
 import { DashboardService } from "./dashboard/dashboard.service";
 import { DatabaseLifecycle } from "./database/database-lifecycle";
@@ -209,6 +213,16 @@ const providers: Provider[] = [
     inject: [SYSTEM_TOKENS.database],
   },
   {
+    provide: API_TOKENS.billingService,
+    useFactory: (database: Database, logger: StructuredLogger) =>
+      BillingService.forConfiguration(
+        loadBillingConfiguration(),
+        new AiUsageReader(database),
+        logger,
+      ),
+    inject: [SYSTEM_TOKENS.database, SYSTEM_TOKENS.logger],
+  },
+  {
     /*
      * Run the browser-origin check before authentication. Sign-in and sign-out
      * are public routes, but they still mutate authentication state.
@@ -379,6 +393,7 @@ const mcpProviders: Provider[] = mcpEnabled
     SystemController,
     AuthController,
     DashboardController,
+    BillingController,
     InventoryController,
     JobsController,
     IssuesController,

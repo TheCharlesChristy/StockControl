@@ -394,6 +394,31 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
     );
   }
 
+  if (path === "/billing") {
+    return content(
+      "Costs",
+      "See what hosting and AI cost over the last month and where the money is going.",
+      [
+        guidedStep(
+          "Read the headline figures first",
+          "The four tiles at the top give the last month's total, hosting and AI separately, and where the current period is forecast to finish. Every figure is an estimate, not an invoice.",
+        ),
+        guidedStep(
+          "Start with “How to spend less”",
+          "The advice is worked out from your own figures. Only savings that can be calculated from recorded usage show an amount; the rest say what to check and why.",
+        ),
+        guidedStep(
+          "Use the tables for exact values",
+          "Each chart has a table of the same numbers. The service table shows which part of StockControl each dollar belongs to, split by memory, processor, network and storage.",
+        ),
+        guidedStep(
+          "Refresh when you have changed something",
+          "Figures are kept for ten minutes so the page stays quick. Refresh fetches them again, at most once a minute. Opening this page never makes an AI request.",
+        ),
+      ],
+    );
+  }
+
   if (path === "/team") {
     if (role !== "Admin") {
       return content("Team & access", "Account access is managed by Admin users.", [

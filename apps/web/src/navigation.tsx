@@ -5,6 +5,7 @@ import ManageAccountsRounded from "@mui/icons-material/ManageAccountsRounded";
 import PlaylistAddCheckRounded from "@mui/icons-material/PlaylistAddCheckRounded";
 import ReceiptLongRounded from "@mui/icons-material/ReceiptLongRounded";
 import WorkOutlineRounded from "@mui/icons-material/WorkOutlineRounded";
+import PaymentsRounded from "@mui/icons-material/PaymentsRounded";
 import MapRounded from "@mui/icons-material/MapRounded";
 import ManageSearchRounded from "@mui/icons-material/ManageSearchRounded";
 import type { SvgIconProps } from "@mui/material/SvgIcon";
@@ -108,6 +109,13 @@ export const navigationItems: readonly NavigationItem[] = [
     description: "Create users, set their role and review what they have done.",
     roles: ["Admin"],
     icon: ManageAccountsRounded,
+  },
+  {
+    path: "/billing",
+    label: "Costs",
+    description: "See what hosting and AI cost, where it is heading, and how to spend less.",
+    roles: ["Admin"],
+    icon: PaymentsRounded,
   },
 ] as const;
 

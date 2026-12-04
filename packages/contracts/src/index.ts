@@ -1,6 +1,7 @@
 export * from "./application-failures";
 export * from "./auth";
 export * from "./background-jobs";
+export * from "./billing";
 export * from "./dashboard";
 export * from "./inventory";
 export * from "./issues";
