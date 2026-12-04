@@ -87,6 +87,25 @@ describe("the controller's details", () => {
   });
 });
 
+describe("the data protection fee", () => {
+  it("says the business is exempt when it has decided that, rather than showing a gap", () => {
+    vi.stubEnv("VITE_ICO_FEE_EXEMPT", "true");
+    renderInRouter(<TermsPage />);
+
+    expect(screen.getByText("Exempt from the data protection fee")).toBeVisible();
+    expect(screen.getAllByText("Not yet recorded for this installation")).toHaveLength(4);
+  });
+
+  it("prefers a registration number to the exemption when both are given", () => {
+    vi.stubEnv("VITE_ICO_FEE_EXEMPT", "true");
+    vi.stubEnv("VITE_ICO_REGISTRATION_NUMBER", "ZA000000");
+    renderInRouter(<TermsPage />);
+
+    expect(screen.getByText("ZA000000")).toBeVisible();
+    expect(screen.queryByText("Exempt from the data protection fee")).not.toBeInTheDocument();
+  });
+});
+
 describe("the terms of use", () => {
   it("tell staff that AI suggestions are not decisions", () => {
     renderInRouter(<TermsPage />);

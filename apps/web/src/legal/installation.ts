@@ -19,6 +19,12 @@ export interface Installation {
   readonly companyNumber: string | undefined;
   readonly registeredOffice: string | undefined;
   readonly icoRegistrationNumber: string | undefined;
+  /**
+   * Set when the business has decided it is exempt from the data protection
+   * fee, so there is no number to show. Not inferred from a blank number: blank
+   * means nobody has said, and an exemption is a decision somebody took.
+   */
+  readonly icoFeeExempt: boolean;
   readonly hostingRegion: string | undefined;
 }
 
@@ -33,6 +39,7 @@ export const readInstallation = (): Installation => ({
   registeredOffice: configured(import.meta.env.VITE_REGISTERED_OFFICE),
   icoRegistrationNumber: configured(import.meta.env.VITE_ICO_REGISTRATION_NUMBER),
   hostingRegion: configured(import.meta.env.VITE_HOSTING_REGION),
+  icoFeeExempt: configured(import.meta.env.VITE_ICO_FEE_EXEMPT)?.toLowerCase() === "true",
 });
 
 /** True once the two details every notice depends on have been supplied. */

@@ -43,7 +43,7 @@ Before an installation goes live:
 - [ ] Name the controller and a contact in the deployment's
       `VITE_DATA_CONTROLLER_NAME` and `VITE_PRIVACY_CONTACT`, and supply
       `VITE_COMPANY_NUMBER`, `VITE_REGISTERED_OFFICE`,
-      `VITE_ICO_REGISTRATION_NUMBER` and `VITE_HOSTING_REGION`. Until this is
+      `VITE_ICO_REGISTRATION_NUMBER` (or `VITE_ICO_FEE_EXEMPT=true`) and `VITE_HOSTING_REGION`. Until this is
       done the in-app pages say plainly that nobody has been named, which is
       honest but is not a notice.
 - [ ] Read the [privacy notice](./privacy-notice.md), change what is not true

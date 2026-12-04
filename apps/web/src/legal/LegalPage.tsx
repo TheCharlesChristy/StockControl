@@ -108,7 +108,11 @@ export function ControllerDetails(): ReactElement {
         ["Business", installation.controller ?? NOT_RECORDED],
         ["Company number (if it is a company)", installation.companyNumber ?? NOT_RECORDED],
         ["Registered office or business address", installation.registeredOffice ?? NOT_RECORDED],
-        ["Data protection registration (ICO)", installation.icoRegistrationNumber ?? NOT_RECORDED],
+        [
+          "Data protection fee (ICO)",
+          installation.icoRegistrationNumber ??
+            (installation.icoFeeExempt ? "Exempt from the data protection fee" : NOT_RECORDED),
+        ],
         ["Questions and requests", installation.contact ?? NOT_RECORDED],
       ]}
     />

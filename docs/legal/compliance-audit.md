@@ -36,25 +36,25 @@ an EU region.
 
 ## Obligation by obligation
 
-| Law                                                                           | Applies?                                                 | Status                                                                                                                                                                              |
-| ----------------------------------------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| UK GDPR and Data Protection Act 2018 — principles, lawful basis, transparency | Yes                                                      | Done before this review (notice, records of processing, balancing test). Notice updated here.                                                                                       |
-| UK GDPR Art 30 — record of processing                                         | Yes                                                      | Done. Updated for AI features, storage provider, server logs, customer data.                                                                                                        |
-| UK GDPR Art 35 — DPIA                                                         | Yes (employee monitoring, new technology)                | Done. Updated for photographs sent to an external AI provider.                                                                                                                      |
-| UK GDPR Arts 15–21 — rights                                                   | Yes                                                      | Self-service export existed. Added: a rights section on the profile page that writes the request, and the procedure updated for the 2025 Act's timing rules.                        |
-| Data (Use and Access) Act 2025 — controller complaints (s.164A DPA 2018)      | Yes, from 19 June 2026                                   | Added: the notice offers a complaint route to the business, acknowledged in 30 days. A complaint to the controller is **not** a precondition to going to the regulator.             |
-| Data (Use and Access) Act 2025 — SAR timing (Art 12A UK GDPR)                 | Yes, for requests from 5 February 2026                   | Procedure updated: clock runs from receipt, may stop while identity or scope is being clarified, extension notice must be given inside the first month.                             |
-| PECR reg 6 / ePrivacy Directive Art 5(3) — cookies and local storage          | Yes                                                      | One strictly necessary cookie and one local storage key, both exempt. No banner is needed and none was added. A cookie policy page lists both, and a test fails if another appears. |
-| PECR fines                                                                    | Yes                                                      | Now up to £17.5m or 4% of turnover, so "we only set one cookie" has to stay true. The guard test is the control.                                                                    |
-| PECR reg 22 — electronic marketing                                            | No — nothing is sent to anybody                          | Re-check if marketing email is ever added.                                                                                                                                          |
-| UK GDPR Arts 44–49 — international transfers                                  | Yes (Railway, OpenAI, GitHub are US companies)           | Documented: UK and EU standard clauses and UK addendum, or the Data Privacy Framework. EU region used for storage.                                                                  |
-| UK GDPR Art 32, Arts 33–34 — security and breach                              | Yes                                                      | Done before this review (`SECURITY.md`, breach procedure).                                                                                                                          |
-| Data protection fee (2018 Regulations)                                        | Probably, unless exempt                                  | **Business to check.** Many controllers processing only staff administration and accounts are exempt. The ICO's self-assessment decides; the number goes in the site configuration. |
-| EU GDPR                                                                       | Only if the business serves people in the EU             | The notice and procedures are written to satisfy both. An Art 27 EU representative is needed only if EU-based staff are in scope.                                                   |
-| EU AI Act                                                                     | See [AI features](./ai-features.md#the-eu-ai-act)        | Likely not directly applicable to a UK-only deployer. Treated as the standard to meet because it is cheap and because it applies if any EU staff or EU use appears.                 |
-| Equality Act 2010 (accessibility)                                             | Yes                                                      | Statement existed in the docs. Now also an in-app page. EAA and public-sector rules do not apply.                                                                                   |
-| Companies Act 2006 and E-Commerce Regulations 2002 — who is behind the site   | Yes in principle (it is a business-provided web service) | Controller name, number, registered office and contact now appear on the notice and terms, from configuration the business supplies.                                                |
-| Employment law — monitoring and terms                                         | Yes                                                      | DPIA covers monitoring. Terms of use added as acceptable-use rules, expressly not part of any contract of employment. Staff should be told before they get an account.              |
+| Law                                                                           | Applies?                                                 | Status                                                                                                                                                                                                        |
+| ----------------------------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| UK GDPR and Data Protection Act 2018 — principles, lawful basis, transparency | Yes                                                      | Done before this review (notice, records of processing, balancing test). Notice updated here.                                                                                                                 |
+| UK GDPR Art 30 — record of processing                                         | Yes                                                      | Done. Updated for AI features, storage provider, server logs, customer data.                                                                                                                                  |
+| UK GDPR Art 35 — DPIA                                                         | Yes (employee monitoring, new technology)                | Done. Updated for photographs sent to an external AI provider.                                                                                                                                                |
+| UK GDPR Arts 15–21 — rights                                                   | Yes                                                      | Self-service export existed. Added: a rights section on the profile page that writes the request, and the procedure updated for the 2025 Act's timing rules.                                                  |
+| Data (Use and Access) Act 2025 — controller complaints (s.164A DPA 2018)      | Yes, from 19 June 2026                                   | Added: the notice offers a complaint route to the business, acknowledged in 30 days. A complaint to the controller is **not** a precondition to going to the regulator.                                       |
+| Data (Use and Access) Act 2025 — SAR timing (Art 12A UK GDPR)                 | Yes, for requests from 5 February 2026                   | Procedure updated: clock runs from receipt, may stop while identity or scope is being clarified, extension notice must be given inside the first month.                                                       |
+| PECR reg 6 / ePrivacy Directive Art 5(3) — cookies and local storage          | Yes                                                      | One strictly necessary cookie and one local storage key, both exempt. No banner is needed and none was added. A cookie policy page lists both, and a test fails if another appears.                           |
+| PECR fines                                                                    | Yes                                                      | Now up to £17.5m or 4% of turnover, so "we only set one cookie" has to stay true. The guard test is the control.                                                                                              |
+| PECR reg 22 — electronic marketing                                            | No — nothing is sent to anybody                          | Re-check if marketing email is ever added.                                                                                                                                                                    |
+| UK GDPR Arts 44–49 — international transfers                                  | Yes (Railway, OpenAI, GitHub are US companies)           | Documented: UK and EU standard clauses and UK addendum, or the Data Privacy Framework. EU region used for storage.                                                                                            |
+| UK GDPR Art 32, Arts 33–34 — security and breach                              | Yes                                                      | Done before this review (`SECURITY.md`, breach procedure).                                                                                                                                                    |
+| Data protection fee (2018 Regulations)                                        | Yes, unless exempt                                       | **Exempt** — the controller has confirmed it is exempt (December 2026). The pages say so. Re-check if the processing grows beyond staff administration, accounts and records, and marketing its own business. |
+| EU GDPR                                                                       | Only if the business serves people in the EU             | The notice and procedures are written to satisfy both. An Art 27 EU representative is needed only if EU-based staff are in scope.                                                                             |
+| EU AI Act                                                                     | See [AI features](./ai-features.md#the-eu-ai-act)        | Likely not directly applicable to a UK-only deployer. Treated as the standard to meet because it is cheap and because it applies if any EU staff or EU use appears.                                           |
+| Equality Act 2010 (accessibility)                                             | Yes                                                      | Statement existed in the docs. Now also an in-app page. EAA and public-sector rules do not apply.                                                                                                             |
+| Companies Act 2006 and E-Commerce Regulations 2002 — who is behind the site   | Yes in principle (it is a business-provided web service) | Controller name, number, registered office and contact now appear on the notice and terms, from configuration the business supplies.                                                                          |
+| Employment law — monitoring and terms                                         | Yes                                                      | DPIA covers monitoring. Terms of use added as acceptable-use rules, expressly not part of any contract of employment. Staff should be told before they get an account.                                        |
 
 ## What changed in this review
 
@@ -108,16 +108,18 @@ Services Ltd (14467288), shares that office; Charles has confirmed the first is
 the controller. Suggested settings, still to be set by whoever owns the Railway
 `web` service:
 
-| Setting                        | Value                                      |
-| ------------------------------ | ------------------------------------------ |
-| `VITE_DATA_CONTROLLER_NAME`    | `Christy Plumbing & Heating Limited`       |
-| `VITE_COMPANY_NUMBER`          | `07172135`                                 |
-| `VITE_REGISTERED_OFFICE`       | `40 Kimbolton Road, Bedford, MK40 2NR`     |
-| `VITE_HOSTING_REGION`          | `Netherlands (europe-west4)`               |
-| `VITE_PRIVACY_CONTACT`         | Still to come from the customer            |
-| `VITE_ICO_REGISTRATION_NUMBER` | Still to come from the customer. See below |
+| Setting                     | Value                                            |
+| --------------------------- | ------------------------------------------------ |
+| `VITE_DATA_CONTROLLER_NAME` | `Christy Plumbing & Heating Limited`             |
+| `VITE_COMPANY_NUMBER`       | `07172135`                                       |
+| `VITE_REGISTERED_OFFICE`    | `40 Kimbolton Road, Bedford, MK40 2NR`           |
+| `VITE_HOSTING_REGION`       | `Netherlands (europe-west4)`                     |
+| `VITE_PRIVACY_CONTACT`      | Still to come from the customer                  |
+| `VITE_ICO_FEE_EXEMPT`       | `true` — the customer has confirmed it is exempt |
 
-**ICO registration.** Every UK controller must pay the ICO's data protection fee
+**ICO registration — exempt (confirmed).** Charles reports that Christy Plumbing is exempt from the fee. Set `VITE_ICO_FEE_EXEMPT=true` and leave the number blank, and the pages say "Exempt from the data protection fee". The decision belongs in the business's own records, with the date and who made it, and has to be re-checked if its processing changes: the exemption covers staff administration, advertising and marketing its own business, and accounts and records, and a feature outside those would end it. Notes on how to check, for the record:
+
+**How to check.** Every UK controller must pay the ICO's data protection fee
 unless an exemption applies. A limited company that processes personal data only
 for staff administration, advertising and marketing its own business, and
 accounts and records is generally exempt, but CCTV, for instance, takes a
@@ -141,8 +143,8 @@ processing, rather than leaving the question open.
 - [ ] Registered office (`VITE_REGISTERED_OFFICE`).
 - [ ] Privacy contact — an email address is best, because the profile page can
       then write the request for the person (`VITE_PRIVACY_CONTACT`).
-- [ ] ICO data protection fee registration number, or the decision that the
-      business is exempt (`VITE_ICO_REGISTRATION_NUMBER`).
+- [x] ICO fee: exempt, confirmed. Record when and by whom, in the business's own
+      files.
 - [ ] Hosting region in words (`VITE_HOSTING_REGION`) — the Railway audit says
       `europe-west4`, which is the Netherlands.
 - [ ] The person who answers requests and complaints (who has to be someone at
