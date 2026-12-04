@@ -174,6 +174,19 @@ describe("explaining a provider failure", () => {
     expect(aiFailureFor(new AiError(code, "x", status)).failure.code).toBe(expected);
   });
 
+  /*
+   * Staging answered "The AI provider refused the request" to every question
+   * and nothing said whether the key, the model or a setting was at fault.
+   */
+  it("says which error the provider gave, with its identifiers and never its message", () => {
+    const detail = aiFailureFor(
+      new AiError("ai.provider_rejected", "x", 400, "unsupported_parameter, param max_tokens"),
+    ).failure.detail;
+
+    expect(detail).toMatch(/error 400: unsupported_parameter, param max_tokens/u);
+    expect(detail).toMatch(/pressing again will not help/u);
+  });
+
   it("points at the API key and model when the provider rejects credentials, and not otherwise", () => {
     expect(aiFailureFor(new AiError("ai.provider_rejected", "x", 401)).failure.detail).toMatch(
       /API key/u,

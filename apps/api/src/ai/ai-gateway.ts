@@ -38,6 +38,29 @@ export interface AiPress {
 const unavailable = (code: string, detail: string): ApplicationFailureException =>
   new ApplicationFailureException(serviceUnavailable({ code, detail }));
 
+/*
+ * The status and the provider's own short error identifiers are in the text
+ * on purpose: this sentence is the only place a stockroom, an administrator
+ * and the API log all see, and "refused the request" alone cannot tell a wrong
+ * model name from a setting the model does not support.
+ */
+const refusalDetail = (error: AiError): string => {
+  const status = error.status;
+  const what =
+    status === undefined
+      ? "The AI provider refused the request"
+      : `The AI provider refused the request (error ${String(status)}${
+          error.providerReason === undefined ? "" : `: ${error.providerReason}`
+        })`;
+  if (status === 401 || status === 403 || status === 404) {
+    return `${what}. An administrator should check the API key and model name.`;
+  }
+  if (status !== undefined && status >= 400 && status < 500) {
+    return `${what}. An administrator should check that the model name suits chat with tools; pressing again will not help.`;
+  }
+  return `${what}. Press the button again to try once more.`;
+};
+
 export const aiFailureFor = (error: AiError): ApplicationFailureException => {
   switch (error.code) {
     case "ai.budget_exhausted":
@@ -67,12 +90,7 @@ export const aiFailureFor = (error: AiError): ApplicationFailureException => {
         "AI use could not be checked against the monthly limit, so nothing was sent. Try again shortly.",
       );
     default:
-      return unavailable(
-        "ai.provider_refused",
-        error.status === 401 || error.status === 403 || error.status === 404
-          ? "The AI provider refused the request. An administrator should check the API key and model name."
-          : "The AI provider refused the request. Press the button again to try once more.",
-      );
+      return unavailable("ai.provider_refused", refusalDetail(error));
   }
 };
 

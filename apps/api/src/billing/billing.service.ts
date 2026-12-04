@@ -184,7 +184,12 @@ export class BillingService {
       return this.assembleRailway(await this.railway.load(days, now), days, now);
     } catch (error) {
       if (error instanceof RailwayRequestError) {
-        this.logger.warn({ event: "billing.railway_unavailable", kind: error.kind });
+        this.logger.warn({
+          event: "billing.railway_unavailable",
+          kind: error.kind,
+          ...(error.step === undefined ? {} : { step: error.step }),
+          ...(error.schemaProblem === undefined ? {} : { schemaProblem: error.schemaProblem }),
+        });
         return { state: "unavailable", reason: reasonFor(error) };
       }
       this.logger.warn({

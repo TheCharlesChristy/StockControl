@@ -133,6 +133,47 @@ describe("reading usage from Railway", () => {
     expect(String((failure as RailwayRequestError).message)).not.toContain("secret");
   });
 
+  // On staging the page said "not in the shape this page expects" and nothing
+  // else, so a renamed Railway field could not be told from any other failure.
+  it("names the query that failed and keeps only a schema complaint from Railway", async () => {
+    const { fetch } = routed({
+      usage: () =>
+        new Response(
+          JSON.stringify({
+            errors: [{ message: 'Cannot query field "usage" on type "Query".' }],
+          }),
+          { status: 200 },
+        ),
+    });
+
+    const failure = (await new RailwayClient(configuration, fetch)
+      .load(days, now)
+      .catch((error: unknown) => error)) as RailwayRequestError;
+
+    expect(failure).toMatchObject({
+      kind: "rejected",
+      step: "usage",
+      schemaProblem: 'Cannot query field "usage" on type "Query".',
+    });
+  });
+
+  it("drops any other Railway error text, because it can quote the request", async () => {
+    const { fetch } = routed({
+      usage: () =>
+        new Response(
+          JSON.stringify({ errors: [{ message: "Something failed for secret-token-value" }] }),
+          { status: 200 },
+        ),
+    });
+
+    const failure = (await new RailwayClient(configuration, fetch)
+      .load(days, now)
+      .catch((error: unknown) => error)) as RailwayRequestError;
+
+    expect(failure).toMatchObject({ kind: "rejected", step: "usage" });
+    expect(failure.schemaProblem).toBeUndefined();
+  });
+
   it.each([
     ["a 401", () => new Response("{}", { status: 401 }), "unauthorised"],
     ["a 429", () => new Response("{}", { status: 429 }), "rate-limited"],

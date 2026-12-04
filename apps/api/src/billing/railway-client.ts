@@ -17,14 +17,38 @@ export type RailwayFailureKind = "unauthorised" | "rate-limited" | "unreachable"
 /**
  * Carries a kind, never Railway's own message. A GraphQL error body can echo
  * the query, and the request carries a credential, so the text stays out of
- * logs and responses entirely.
+ * responses entirely.
+ *
+ * `step` names which of our queries failed, and `schemaProblem` is kept only
+ * when Railway's message is one of its fixed schema complaints ("Cannot query
+ * field ..."), which names fields from our own query and nothing a person or
+ * a token could have supplied. Without them "rejected" cannot be told from a
+ * renamed field.
  */
 export class RailwayRequestError extends Error {
-  public constructor(public readonly kind: RailwayFailureKind) {
+  public constructor(
+    public readonly kind: RailwayFailureKind,
+    public readonly step?: string,
+    public readonly schemaProblem?: string,
+  ) {
     super(kind);
     this.name = "RailwayRequestError";
   }
 }
+
+const SCHEMA_COMPLAINT =
+  /^(?:Cannot query field|Unknown argument|Unknown type|Unknown directive|Field "[A-Za-z_]+" argument|Variable "\$[A-Za-z0-9_]+")[^\n]{0,160}$/u;
+
+/** The first GraphQL error that is a schema complaint, or nothing. */
+const schemaProblemIn = (errors: readonly unknown[]): string | undefined => {
+  for (const entry of errors) {
+    const message = isRecord(entry) ? entry["message"] : undefined;
+    if (typeof message === "string" && SCHEMA_COMPLAINT.test(message)) {
+      return message;
+    }
+  }
+  return undefined;
+};
 
 export interface RailwayCustomerData {
   readonly currentUsageUsd: number | null;
@@ -101,7 +125,11 @@ export class RailwayClient {
   ) {}
 
   /** Runs one query. A partial answer with errors in it is treated as a failure. */
-  private async query(query: string, variables: Record<string, unknown>): Promise<Json> {
+  private async query(
+    step: string,
+    query: string,
+    variables: Record<string, unknown>,
+  ): Promise<Json> {
     let response: Response;
     try {
       response = await this.fetchFunction(RAILWAY_GRAPHQL_URL, {
@@ -114,25 +142,25 @@ export class RailwayClient {
         signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
     } catch {
-      throw new RailwayRequestError("unreachable");
+      throw new RailwayRequestError("unreachable", step);
     }
 
     if (response.status === 401 || response.status === 403) {
-      throw new RailwayRequestError("unauthorised");
+      throw new RailwayRequestError("unauthorised", step);
     }
     if (response.status === 429) {
-      throw new RailwayRequestError("rate-limited");
+      throw new RailwayRequestError("rate-limited", step);
     }
 
     let body: unknown;
     try {
       body = await response.json();
     } catch {
-      throw new RailwayRequestError(response.ok ? "rejected" : "unreachable");
+      throw new RailwayRequestError(response.ok ? "rejected" : "unreachable", step);
     }
 
     if (!isRecord(body)) {
-      throw new RailwayRequestError("rejected");
+      throw new RailwayRequestError("rejected", step);
     }
 
     const errors = body["errors"];
@@ -145,11 +173,15 @@ export class RailwayClient {
           typeof entry["message"] === "string" &&
           /not authori[sz]ed|unauthori[sz]ed/iu.test(entry["message"]),
       );
-      throw new RailwayRequestError(unauthorised ? "unauthorised" : "rejected");
+      throw new RailwayRequestError(
+        unauthorised ? "unauthorised" : "rejected",
+        step,
+        unauthorised ? undefined : schemaProblemIn(errors as readonly unknown[]),
+      );
     }
 
     if (!response.ok || !isRecord(body["data"])) {
-      throw new RailwayRequestError(response.ok ? "rejected" : "unreachable");
+      throw new RailwayRequestError(response.ok ? "rejected" : "unreachable", step);
     }
 
     return body["data"];
@@ -161,6 +193,7 @@ export class RailwayClient {
     services: ServiceName[];
   }> {
     const data = await this.query(
+      "project",
       `query ProjectServices($projectId: String!) {
         project(id: $projectId) {
           name
@@ -172,7 +205,7 @@ export class RailwayClient {
     );
     const project = data["project"];
     if (!isRecord(project)) {
-      throw new RailwayRequestError("rejected");
+      throw new RailwayRequestError("rejected", "project");
     }
     const services: ServiceName[] = [];
     const connection = project["services"];
@@ -196,6 +229,7 @@ export class RailwayClient {
 
   private async loadCustomer(workspaceId: string): Promise<RailwayCustomerData> {
     const data = await this.query(
+      "customer",
       `query BillingCustomer($workspaceId: String!) {
         workspace(workspaceId: $workspaceId) {
           customer {
@@ -210,7 +244,7 @@ export class RailwayClient {
     const workspace = data["workspace"];
     const customer = isRecord(workspace) ? workspace["customer"] : undefined;
     if (!isRecord(customer)) {
-      throw new RailwayRequestError("rejected");
+      throw new RailwayRequestError("rejected", "customer");
     }
     const period = isRecord(customer["billingPeriod"]) ? customer["billingPeriod"] : {};
     const limit = isRecord(customer["usageLimit"]) ? customer["usageLimit"] : {};
@@ -257,6 +291,7 @@ export class RailwayClient {
     });
 
     const data = await this.query(
+      "usage",
       `query BillingUsage($projectId: String!, $measurements: [MetricMeasurement!]!, ${variableDefinitions.join(", ")}) {
         period: usage(projectId: $projectId, measurements: $measurements, groupBy: [SERVICE_ID]) { measurement value tags { serviceId } }
         ${dayFields.join("\n        ")}
@@ -267,6 +302,7 @@ export class RailwayClient {
     let estimate: UsageRow[] | null = null;
     try {
       const estimateData = await this.query(
+        "estimate",
         `query BillingEstimate($projectId: String!, $measurements: [MetricMeasurement!]!) {
           estimatedUsage(projectId: $projectId, measurements: $measurements) { measurement estimatedValue }
         }`,

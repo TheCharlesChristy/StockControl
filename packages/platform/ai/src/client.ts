@@ -37,12 +37,19 @@ export type AiErrorCode =
 export class AiError extends Error {
   public readonly code: AiErrorCode;
   public readonly status: number | undefined;
+  /**
+   * The provider's short error identifiers (`model_not_found`, `max_tokens`),
+   * kept only when they look like identifiers. Never its message, which can
+   * quote the request back.
+   */
+  public readonly providerReason: string | undefined;
 
-  public constructor(code: AiErrorCode, message: string, status?: number) {
+  public constructor(code: AiErrorCode, message: string, status?: number, providerReason?: string) {
     super(message);
     this.name = "AiError";
     this.code = code;
     this.status = status;
+    this.providerReason = providerReason;
   }
 }
 
@@ -107,6 +114,31 @@ type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null;
+
+const IDENTIFIER = /^[A-Za-z0-9_.-]{1,64}$/u;
+
+/**
+ * Without this a refusal reads "the provider refused the request" and nobody
+ * can tell a wrong model name from an unsupported setting. The provider's
+ * `code`, `type` and `param` are short identifiers; its `message` is skipped.
+ */
+const readProviderReason = async (response: Response): Promise<string | undefined> => {
+  try {
+    const body: unknown = JSON.parse((await response.text()).slice(0, 16_384));
+    const error = isRecord(body) && isRecord(body.error) ? body.error : undefined;
+    if (error === undefined) return undefined;
+    const parts: string[] = [];
+    for (const key of ["code", "type", "param"] as const) {
+      const value = error[key];
+      if (typeof value === "string" && IDENTIFIER.test(value) && !parts.includes(value)) {
+        parts.push(key === "param" ? `param ${value}` : value);
+      }
+    }
+    return parts.length === 0 ? undefined : parts.join(", ");
+  } catch {
+    return undefined;
+  }
+};
 
 const nonNegativeInteger = (value: unknown): number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : 0;
@@ -229,10 +261,18 @@ export class AiClient {
       const requestId = response.headers.get("x-request-id");
       if (!response.ok) {
         await record("failed", none, requestId);
+        const providerReason = await readProviderReason(response);
+        this.logger.log({
+          event: "ai.provider_refused",
+          feature: request.feature,
+          status: response.status,
+          ...(providerReason === undefined ? {} : { providerReason }),
+        });
         throw new AiError(
           response.status === 429 ? "ai.rate_limited" : "ai.provider_rejected",
           `The AI provider refused the request (status ${String(response.status)}).`,
           response.status,
+          providerReason,
         );
       }
 
