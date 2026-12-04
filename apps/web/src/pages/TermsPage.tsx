@@ -21,7 +21,17 @@ export function TermsPage(): ReactElement {
   const installation = readInstallation();
 
   return (
-    <LegalPage title="Terms of use" reviewed={TERMS_REVIEWED}>
+    <LegalPage
+      document="terms"
+      title="Terms of use"
+      reviewed={TERMS_REVIEWED}
+      summary={[
+        "Your account is yours alone: do not share your password, because everything done in it is recorded as you.",
+        "Keep the stock record honest, keep personal information out of free text, and photograph stock rather than people.",
+        "AI features make suggestions, never decisions. Check them before you confirm them.",
+        "These terms do not take away any right you have by law.",
+      ]}
+    >
       <Body>
         These are the rules for using StockControl at {controllerOrFallback(installation)}. By
         signing in you agree to them. They sit alongside your contract of employment or engagement,

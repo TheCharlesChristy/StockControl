@@ -69,7 +69,7 @@ export function YourRights({ username }: { username: string }): ReactElement {
 
   return (
     <Stack spacing={1} alignItems="flex-start" component="section" aria-labelledby="your-rights">
-      <Typography variant="h4" component="h3" id="your-rights">
+      <Typography variant="h4" component="h3" id="your-rights" sx={{ scrollMarginTop: 92 }}>
         Your rights
       </Typography>
       <Typography variant="body2" color="text.secondary">

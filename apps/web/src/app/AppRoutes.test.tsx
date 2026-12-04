@@ -19,6 +19,7 @@ import type {
   UserRole,
 } from "../auth/auth-types";
 import { createFakeApiClient } from "../test/fake-api";
+import { createStubAuthClient } from "../test/auth";
 import { setDesktopViewport } from "../test/setup";
 import { StockControlProviders } from "./App";
 import { AppRoutes } from "./AppRoutes";
@@ -430,5 +431,49 @@ describe("the other legal pages", () => {
     ]) {
       expect(within(legal).getByRole("link", { name })).toBeInTheDocument();
     }
+  });
+});
+
+describe("the privacy and legal hub", () => {
+  it("can be read without signing in, and offers a way in", async () => {
+    renderRoute("/legal");
+
+    expect(
+      await screen.findByRole("heading", { name: "Your information, in plain English", level: 1 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sign in" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Username")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(document.title).toBe("Privacy and legal \u00b7 StockControl");
+    });
+  });
+
+  it("is linked from the sign-in screen", async () => {
+    renderRoute("/sign-in");
+
+    const legal = await screen.findByRole("navigation", { name: "Legal" });
+    expect(within(legal).getByRole("link", { name: "Privacy and legal" })).toHaveAttribute(
+      "href",
+      "/legal",
+    );
+  });
+
+  /*
+   * Reading the privacy notice used to throw a signed-in person out of the app
+   * into a bare page, which is part of why nobody could find it again.
+   */
+  it("keeps a signed-in person inside the app, with the menu entry highlighted", async () => {
+    renderRoute("/privacy", createStubAuthClient({ role: "Engineer" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "How StockControl uses your information" }),
+    ).toBeInTheDocument();
+    const entry = within(screen.getByLabelText("Primary navigation")).getByRole("link", {
+      name: "Privacy and legal",
+    });
+    expect(entry).toHaveAttribute("href", "/legal");
+    expect(entry).toHaveClass("Mui-selected");
+    expect(screen.queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("main")).toHaveLength(1);
   });
 });

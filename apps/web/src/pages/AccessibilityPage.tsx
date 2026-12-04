@@ -14,7 +14,16 @@ export function AccessibilityPage(): ReactElement {
   const installation = readInstallation();
 
   return (
-    <LegalPage title="Accessibility" reviewed={ACCESSIBILITY_REVIEWED}>
+    <LegalPage
+      document="accessibility"
+      title="Accessibility"
+      reviewed={ACCESSIBILITY_REVIEWED}
+      summary={[
+        "StockControl is built to WCAG 2.2 level AA. That is the aim, not a certificate.",
+        "The map editor cannot yet be used fully from a keyboard, but everything except the drawing is available elsewhere.",
+        "If something is in the way, tell your administrator. You should not have to explain yourself at length to get a reasonable adjustment.",
+      ]}
+    >
       <Body>
         StockControl is used on a phone in a van, on a tablet in a stockroom and on a desktop in an
         office, by people who are not sitting still and are sometimes wearing gloves. The aim is

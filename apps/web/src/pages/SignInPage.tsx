@@ -367,7 +367,11 @@ export function SignInPage(): ReactElement {
                 borderRadius: "0 0 12px 12px",
               }}
             >
-              <Typography variant="caption" color="text.secondary">
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ display: "block", mb: 0.75 }}
+              >
                 Accounts are managed by your StockControl administrator.
               </Typography>
               <LegalLinks />

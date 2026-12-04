@@ -21,7 +21,16 @@ export function SubprocessorsPage(): ReactElement {
   const installation = readInstallation();
 
   return (
-    <LegalPage title="Who else handles your information" reviewed={SUBPROCESSORS_REVIEWED}>
+    <LegalPage
+      document="subprocessors"
+      title="Who else handles your information"
+      reviewed={SUBPROCESSORS_REVIEWED}
+      summary={[
+        "Railway hosts the application and the database, and photographs are stored privately through Tigris. They are always involved.",
+        "OpenAI, an AI provider and GitHub only handle anything if that feature is switched on or you use it, and only what the feature says it sends.",
+        "Nobody else: no analytics company, advertising network or content delivery network sits between you and StockControl.",
+      ]}
+    >
       <Body>
         These companies do work for the business running this copy of StockControl, and in doing it
         they handle some of the information described in the{" "}
