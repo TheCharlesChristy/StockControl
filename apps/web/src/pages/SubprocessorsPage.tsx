@@ -48,6 +48,10 @@ export function SubprocessorsPage(): ReactElement {
                 ". Railway is a United States company, so its staff can reach the data from outside the UK and EU; that rests on the standard contractual clauses and UK addendum in its data processing agreement.",
             ],
             [
+              "Whoever runs StockControl for the business",
+              "The developer who maintains this installation can reach the information when fixing a fault or restoring a backup, and does so only on the business's instructions, under a written agreement with it.",
+            ],
+            [
               "Tigris Data — photograph storage (through Railway)",
               "Provides the storage behind Railway's storage buckets. Photographs you upload travel directly from your browser to it over an encrypted connection using a short-lived, single-use address, so it can see your device's address while they upload.",
             ],

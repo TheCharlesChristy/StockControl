@@ -76,14 +76,14 @@ inferred default, and the software says so rather than guessing.
 
 On the `web` service, at build time:
 
-| Variable                       | What it is                                                    |
-| ------------------------------ | ------------------------------------------------------------- |
-| `VITE_DATA_CONTROLLER_NAME`    | The business answerable for the data — its legal name         |
-| `VITE_PRIVACY_CONTACT`         | Where a member of staff sends a question or a request         |
-| `VITE_COMPANY_NUMBER`          | Companies House number, shown on the terms and notices        |
-| `VITE_REGISTERED_OFFICE`       | Registered office address, as at Companies House              |
-| `VITE_ICO_REGISTRATION_NUMBER` | The controller's ICO data protection fee registration number  |
-| `VITE_HOSTING_REGION`          | Where the database and photographs are hosted, in plain words |
+| Variable                       | What it is                                                     |
+| ------------------------------ | -------------------------------------------------------------- |
+| `VITE_DATA_CONTROLLER_NAME`    | The business answerable for the data — its legal name          |
+| `VITE_PRIVACY_CONTACT`         | Where a member of staff sends a question or a request          |
+| `VITE_COMPANY_NUMBER`          | Companies House number, if a company (blank for a sole trader) |
+| `VITE_REGISTERED_OFFICE`       | Registered office, or business address for a sole trader       |
+| `VITE_ICO_REGISTRATION_NUMBER` | The controller's ICO data protection fee registration number   |
+| `VITE_HOSTING_REGION`          | Where the database and photographs are hosted, in plain words  |
 
 These name the controller in the in-app privacy notice, terms of use and cookie policy. Until they are set the
 notice says plainly that nobody has been named, which is honest but is not a

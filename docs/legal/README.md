@@ -14,17 +14,18 @@ audit](./compliance-audit.md). Everything here is a good-faith template and has
 not been reviewed by a solicitor. The documents here are drafted for a single-customer installation
 run by a small business.
 
-| Document                                                 | What it is for                                                              |
-| -------------------------------------------------------- | --------------------------------------------------------------------------- |
-| [Privacy notice](./privacy-notice.md)                    | What staff are told, and the source text for the in-app page                |
-| [Records of processing](./records-of-processing.md)      | The Article 30 record, the transfer register, and the processors            |
-| [Retention schedule](./retention-schedule.md)            | How long each kind of record is kept, and what enforces it                  |
-| [Impact assessment](./impact-assessment.md)              | The Article 35 DPIA, the monitoring balancing test, and the AI Act position |
-| [Responding to a request](./data-subject-rights.md)      | What to do when somebody asks for their data, or objects                    |
-| [Compliance audit](./compliance-audit.md)                | What UK and EU law asks, what is done, what only the business can supply    |
-| [AI features](./ai-features.md)                          | The AI Act position and the rules every AI feature has to keep              |
-| [Customer notice](./customer-privacy-notice-template.md) | A template notice for customers whose details appear in a job               |
-| [Accessibility](./accessibility-statement.md)            | The accessibility position and what is known to be imperfect                |
+| Document                                                 | What it is for                                                                    |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| [Privacy notice](./privacy-notice.md)                    | What staff are told, and the source text for the in-app page                      |
+| [Records of processing](./records-of-processing.md)      | The Article 30 record, the transfer register, and the processors                  |
+| [Retention schedule](./retention-schedule.md)            | How long each kind of record is kept, and what enforces it                        |
+| [Impact assessment](./impact-assessment.md)              | The Article 35 DPIA, the monitoring balancing test, and the AI Act position       |
+| [Responding to a request](./data-subject-rights.md)      | What to do when somebody asks for their data, or objects                          |
+| [Compliance audit](./compliance-audit.md)                | What UK and EU law asks, what is done, what only the business can supply          |
+| [AI features](./ai-features.md)                          | The AI Act position and the rules every AI feature has to keep                    |
+| [Processor agreement](./processor-agreement-template.md) | Article 28 contract between the business and whoever operates StockControl for it |
+| [Customer notice](./customer-privacy-notice-template.md) | A template notice for customers whose details appear in a job                     |
+| [Accessibility](./accessibility-statement.md)            | The accessibility position and what is known to be imperfect                      |
 
 A personal data breach is an incident first. It is handled through
 [incident response](../operations/incident-response.md), which hands off to

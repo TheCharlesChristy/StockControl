@@ -20,8 +20,11 @@ true of the software wherever it runs. Last reviewed 4 December 2026; see the
 | Representative in the EU   | _installation_ — required by Article 27 only if the business is outside the EU and serves people in it                               |
 
 The software vendor is not a controller. Where the vendor operates an
-installation on the customer's behalf, they are a processor and need an
-Article 28 contract.
+installation on the customer's behalf, or can reach its live data, they are a
+processor and need an Article 28 contract: see the [processor agreement
+template](./processor-agreement-template.md). Where the vendor is a sole
+developer, the controller is still the customer, and it is the customer's
+details that go on every page.
 
 ## Processing activities
 

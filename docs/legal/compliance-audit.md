@@ -17,8 +17,14 @@ an EU region.
 
 ## Assumptions
 
-- **Controller:** the business running the installation (Christy Plumbing),
-  established in the UK. The software vendor is not a controller.
+- **Controller:** the business whose staff use the installation — Christy
+  Plumbing, the customer — established in the UK. The company details the pages
+  ask for are **its**, not the developer's.
+- **The developer:** a sole developer with no company. Not a controller. If they
+  host the installation or can reach live data, they are the customer's
+  **processor** and need an Article 28 contract; see the [processor agreement
+  template](./processor-agreement-template.md). Their own details do not go on
+  the pages unless they choose to name themselves as the processor.
 - **People:** employees and contractors with accounts. No consumers use the
   software, so consumer-law rules (distance selling, unfair terms in consumer
   contracts) do not apply.
@@ -89,7 +95,15 @@ procedure, retention schedule and README.
 ## Facts only the business can supply
 
 Nothing below has been guessed. Each is blank on the pages until supplied.
+The first group comes from **Christy Plumbing**, the controller. The second is
+for the **developer** (Charles). The third is a joint decision.
 
+**From Christy Plumbing**
+
+- [ ] Whether the business is a limited company or a sole trader or partnership.
+      That decides whether a company number and registered office exist; a sole
+      trader gives its trading name and business address instead and leaves the
+      company number blank.
 - [ ] Legal name of the controller (`VITE_DATA_CONTROLLER_NAME`).
 - [ ] Companies House number (`VITE_COMPANY_NUMBER`).
 - [ ] Registered office (`VITE_REGISTERED_OFFICE`).
@@ -99,15 +113,30 @@ Nothing below has been guessed. Each is blank on the pages until supplied.
       business is exempt (`VITE_ICO_REGISTRATION_NUMBER`).
 - [ ] Hosting region in words (`VITE_HOSTING_REGION`) — the Railway audit says
       `europe-west4`, which is the Netherlands.
-- [ ] Whether the business has accepted Railway's, OpenAI's and GitHub's data
-      processing terms, and when.
+- [ ] The person who answers requests and complaints (who has to be someone at
+      the customer, not the developer).
+
+**From the developer**
+
+- [ ] Whether the developer or the customer owns the Railway project and the
+      OpenAI account, and who holds each login. This decides who is whose
+      processor and whose name the data processing terms must be in.
+- [ ] Whether the developer can read live data (database, bucket, logs), and for
+      what.
+- [ ] That the developer has accepted Railway's, OpenAI's and GitHub's data
+      processing terms on whichever account is theirs, and when.
+
+**Jointly**
+
+- [ ] A signed [processor agreement](./processor-agreement-template.md) between
+      the customer and the developer, if the developer has any access to live
+      data.
 - [ ] Who handles DNS for `christyplumbingstock.com`, and whether a proxy such
       as Cloudflare sits in front of it. If one does, it is a processor and has
       to be added to the list.
 - [ ] Whether any member of staff lives or works in the EU, or whether any
       customer is in the EU (affects EU GDPR and AI Act scope).
-- [ ] Who in the business answers requests and complaints, and the staff
-      briefing that goes with an account.
+- [ ] The staff briefing that goes with an account.
 - [ ] Whether staff have a handbook or contract clause the terms of use should
       point at.
 
