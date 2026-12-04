@@ -213,9 +213,9 @@ const photographAndSend = async (
   count: number,
 ): Promise<void> => {
   await waitFor(() => {
-    expect(screen.getByRole("button", { name: /photograph an item/iu })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /add photos/iu })).toBeEnabled();
   });
-  await user.click(screen.getByRole("button", { name: /photograph an item/iu }));
+  await user.click(screen.getByRole("button", { name: /add photos/iu }));
 
   for (let index = 0; index < count; index += 1) {
     /* Each shot returns the sheet to the question it asks about the last one,

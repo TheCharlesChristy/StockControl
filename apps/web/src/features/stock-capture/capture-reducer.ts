@@ -47,9 +47,15 @@ export type ReceiptSelection =
     };
 
 export interface ReceiptDraft {
+  readonly openingCount?: true;
   readonly quantity: string;
   readonly locationId: string;
   readonly acknowledgedDuplicatePartNumber: boolean;
+}
+
+export interface SavedReceipt {
+  readonly selection: ReceiptSelection;
+  readonly draft: ReceiptDraft;
 }
 
 export type CaptureStage =
@@ -115,6 +121,7 @@ export type CaptureStage =
       /** Where the person said it went, so the success screen can name it
        *  rather than guessing from the item's balances. */
       readonly locationId: string;
+      readonly receivedQuantity: string;
     }
   | {
       readonly kind: "SessionUnavailable";
@@ -134,6 +141,7 @@ export interface AddedEntry {
 export type CaptureAction =
   | { readonly type: "BatchStartFailed"; readonly message: string }
   | { readonly type: "BatchReady"; readonly batch: StockCaptureBatchView }
+  | { readonly type: "BatchRefreshed"; readonly batch: StockCaptureBatchView }
   /** Photographs handed over from the scan sheet, already opted in to. */
   | {
       readonly type: "PhotosOffered";
@@ -144,6 +152,7 @@ export type CaptureAction =
       readonly type: "SessionResumed";
       readonly batch: StockCaptureBatchView;
       readonly session: RecognitionSessionView;
+      readonly receipt?: SavedReceipt | undefined;
     }
   | { readonly type: "SessionSubmitting" }
   | { readonly type: "SessionSubmitFailed"; readonly message: string }
@@ -166,10 +175,15 @@ export type CaptureAction =
    *  so a delivery into one store is not re-picked for every item in it. */
   | {
       readonly type: "CandidateSelected";
+      readonly openingDraft?: ReceiptDraft | undefined;
       readonly selection: ReceiptSelection;
       readonly locationId: string;
     }
-  | { readonly type: "ManualEntryStarted"; readonly locationId: string }
+  | {
+      readonly type: "ManualEntryStarted";
+      readonly locationId: string;
+      readonly openingDraft?: ReceiptDraft | undefined;
+    }
   | { readonly type: "SelectionChanged"; readonly selection: ReceiptSelection }
   | { readonly type: "ReceiptDraftChanged"; readonly draft: Partial<ReceiptDraft> }
   | { readonly type: "ReceiptBackToCandidates" }
@@ -237,6 +251,11 @@ export function captureReducer(stage: CaptureStage, action: CaptureAction): Capt
     case "BatchReady":
       return { kind: "BatchOverview", batch: action.batch };
 
+    case "BatchRefreshed":
+      return stage.kind === "BatchOverview" && stage.batch.id === action.batch.id
+        ? { ...stage, batch: action.batch }
+        : stage;
+
     case "PhotosOffered":
       return {
         kind: "SendingPhotos",
@@ -251,6 +270,29 @@ export function captureReducer(stage: CaptureStage, action: CaptureAction): Capt
       const { session } = action;
 
       if (session.status === "ReviewReady") {
+        if (action.receipt !== undefined || session.photoCount === 0) {
+          return {
+            kind: "EnteringReceipt",
+            batch: action.batch,
+            session,
+            selection: action.receipt?.selection ?? {
+              kind: "NewItem",
+              candidateId: null,
+              reference: null,
+              name: "",
+              unit: "",
+              barcode: null,
+              partNumber: null,
+            },
+            draft: action.receipt?.draft ?? {
+              ...EMPTY_DRAFT,
+              locationId: action.batch.defaultLocationId ?? "",
+            },
+            submitting: false,
+            error: null,
+            duplicatePartNumberConflict: false,
+          };
+        }
         return { kind: "ReviewingCandidates", batch: action.batch, session, showDetails: false };
       }
 
@@ -356,7 +398,7 @@ export function captureReducer(stage: CaptureStage, action: CaptureAction): Capt
         batch: stage.batch,
         session: stage.session,
         selection: action.selection,
-        draft: { ...EMPTY_DRAFT, locationId: action.locationId },
+        draft: action.openingDraft ?? { ...EMPTY_DRAFT, locationId: action.locationId },
         submitting: false,
         error: null,
         duplicatePartNumberConflict: false,
@@ -378,7 +420,7 @@ export function captureReducer(stage: CaptureStage, action: CaptureAction): Capt
           barcode: stage.session.detectedBarcodes[0]?.value ?? null,
           partNumber: null,
         },
-        draft: { ...EMPTY_DRAFT, locationId: action.locationId },
+        draft: action.openingDraft ?? { ...EMPTY_DRAFT, locationId: action.locationId },
         submitting: false,
         error: null,
         duplicatePartNumberConflict: false,
@@ -426,8 +468,14 @@ export function captureReducer(stage: CaptureStage, action: CaptureAction): Capt
     }
 
     case "CommitSucceeded": {
-      const locationId = stage.kind === "EnteringReceipt" ? stage.draft.locationId : "";
-      return { kind: "Committed", batch: action.result.batch, result: action.result, locationId };
+      const draft = stage.kind === "EnteringReceipt" ? stage.draft : EMPTY_DRAFT;
+      return {
+        kind: "Committed",
+        batch: action.result.batch,
+        result: action.result,
+        locationId: draft.locationId,
+        receivedQuantity: draft.quantity,
+      };
     }
 
     case "SessionCancelled":

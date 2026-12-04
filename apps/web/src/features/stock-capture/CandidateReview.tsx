@@ -75,7 +75,7 @@ const selectionFor = (
 const selectionForSuggestedDraft = (
   session: RecognitionSessionView,
   detectedBarcode: string | null,
-): ReceiptSelection | null => {
+): Extract<ReceiptSelection, { kind: "NewItem" }> | null => {
   /* Tolerate an API replica from the previous deploy during Railway's rolling
    * handover; the new contract is required once the deploy converges. */
   const draft = session.suggestedDraft ?? null;
@@ -98,6 +98,31 @@ const selectionForSuggestedDraft = (
     partNumber: draft.partNumber,
   };
 };
+
+/** Use the current candidate data, since a catalogue item can be archived after a suggestion. */
+export function selectionForReviewSuggestion(
+  session: RecognitionSessionView,
+): ReceiptSelection | null {
+  const suggestion = session.reviewSuggestion;
+  if (suggestion === undefined) return null;
+  const barcode = session.detectedBarcodes[0]?.value ?? null;
+  if ("candidateId" in suggestion) {
+    const candidate = session.candidates.find(
+      ({ id, selectable }) => id === suggestion.candidateId && selectable,
+    );
+    return candidate === undefined ? null : selectionFor(candidate, barcode);
+  }
+  const recognised = selectionForSuggestedDraft(session, barcode);
+  return {
+    kind: "NewItem",
+    candidateId: null,
+    reference: null,
+    name: suggestion.name ?? recognised?.name ?? "",
+    unit: suggestion.unit ?? recognised?.unit ?? "",
+    barcode: suggestion.barcode ?? recognised?.barcode ?? barcode,
+    partNumber: suggestion.partNumber ?? recognised?.partNumber ?? null,
+  };
+}
 
 interface CandidateReviewProps {
   readonly session: RecognitionSessionView;
@@ -129,6 +154,7 @@ export function CandidateReview({
   const detectedBarcode = session.detectedBarcodes[0]?.value ?? null;
   const best = topCandidateSelection(session.candidates, detectedBarcode);
   const preferredSelection = best ?? selectionForSuggestedDraft(session, detectedBarcode);
+  const reviewSelection = selectionForReviewSuggestion(session);
   const bestCandidateId = best === null ? null : best.candidateId;
   const automaticRecognitionUnavailable = session.stageReports.some(
     (report) => report.outcome === "Unavailable" && AUTOMATIC_RECOGNITION_STAGES.has(report.stage),
@@ -160,6 +186,35 @@ export function CandidateReview({
             ))}
           </Stack>
         </Stack>
+      )}
+
+      {session.reviewSuggestion !== undefined && reviewSelection === null && (
+        <Alert severity="info">
+          The saved AI match is no longer available. Choose a current match or enter the details.
+        </Alert>
+      )}
+
+      {reviewSelection !== null && (
+        <Alert
+          severity="info"
+          action={
+            <Button color="inherit" onClick={() => onSelect(reviewSelection)}>
+              Use AI suggestion
+            </Button>
+          }
+        >
+          Saved AI suggestion:{" "}
+          {reviewSelection.kind === "ExistingItem"
+            ? `${reviewSelection.reference} · ${reviewSelection.label}`
+            : [
+                reviewSelection.name,
+                reviewSelection.partNumber,
+                reviewSelection.barcode,
+                reviewSelection.unit,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+        </Alert>
       )}
 
       {detectedBarcode !== null && (

@@ -118,6 +118,8 @@ export interface StockCaptureBatchView {
 }
 
 export interface StartRecognitionSessionRequest {
+  /** Starts a receipt draft without uploading photographs or running recognition. */
+  readonly manual?: true;
   readonly clientSessionId: string;
   readonly batchId: string;
   readonly photoCount: number;
@@ -140,6 +142,7 @@ export interface RecognitionSessionSummaryView {
  * these would be work done for a screen that never shows them.
  */
 export interface RecognitionQueueRowView extends RecognitionSessionSummaryView {
+  readonly hasReviewSuggestion?: boolean;
   /** The first retained photograph, served through the authenticated API. */
   readonly thumbnailUrl: string | null;
   /** What the recogniser thinks it is, in the words a stockroom would use. */
@@ -249,6 +252,23 @@ export interface DetectedBarcodeView {
   readonly imageOrdinal: number;
 }
 
+/** A proposed catalogue identity. Quantity, location and stock confirmation are separate. */
+export type ReceiptReviewSuggestion =
+  | { readonly candidateId: string }
+  | {
+      readonly name?: string;
+      readonly unit?: string;
+      readonly barcode?: string;
+      readonly partNumber?: string;
+    };
+
+export interface ReceiptReviewSuggestionInput {
+  readonly sessionId: string;
+  readonly suggestion: ReceiptReviewSuggestion;
+}
+
+export const MAX_RECEIPT_REVIEW_SUGGESTIONS = 5;
+
 export interface RecognitionSessionView extends RecognitionSessionSummaryView {
   readonly batchId: string;
   readonly photos: readonly RecognitionPhotoView[];
@@ -256,6 +276,7 @@ export interface RecognitionSessionView extends RecognitionSessionSummaryView {
   readonly candidates: readonly RecognitionCandidateView[];
   /** Best editable product details recovered even when no catalogue candidate exists. */
   readonly suggestedDraft: RecognitionIdentityDraft | null;
+  readonly reviewSuggestion?: ReceiptReviewSuggestion;
   /** The "Analysis details" disclosure: every stage, for every photograph. */
   readonly stageReports: readonly RecognitionStageReportView[];
   /** True when every stage failed and the person should just type the item in. */
@@ -275,6 +296,8 @@ export interface StockCaptureBatchResponse {
  * quantity and location are theirs alone and are never proposed by a model.
  */
 export interface CommitCaptureEntryRequest {
+  /** Establishes the first balance for an item at this location. */
+  readonly openingCount?: true;
   readonly clientEntryId: string;
   readonly sessionId: string;
   readonly selection:

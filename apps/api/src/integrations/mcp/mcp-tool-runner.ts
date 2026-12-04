@@ -3,6 +3,7 @@ import {
   roleHasCapability,
   type DashboardResponse,
   type ImageUploadRequest,
+  type ReceiptReviewSuggestionInput,
   type UserRole,
 } from "@stockcontrol/contracts";
 import { ApplicationFailureException } from "@stockcontrol/platform";
@@ -16,6 +17,10 @@ import type { JobsService } from "../../jobs/jobs.service";
 import type { LocationsService } from "../../locations/locations.service";
 import { listOpenReservations } from "../../persistence/read-models";
 import type { StockRequestsService } from "../../requests/requests.service";
+import {
+  listReceiptReviews,
+  saveReceiptReviewSuggestions,
+} from "../../stock-capture/receipt-review";
 import type { UsersService } from "../../users/users.service";
 
 /*
@@ -92,6 +97,13 @@ export async function runReadTool(
   };
   const jobViewer = { ...viewer, restrictToAssignedJobs: !seesEverything };
   switch (name) {
+    case "list_receipt_reviews":
+      return listReceiptReviews(
+        services.database,
+        actor.id,
+        asNumber(input["limit"]),
+        asNumber(input["offset"]),
+      );
     case "get_operational_summary": {
       const view = await dashboard.forUser({
         id: actor.id,
@@ -230,6 +242,12 @@ export async function runWriteToolInTransaction(
     scopeActivityToViewer: !seesEverything,
   };
   switch (name) {
+    case "suggest_receipt_details":
+      return saveReceiptReviewSuggestions(
+        tx,
+        caller.id,
+        input["drafts"] as readonly ReceiptReviewSuggestionInput[],
+      );
     case "request_stock": {
       const request = await requests.createInTransaction(tx, {
         requestedByUserId: caller.id,

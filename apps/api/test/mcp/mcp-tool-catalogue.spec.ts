@@ -29,12 +29,45 @@ const OTHER = "1a2b3c4d-5e6f-4a8b-9c0d-1e2f3a4b5c6d";
 
 describe("the MCP tool catalogue", () => {
   it("publishes an input and output schema for every enabled tool", () => {
-    const definitions = mcpToolDefinitions(everything);
+    const definitions = mcpToolDefinitions(everything, true);
 
     expect(definitions).toHaveLength(toolSpecs.length);
     expect(definitions.every((definition) => definition.outputSchema.type === "object")).toBe(true);
     expect(definitions.every((definition) => definition.inputSchema.type === "object")).toBe(true);
     expect(definitions.every((definition) => definition.description.length > 20)).toBe(true);
+  });
+
+  it("exposes queue tools only when capture is enabled, and limits saving to a stock-write scope", () => {
+    const list = "list_receipt_reviews";
+    const save = "suggest_receipt_details";
+    expect(mcpToolDefinitions(everything, false).map(({ name }) => name)).not.toContain(list);
+    expect(
+      mcpToolDefinitions({ ...everything, writeToolsEnabled: false }, true).map(({ name }) => name),
+    ).not.toContain(save);
+    expect(specFor(list).scopes).toEqual(["stock:read"]);
+    expect(specFor(save).scopes).toEqual(["stock:write"]);
+    expect(roleHasCapability("Engineer", specFor(save).capability)).toBe(false);
+  });
+
+  it("accepts only draft fields and one suggestion per receipt", () => {
+    const spec = specFor("suggest_receipt_details");
+    const draft = { sessionId: ITEM, suggestion: { partNumber: "CC22" } };
+    expect(spec.validate({ ...writeExtras, drafts: [draft] })["drafts"]).toEqual([draft]);
+    expect(() => spec.validate({ ...writeExtras, drafts: [draft, draft] })).toThrow(
+      ToolValidationError,
+    );
+    expect(() =>
+      spec.validate({
+        ...writeExtras,
+        drafts: [{ ...draft, suggestion: { name: "Coupling", quantity: "10" } }],
+      }),
+    ).toThrow(ToolValidationError);
+    expect(() =>
+      spec.validate({
+        ...writeExtras,
+        drafts: [{ ...draft, suggestion: { candidateId: OTHER, name: "Coupling" } }],
+      }),
+    ).toThrow(ToolValidationError);
   });
 
   it("names every tool once", () => {

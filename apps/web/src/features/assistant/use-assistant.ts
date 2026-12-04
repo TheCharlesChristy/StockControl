@@ -14,6 +14,7 @@ import { useApi } from "../../api/ApiContext";
 export interface ThreadMessage extends AssistantMessageView {
   /** True while the reply is still being written. */
   readonly streaming?: boolean;
+  readonly liveImages?: readonly AiImageInput[];
 }
 
 export interface FailedSend {
@@ -177,6 +178,7 @@ export function useAssistant(
         cost: null,
         createdAt: new Date().toISOString(),
         streaming: true,
+        liveImages: images,
       };
       setMessages((existing) => [...existing, userMessage, reply]);
 
@@ -214,7 +216,9 @@ export function useAssistant(
           case "done":
             progressed = true;
             setMessages((existing) =>
-              existing.map((message) => (message.id === STREAMING_ID ? event.message : message)),
+              existing.map((message) =>
+                message.id === STREAMING_ID ? { ...event.message, liveImages: images } : message,
+              ),
             );
             return;
           case "error":

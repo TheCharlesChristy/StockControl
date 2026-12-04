@@ -30,7 +30,7 @@ import {
 } from "@mui/material";
 import type { ItemDetailView, ItemPhotoView, LocationView } from "@stockcontrol/contracts";
 import { useCallback, useState, type ChangeEvent, type ReactElement } from "react";
-import { Link as RouterLink, useParams } from "react-router-dom";
+import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
 
 import { useApi, useResource } from "../api/ApiContext";
 import { useAuth } from "../auth/AuthContext";
@@ -51,6 +51,7 @@ import { ItemAvatar } from "../components/ItemAvatar";
 import { ImagePreview } from "../components/ImagePreview";
 import { isValidEan13, ItemBarcode } from "../components/ItemBarcode";
 import { readImageFile } from "../components/photo-files";
+import { ReserveDialog } from "../components/ReserveDialog";
 import { StockOperationDialog, type StockOperation } from "../components/StockOperationDialog";
 import { StockRequestDialog } from "../components/StockRequestDialog";
 import { ItemLocationButton, ItemLocationDialog } from "./ItemLocationDialog";
@@ -223,6 +224,12 @@ export function ItemDetailPage(): ReactElement {
   const { itemId = "" } = useParams<{ itemId: string }>();
   const canManageStock = useCapability("manageStock");
   const canManageCatalogue = useCapability("manageCatalogue");
+  const canReserve = useCapability("reserve");
+  const [params, setParams] = useSearchParams();
+  const [reserving, setReserving] = useState(false);
+  const [reservedUrl, setReservedUrl] = useState<string | null>(null);
+  const [operationLocation, setOperationLocation] = useState("");
+  const receiveFromLink = params.get("receive") === "1";
   const canIssue = useCapability("issue");
   const canRequestStock = useCapability("requestStock");
   const seesEveryonesActivity = useCapability("viewAllActivity");
@@ -244,6 +251,19 @@ export function ItemDetailPage(): ReactElement {
   const locationList: readonly LocationView[] = locations.data?.locations ?? [];
   /* Engineers have no Inventory section, so their way back is the dashboard. */
   const backTo = user?.role === "Engineer" ? "/dashboard" : "/inventory";
+
+  const activeOperation =
+    operation ?? (canManageStock && data?.isActive === true && receiveFromLink ? "receive" : null);
+
+  const closeOperation = (): void => {
+    setOperation(null);
+    setOperationLocation("");
+    if (receiveFromLink) {
+      const next = new URLSearchParams(params);
+      next.delete("receive");
+      setParams(next, { replace: true });
+    }
+  };
 
   const handleCompleted = (updated: ItemDetailView): void => {
     void updated;
@@ -337,6 +357,11 @@ export function ItemDetailPage(): ReactElement {
                     Take from store
                   </Button>
                 )}
+                {canReserve && data.isActive && (
+                  <Button variant="outlined" onClick={() => setReserving(true)}>
+                    Reserve for a job
+                  </Button>
+                )}
                 {canRequestStock && (
                   <Button
                     variant={canManageStock ? "outlined" : "contained"}
@@ -415,6 +440,14 @@ export function ItemDetailPage(): ReactElement {
             }
           />
 
+          {reservedUrl !== null && (
+            <Alert severity="success" sx={{ mt: 2 }} onClose={() => setReservedUrl(null)}>
+              Stock reserved.{" "}
+              <Button component={RouterLink} to={reservedUrl}>
+                View reservation
+              </Button>
+            </Alert>
+          )}
           {!data.isActive && (
             <Alert severity="info" sx={{ mb: 2.5 }} className="no-print">
               This item is archived. Its history is kept, but it cannot be received, taken out or
@@ -494,6 +527,7 @@ export function ItemDetailPage(): ReactElement {
                           <TableCell>Location</TableCell>
                           <TableCell>Type</TableCell>
                           <TableCell align="right">Quantity</TableCell>
+                          {canManageStock && data.isActive && <TableCell>Actions</TableCell>}
                         </TableRow>
                       </TableHead>
                       <TableBody>
@@ -516,6 +550,21 @@ export function ItemDetailPage(): ReactElement {
                             <TableCell align="right">
                               {formatQuantity(balance.quantity)} {data.unit}
                             </TableCell>
+                            {canManageStock && data.isActive && (
+                              <TableCell>
+                                {balance.kind === "Store" && Number(balance.quantity) > 0 && (
+                                  <Button
+                                    size="small"
+                                    onClick={() => {
+                                      setOperationLocation(balance.locationId);
+                                      setOperation("adjust");
+                                    }}
+                                  >
+                                    Correct count
+                                  </Button>
+                                )}
+                              </TableCell>
+                            )}
                           </TableRow>
                         ))}
                       </TableBody>
@@ -658,12 +707,23 @@ export function ItemDetailPage(): ReactElement {
             </Paper>
           </Stack>
 
-          {operation !== null && (
+          {reserving && (
+            <ReserveDialog
+              item={data}
+              onClose={() => setReserving(false)}
+              onDone={(jobId, id) => {
+                setReservedUrl(id === null ? `/jobs/${jobId}` : `/jobs/${jobId}?reservation=${id}`);
+                item.reload();
+              }}
+            />
+          )}
+          {activeOperation !== null && (
             <StockOperationDialog
-              operation={operation}
+              operation={activeOperation}
+              initialLocationId={operationLocation}
               item={data}
               locations={locationList}
-              onClose={() => setOperation(null)}
+              onClose={closeOperation}
               onCompleted={handleCompleted}
             />
           )}

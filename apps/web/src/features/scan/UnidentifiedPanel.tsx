@@ -29,6 +29,8 @@ interface UnidentifiedPanelProps {
    *  where the installation has assisted capture switched on. */
   readonly canAddItem: boolean;
   readonly addPhoto: AddPhotoAction;
+  readonly countingShelf?: boolean;
+  readonly onManual?: (() => void) | undefined;
   readonly onAddItem: () => void;
   readonly onRetake: () => void;
 }
@@ -57,6 +59,8 @@ export function UnidentifiedPanel({
   canAddItem,
   addPhoto,
   onAddItem,
+  onManual,
+  countingShelf = false,
   onRetake,
 }: UnidentifiedPanelProps): ReactElement {
   const photoCount = photos.length;
@@ -91,7 +95,7 @@ export function UnidentifiedPanel({
     <Stack spacing={1.75}>
       <Box>
         <Typography variant="h4" component="p">
-          Not recognised
+          {onManual === undefined ? "Not recognised" : "Add this item to stock"}
         </Typography>
         <Typography variant="body2" color="text.secondary">
           {code === null
@@ -132,8 +136,13 @@ export function UnidentifiedPanel({
                   startIcon={<AutoAwesomeRounded />}
                   onClick={onAddItem}
                 >
-                  Identify with AI
+                  {countingShelf ? "Count, then identify with AI" : "Identify with AI"}
                 </Button>
+                {onManual !== undefined && (
+                  <Button variant="outlined" onClick={onManual}>
+                    Enter details manually
+                  </Button>
+                )}
                 <Stack direction="row" spacing={1}>
                   {/* Extra angles are the one thing that reliably improves a
                    *  recognition result, and the moment to offer them is

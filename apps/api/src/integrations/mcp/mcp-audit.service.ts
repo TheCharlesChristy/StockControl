@@ -255,6 +255,7 @@ export class McpAuditService {
       "userId",
       "photoId",
       "releasedReservationCount",
+      "sessionIds",
       "id",
     ]) {
       if (Object.prototype.hasOwnProperty.call(safe, key)) {

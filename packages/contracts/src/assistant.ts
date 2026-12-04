@@ -10,6 +10,19 @@ import type { AiCostView, AiImageInput } from "./ai";
 export const MAX_ASSISTANT_MESSAGE_CHARACTERS = 4_000;
 export const ASSISTANT_RETENTION_DAYS = 90;
 
+export interface AssistantItemLink {
+  readonly id: string;
+  readonly reference: string;
+  readonly name: string;
+  readonly unit: string;
+  readonly onHand: string;
+}
+
+export interface AssistantPhotoSuggestion {
+  readonly name?: string;
+  readonly partNumber?: string;
+}
+
 /** What the assistant did while answering, shown under its reply. */
 export interface AssistantStepView {
   /** Stable within one reply, so a streamed step can be updated when it finishes. */
@@ -19,6 +32,8 @@ export interface AssistantStepView {
   readonly status: "running" | "done" | "failed" | "awaiting_confirmation";
   /** A short plain-English result, such as “3 items found”. */
   readonly detail: string | null;
+  readonly items?: readonly AssistantItemLink[];
+  readonly photoSuggestion?: AssistantPhotoSuggestion;
 }
 
 export const assistantActionStatuses = [

@@ -1,4 +1,9 @@
-import { roleHasCapability, type Capability, type UserRole } from "@stockcontrol/contracts";
+import {
+  roleHasCapability,
+  type Capability,
+  type ReceiptReviewSuggestionInput,
+  type UserRole,
+} from "@stockcontrol/contracts";
 
 import { isRecord, sanitise } from "../ai/ai-support";
 import { findToolSpec, ToolValidationError } from "../integrations/mcp/mcp-tool-catalogue";
@@ -182,6 +187,7 @@ const fromSpec = (
     kind: "read",
     name,
     capability: spec.capability,
+    ...(spec.requiresStockCapture === true ? { requiresStockCapture: true } : {}),
     description: options.description,
     parameters: modelSchema(spec.inputSchema),
     label: options.label,
@@ -198,6 +204,39 @@ const noArguments = {
 } as const;
 
 const readTools: readonly AssistantReadTool[] = [
+  fromSpec("list_receipt_reviews", {
+    description: specFor("list_receipt_reviews").description,
+    label: () => "Read receipt review queue",
+  }),
+  {
+    kind: "read",
+    name: "suggest_photo_item",
+    capability: "manageStock",
+    requiresStockCapture: true,
+    description:
+      "Suggest editable receiving fields for one part in the photo attached to this message. Report only a clear part name or exact visible part number. This does not create a receipt or save any photos.",
+    parameters: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        name: { type: "string", maxLength: 160 },
+        partNumber: { type: "string", maxLength: 120 },
+      },
+    },
+    label: () => "Read item from photo",
+    validate: (args) =>
+      Object.fromEntries(
+        Object.entries(args)
+          .filter(
+            (entry): entry is [string, string] =>
+              (entry[0] === "name" || entry[0] === "partNumber") &&
+              typeof entry[1] === "string" &&
+              entry[1].trim() !== "",
+          )
+          .map(([key, value]) => [key, sanitise(value, key === "name" ? 160 : 120)]),
+      ),
+    run: (_, args) => Promise.resolve(args),
+  },
   {
     kind: "read",
     name: "stock_overview",
@@ -310,9 +349,9 @@ const readTools: readonly AssistantReadTool[] = [
     capability: "manageStock",
     requiresStockCapture: true,
     description:
-      "How many items the person has photographed that are waiting in their review queue: ready for them to check, still being read, and could not be read. Counts only. Use for “is anything waiting for me?” or “what is in my review queue?”. When any are waiting, point them to it with the link [the review queue](/stock-capture). It is the person's own queue, and you cannot open or change its items.",
+      "How many items the person has photographed that are waiting in their review queue: ready for them to check, still being read, and could not be read. Counts only. Use for “is anything waiting for me?” or “what is in my review queue?”. When any are waiting, point them to it with the link [Intake](/stock-capture). Use list_receipt_reviews when you need the item details.",
     parameters: noArguments,
-    label: () => "Review queue",
+    label: () => "Intake",
     validate: () => ({}),
     run: ({ services, actor }) => countQueue(services.database, actor.id),
   },
@@ -406,6 +445,7 @@ const writeFromSpec = (
     kind: "write",
     name,
     capability: spec.capability,
+    ...(spec.requiresStockCapture === true ? { requiresStockCapture: true } : {}),
     description: `${options.description} This only PROPOSES the change: the person is shown a confirmation card and nothing happens until they press Confirm. Say so, and do not claim it is done.`,
     parameters: modelSchema(spec.inputSchema),
     label: options.label,
@@ -422,6 +462,25 @@ const writeFromSpec = (
 };
 
 const writeTools: readonly AssistantWriteTool[] = [
+  writeFromSpec("suggest_receipt_details", {
+    description: specFor("suggest_receipt_details").description,
+    label: () => "Prepare receipt suggestions",
+    describe: (args) => {
+      const drafts = args["drafts"] as readonly ReceiptReviewSuggestionInput[];
+      return Promise.resolve({
+        summary: `Save suggestions for ${drafts.length} receipt${drafts.length === 1 ? "" : "s"}`,
+        details: drafts.map(
+          ({ sessionId, suggestion }) =>
+            `Receipt ${sessionId.slice(0, 8)} · ${Object.entries(suggestion)
+              .map(
+                ([key, value]: [string, string]) =>
+                  `${key === "candidateId" ? "Catalogue candidate" : key === "partNumber" ? "Part number" : key}: ${sanitise(value, 160)}`,
+              )
+              .join(" · ")}`,
+        ),
+      });
+    },
+  }),
   writeFromSpec("receive_stock", {
     description: "Book a quantity of an item into a store or van, for example a delivery.",
     label: () => "Receive stock",

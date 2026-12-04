@@ -39,6 +39,11 @@ import {
   type ReactElement,
 } from "react";
 
+import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
+
+import { useAuth } from "../../auth/AuthContext";
+import { useCapability } from "../../auth/useCapability";
+import { offerCaptureHandoff } from "../stock-capture/handoff";
 import { useApi, useResource } from "../../api/ApiContext";
 import { prepareAiImage } from "../../components/ai/ai-images";
 import { ActionCard } from "./ActionCard";
@@ -72,11 +77,23 @@ function Bubble({
   message,
   deciding,
   onDecide,
+  onPhotoReceipt,
+  previousHadPhotos,
+  canReceivePhotos,
 }: {
   readonly message: ThreadMessage;
   readonly deciding: ReadonlySet<string>;
+  readonly canReceivePhotos: boolean;
+  readonly previousHadPhotos: boolean;
+  readonly onPhotoReceipt: (message: ThreadMessage) => void;
   readonly onDecide: (actionId: string, decision: "confirm" | "cancel") => void;
 }): ReactElement {
+  const items = Array.from(
+    new Map(
+      message.steps.flatMap((step) => step.items ?? []).map((item) => [item.id, item]),
+    ).values(),
+  ).slice(0, 5);
+
   if (message.role === "user") {
     return (
       <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
@@ -154,6 +171,38 @@ function Bubble({
             ))}
           </Stack>
         )}
+        {items.length > 0 && (
+          <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1} sx={{ mt: 1 }}>
+            {items.map((item) => (
+              <Button
+                key={item.id}
+                size="small"
+                variant="outlined"
+                component={RouterLink}
+                to={`/inventory/${encodeURIComponent(item.id)}`}
+              >
+                Open item · {item.reference}
+              </Button>
+            ))}
+          </Stack>
+        )}
+        {canReceivePhotos &&
+          previousHadPhotos &&
+          message.streaming !== true &&
+          (message.liveImages !== undefined && message.liveImages.length > 0 ? (
+            <Button
+              sx={{ mt: 1 }}
+              size="small"
+              variant="outlined"
+              onClick={() => onPhotoReceipt(message)}
+            >
+              Start photo receipt
+            </Button>
+          ) : (
+            <Typography variant="caption" display="block" sx={{ mt: 1 }} color="text.secondary">
+              This chat no longer has the photo. Attach it again to start a photo receipt.
+            </Typography>
+          ))}
         {message.cost !== null && message.streaming !== true && (
           <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.75 }}>
             {costText(message.cost)}
@@ -249,6 +298,11 @@ function HistoryList({
 
 export function AssistantPage(): ReactElement {
   const api = useApi();
+  const { features } = useAuth();
+  const canManageStock = useCapability("manageStock");
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const returnConversation = params.get("chat");
   const loadStatus = useCallback((signal: AbortSignal) => api.aiStatus(signal), [api]);
   const status = useResource(loadStatus);
   const reloadStatus = status.reload;
@@ -265,6 +319,47 @@ export function AssistantPage(): ReactElement {
     );
   }, []);
   const chat = useAssistant(reloadStatus, restoreDraft);
+  const openChat = chat.open;
+  useEffect(() => {
+    if (returnConversation !== null) openChat(returnConversation);
+  }, [openChat, returnConversation]);
+
+  const startPhotoReceipt = (message: ThreadMessage): void => {
+    const images = message.liveImages;
+    if (images === undefined || images.length === 0) return;
+    const photos = images.map((image, index) => {
+      const bytes = Uint8Array.from(atob(image.base64), (character) => character.charCodeAt(0));
+      const file = new File([bytes], `assistant-photo-${String(index + 1)}`, {
+        type: image.mediaType,
+      });
+      return {
+        ordinal: index + 1,
+        file,
+        previewUrl: URL.createObjectURL(file),
+        sourceType: file.type,
+        localCodes: [],
+      };
+    });
+    const suggested = [...message.steps]
+      .reverse()
+      .find((step) => step.photoSuggestion !== undefined)?.photoSuggestion;
+    const matches = Array.from(
+      new Map(
+        message.steps.flatMap((step) => step.items ?? []).map((item) => [item.id, item]),
+      ).values(),
+    );
+    // A single catalogue match is offered by name for the user to select.
+    const match = matches.length === 1 ? matches[0] : undefined;
+    offerCaptureHandoff({
+      photos,
+      identify: false,
+      ...suggested,
+      ...(match === undefined ? {} : { item: match }),
+      ...(chat.conversationId === undefined ? {} : { conversationId: chat.conversationId }),
+    });
+    void navigate("/stock-capture");
+  };
+
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const bottom = useRef<HTMLDivElement>(null);
@@ -459,12 +554,15 @@ export function AssistantPage(): ReactElement {
               </Stack>
             )}
             <Stack spacing={2.5}>
-              {chat.messages.map((message) => (
+              {chat.messages.map((message, index) => (
                 <Bubble
                   key={message.id}
                   message={message}
                   deciding={chat.deciding}
                   onDecide={chat.decide}
+                  canReceivePhotos={features.stockCapture && canManageStock}
+                  previousHadPhotos={(chat.messages[index - 1]?.imageCount ?? 0) > 0}
+                  onPhotoReceipt={startPhotoReceipt}
                 />
               ))}
             </Stack>

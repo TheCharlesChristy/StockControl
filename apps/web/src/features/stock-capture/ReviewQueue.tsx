@@ -1,10 +1,19 @@
+import ExpandMoreRounded from "@mui/icons-material/ExpandMoreRounded";
+import MoreHorizRounded from "@mui/icons-material/MoreHorizRounded";
 import PhotoCameraRounded from "@mui/icons-material/PhotoCameraRounded";
 import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
   Alert,
   Box,
   Button,
-  Chip,
-  Link,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  IconButton,
+  Menu,
   MenuItem,
   Paper,
   Stack,
@@ -18,7 +27,8 @@ import type {
   RecognitionSessionStatus,
   StockCaptureBatchView,
 } from "@stockcontrol/contracts";
-import { useState, type ReactElement } from "react";
+import { useId, useState, type ReactElement } from "react";
+import type { ShelfCounts } from "./ShelfCount";
 import { Link as RouterLink } from "react-router-dom";
 
 const workingLabels: Readonly<Partial<Record<RecognitionSessionStatus, string>>> = {
@@ -39,8 +49,8 @@ const stuckStatuses: ReadonlySet<RecognitionSessionStatus> = new Set(["Failed", 
 /* A band only helps if the reader knows what it is claiming. */
 const confidenceLabels: Readonly<Record<ConfidenceBand, string>> = {
   Strong: "Strong match",
-  Possible: "Possible match, check it",
-  Weak: "A long shot, check it carefully",
+  Possible: "Possible match",
+  Weak: "Weak match",
 };
 
 /**
@@ -62,9 +72,6 @@ export const howLongAgo = (iso: string, now: number = Date.now()): string => {
   const days = Math.floor(hours / 24);
   return days === 1 ? "yesterday" : `${String(days)} days ago`;
 };
-
-const photoCountLabel = (count: number): string =>
-  count === 1 ? "1 photo" : `${String(count)} photos`;
 
 /*
  * Said in words because the reader is choosing between items that look alike
@@ -91,7 +98,7 @@ interface RowContent {
 }
 
 const contentFor = (session: RecognitionQueueRowView): RowContent => {
-  const when = `Photographed ${howLongAgo(session.createdAt)}`;
+  const when = howLongAgo(session.createdAt);
 
   if (session.status === "ReviewReady") {
     if (session.bestGuess !== null) {
@@ -99,155 +106,213 @@ const contentFor = (session: RecognitionQueueRowView): RowContent => {
       const how = confidence === null ? "Suggested" : confidenceLabels[confidence];
       return {
         title: name,
-        detail: `${how}, ${inCatalogue ? "already in your catalogue" : "not in your catalogue yet"}. ${when}.`,
+        detail: `${how} · ${inCatalogue ? "In catalogue" : "New item"}`,
       };
     }
     return {
       title: "Nothing recognised",
-      detail: `${session.problem ?? "Nothing matched."} You can still type it in. ${when}.`,
+      detail: session.problem ?? when,
     };
   }
 
   if (stuckStatuses.has(session.status)) {
     return {
       title: session.status === "Expired" ? "Expired" : "Not recognised",
-      detail: `${stuckReason(session)} ${when}.`,
+      detail: stuckReason(session),
     };
   }
 
   return {
     title: `${workingLabels[session.status] ?? "Working on it"}…`,
-    detail: `${when}. It carries on if you leave this page.`,
+    detail: when,
   };
 };
 
 interface QueueRowProps {
   readonly session: RecognitionQueueRowView;
-  readonly primary: boolean;
-  readonly onOpen: (() => void) | undefined;
-  readonly onPhotographAgain: (() => void) | undefined;
+  readonly onOpen?: () => void;
+  readonly onPhotographAgain?: () => void;
+  readonly draftName?: string;
   readonly onRemove: () => void;
+  readonly count?: ShelfCounts[number] | undefined;
 }
 
-/*
- * The photo is fetched separately from the row and can be gone by the time it
- * is asked for (cleared on a cancel, or the store unreachable). A row that
- * says what an item is should not turn into a broken-image icon over it.
- */
 function Thumbnail({ session }: { readonly session: RecognitionQueueRowView }): ReactElement {
   const [failed, setFailed] = useState(false);
 
   return (
-    <Box sx={{ position: "relative", flex: "none" }}>
-      <Box
-        sx={{
-          width: 56,
-          height: 56,
-          borderRadius: 1.5,
-          overflow: "hidden",
-          bgcolor: "action.hover",
-          display: "grid",
-          placeItems: "center",
-        }}
-      >
-        {session.thumbnailUrl === null || failed ? (
-          <PhotoCameraRounded color="disabled" />
-        ) : (
-          <img
-            src={session.thumbnailUrl}
-            alt="First photo of this item"
-            loading="lazy"
-            onError={() => setFailed(true)}
-            style={{ width: "100%", height: "100%", objectFit: "cover" }}
-          />
-        )}
-      </Box>
-      <Chip
-        size="small"
-        label={String(session.photoCount)}
-        aria-label={photoCountLabel(session.photoCount)}
-        sx={{
-          position: "absolute",
-          right: -8,
-          bottom: -8,
-          height: 20,
-          bgcolor: "grey.900",
-          color: "common.white",
-          "& .MuiChip-label": { px: 0.75, fontSize: "0.7rem", fontWeight: 700 },
-        }}
-      />
+    <Box
+      sx={{
+        width: 40,
+        height: 40,
+        flex: "none",
+        borderRadius: 1,
+        overflow: "hidden",
+        bgcolor: "action.hover",
+        display: "grid",
+        placeItems: "center",
+      }}
+    >
+      {session.thumbnailUrl === null || failed ? (
+        <PhotoCameraRounded fontSize="small" color="disabled" />
+      ) : (
+        <img
+          src={session.thumbnailUrl}
+          alt="First photo of this item"
+          loading="lazy"
+          onError={() => setFailed(true)}
+          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+        />
+      )}
     </Box>
   );
 }
 
 function QueueRow({
   session,
-  primary,
   onOpen,
   onPhotographAgain,
   onRemove,
+  draftName,
+  count,
 }: QueueRowProps): ReactElement {
   const { title, detail } = contentFor(session);
+  const name = draftName === undefined ? title : draftName || "Untitled receipt";
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const menuId = useId();
 
   return (
-    <Paper
-      variant="outlined"
-      sx={{ p: 1.5, ...(primary ? { borderColor: "primary.main", bgcolor: "action.hover" } : {}) }}
+    <Stack
+      component="li"
+      direction="row"
+      spacing={{ xs: 1, sm: 1.5 }}
+      alignItems="center"
+      sx={{
+        minHeight: 64,
+        px: { xs: 1.25, sm: 2 },
+        py: 1,
+        borderBottom: 1,
+        borderColor: "divider",
+        "&:last-child": { borderBottom: 0 },
+      }}
     >
-      <Stack
-        direction={{ xs: "column", sm: "row" }}
-        spacing={1.5}
-        alignItems={{ xs: "stretch", sm: "center" }}
+      <Thumbnail session={session} />
+      <Box sx={{ flex: 1, minWidth: 0 }}>
+        <Typography variant="body2" fontWeight={700} sx={{ overflowWrap: "anywhere" }}>
+          {name}
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
+          {session.status === "ReviewReady" && session.hasReviewSuggestion === true
+            ? "AI suggestion saved"
+            : draftName === undefined
+              ? detail
+              : "Draft"}
+        </Typography>
+        {count !== undefined && (
+          <Typography variant="body2" color="text.secondary">
+            Counted {count.quantity} {count.unit} · {count.name}
+          </Typography>
+        )}
+      </Box>
+      {onOpen !== undefined && (
+        <Button size="small" onClick={onOpen} sx={{ flexShrink: 0 }}>
+          {draftName === undefined ? "Review" : "Resume"}
+        </Button>
+      )}
+      <IconButton
+        size="small"
+        aria-label={`Actions for ${name}`}
+        aria-haspopup="menu"
+        aria-expanded={anchor !== null}
+        aria-controls={anchor === null ? undefined : menuId}
+        onClick={(event) => setAnchor(event.currentTarget)}
       >
-        <Stack direction="row" spacing={1.75} alignItems="center" sx={{ flex: 1, minWidth: 0 }}>
-          <Thumbnail session={session} />
-          <Stack sx={{ minWidth: 0 }}>
-            <Typography sx={{ fontWeight: 700, overflowWrap: "anywhere" }}>{title}</Typography>
-            <Typography variant="body2" color="text.secondary">
-              {detail}
-            </Typography>
-          </Stack>
-        </Stack>
-
-        <Stack direction="row" spacing={1}>
-          {onOpen !== undefined && (
-            <Button variant="contained" size="small" onClick={onOpen}>
-              Review
-            </Button>
-          )}
-          {onPhotographAgain !== undefined && (
-            <Button variant="outlined" size="small" onClick={onPhotographAgain}>
-              Photograph again
-            </Button>
-          )}
-          <Button size="small" color="inherit" onClick={onRemove}>
-            Remove
-          </Button>
-        </Stack>
-      </Stack>
-    </Paper>
+        <MoreHorizRounded fontSize="small" />
+      </IconButton>
+      <Menu id={menuId} anchorEl={anchor} open={anchor !== null} onClose={() => setAnchor(null)}>
+        {onPhotographAgain !== undefined && (
+          <MenuItem
+            onClick={() => {
+              setAnchor(null);
+              onPhotographAgain();
+            }}
+          >
+            Photograph again
+          </MenuItem>
+        )}
+        <MenuItem
+          onClick={() => {
+            setAnchor(null);
+            onRemove();
+          }}
+        >
+          {draftName === undefined ? "Remove" : "Discard draft"}
+        </MenuItem>
+      </Menu>
+    </Stack>
   );
 }
 
-interface QueueGroupProps {
+function QueueGroup({
+  title,
+  children,
+}: {
   readonly title: string;
-  readonly explanation: string;
-  readonly children: ReactElement[];
+  readonly children: readonly ReactElement[];
+}): ReactElement {
+  return (
+    <Box component="section" aria-label={title}>
+      <Typography
+        component="h2"
+        variant="subtitle2"
+        sx={{ px: 2, pt: 1.5, pb: 0.5, color: "text.secondary" }}
+      >
+        {title}
+      </Typography>
+      <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none" }}>
+        {children}
+      </Box>
+    </Box>
+  );
 }
 
-function QueueGroup({ title, explanation, children }: QueueGroupProps): ReactElement {
+function QueueDisclosure({
+  title,
+  count,
+  children,
+}: {
+  readonly title: string;
+  readonly count: number;
+  readonly children: readonly ReactElement[];
+}): ReactElement {
+  const id = useId();
   return (
-    <Stack spacing={1.25} component="section" aria-label={title}>
-      <Stack spacing={0.25}>
-        <Typography variant="h4" component="h2">
-          {title} · {children.length}
+    <Accordion
+      disableGutters
+      elevation={0}
+      square
+      slotProps={{ transition: { unmountOnExit: true } }}
+      sx={{ borderTop: 1, borderColor: "divider", "&::before": { display: "none" } }}
+    >
+      <AccordionSummary
+        id={`${id}-heading`}
+        aria-controls={`${id}-rows`}
+        expandIcon={<ExpandMoreRounded fontSize="small" />}
+        sx={{ px: 2, minHeight: 44, "& .MuiAccordionSummary-content": { my: 1 } }}
+      >
+        <Typography component="span" variant="subtitle2">
+          {title}{" "}
+          <Box component="span" color="text.secondary" sx={{ ml: 0.75 }}>
+            {count}
+          </Box>
         </Typography>
-        <Typography variant="body2" color="text.secondary">
-          {explanation}
-        </Typography>
-      </Stack>
-      {children}
-    </Stack>
+      </AccordionSummary>
+      <AccordionDetails sx={{ p: 0 }}>
+        <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none" }}>
+          {children}
+        </Box>
+      </AccordionDetails>
+    </Accordion>
   );
 }
 
@@ -260,30 +325,19 @@ interface ReviewQueueProps {
   readonly onDefaultLocationChange: (locationId: string) => void;
   readonly onDismissNotice: () => void;
   readonly onScan: () => void;
+  readonly onManual?: () => void;
+  readonly startingManual?: boolean;
+  readonly counting?: boolean;
+  readonly countFor?: (sessionId: string) => ShelfCounts[number] | undefined;
+  readonly onChooseShelf?: () => void;
+  readonly shelfSummary?: ReactElement | null;
+  readonly scanDisabled?: boolean;
+  readonly draftName?: (session: RecognitionQueueRowView) => string | undefined;
   readonly onOpenSession: (session: RecognitionQueueRowView) => void;
   readonly onPhotographAgain: (session: RecognitionQueueRowView) => void;
   readonly onRemoveSession: (session: RecognitionQueueRowView) => void;
 }
 
-/**
- * The queue, sorted by what it wants from you.
- *
- * Photographing an item starts at the scan button, on every screen, so this
- * page has no button for it while anything is queued. What is left is the part
- * only this page can do: seeing what is still being read, what is waiting to
- * be checked and what got stuck, and acting on any of it without opening each
- * one to find out.
- *
- * Grouped by required action rather than by status, because "Enriching" and
- * "Fusing" are the same fact to the person reading them — it is not ready yet
- * — while "Ready to review" is the only row that wants them now.
- *
- * There is no "finish this delivery". It only changed a status on the server,
- * blocked itself while anything was queued, and left a person wondering what
- * pressing it had done. Items stay until they are reviewed or removed, and
- * what has been booked in is in Transactions, which is where stock history
- * lives everywhere else.
- */
 export function ReviewQueue({
   batch,
   locations,
@@ -293,18 +347,141 @@ export function ReviewQueue({
   onDefaultLocationChange,
   onDismissNotice,
   onScan,
+  onManual,
+  startingManual = false,
+  counting = false,
+  countFor,
+  onChooseShelf,
+  shelfSummary,
+  scanDisabled = false,
+  draftName,
   onOpenSession,
   onPhotographAgain,
   onRemoveSession,
 }: ReviewQueueProps): ReactElement {
-  const ready = batch.sessions.filter((session) => session.status === "ReviewReady");
+  const sessions = batch.sessions.filter((session) => session.status === "ReviewReady");
+  const drafts = sessions.filter(
+    (session) => session.photoCount === 0 || draftName?.(session) !== undefined,
+  );
+  const ready = sessions.filter((session) => !drafts.includes(session));
   const working = batch.sessions.filter((session) => workingStatuses.has(session.status));
   const stuck = batch.sessions.filter((session) => stuckStatuses.has(session.status));
   const stores = locations.filter((location) => location.kind === "Store" && location.isActive);
-  const nothingQueued = ready.length + working.length + stuck.length === 0;
+  const nothingQueued = sessions.length + working.length + stuck.length === 0;
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+  const [storeOpen, setStoreOpen] = useState(false);
+  const menuId = useId();
+  const storeHeadingId = useId();
 
   return (
-    <Stack spacing={3}>
+    <Stack spacing={2} sx={{ maxWidth: 1000 }}>
+      <Stack
+        direction="row"
+        spacing={1}
+        alignItems="center"
+        justifyContent="space-between"
+        sx={{ flexWrap: "wrap", rowGap: 1 }}
+      >
+        <Typography component="h1" variant="h2">
+          Intake
+        </Typography>
+        <Stack direction="row" spacing={0.5} alignItems="center">
+          <Button
+            variant="contained"
+            startIcon={<PhotoCameraRounded />}
+            onClick={onScan}
+            disabled={startingManual || scanDisabled}
+          >
+            {counting ? "Scan or photograph" : "Add photos"}
+          </Button>
+          <IconButton
+            aria-label="More intake actions"
+            aria-haspopup="menu"
+            aria-expanded={menuAnchor !== null}
+            aria-controls={menuAnchor === null ? undefined : menuId}
+            onClick={(event) => setMenuAnchor(event.currentTarget)}
+          >
+            <MoreHorizRounded />
+          </IconButton>
+        </Stack>
+      </Stack>
+      <Menu
+        id={menuId}
+        anchorEl={menuAnchor}
+        open={menuAnchor !== null}
+        onClose={() => setMenuAnchor(null)}
+      >
+        {!counting && onChooseShelf !== undefined && (
+          <MenuItem
+            disabled={startingManual || scanDisabled}
+            onClick={() => {
+              setMenuAnchor(null);
+              onChooseShelf();
+            }}
+          >
+            Count a shelf
+          </MenuItem>
+        )}
+        {!counting && onManual !== undefined && (
+          <MenuItem
+            disabled={startingManual}
+            onClick={() => {
+              setMenuAnchor(null);
+              onManual();
+            }}
+          >
+            Enter details manually
+          </MenuItem>
+        )}
+        {!counting && stores.length > 0 && (
+          <MenuItem
+            onClick={() => {
+              setMenuAnchor(null);
+              setStoreOpen(true);
+            }}
+          >
+            Default store
+          </MenuItem>
+        )}
+        <MenuItem component={RouterLink} to="/activity">
+          Activity
+        </MenuItem>
+        <MenuItem component={RouterLink} to="/inventory">
+          Back to inventory
+        </MenuItem>
+      </Menu>
+      <Dialog
+        open={storeOpen}
+        onClose={() => setStoreOpen(false)}
+        aria-labelledby={storeHeadingId}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle id={storeHeadingId}>Default store</DialogTitle>
+        <DialogContent>
+          <TextField
+            select
+            size="small"
+            fullWidth
+            label="Receiving into"
+            value={stores.some(({ id }) => id === defaultLocationId) ? defaultLocationId : ""}
+            helperText="New receipts start at this store. You can change it per receipt."
+            sx={{ mt: 1 }}
+            onChange={(event) => onDefaultLocationChange(event.target.value)}
+          >
+            <MenuItem value="">Choose per receipt</MenuItem>
+            {stores.map((store) => (
+              <MenuItem key={store.id} value={store.id}>
+                {store.code} — {store.name}
+              </MenuItem>
+            ))}
+          </TextField>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setStoreOpen(false)}>Done</Button>
+        </DialogActions>
+      </Dialog>
+
       {notice !== null && (
         <Alert severity="info" onClose={onDismissNotice}>
           {notice}
@@ -316,109 +493,81 @@ export function ReviewQueue({
         </Alert>
       )}
 
-      {nothingQueued && (
-        <Paper variant="outlined" sx={{ p: 3, textAlign: "center" }}>
-          <Stack spacing={1.5} alignItems="center">
-            <Typography sx={{ fontWeight: 700 }}>Nothing is waiting</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 460 }}>
-              Photograph an item StockControl does not recognise and it appears here while it is
-              read. Anything with a barcode it knows goes straight to the item, without coming
-              through this queue at all.
-            </Typography>
-            <Button variant="contained" startIcon={<PhotoCameraRounded />} onClick={onScan}>
-              Photograph an item
-            </Button>
+      {shelfSummary}
+
+      <Paper variant="outlined" sx={{ overflow: "hidden" }}>
+        {nothingQueued && (
+          <Stack spacing={0.5} sx={{ p: 3, textAlign: "center" }}>
+            <Typography variant="subtitle2">Nothing is waiting</Typography>
             <Typography variant="body2" color="text.secondary">
-              Want to ask about your stock instead? Try the{" "}
-              <Link component={RouterLink} to="/assistant">
-                Assistant
-              </Link>
-              .
+              {counting
+                ? "Scan a barcode or photograph an item to start counting."
+                : "Add photos to start a receipt."}
             </Typography>
+            {!counting && onChooseShelf !== undefined && (
+              <Button size="small" onClick={onChooseShelf} sx={{ alignSelf: "center" }}>
+                Count a shelf
+              </Button>
+            )}
           </Stack>
-        </Paper>
-      )}
+        )}
 
-      {!nothingQueued && (
-        <TextField
-          select
-          size="small"
-          label="Receiving into"
-          value={defaultLocationId}
-          helperText="Fills in the store for each item. You can change it per item."
-          sx={{ maxWidth: 360 }}
-          onChange={(event) => onDefaultLocationChange(event.target.value)}
-        >
-          <MenuItem value="">No default, choose per item</MenuItem>
-          {stores.map((store) => (
-            <MenuItem key={store.id} value={store.id}>
-              {store.code} — {store.name}
-            </MenuItem>
-          ))}
-        </TextField>
-      )}
+        {ready.length > 0 && (
+          <QueueGroup title="Ready to review">
+            {ready.map((session) => (
+              <QueueRow
+                key={session.id}
+                session={session}
+                count={countFor?.(session.id)}
+                onOpen={() => onOpenSession(session)}
+                onRemove={() => onRemoveSession(session)}
+              />
+            ))}
+          </QueueGroup>
+        )}
 
-      {ready.length > 0 && (
-        <QueueGroup
-          title="Waiting for you"
-          explanation="StockControl has finished with these. Check what it suggests, then confirm the quantity."
-        >
-          {ready.map((session) => (
-            <QueueRow
-              key={session.id}
-              session={session}
-              primary
-              onOpen={() => onOpenSession(session)}
-              onPhotographAgain={undefined}
-              onRemove={() => onRemoveSession(session)}
-            />
-          ))}
-        </QueueGroup>
-      )}
+        {drafts.length > 0 && (
+          <QueueGroup title="Drafts">
+            {drafts.map((session) => (
+              <QueueRow
+                key={session.id}
+                session={session}
+                count={countFor?.(session.id)}
+                draftName={draftName?.(session) ?? ""}
+                onOpen={() => onOpenSession(session)}
+                onRemove={() => onRemoveSession(session)}
+              />
+            ))}
+          </QueueGroup>
+        )}
 
-      {working.length > 0 && (
-        <QueueGroup
-          title="Still being read"
-          explanation="These keep working whether or not this page is open. They move up on their own."
-        >
-          {working.map((session) => (
-            <QueueRow
-              key={session.id}
-              session={session}
-              primary={false}
-              onOpen={undefined}
-              onPhotographAgain={undefined}
-              onRemove={() => onRemoveSession(session)}
-            />
-          ))}
-        </QueueGroup>
-      )}
+        {stuck.length > 0 && (
+          <QueueDisclosure title="Needs attention" count={stuck.length}>
+            {stuck.map((session) => (
+              <QueueRow
+                key={session.id}
+                session={session}
+                count={countFor?.(session.id)}
+                onPhotographAgain={() => onPhotographAgain(session)}
+                onRemove={() => onRemoveSession(session)}
+              />
+            ))}
+          </QueueDisclosure>
+        )}
 
-      {stuck.length > 0 && (
-        <QueueGroup
-          title="Could not be read"
-          explanation="Photograph these again, or remove them from the queue. You can also add the item from Inventory."
-        >
-          {stuck.map((session) => (
-            <QueueRow
-              key={session.id}
-              session={session}
-              primary={false}
-              onOpen={undefined}
-              onPhotographAgain={() => onPhotographAgain(session)}
-              onRemove={() => onRemoveSession(session)}
-            />
-          ))}
-        </QueueGroup>
-      )}
-
-      <Typography variant="body2" color="text.secondary">
-        Already booked in? See{" "}
-        <Link component={RouterLink} to="/transactions">
-          Transactions
-        </Link>
-        .
-      </Typography>
+        {working.length > 0 && (
+          <QueueDisclosure title="Processing" count={working.length}>
+            {working.map((session) => (
+              <QueueRow
+                key={session.id}
+                session={session}
+                count={countFor?.(session.id)}
+                onRemove={() => onRemoveSession(session)}
+              />
+            ))}
+          </QueueDisclosure>
+        )}
+      </Paper>
     </Stack>
   );
 }

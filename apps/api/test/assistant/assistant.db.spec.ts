@@ -483,7 +483,7 @@ describe.sequential("the assistant", () => {
         );
 
         expect(done.message.steps).toEqual([
-          expect.objectContaining({ label: "Review queue", status: "done" }),
+          expect.objectContaining({ label: "Intake", status: "done" }),
         ]);
         expect(done.message.text).toContain('{"ready":2,"working":1,"stuck":1}');
 
@@ -492,6 +492,71 @@ describe.sequential("the assistant", () => {
           (await send(people.alice, { text: "Anything waiting for me?" })).events,
         );
         expect(other.message.text).toContain('{"ready":0,"working":0,"stuck":0}');
+      } finally {
+        delete process.env["STOCK_CAPTURE_ENABLED"];
+      }
+    });
+
+    it("has the Assistant propose and save editable fields only on an owned ready receipt", async () => {
+      process.env["STOCK_CAPTURE_ENABLED"] = "true";
+      const session = await db()
+        .selectFrom("stock_recognition_sessions")
+        .select("id")
+        .where("actor_user_id", "=", people.frank.id)
+        .where("status", "=", "ReviewReady")
+        .executeTakeFirstOrThrow();
+      const fields = { name: "Brass coupling", partNumber: "CC22" };
+      const load = (): Promise<{
+        status: string;
+        review_suggestion: unknown;
+        committed_item_id: string | null;
+      }> =>
+        db()
+          .selectFrom("stock_recognition_sessions")
+          .select(["status", "review_suggestion", "committed_item_id"])
+          .where("id", "=", session.id)
+          .executeTakeFirstOrThrow();
+      try {
+        script = (call) =>
+          call.toolResults.length === 0
+            ? { toolCalls: [{ name: "list_receipt_reviews", arguments: {} }] }
+            : call.toolResults.length === 1
+              ? {
+                  toolCalls: [
+                    {
+                      name: "suggest_receipt_details",
+                      arguments: { drafts: [{ sessionId: session.id, suggestion: fields }] },
+                    },
+                  ],
+                }
+              : { text: "Proposed a receipt suggestion." };
+        const propose = async (who: Person) => {
+          const response = doneOf(
+            (await send(who, { text: "Fill in the product details in my review queue" })).events,
+          );
+          const id = response.message.actions[0]?.id;
+          expect(id).toBeDefined();
+          return () =>
+            app.inject({
+              method: "POST",
+              url: `/api/v1/assistant/actions/${id ?? ""}/confirm`,
+              headers: { cookie: who.cookie },
+            });
+        };
+        const confirmWrongUser = await propose(people.alice);
+        const denied = await confirmWrongUser();
+        expect(denied.json()).toMatchObject({ status: "Failed" });
+        expect((await load()).review_suggestion).toBeNull();
+
+        const confirmOwner = await propose(people.frank);
+        expect((await load()).review_suggestion).toBeNull();
+        const approved = await confirmOwner();
+        expect(approved.json()).toMatchObject({ status: "Confirmed" });
+        expect(await load()).toMatchObject({
+          status: "ReviewReady",
+          review_suggestion: fields,
+          committed_item_id: null,
+        });
       } finally {
         delete process.env["STOCK_CAPTURE_ENABLED"];
       }

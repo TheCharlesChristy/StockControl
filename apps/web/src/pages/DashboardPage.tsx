@@ -325,15 +325,12 @@ function OfficeDashboard({
           </Button>
         }
       >
-        {data.pendingRequests.length === 0 ? (
-          <Empty>Nothing is waiting for a decision.</Empty>
-        ) : (
-          <StockRequestList
-            requests={data.pendingRequests}
-            canReview={canReview}
-            onChanged={onChanged}
-          />
-        )}
+        {data.pendingRequests.length === 0 && <Empty>Nothing is waiting for a decision.</Empty>}
+        <StockRequestList
+          requests={data.pendingRequests}
+          canReview={canReview}
+          onChanged={onChanged}
+        />
       </Panel>
 
       <Panel

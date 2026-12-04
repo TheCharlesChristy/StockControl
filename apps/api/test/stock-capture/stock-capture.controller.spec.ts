@@ -19,6 +19,13 @@ describe("reading a declared photo count", () => {
     }
   });
 
+  it("allows a zero-photo session only for a manual receipt", () => {
+    expect(readPhotoCount(bodyOf({ manual: true, photoCount: 0 }))).toBe(0);
+    expect(() => readPhotoCount(bodyOf({ manual: true, photoCount: 1 }))).toThrow(
+      ApplicationFailureException,
+    );
+  });
+
   it.each([-1, 0, 6, 1.5, "3", null, undefined])("refuses %j", (photoCount) => {
     expect(() => readPhotoCount(bodyOf({ photoCount }))).toThrow(ApplicationFailureException);
   });

@@ -11,7 +11,7 @@ import {
   useMediaQuery,
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
-import { CAPTURE_MAX_PHOTOS } from "@stockcontrol/contracts";
+import { CAPTURE_MAX_PHOTOS, type ItemDetailView } from "@stockcontrol/contracts";
 import { BrowserMultiFormatReader, type IScannerControls } from "@zxing/browser";
 import {
   useCallback,
@@ -58,6 +58,9 @@ export interface ScanSheetProps {
   /** Off on the capture page, which is the queue — linking to it from itself
    *  would be a button that goes nowhere. */
   readonly showQueue?: boolean;
+  readonly countingShelf?: boolean;
+  readonly onReceiveMatch?: (item: ItemDetailView) => void;
+  readonly onManualPhotos?: (photos: readonly CapturedPhoto[]) => void;
   /** Override the real decoder and shutter in tests, which have neither a
    *  camera nor a canvas. */
   readonly barcodeProvider?: BarcodeProvider;
@@ -82,6 +85,9 @@ export function ScanSheet({
   open,
   onClose,
   onIdentifyPhotos,
+  onReceiveMatch,
+  countingShelf = false,
+  onManualPhotos,
   showQueue = true,
   barcodeProvider,
   frameGrabber,
@@ -182,6 +188,12 @@ export function ScanSheet({
           const url = new URL(code);
 
           if (url.origin === window.location.origin) {
+            const itemId = /^\/inventory\/([^/]+)$/u.exec(url.pathname)?.[1];
+            if (onReceiveMatch !== undefined && itemId !== undefined) {
+              onReceiveMatch(await api.getItem(itemId));
+              finish();
+              return;
+            }
             void navigate(`${url.pathname}${url.search}`);
             finish();
             return;
@@ -189,7 +201,8 @@ export function ScanSheet({
         }
 
         const item = await api.lookupItem(code);
-        void navigate(`/inventory/${item.id}`);
+        if (onReceiveMatch === undefined) void navigate(`/inventory/${item.id}`);
+        else onReceiveMatch(item);
         finish();
       } catch {
         /* Every way of not finding it is the same answer to the person: this
@@ -199,7 +212,7 @@ export function ScanSheet({
         lookupInFlightRef.current = false;
       }
     },
-    [api, finish, navigate],
+    [api, finish, navigate, onReceiveMatch],
   );
 
   /*
@@ -448,6 +461,17 @@ export function ScanSheet({
             : { kind: "camera", onClick: () => reframe(true) }
         }
         onAddItem={addAsNewItem}
+        countingShelf={countingShelf}
+        onManual={
+          onManualPhotos === undefined
+            ? undefined
+            : () => {
+                const photos = photosRef.current;
+                photosRef.current = [];
+                onManualPhotos(photos);
+                finish();
+              }
+        }
         onRetake={() => reframe(false)}
       />
     ) : null;

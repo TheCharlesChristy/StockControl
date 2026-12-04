@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import {
   MAX_ASSISTANT_MESSAGE_CHARACTERS,
   resourceUnavailable,
-  roleHasCapability,
   validationFailed,
   type AiImageInput,
   type AssistantActionView,
@@ -291,7 +290,9 @@ export class AssistantService {
   }): Promise<void> {
     const { turn, press, emit, signal, steps, proposed, texts } = input;
     const { user } = turn;
-    const tools = toolsForRole(user.role);
+    const tools = toolsForRole(user.role).filter(
+      (tool) => tool.name !== "suggest_photo_item" || turn.images.length > 0,
+    );
     const messages: AiMessage[] = [
       { role: "system", content: systemPrompt(user, this.now()) },
       ...this.historyFor(turn.history),
@@ -346,6 +347,7 @@ export class AssistantService {
       for (const toolCall of response.toolCalls) {
         const output = await this.runToolCall({
           toolCall,
+          hasPhotos: turn.images.length > 0,
           user,
           conversationId: turn.conversationId,
           assistantMessageId: input.assistantMessageId,
@@ -360,6 +362,7 @@ export class AssistantService {
 
   private async runToolCall(input: {
     readonly toolCall: AiToolCall;
+    readonly hasPhotos: boolean;
     readonly user: AssistantUser;
     readonly conversationId: string;
     readonly assistantMessageId: string;
@@ -380,7 +383,11 @@ export class AssistantService {
 
     /* Offered tools, not merely known ones: a tool held back because its
      * feature is off must also be refused when a model names it anyway. */
-    if (tool === undefined || !toolsForRole(user.role).includes(tool)) {
+    if (
+      tool === undefined ||
+      !toolsForRole(user.role).includes(tool) ||
+      (tool.name === "suggest_photo_item" && !input.hasPhotos)
+    ) {
       report({ label: "A tool that is not available", status: "failed", detail: null });
       return JSON.stringify({ error: "That tool is not available." });
     }
@@ -414,7 +421,23 @@ export class AssistantService {
           { services: this.services, actor: user, now: this.now() },
           validated,
         );
-        report({ label, status: "done", detail: summariseResult(result) });
+        const items = itemLinks(tool.name, result);
+        const suggestedName = validated["name"];
+        const suggestedPart = validated["partNumber"];
+        report({
+          label,
+          status: "done",
+          detail: summariseResult(result),
+          ...(items.length === 0 ? {} : { items }),
+          ...(tool.name !== "suggest_photo_item"
+            ? {}
+            : {
+                photoSuggestion: {
+                  ...(typeof suggestedName === "string" ? { name: suggestedName } : {}),
+                  ...(typeof suggestedPart === "string" ? { partNumber: suggestedPart } : {}),
+                },
+              }),
+        });
         return serialiseResult(result);
       } catch (error: unknown) {
         const reason =
@@ -504,7 +527,7 @@ export class AssistantService {
     }
 
     const tool = findAssistantTool(row.toolName);
-    if (tool === undefined || !roleHasCapability(user.role, tool.capability)) {
+    if (tool === undefined || !toolsForRole(user.role).includes(tool)) {
       await this.store.decideAction(
         row.id,
         "Failed",
@@ -654,6 +677,9 @@ const idsOf = (result: unknown): JsonObject => {
 };
 
 const outcomeOf = (result: unknown): string => {
+  if (isRecord(result) && Array.isArray(result["sessionIds"])) {
+    return "Suggestions saved. Open Intake to check them and confirm the receipts.";
+  }
   if (isRecord(result) && isRecord(result["item"])) {
     const item = result["item"];
     const name = typeof item["name"] === "string" ? item["name"] : undefined;
@@ -670,3 +696,26 @@ const outcomeOf = (result: unknown): string => {
 };
 
 export type { AssistantMessageView, UserRole };
+
+function itemLinks(tool: string, result: unknown): NonNullable<AssistantStepView["items"]> {
+  if (!isRecord(result)) return [];
+  const rows: unknown[] =
+    tool === "get_item" || tool === "lookup_item"
+      ? [result["item"]]
+      : tool === "search_items" && Array.isArray(result["rows"])
+        ? (result["rows"].slice(0, 5) as unknown[])
+        : [];
+  return rows.flatMap((row) => {
+    if (!isRecord(row)) return [];
+    const { id, reference, name, unit, onHand } = row;
+    if (
+      typeof id !== "string" ||
+      typeof reference !== "string" ||
+      typeof name !== "string" ||
+      typeof unit !== "string" ||
+      typeof onHand !== "string"
+    )
+      return [];
+    return [{ id, reference, name, unit, onHand }];
+  });
+}

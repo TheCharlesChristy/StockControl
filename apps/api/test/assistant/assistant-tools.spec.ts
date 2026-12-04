@@ -17,6 +17,15 @@ describe("the assistant's tool list", () => {
     expect(namesFor("Office", false)).not.toContain("review_queue");
   });
 
+  it.each(["list_receipt_reviews", "suggest_receipt_details"])(
+    "offers %s only to stock managers with capture enabled",
+    (name) => {
+      expect(namesFor("Office", true)).toContain(name);
+      expect(namesFor("Engineer", true)).not.toContain(name);
+      expect(namesFor("Office", false)).not.toContain(name);
+    },
+  );
+
   it("keeps the review queue from a role that cannot manage stock", () => {
     expect(namesFor("Engineer", true)).not.toContain("review_queue");
   });

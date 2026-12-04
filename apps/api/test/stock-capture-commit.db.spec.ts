@@ -332,6 +332,46 @@ describe("assisted stock capture: commitEntry", () => {
     await migrator.destroy();
   });
 
+  it("books only one concurrent opening count for an item at the same shelf", async () => {
+    const itemId = await seedItem({ reference: "COMMIT-OPENING", barcode: null });
+    const firstBatch = await openBatch();
+    const secondBatch = await openBatch();
+    const start = async (batchId: string): Promise<string> => {
+      const response = await request(office, "POST", "/stock-capture/sessions", {
+        manual: true,
+        clientSessionId: randomUUID(),
+        batchId,
+        photoCount: 0,
+        localCodes: [],
+      });
+      expect(response.status).toBe(201);
+      return (response.body as { session: RecognitionSessionSummaryView }).session.id;
+    };
+    const [first, second] = await Promise.all([start(firstBatch), start(secondBatch)]);
+    const commit = (batchId: string, sessionId: string): ReturnType<typeof request> =>
+      request(office, "POST", `/stock-capture/batches/${batchId}/entries`, {
+        clientEntryId: sessionId,
+        sessionId,
+        openingCount: true,
+        quantity: "7",
+        locationId: storeLocationId,
+        selection: { kind: "ExistingItem", itemId, candidateId: null },
+      });
+    const results = await Promise.all([commit(firstBatch, first), commit(secondBatch, second)]);
+    expect(results.map(({ status }) => status).sort()).toEqual([201, 409]);
+    const saved =
+      results[0].status === 201
+        ? await commit(firstBatch, first)
+        : await commit(secondBatch, second);
+    expect(saved.status).toBe(201);
+    const balances = await schema()
+      .selectFrom("stock_levels")
+      .select("quantity")
+      .where("item_id", "=", itemId)
+      .execute();
+    expect(balances).toEqual([{ quantity: "7.000" }]);
+  });
+
   it("receives stock against an existing item, writing exactly one entry and one transaction", async () => {
     const batchId = await openBatch();
     const { sessionId, candidateId } = await reviewReadySessionForActiveItem(batchId);

@@ -15,6 +15,7 @@ import type { JobsService } from "../../jobs/jobs.service";
 import type { LocationsService } from "../../locations/locations.service";
 import type { PhotosService } from "../../media/photos.service";
 import type { StockRequestsService } from "../../requests/requests.service";
+import { isStockCaptureEnabled } from "../../stock-capture/capture-configuration";
 import type { UsersService } from "../../users/users.service";
 import type { CorrelationContext, StructuredLogger } from "@stockcontrol/platform";
 import type { StockControlDatabase } from "@stockcontrol/platform-database";
@@ -169,6 +170,7 @@ export class McpToolExecutor {
       }
       if (
         spec === undefined ||
+        (spec.requiresStockCapture === true && !isStockCaptureEnabled()) ||
         (spec.operation === "read" && !configuration.readToolsEnabled) ||
         (spec.operation === "write" && !configuration.writeToolsEnabled)
       ) {

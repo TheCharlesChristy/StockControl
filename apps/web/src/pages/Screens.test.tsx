@@ -4,7 +4,7 @@ import type { AuthenticatedSession, UserRole } from "@stockcontrol/contracts";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
 
-import type { ApiClient } from "../api/ApiClient";
+import { ApiClient } from "../api/ApiClient";
 import { StockControlProviders } from "../app/App";
 import type { AuthClient, SessionOutcome, SignInCredentials } from "../auth/auth-types";
 import {
@@ -15,6 +15,7 @@ import {
   testMap,
   testMapId,
   testRectangleLocation,
+  officeDashboard,
 } from "../test/fake-api";
 import { DashboardPage } from "./DashboardPage";
 import { InventoryPage } from "./InventoryPage";
@@ -228,6 +229,30 @@ describe("item detail", () => {
     ).toBeInTheDocument();
   });
 
+  it("opens the receiving dialog from a newly created item's Receive stock destination", async () => {
+    renderScreen(<ItemDetailPage />, {
+      path: "/inventory/:itemId",
+      route: `/inventory/${testItemDetail.id}?receive=1`,
+    });
+    expect(await screen.findByRole("dialog", { name: "Receive stock" })).toBeInTheDocument();
+  });
+
+  it("starts a store correction with the selected location and previews its new count", async () => {
+    renderScreen(<ItemDetailPage />, {
+      path: "/inventory/:itemId",
+      route: `/inventory/${testItemDetail.id}`,
+    });
+    const row = await screen.findByRole("row", { name: /Main store.*Correct count/u });
+    await userEvent.click(within(row).getByRole("button", { name: "Correct count" }));
+    const dialog = await screen.findByRole("dialog", { name: "Correct the counted quantity" });
+    expect(within(dialog).getByRole("combobox", { name: /Location/u })).toHaveTextContent(
+      "MAIN-A1",
+    );
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "Total counted" }), "12");
+    expect(within(dialog).getByRole("status")).toHaveTextContent(/recorded .* → counted 12 ea/u);
+    expect(within(dialog).getByRole("button", { name: "Save new count" })).toBeDisabled();
+  });
+
   it("shows the item's mapped storage location in a modal", async () => {
     const map = {
       ...testMap,
@@ -403,6 +428,53 @@ describe("transactions", () => {
 });
 
 describe("stock requests", () => {
+  it("keeps the exact approved reservation link when the last waiting request disappears", async () => {
+    const request = officeDashboard.pendingRequests[0]!;
+    let approved = false;
+    const api = new ApiClient((input, init) => {
+      const path =
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (init?.method === "POST" && path.includes("/approve")) approved = true;
+      const payload =
+        init?.method === "POST"
+          ? {
+              request: {
+                ...request,
+                status: "Approved",
+                reservationId: "new-reservation",
+                jobId: testJob.id,
+                jobNumber: testJob.number,
+              },
+            }
+          : { rows: approved ? [] : [request], total: approved ? 0 : 1, limit: 100, offset: 0 };
+      return Promise.resolve(
+        new Response(JSON.stringify(payload), { headers: { "content-type": "application/json" } }),
+      );
+    });
+    renderScreen(<RequestsPage />, { api });
+    await userEvent.click(await screen.findByRole("button", { name: "Approve" }));
+    await userEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Approve" }),
+    );
+    expect(await screen.findByText("Nothing is waiting")).toBeInTheDocument();
+    expect(await screen.findByRole("link", { name: "View reservation" })).toHaveAttribute(
+      "href",
+      `/jobs/${testJob.id}?reservation=new-reservation`,
+    );
+  });
+
+  it("highlights the reservation named by the link", async () => {
+    const id = testJob.reservations[0]!.id;
+    renderScreen(<JobDetailPage />, {
+      path: "/jobs/:jobId",
+      route: `/jobs/${testJob.id}?reservation=${id}`,
+    });
+    const collect = await screen.findByRole("button", { name: "Collect to site" });
+    const row = collect.closest("tr");
+    expect(row).toHaveAttribute("id", `reservation-${id}`);
+    expect(row).toHaveFocus();
+  });
+
   it("lets Office decide a request and shows who asked for what", async () => {
     const user = userEvent.setup();
     renderScreen(<RequestsPage />);

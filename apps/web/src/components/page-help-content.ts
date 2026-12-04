@@ -163,28 +163,20 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
   }
 
   if (path === "/stock-capture") {
-    return content(
-      "Review queue",
-      "Items you photographed that StockControl could not recognise on their own. Anything carrying a code it knows goes straight to the item and never appears here.",
-      [
-        guidedStep(
-          "Waiting for you",
-          "These have finished being read. Select Review to see what StockControl suggests, choose the right one, then enter the quantity and the store.",
-        ),
-        guidedStep(
-          "Still being read",
-          "These keep working whether or not this page is open, and move up on their own. There is no need to wait here.",
-        ),
-        guidedStep(
-          "Could not be read",
-          "Select Photograph again, or Remove to take them out of the queue. Remove is on every row, so nothing has to be opened first.",
-        ),
-        guidedStep(
-          "Receiving into",
-          "Choose the store once and every item starts from it. You can still change it for each item. There is nothing to finish: items stay here until you review or remove them.",
-        ),
-      ],
-    );
+    return content("Intake", "Add photos, review matches and resume receipts.", [
+      guidedStep(
+        "Add photos",
+        "Take or choose photos of the stock arriving. If a code matches the catalogue, the receipt opens with the item selected.",
+      ),
+      guidedStep(
+        "Review and resume",
+        "Open a receipt under Ready to review or Drafts. Processing and Needs attention expand to show the other items.",
+      ),
+      guidedStep(
+        "More actions",
+        "The menu next to Add photos opens manual entry, the default store and Activity. Use the menu on a receipt to remove it or photograph it again.",
+      ),
+    ]);
   }
 
   if (path.startsWith("/inventory/")) {

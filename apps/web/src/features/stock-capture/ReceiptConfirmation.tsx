@@ -30,6 +30,7 @@ interface ReceiptConfirmationProps {
   readonly onSelectionChange: (selection: ReceiptSelection) => void;
   readonly onDraftChange: (draft: Partial<ReceiptDraft>) => void;
   readonly onSubmit: () => void;
+  readonly backLabel?: string | undefined;
   readonly onBack: () => void;
 }
 
@@ -72,6 +73,7 @@ export function ReceiptConfirmation({
   onDraftChange,
   onSubmit,
   onBack,
+  backLabel = "Back to suggestions",
 }: ReceiptConfirmationProps): ReactElement {
   const stores = locations.filter((location) => location.kind === "Store" && location.isActive);
   const chosenStore = stores.find((store) => store.id === draft.locationId);
@@ -79,7 +81,7 @@ export function ReceiptConfirmation({
 
   const canSubmit =
     draft.quantity.trim() !== "" &&
-    draft.locationId !== "" &&
+    chosenStore !== undefined &&
     (selection.kind === "ExistingItem" ||
       (selection.name.trim() !== "" && selection.unit.trim() !== "")) &&
     (!duplicatePartNumberConflict || draft.acknowledgedDuplicatePartNumber);
@@ -152,7 +154,7 @@ export function ReceiptConfirmation({
 
       <TextField
         required
-        label="Quantity"
+        label={draft.openingCount === true ? "Total on shelf" : "Quantity"}
         value={draft.quantity}
         inputMode="decimal"
         disabled={submitting}
@@ -186,9 +188,17 @@ export function ReceiptConfirmation({
         select
         required
         label="Location"
-        value={draft.locationId}
-        disabled={submitting}
-        helperText="Choose the store where this stock arrived."
+        value={chosenStore?.id ?? ""}
+        disabled={submitting || draft.openingCount === true}
+        helperText={
+          draft.locationId !== "" && chosenStore === undefined && stores.length > 0
+            ? draft.openingCount === true
+              ? "The counted location is unavailable. Reopen the location before confirming."
+              : "The saved store is unavailable. Choose another store before confirming."
+            : draft.openingCount === true
+              ? "Location selected when this item was counted."
+              : "Choose the store where this stock arrived."
+        }
         onChange={(event) => onDraftChange({ locationId: event.target.value })}
       >
         {stores.length === 0 && (
@@ -220,9 +230,10 @@ export function ReceiptConfirmation({
 
       {/* Section 5.2 step 12: the whole receipt in one sentence, including the
        * location's full path, before anything is committed. */}
-      {canSubmit && chosenStore !== undefined && (
+      {canSubmit && (
         <Alert severity="info" icon={false}>
-          Receiving <strong>{formatQuantity(draft.quantity)}</strong> {unit} of{" "}
+          {draft.openingCount === true ? "Booking in " : "Receiving "}
+          <strong>{formatQuantity(draft.quantity)}</strong> {unit} of{" "}
           <strong>{selection.kind === "ExistingItem" ? selection.label : selection.name}</strong>{" "}
           into <strong>{chosenStore.path === "" ? chosenStore.name : chosenStore.path}</strong>.
         </Alert>
@@ -236,10 +247,14 @@ export function ReceiptConfirmation({
 
       <Stack direction="row" spacing={1.5} justifyContent="space-between">
         <Button onClick={onBack} disabled={submitting}>
-          Back to suggestions
+          {backLabel}
         </Button>
         <Button variant="contained" onClick={onSubmit} disabled={!canSubmit || submitting}>
-          {submitting ? "Saving…" : "Confirm receipt"}
+          {submitting
+            ? "Saving…"
+            : draft.openingCount === true
+              ? "Confirm opening stock"
+              : "Confirm receipt"}
         </Button>
       </Stack>
     </Stack>

@@ -269,6 +269,7 @@ export class StockCaptureController {
         clientEntryId: requireUuid(body, "clientEntryId", "an entry id"),
         sessionId: requireUuid(body, "sessionId", "a session id"),
         selection,
+        ...(readBoolean(body, "openingCount") === true ? { openingCount: true } : {}),
         quantity: requireText(body, "quantity", "a quantity"),
         locationId: requireUuid(body, "locationId", "a location"),
         acknowledgedDuplicatePartNumber:
@@ -330,6 +331,10 @@ export const readUploadedImageIds = (body: ParsedBody): readonly string[] =>
 
 export const readPhotoCount = (body: ParsedBody): number => {
   const value = body.photoCount;
+  if (body.manual === true) {
+    if (value !== 0) throw uploadInvalid("Manual receipts cannot upload photographs.");
+    return 0;
+  }
   if (
     typeof value !== "number" ||
     !Number.isInteger(value) ||

@@ -342,7 +342,7 @@ describe("StockControl application routes", () => {
       </StockControlProviders>,
     );
 
-    const queue = await screen.findByRole("link", { name: /review queue/iu });
+    const queue = await screen.findByRole("link", { name: /^intake/iu });
     expect(await within(queue).findByLabelText("3 waiting for you")).toBeInTheDocument();
 
     /* The queue page says so when its contents move, so the number beside it

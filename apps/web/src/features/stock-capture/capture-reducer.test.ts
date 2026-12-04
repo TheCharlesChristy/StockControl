@@ -477,7 +477,13 @@ describe("captureReducer", () => {
         batch: batch({ committedEntryCount: 1 }),
       };
       const next = captureReducer(entering, { type: "CommitSucceeded", result });
-      expect(next).toEqual({ kind: "Committed", batch: result.batch, result, locationId: "" });
+      expect(next).toEqual({
+        kind: "Committed",
+        batch: result.batch,
+        result,
+        locationId: "",
+        receivedQuantity: "",
+      });
     });
   });
 

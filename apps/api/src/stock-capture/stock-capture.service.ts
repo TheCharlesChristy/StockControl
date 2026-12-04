@@ -113,6 +113,7 @@ export interface CommitEntryCommand {
   readonly clientEntryId: string;
   readonly sessionId: string;
   readonly selection: CommitCaptureEntryRequest["selection"];
+  readonly openingCount?: true;
   readonly quantity: string;
   readonly locationId: string;
   readonly acknowledgedDuplicatePartNumber: boolean;
@@ -215,7 +216,7 @@ export class StockCaptureService {
     return this.presentBatch(batchId, actorUserId);
   }
 
-  /** Creates a recognition session whose photographs always run through the full pipeline. */
+  /** A manual draft starts ready to review. Photographs always run through recognition. */
   public async startSession(command: StartSessionCommand): Promise<StartSessionResult> {
     const observations = readLocalCodes(command.localCodes);
     const requestHash = hashOf(
@@ -253,10 +254,12 @@ export class StockCaptureService {
           batch_id: command.batchId,
           actor_user_id: command.actorUserId,
           request_hash: requestHash,
-          status: "AwaitingUpload",
+          status: command.photoCount === 0 ? "ReviewReady" : "AwaitingUpload",
           photo_count: command.photoCount,
           local_codes: JSON.stringify(observations),
-          model_manifest: JSON.stringify({ pipeline: "full" }),
+          model_manifest: JSON.stringify({
+            pipeline: command.photoCount === 0 ? "manual" : "full",
+          }),
           expires_at: expiresAt,
         })
         .onConflict((conflict) => conflict.column("id").doNothing())
@@ -571,6 +574,7 @@ export class StockCaptureService {
           selection: canonicalSelection(command.selection),
           quantity: formatQuantity(quantity),
           locationId: command.locationId,
+          ...(command.openingCount === true ? { openingCount: true } : {}),
         }),
       );
 
@@ -645,6 +649,7 @@ export class StockCaptureService {
           itemId,
           locationId: command.locationId,
           quantity,
+          ...(command.openingCount === true ? { openingCount: true } : {}),
         },
         this.now(),
       );
@@ -925,6 +930,7 @@ export class StockCaptureService {
       closedAt: batch.closed_at?.toISOString() ?? null,
       sessions: sessions.map((session) => ({
         ...this.presentSession(session),
+        ...(session.review_suggestion === null ? {} : { hasReviewSuggestion: true }),
         ...(extras.get(session.id) ?? { thumbnailUrl: null, bestGuess: null, problem: null }),
       })),
       committedEntryCount: entries.length,

@@ -408,6 +408,7 @@ export interface StockRecognitionSessionsTable {
   /** Validated observations, never trusted matches. */
   readonly local_codes: JsonArrayColumn;
   readonly model_manifest: JSONColumnType<JsonObject, string | undefined, string>;
+  readonly review_suggestion: JSONColumnType<JsonObject | null, string | undefined, string | null>;
   readonly selected_candidate_id: string | null;
   readonly committed_item_id: string | null;
   /** A stable code. Never a model, OCR or driver message. */

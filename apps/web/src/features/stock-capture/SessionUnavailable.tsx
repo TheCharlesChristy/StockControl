@@ -76,6 +76,11 @@ export function SessionUnavailable({
         <Button variant={committed ? "contained" : "outlined"} onClick={onBackToBatch}>
           Back to the queue
         </Button>
+        {committed && session.committedItemId !== null && (
+          <Button component={RouterLink} to={`/inventory/${session.committedItemId}`}>
+            View this item
+          </Button>
+        )}
         {!committed && (
           <Button component={RouterLink} to="/inventory">
             Add it in inventory instead

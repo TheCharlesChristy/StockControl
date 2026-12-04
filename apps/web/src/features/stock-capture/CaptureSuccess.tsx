@@ -9,7 +9,9 @@ import { formatQuantity } from "../../components/DataStates";
 interface CaptureSuccessProps {
   readonly result: CommitCaptureEntryResponse;
   readonly locationId: string;
+  readonly receivedQuantity?: string;
   readonly locations: readonly LocationView[];
+  readonly onAddAnother?: () => void;
   readonly onBackToBatch: () => void;
 }
 
@@ -22,8 +24,10 @@ interface CaptureSuccessProps {
 export function CaptureSuccess({
   result,
   locationId,
+  receivedQuantity,
   locations,
   onBackToBatch,
+  onAddAnother,
 }: CaptureSuccessProps): ReactElement {
   const location = locations.find((entry) => entry.id === locationId);
   const balance = result.item.balances.find((entry) => entry.locationId === locationId);
@@ -49,7 +53,11 @@ export function CaptureSuccess({
           </Typography>
           {location !== undefined && (
             <Typography variant="body2" color="text.secondary">
-              Received into {location.path === "" ? location.name : location.path}
+              Received{" "}
+              {receivedQuantity === undefined || receivedQuantity === ""
+                ? ""
+                : `${formatQuantity(receivedQuantity)} ${result.item.unit} `}
+              into {location.path === "" ? location.name : location.path}
               {balance === undefined
                 ? ""
                 : ` — ${formatQuantity(balance.quantity)} ${result.item.unit} there now`}
@@ -59,7 +67,12 @@ export function CaptureSuccess({
       </Paper>
 
       <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-        <Button variant="contained" onClick={onBackToBatch}>
+        {onAddAnother !== undefined && (
+          <Button variant="contained" onClick={onAddAnother}>
+            Add another item
+          </Button>
+        )}
+        <Button variant="outlined" onClick={onBackToBatch}>
           Back to the queue
         </Button>
         <Button component={RouterLink} to={`/inventory/${result.item.id}`} variant="outlined">

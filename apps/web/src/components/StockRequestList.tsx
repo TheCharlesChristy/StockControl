@@ -24,6 +24,12 @@ import { useAuth } from "../auth/AuthContext";
 import { formatDateTime, formatQuantity } from "./DataStates";
 import { ItemAvatar } from "./ItemAvatar";
 
+function reservationPath(request: StockRequestView): string | null {
+  return request.status === "Approved" && request.jobId !== null && request.reservationId !== null
+    ? `/jobs/${request.jobId}?reservation=${request.reservationId}`
+    : null;
+}
+
 type StatusColour = "default" | "success" | "warning" | "error";
 
 const STATUS_COLOURS: Readonly<Record<StockRequestStatus, StatusColour>> = {
@@ -60,6 +66,7 @@ export function StockRequestList({
   const api = useApi();
   const { user } = useAuth();
   const [dialog, setDialog] = useState<DecisionDialogState | null>(null);
+  const [approved, setApproved] = useState<StockRequestView | null>(null);
   const [quantity, setQuantity] = useState("");
   const [note, setNote] = useState("");
   const [error, setError] = useState<ApiError | null>(null);
@@ -95,7 +102,8 @@ export function StockRequestList({
         : api.rejectStockRequest(dialog.request.id, note);
 
     action
-      .then(() => {
+      .then((updated) => {
+        if (updated.status === "Approved") setApproved(updated);
         close();
         onChanged?.();
       })
@@ -135,7 +143,18 @@ export function StockRequestList({
           {error.message}
         </Alert>
       )}
-      <List disablePadding>
+      {approved !== null && (
+        <Alert severity="success" onClose={() => setApproved(null)} sx={{ m: 2 }}>
+          {approved.reference} approved for {formatQuantity(approved.quantity)} {approved.unit}
+          {approved.jobNumber !== null && ` on ${approved.jobNumber} ${approved.jobName ?? ""}`}.
+          {reservationPath(approved) !== null && (
+            <Button component={RouterLink} to={reservationPath(approved)!}>
+              View reservation
+            </Button>
+          )}
+        </Alert>
+      )}
+      <List disablePadding sx={requests.length === 0 ? { display: "none" } : undefined}>
         {requests.map((request) => (
           <ListItem key={request.id} divider sx={{ display: "block", py: 2 }}>
             <Stack
@@ -183,6 +202,11 @@ export function StockRequestList({
                 )}
               </Box>
 
+              {reservationPath(request) !== null && (
+                <Button component={RouterLink} to={reservationPath(request)!} size="small">
+                  View reservation
+                </Button>
+              )}
               {request.status === "Pending" && (
                 <Stack direction="row" spacing={1}>
                   {canReview && (

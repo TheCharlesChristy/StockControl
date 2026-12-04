@@ -50,7 +50,17 @@ function renderQueue(batch: StockCaptureBatchView, handlers: Handlers = {}): voi
     <MemoryRouter>
       <ReviewQueue
         batch={batch}
-        locations={[]}
+        locations={[
+          {
+            id: "store",
+            code: "MAIN",
+            name: "Main store",
+            path: "Main store",
+            kind: "Store",
+            isActive: true,
+            jobId: null,
+          },
+        ]}
         defaultLocationId=""
         notice={null}
         error={null}
@@ -66,26 +76,40 @@ function renderQueue(batch: StockCaptureBatchView, handlers: Handlers = {}): voi
 }
 
 describe("the review queue", () => {
+  it("can start another photo from a populated workspace", async () => {
+    const onScan = vi.fn();
+    renderQueue(batchOf(session("a", "ReviewReady")), { onScan });
+    await userEvent.click(screen.getByRole("button", { name: "Add photos" }));
+    expect(onScan).toHaveBeenCalledOnce();
+  });
+
   /*
    * Grouped by what it wants from the reader, not by status: "Enriching" and
    * "Fusing" are the same fact to them — not ready yet — while one row wants
    * them now. A flat list made the reader work that out for themselves.
    */
-  it("separates what is waiting for you from what is still working", () => {
+  it("keeps processing collapsed while receipts ready to review stay visible", async () => {
     renderQueue(batchOf(session("a", "ReviewReady"), session("b", "Fusing")));
 
-    const waiting = screen.getByRole("region", { name: /waiting for you/iu });
+    const waiting = screen.getByRole("region", { name: /ready to review/iu });
     expect(within(waiting).getByRole("button", { name: "Review" })).toBeEnabled();
 
-    const working = screen.getByRole("region", { name: /still being read/iu });
+    expect(screen.queryByText(/preparing suggestions/iu)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /processing/iu }));
+    const working = screen.getByRole("region", { name: /processing/iu });
     expect(within(working).getByText(/preparing suggestions/iu)).toBeInTheDocument();
   });
 
-  it("puts what could not be read where it can be acted on", () => {
+  it("keeps failed receipts under a counted disclosure", async () => {
     renderQueue(batchOf(session("a", "Failed")));
 
-    const stuck = screen.getByRole("region", { name: /could not be read/iu });
-    expect(within(stuck).getByRole("button", { name: "Remove" })).toBeEnabled();
+    const disclosure = screen.getByRole("button", { name: /needs attention 1/iu });
+    expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(disclosure);
+    const stuck = screen.getByRole("region", { name: /needs attention/iu });
+    expect(
+      within(stuck).getByRole("button", { name: /actions for not recognised/iu }),
+    ).toBeEnabled();
   });
 
   /* Managing a queue means being able to clear something out of it without
@@ -95,7 +119,8 @@ describe("the review queue", () => {
     const onRemoveSession = vi.fn();
     renderQueue(batchOf(session("a", "ReviewReady")), { onRemoveSession });
 
-    await user.click(screen.getByRole("button", { name: "Remove" }));
+    await user.click(screen.getByRole("button", { name: /actions for nothing recognised/iu }));
+    await user.click(screen.getByRole("menuitem", { name: "Remove" }));
 
     expect(onRemoveSession).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }));
   });
@@ -104,7 +129,7 @@ describe("the review queue", () => {
     renderQueue(batchOf(session("a", "Committed", { committedItemId: "item-1" })));
 
     expect(screen.getByText(/nothing is waiting/iu)).toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: /waiting for you/iu })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: /ready to review/iu })).not.toBeInTheDocument();
   });
 
   /*
@@ -126,8 +151,8 @@ describe("the review queue", () => {
     );
 
     expect(screen.getByText("22 mm compression elbow")).toBeInTheDocument();
-    expect(screen.getByText(/strong match, already in your catalogue/iu)).toBeInTheDocument();
-    expect(screen.getByText(/suggested, not in your catalogue yet/iu)).toBeInTheDocument();
+    expect(screen.getByText(/strong match · in catalogue/iu)).toBeInTheDocument();
+    expect(screen.getByText(/suggested · new item/iu)).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /first photo of this item/iu })).toHaveAttribute(
       "src",
       "/api/v1/stock-capture/sessions/a/images/i1",
@@ -173,16 +198,19 @@ describe("the review queue", () => {
     const onPhotographAgain = vi.fn();
     renderQueue(batchOf(session("a", "Failed")), { onPhotographAgain });
 
-    await user.click(screen.getByRole("button", { name: "Photograph again" }));
+    await user.click(screen.getByRole("button", { name: /needs attention/iu }));
+    await user.click(screen.getByRole("button", { name: /actions for not recognised/iu }));
+    await user.click(screen.getByRole("menuitem", { name: "Photograph again" }));
 
     expect(onPhotographAgain).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }));
   });
 
-  it("does not offer Review on something that is still being read", () => {
+  it("does not offer Review on something that is still being read", async () => {
     renderQueue(batchOf(session("a", "ProcessingImages")));
 
-    const working = screen.getByRole("region", { name: /still being read/iu });
-    expect(within(working).getByText(/reading photos/iu)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /processing/iu }));
+    const working = screen.getByRole("region", { name: /processing/iu });
+    expect(within(working).getByText("Reading photos…", { exact: true })).toBeInTheDocument();
     expect(within(working).queryByRole("button", { name: "Review" })).not.toBeInTheDocument();
   });
 
@@ -190,15 +218,16 @@ describe("the review queue", () => {
    * "Finish this delivery" only flipped a status and blocked itself while
    * anything was queued. It must not come back as a button nobody can explain.
    */
-  it("has no delivery to finish", () => {
+  it("puts the store setting and activity behind the intake menu", async () => {
     renderQueue(batchOf(session("a", "ReviewReady")));
 
-    expect(screen.queryByRole("button", { name: /finish/iu })).not.toBeInTheDocument();
-    expect(screen.getByLabelText(/receiving into/iu)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Transactions" })).toHaveAttribute(
-      "href",
-      "/transactions",
-    );
+    expect(screen.queryByLabelText(/receiving into/iu)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "More intake actions" }));
+    expect(screen.getByRole("menuitem", { name: "Activity" })).toHaveAttribute("href", "/activity");
+    await userEvent.click(screen.getByRole("menuitem", { name: "Default store" }));
+    expect(
+      within(screen.getByRole("dialog", { name: "Default store" })).getByRole("combobox"),
+    ).toBeInTheDocument();
   });
 
   it("explains an empty queue rather than showing an empty list", async () => {
@@ -207,7 +236,7 @@ describe("the review queue", () => {
     renderQueue(batchOf(), { onScan });
 
     expect(screen.getByText(/nothing is waiting/iu)).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: /photograph an item/iu }));
+    await user.click(screen.getByRole("button", { name: /add photos/iu }));
 
     expect(onScan).toHaveBeenCalledOnce();
   });

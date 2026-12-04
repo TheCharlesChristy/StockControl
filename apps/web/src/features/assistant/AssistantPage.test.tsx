@@ -9,12 +9,19 @@ import type {
   AssistantStreamEvent,
 } from "@stockcontrol/contracts";
 import { MemoryRouter } from "react-router-dom";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ApiClient } from "../../api/ApiClient";
 import { ApiProvider } from "../../api/ApiContext";
+import { AuthProvider } from "../../auth/AuthContext";
+import { createStubAuthClient } from "../../test/auth";
 import { stockControlTheme } from "../../theme";
+import { discardOfferedPhotos, takeCaptureHandoff } from "../stock-capture/handoff";
 import { AssistantPage } from "./AssistantPage";
+
+vi.mock("../../components/ai/ai-images", () => ({
+  prepareAiImage: () => Promise.resolve({ base64: "dGVzdA==", mediaType: "image/jpeg" }),
+}));
 
 const status = (overrides: Partial<AiStatusResponse> = {}): AiStatusResponse => ({
   enabled: true,
@@ -106,9 +113,11 @@ function renderPage(script: Script = {}): Calls {
     <ThemeProvider theme={stockControlTheme}>
       <CssBaseline />
       <ApiProvider client={client}>
-        <MemoryRouter>
-          <AssistantPage />
-        </MemoryRouter>
+        <AuthProvider client={createStubAuthClient()}>
+          <MemoryRouter>
+            <AssistantPage />
+          </MemoryRouter>
+        </AuthProvider>
       </ApiProvider>
     </ThemeProvider>,
   );
@@ -120,6 +129,90 @@ const sends = (calls: Calls): number =>
   calls.requests.filter((request) => request === "POST /assistant/messages").length;
 
 describe("the assistant page", () => {
+  it("offers the attached photo and suggested fields after a reply, without starting another request", async () => {
+    const preview = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:assistant-test");
+    try {
+      const calls = renderPage({
+        send: () =>
+          stream(
+            {
+              type: "conversation",
+              conversation: { id: "photo-chat", title: "Identify part", updatedAt: "x" },
+            },
+            {
+              type: "done",
+              message: reply({
+                steps: [
+                  {
+                    id: "s1",
+                    label: "Read item from photo",
+                    status: "done",
+                    detail: null,
+                    photoSuggestion: { name: "Copper coupling", partNumber: "CC22" },
+                  },
+                ],
+              }),
+            },
+          ),
+      });
+      await screen.findByText(/gpt-test at/u);
+      const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+      await userEvent.upload(input, new File(["photo"], "part.jpg", { type: "image/jpeg" }));
+      await screen.findByRole("img", { name: "Photo 1 to send" });
+      await userEvent.click(screen.getByRole("button", { name: "Send" }));
+      await userEvent.click(await screen.findByRole("button", { name: "Start photo receipt" }));
+      const handoff = takeCaptureHandoff();
+      expect(handoff).toMatchObject({
+        identify: false,
+        conversationId: "photo-chat",
+        name: "Copper coupling",
+        partNumber: "CC22",
+      });
+      expect(handoff?.photos).toHaveLength(1);
+      expect(sends(calls)).toBe(1);
+    } finally {
+      preview.mockRestore();
+      discardOfferedPhotos();
+    }
+  });
+
+  it("opens the catalogue record from a verified lookup even if the answer contains a guessed link", async () => {
+    renderPage({
+      send: () =>
+        stream({
+          type: "done",
+          message: reply({
+            text: "There are 40 elbows. [Item](/items/guessed)",
+            steps: [
+              {
+                id: "s1",
+                label: "Item details",
+                status: "done",
+                detail: null,
+                items: [
+                  {
+                    id: "item-real",
+                    reference: "ITM-0040",
+                    name: "Elbow",
+                    unit: "ea",
+                    onHand: "40",
+                  },
+                ],
+              },
+            ],
+          }),
+        }),
+    });
+    await screen.findByText(/gpt-test at/u);
+    await userEvent.type(box(), "Find the elbow");
+    await userEvent.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByRole("link", { name: "Open item · ITM-0040" })).toHaveAttribute(
+      "href",
+      "/inventory/item-real",
+    );
+    expect(screen.queryByRole("link", { name: "Item" })).not.toBeInTheDocument();
+  });
+
   // The owner's hard rule: a paid call only ever follows a press. Loading the
   // page, and choosing a suggestion, must never reach the provider.
   it("sends nothing when it opens, and a suggestion only fills in the message box", async () => {

@@ -1,3 +1,5 @@
+import type { AssistantItemLink } from "@stockcontrol/contracts";
+
 import { revokePreviews, type CapturedPhoto } from "../scan/photo-tray";
 
 /*
@@ -15,23 +17,39 @@ import { revokePreviews, type CapturedPhoto } from "../scan/photo-tray";
  * on its own.
  */
 
-let offered: readonly CapturedPhoto[] | null = null;
+export interface CaptureHandoff {
+  readonly photos: readonly CapturedPhoto[];
+  readonly identify: boolean;
+  readonly name?: string;
+  readonly partNumber?: string;
+  readonly item?: AssistantItemLink;
+  readonly conversationId?: string;
+}
+
+let offered: CaptureHandoff | null = null;
 
 /** Replaces anything already waiting; an abandoned offer is not worth keeping
  *  and its previews would otherwise leak. */
 export const offerPhotosToCapture = (photos: readonly CapturedPhoto[]): void => {
-  discardOfferedPhotos();
-  offered = photos;
+  offerCaptureHandoff({ photos, identify: true });
 };
 
-export const takeOfferedPhotos = (): readonly CapturedPhoto[] | null => {
+export const offerCaptureHandoff = (handoff: CaptureHandoff): void => {
+  discardOfferedPhotos();
+  offered = handoff;
+};
+
+export const takeCaptureHandoff = (): CaptureHandoff | null => {
   const photos = offered;
   offered = null;
   return photos;
 };
 
+export const takeOfferedPhotos = (): readonly CapturedPhoto[] | null =>
+  takeCaptureHandoff()?.photos ?? null;
+
 export const discardOfferedPhotos = (): void => {
   if (offered === null) return;
-  revokePreviews(offered);
+  revokePreviews(offered.photos);
   offered = null;
 };
