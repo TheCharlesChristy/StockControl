@@ -110,11 +110,31 @@ export class RecognitionDispatcher {
       leaseMilliseconds: this.options.leaseMilliseconds,
     });
 
+    /*
+     * Every claimed job's lease is kept alive from the moment it is claimed,
+     * not from when its turn comes. Jobs run one after another, and a job
+     * waiting for a sleeping model service can take minutes; without this the
+     * jobs queued behind it expired, were reclaimed by another worker, and then
+     * ran here as well.
+     */
     for (const job of claimed) {
+      this.startLeaseRenewal(job);
+    }
+    for (const job of claimed) {
+      // A stopping worker hands the rest back through releaseHeldLeases.
+      if (this.isDraining()) break;
+      // Renewal stops when the lease is lost; the job now belongs elsewhere.
+      if (!this.inFlight.has(job.id)) continue;
       await this.run(job);
     }
 
     return claimed.length;
+  }
+
+  /* A method rather than a field read: drain() flips the flag while pollOnce
+   * awaits, which TypeScript's narrowing cannot see. */
+  private isDraining(): boolean {
+    return this.draining;
   }
 
   public async reportQueueDepth(): Promise<void> {
@@ -123,8 +143,6 @@ export class RecognitionDispatcher {
   }
 
   private async run(job: ClaimableJob): Promise<void> {
-    this.startLeaseRenewal(job);
-
     const envelope: BackgroundJobEnvelope = {
       id: job.id,
       type: job.jobType,

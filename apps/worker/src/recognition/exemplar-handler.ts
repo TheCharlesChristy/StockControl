@@ -109,21 +109,29 @@ export const createExemplarHandler = (
       .orderBy("ordinal")
       .execute();
 
-    const wake = await waitUntilServiceReady(`${configuration.recognitionCoreUrl}/health/live`, {
-      budgetMilliseconds: configuration.recognitionServiceWakeMilliseconds,
-    });
-    if (!wake.ready) {
-      logger.log({
-        event: "recognition.service_wake",
-        service: "recognition-core",
-        ready: false,
-        attempts: wake.attempts,
-        waitedMilliseconds: wake.waitedMilliseconds,
+    /* Woken only once an image actually needs rendering, so a job with
+     * nothing to render never waits on a sleeping service. */
+    const coreUrl = configuration.recognitionCoreUrl;
+    let woken = false;
+    const wakeCore = async (): Promise<void> => {
+      if (woken) return;
+      woken = true;
+      const wake = await waitUntilServiceReady(`${coreUrl}/health/live`, {
+        budgetMilliseconds: configuration.recognitionServiceWakeMilliseconds,
       });
-    }
+      if (!wake.ready) {
+        logger.log({
+          event: "recognition.service_wake",
+          service: "recognition-core",
+          ready: false,
+          attempts: wake.attempts,
+          waitedMilliseconds: wake.waitedMilliseconds,
+        });
+      }
+    };
 
     const client = new RecognitionCoreClient({
-      baseUrl: configuration.recognitionCoreUrl,
+      baseUrl: coreUrl,
       timeoutMilliseconds: configuration.recognitionCoreTimeoutMilliseconds,
     });
 
@@ -137,6 +145,7 @@ export const createExemplarHandler = (
       if (crop === undefined) continue;
 
       try {
+        await wakeCore();
         const downloaded = await imageStorage.getObject(image.object_key);
         const rendered = await client.renderExemplar(
           { ordinal: image.ordinal, bytes: downloaded.bytes, mediaType: downloaded.mediaType },
