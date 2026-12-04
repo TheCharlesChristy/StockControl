@@ -1,6 +1,7 @@
 import BugReportRounded from "@mui/icons-material/BugReportRounded";
 import LogoutRounded from "@mui/icons-material/LogoutRounded";
 import MenuRounded from "@mui/icons-material/MenuRounded";
+import PrivacyTipRounded from "@mui/icons-material/PrivacyTipRounded";
 import {
   AppBar,
   Avatar,
@@ -33,10 +34,36 @@ import { ImagePreview } from "../components/ImagePreview";
 import { PageHelp } from "../components/PageHelp";
 import { ReportIssueDialog } from "../components/ReportIssueDialog";
 import { ScanFab } from "../components/ScanFab";
+import { isLegalPath } from "../legal/documents";
 import { LegalLinks } from "../legal/LegalLinks";
+import { LEGAL_PATH } from "../app/paths";
 import { navigationForUser, navigationItems } from "../navigation";
 
 const drawerWidth = 272;
+
+/*
+ * Shared by the workspace sections and the privacy entry beneath them, so the
+ * two cannot drift into looking like different kinds of control.
+ */
+const navigationButtonSx = {
+  mb: 0.5,
+  color: "rgba(255,255,255,0.72)",
+  "& .MuiListItemIcon-root": {
+    color: "inherit",
+  },
+  "&:hover": {
+    color: "#FFFFFF",
+    bgcolor: "rgba(255,255,255,0.08)",
+  },
+  "&.Mui-selected": {
+    color: "#FFFFFF",
+    bgcolor: "rgba(234, 240, 252, 0.14)",
+    boxShadow: "inset 3px 0 0 #FFFFFF",
+    "&:hover": {
+      bgcolor: "rgba(234, 240, 252, 0.2)",
+    },
+  },
+} as const;
 const primaryNavigationPaths = new Set(["/dashboard", "/inventory", "/jobs", "/requests"]);
 
 function initials(displayName: string): string {
@@ -100,7 +127,10 @@ export function AppShell(): ReactElement | null {
       (item) => location.pathname === item.path || location.pathname.startsWith(`${item.path}/`),
     )
     .sort((left, right) => right.path.length - left.path.length)[0];
-  const pageTitle = currentNavigationItem?.label ?? "StockControl";
+  const onLegalPage = isLegalPath(location.pathname, LEGAL_PATH);
+  const pageTitle = onLegalPage
+    ? "Privacy and legal"
+    : (currentNavigationItem?.label ?? "StockControl");
 
   const renderNavigation = (items: typeof roleNavigation): ReactElement[] =>
     items.map((item) => {
@@ -120,25 +150,7 @@ export function AppShell(): ReactElement | null {
               location.pathname === item.path || location.pathname.startsWith(`${item.path}/`)
             }
             onClick={() => setMobileNavigationOpen(false)}
-            sx={{
-              mb: 0.5,
-              color: "rgba(255,255,255,0.72)",
-              "& .MuiListItemIcon-root": {
-                color: "inherit",
-              },
-              "&:hover": {
-                color: "#FFFFFF",
-                bgcolor: "rgba(255,255,255,0.08)",
-              },
-              "&.Mui-selected": {
-                color: "#FFFFFF",
-                bgcolor: "rgba(234, 240, 252, 0.14)",
-                boxShadow: "inset 3px 0 0 #FFFFFF",
-                "&:hover": {
-                  bgcolor: "rgba(234, 240, 252, 0.2)",
-                },
-              },
-            }}
+            sx={navigationButtonSx}
           >
             <ListItemIcon sx={{ minWidth: 40 }}>
               <Icon fontSize="small" />
@@ -196,6 +208,28 @@ export function AppShell(): ReactElement | null {
           </>
         )}
       </List>
+      <Box sx={{ px: 1.5, pt: 1 }}>
+        <Divider sx={{ borderColor: "rgba(255,255,255,0.1)", mb: 1.5 }} />
+        {/*
+          Always in the menu, for every role: the notice is of no use if the
+          only way to find it is a small link at the foot of a long page.
+        */}
+        <ListItemButton
+          component={RouterLink}
+          to={LEGAL_PATH}
+          selected={onLegalPage}
+          onClick={() => setMobileNavigationOpen(false)}
+          sx={navigationButtonSx}
+        >
+          <ListItemIcon sx={{ minWidth: 40 }}>
+            <PrivacyTipRounded fontSize="small" />
+          </ListItemIcon>
+          <ListItemText
+            primary="Privacy and legal"
+            slotProps={{ primary: { fontSize: "0.9rem", fontWeight: 700 } }}
+          />
+        </ListItemButton>
+      </Box>
       <Box sx={{ p: 1.5 }}>
         <Stack
           direction="row"

@@ -5,6 +5,7 @@ import { navigationItems } from "../navigation";
 import {
   ACCESSIBILITY_PATH,
   COOKIES_PATH,
+  LEGAL_PATH,
   PRIVACY_PATH,
   SUBPROCESSORS_PATH,
   TERMS_PATH,
@@ -16,6 +17,7 @@ const fixedRouteTitles: Readonly<Record<string, string>> = {
   "/error": "Error",
   "/profile": "Profile",
   [CHANGE_PASSWORD_PATH]: "Change password",
+  [LEGAL_PATH]: "Privacy and legal",
   [PRIVACY_PATH]: "Privacy notice",
   [COOKIES_PATH]: "Cookie policy",
   [TERMS_PATH]: "Terms of use",

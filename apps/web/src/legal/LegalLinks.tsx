@@ -1,3 +1,4 @@
+import PrivacyTipRounded from "@mui/icons-material/PrivacyTipRounded";
 import { Link as MuiLink, Stack, Typography } from "@mui/material";
 import type { ReactElement } from "react";
 import { Link as RouterLink } from "react-router-dom";
@@ -5,6 +6,7 @@ import { Link as RouterLink } from "react-router-dom";
 import {
   ACCESSIBILITY_PATH,
   COOKIES_PATH,
+  LEGAL_PATH,
   PRIVACY_PATH,
   SUBPROCESSORS_PATH,
   TERMS_PATH,
@@ -26,6 +28,9 @@ const LINKS: readonly (readonly [path: string, label: string])[] = [
  * Where a person looks for the legal pages. They are no use if the only way to
  * reach them is to know the URL, which is why this sits in the footer of the
  * signed-in shell and on the sign-in card alike.
+ *
+ * The overview comes first and is the only one with an icon: it is the link to
+ * follow when you do not know which page you want.
  */
 export function LegalLinks(): ReactElement {
   return (
@@ -36,6 +41,17 @@ export function LegalLinks(): ReactElement {
       useFlexGap
       sx={{ flexWrap: "wrap", columnGap: 2, rowGap: 0.5 }}
     >
+      <Typography variant="caption" sx={{ fontWeight: 750 }}>
+        <MuiLink
+          component={RouterLink}
+          to={LEGAL_PATH}
+          underline="hover"
+          sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}
+        >
+          <PrivacyTipRounded sx={{ fontSize: 15 }} aria-hidden />
+          Privacy and legal
+        </MuiLink>
+      </Typography>
       {LINKS.map(([path, label]) => (
         <Typography key={path} variant="caption" color="text.secondary">
           <MuiLink component={RouterLink} to={path} color="inherit">

@@ -24,6 +24,9 @@ Object.defineProperty(window, "matchMedia", {
   value: vi.fn((query: string) => createMediaQueryList(query, true)),
 });
 
+/* jsdom draws nothing, so it has nothing to scroll. */
+Element.prototype.scrollIntoView = vi.fn();
+
 /*
  * jsdom has neither a layout engine nor the pointer-capture API, both of which
  * the map canvas relies on. Stub them so components can mount; tests that care

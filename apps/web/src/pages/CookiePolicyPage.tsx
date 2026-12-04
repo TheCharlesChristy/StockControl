@@ -18,7 +18,16 @@ export const COOKIE_POLICY_REVIEWED = "4 December 2026";
  */
 export function CookiePolicyPage(): ReactElement {
   return (
-    <LegalPage title="Cookies and similar technologies" reviewed={COOKIE_POLICY_REVIEWED}>
+    <LegalPage
+      document="cookies"
+      title="Cookies and similar technologies"
+      reviewed={COOKIE_POLICY_REVIEWED}
+      summary={[
+        "One cookie, set when you sign in, keeps you signed in. It holds a random value and nothing else.",
+        "If you use assisted stock capture, two reference numbers are also kept in your browser so a reload does not lose your place.",
+        "There is no tracking, advertising or analytics, which is why there is no banner asking you to accept anything.",
+      ]}
+    >
       <Body>
         Cookies, and similar things like local storage, are small pieces of information a website
         keeps in your browser. StockControl keeps only what it needs to work. It does not use any

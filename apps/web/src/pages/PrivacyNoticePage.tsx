@@ -24,7 +24,17 @@ export function PrivacyNoticePage(): ReactElement {
   const installation = readInstallation();
 
   return (
-    <LegalPage title="How StockControl uses your information" reviewed={PRIVACY_NOTICE_REVIEWED}>
+    <LegalPage
+      document="privacy"
+      title="How StockControl uses your information"
+      reviewed={PRIVACY_NOTICE_REVIEWED}
+      summary={[
+        "StockControl records what you do with stock — what moved, where, and that it was you — and keeps your account details so you can sign in.",
+        "The stock record is the company’s accounting record, so it is kept for six years. Most other things are deleted sooner.",
+        "Nothing about you is scored, ranked or decided by a machine.",
+        "You can download everything held about you from your profile, and ask for a correction, for deletion, or to object. You will have an answer within one month.",
+      ]}
+    >
       <Body>
         StockControl keeps track of stock: what the business has, where it is, and who moved it.
         Keeping that record means keeping some information about you. This page explains what, why,

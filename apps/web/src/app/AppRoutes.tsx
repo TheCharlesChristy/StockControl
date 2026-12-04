@@ -5,6 +5,7 @@ import { useAuth } from "../auth/AuthContext";
 import { CHANGE_PASSWORD_PATH, RequireAuthentication, SignedOutOnly } from "../auth/RouteGuards";
 import { AccessDeniedPage, ErrorPage, LoadingPage, NotFoundPage } from "../components/RouteStates";
 import { AppShell } from "../layout/AppShell";
+import { LegalFrame } from "../legal/LegalFrame";
 import { canAccessNavigationItem, navigationItems } from "../navigation";
 import { AiAssistantPage } from "../pages/AiAssistantPage";
 import { DashboardPage } from "../pages/DashboardPage";
@@ -17,6 +18,7 @@ import { ChangePasswordPage } from "../pages/ChangePasswordPage";
 import { ProfilePage } from "../pages/ProfilePage";
 import { AccessibilityPage } from "../pages/AccessibilityPage";
 import { CookiePolicyPage } from "../pages/CookiePolicyPage";
+import { LegalHubPage } from "../pages/LegalHubPage";
 import { PrivacyNoticePage } from "../pages/PrivacyNoticePage";
 import { SubprocessorsPage } from "../pages/SubprocessorsPage";
 import { TermsPage } from "../pages/TermsPage";
@@ -29,6 +31,7 @@ import { RouteErrorBoundary } from "./ErrorBoundaries";
 import {
   ACCESSIBILITY_PATH,
   COOKIES_PATH,
+  LEGAL_PATH,
   PRIVACY_PATH,
   SUBPROCESSORS_PATH,
   TERMS_PATH,
@@ -95,13 +98,17 @@ export function AppRoutes(): ReactElement {
           Outside the authentication guard on purpose. Somebody who has just
           been given an account, or who is deciding whether to accept one,
           has to be able to read what will be recorded about them before they
-          are inside.
+          are inside. A signed-in person reads them inside the app, so the
+          frame decides which chrome to wear; the guard is not involved.
         */}
-        <Route path={PRIVACY_PATH} element={<PrivacyNoticePage />} />
-        <Route path={COOKIES_PATH} element={<CookiePolicyPage />} />
-        <Route path={TERMS_PATH} element={<TermsPage />} />
-        <Route path={SUBPROCESSORS_PATH} element={<SubprocessorsPage />} />
-        <Route path={ACCESSIBILITY_PATH} element={<AccessibilityPage />} />
+        <Route element={<LegalFrame />}>
+          <Route path={LEGAL_PATH} element={<LegalHubPage />} />
+          <Route path={PRIVACY_PATH} element={<PrivacyNoticePage />} />
+          <Route path={COOKIES_PATH} element={<CookiePolicyPage />} />
+          <Route path={TERMS_PATH} element={<TermsPage />} />
+          <Route path={SUBPROCESSORS_PATH} element={<SubprocessorsPage />} />
+          <Route path={ACCESSIBILITY_PATH} element={<AccessibilityPage />} />
+        </Route>
 
         <Route element={<RequireAuthentication />}>
           <Route element={<AppShell />}>
