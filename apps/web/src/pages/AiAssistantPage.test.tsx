@@ -179,6 +179,39 @@ describe("AI tools page", () => {
     expect(posts).toBe(1);
   });
 
+  /*
+   * A 422 from the ask route carries "Validation failed" as its headline and
+   * the useful sentence in the field errors. Staging showed only the headline,
+   * which told the person nothing about what to change.
+   */
+  it("shows the reason a question was refused, not just that validation failed", async () => {
+    const client = new ApiClient((input) => {
+      const url = typeof input === "string" ? input : String((input as URL).href);
+      if (url.endsWith("/ai/status")) {
+        return Promise.resolve(Response.json(enabledStatus));
+      }
+      return Promise.resolve(
+        Response.json(
+          {
+            detail: "Validation failed",
+            code: "request.validation_failed",
+            errors: { question: ["Type your question first."] },
+          },
+          { status: 422 },
+        ),
+      );
+    });
+    const user = userEvent.setup();
+    renderWith(client);
+
+    await screen.findByText(/api\.example\.invalid/u);
+    await user.type(screen.getByLabelText("Your question"), "Hi");
+    await user.click(screen.getByRole("button", { name: "Ask" }));
+
+    expect(await screen.findByText("Type your question first.")).toBeInTheDocument();
+    expect(screen.queryByText("Validation failed")).not.toBeInTheDocument();
+  });
+
   it("offers an engineer no AI controls, because every press costs the business money", async () => {
     renderWith(
       recordingClient(enabledStatus, []),
