@@ -1,4 +1,4 @@
-import AddAPhotoRounded from "@mui/icons-material/AddAPhotoRounded";
+import PlaylistAddCheckCircleRounded from "@mui/icons-material/PlaylistAddCheckCircleRounded";
 import DashboardRounded from "@mui/icons-material/DashboardRounded";
 import Inventory2Rounded from "@mui/icons-material/Inventory2Rounded";
 import ManageAccountsRounded from "@mui/icons-material/ManageAccountsRounded";
@@ -6,6 +6,7 @@ import PlaylistAddCheckRounded from "@mui/icons-material/PlaylistAddCheckRounded
 import ReceiptLongRounded from "@mui/icons-material/ReceiptLongRounded";
 import WorkOutlineRounded from "@mui/icons-material/WorkOutlineRounded";
 import MapRounded from "@mui/icons-material/MapRounded";
+import ManageSearchRounded from "@mui/icons-material/ManageSearchRounded";
 import type { SvgIconProps } from "@mui/material/SvgIcon";
 import type { ComponentType } from "react";
 
@@ -31,7 +32,7 @@ export interface NavigationItem {
 /*
  * Deny by default: a caller that forgets to pass the real, server-decided
  * features sees a flagged section as absent, never as present. The opposite
- * default would mean one missed call site quietly shows "Add stock" in a
+ * default would mean one missed call site quietly shows the review queue in a
  * deployment that has not turned the flag on.
  */
 const noFeatures: SessionFeatures = { stockCapture: false };
@@ -59,10 +60,10 @@ export const navigationItems: readonly NavigationItem[] = [
   },
   {
     path: "/stock-capture",
-    label: "Add stock",
-    description: "Photograph an item and let StockControl suggest what it is.",
+    label: "Review queue",
+    description: "Check what StockControl made of the items you photographed.",
     roles: ["Office", "Admin"],
-    icon: AddAPhotoRounded,
+    icon: PlaylistAddCheckCircleRounded,
     requiresFeature: "stockCapture",
   },
   {
@@ -85,6 +86,14 @@ export const navigationItems: readonly NavigationItem[] = [
     description: "See the full history of stock changes.",
     roles: [],
     icon: ReceiptLongRounded,
+  },
+  {
+    path: "/mcp-activity",
+    label: "ChatGPT activity",
+    description: "Inspect the StockControl activity performed through ChatGPT.",
+    roles: [],
+    icon: ManageSearchRounded,
+    requiresFeature: "mcpActivity",
   },
   {
     path: "/locations",

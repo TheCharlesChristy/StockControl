@@ -20,6 +20,8 @@
     "clean": "tsc -b tsconfig.build.json --clean",
     "migrate": "node --env-file-if-exists=../../../.env --import tsx src/migrate.ts",
     "migrate:prod": "node dist/migrate.js",
+    "retain": "node --env-file-if-exists=../../../.env --import tsx src/retain.ts",
+    "retain:prod": "node dist/retain.js",
     "test": "vitest run --configLoader runner",
     "test:coverage": "vitest run --coverage --configLoader runner",
     "test:integration": "vitest run --config vitest.integration.config.ts --configLoader runner",
@@ -30,13 +32,13 @@
     "@stockcontrol/contracts": "workspace:*",
     "@stockcontrol/module-system": "workspace:*",
     "kysely": "^0.28.0",
-    "pg": "^8.16.0"
+    "pg": "^8.23.0"
   },
   "devDependencies": {
-    "@types/node": "^24.10.0",
-    "@types/pg": "^8.20.3",
+    "@types/node": "^26.2.0",
+    "@types/pg": "^8.21.0",
     "@vitest/coverage-v8": "catalog:",
-    "tsx": "^4.23.1",
+    "tsx": "^4.23.12",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

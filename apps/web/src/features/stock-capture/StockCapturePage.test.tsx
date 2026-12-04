@@ -13,8 +13,11 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { ApiClient } from "../../api/ApiClient";
 import { ApiProvider } from "../../api/ApiContext";
-import type { BarcodeProvider } from "./barcode/provider";
+import { AuthProvider } from "../../auth/AuthContext";
+import { createStubAuthClient } from "../../test/auth";
+import type { BarcodeProvider } from "../scan/barcode/provider";
 import { loadCaptureProgress, saveCaptureProgress } from "./capture-storage";
+import { discardOfferedPhotos } from "./handoff";
 import { StockCapturePage, type CaptureImagePipeline } from "./StockCapturePage";
 
 const noBarcodes: BarcodeProvider = {
@@ -234,11 +237,39 @@ function createStockCaptureApi(
 function renderPage(api: ApiClient): void {
   render(
     <ApiProvider client={api}>
-      <MemoryRouter>
-        <StockCapturePage barcodeProvider={noBarcodes} imagePipeline={testImagePipeline} />
-      </MemoryRouter>
+      <AuthProvider client={createStubAuthClient()}>
+        <MemoryRouter>
+          <StockCapturePage barcodeProvider={noBarcodes} imagePipeline={testImagePipeline} />
+        </MemoryRouter>
+      </AuthProvider>
     </ApiProvider>,
   );
+}
+
+/**
+ * Photographing an item now begins in the scan sheet, which is where the
+ * decision to send anything is taken. One photograph, opted in to, is the
+ * shortest complete version of that.
+ */
+async function photographAndSend(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  await waitFor(() => {
+    expect(screen.getByRole("button", { name: /photograph an item/iu })).toBeEnabled();
+  });
+  await user.click(screen.getByRole("button", { name: /photograph an item/iu }));
+
+  /* The sheet is a dialog, so it renders in a portal rather than inside the
+   * page's own container. Its library input is the way in without a camera. */
+  const fileInput = await waitFor(() => {
+    const found = document.querySelector('input[type="file"]');
+    expect(found).not.toBeNull();
+    return found;
+  });
+  await user.upload(
+    fileInput as HTMLInputElement,
+    new File(["fake"], "widget.jpg", { type: "image/jpeg" }),
+  );
+
+  await user.click(await screen.findByRole("button", { name: /add this as a new item/iu }));
 }
 
 describe("StockCapturePage", () => {
@@ -248,6 +279,7 @@ describe("StockCapturePage", () => {
 
   afterEach(() => {
     window.localStorage.clear();
+    discardOfferedPhotos();
   });
 
   it("starts a fresh batch when nothing was in progress", async () => {
@@ -255,7 +287,7 @@ describe("StockCapturePage", () => {
     renderPage(createStockCaptureApi((method, path) => requests.push(`${method} ${path}`)));
 
     await waitFor(() => {
-      expect(screen.getByText(/nothing has been added to stock yet/iu)).toBeInTheDocument();
+      expect(screen.getByText(/nothing is waiting/iu)).toBeInTheDocument();
     });
     expect(requests).toContain("POST /stock-capture/batches");
   });
@@ -266,7 +298,7 @@ describe("StockCapturePage", () => {
     renderPage(createStockCaptureApi((method, path) => requests.push(`${method} ${path}`)));
 
     await waitFor(() => {
-      expect(screen.getByText(/nothing has been added to stock yet/iu)).toBeInTheDocument();
+      expect(screen.getByText(/nothing is waiting/iu)).toBeInTheDocument();
     });
     expect(requests).not.toContain("POST /stock-capture/batches");
     expect(requests).toContain(`GET /stock-capture/batches/${openBatch.id}`);
@@ -274,28 +306,9 @@ describe("StockCapturePage", () => {
 
   it("runs a barcode match through the full photo pipeline and commits a receipt", async () => {
     const user = userEvent.setup();
-    const { container } = render(
-      <ApiProvider client={createStockCaptureApi()}>
-        <MemoryRouter>
-          <StockCapturePage barcodeProvider={noBarcodes} imagePipeline={testImagePipeline} />
-        </MemoryRouter>
-      </ApiProvider>,
-    );
+    renderPage(createStockCaptureApi());
 
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /photograph an item/iu })).toBeEnabled();
-    });
-    await user.click(screen.getByRole("button", { name: /photograph an item/iu }));
-
-    const fileInput = container.querySelector('input[type="file"]');
-    expect(fileInput).not.toBeNull();
-    const photo = new File(["fake"], "widget.jpg", { type: "image/jpeg" });
-    await user.upload(fileInput as HTMLInputElement, photo);
-
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /continue/iu })).toBeEnabled();
-    });
-    await user.click(screen.getByRole("button", { name: /continue/iu }));
+    await photographAndSend(user);
 
     await waitFor(
       () => {
@@ -337,28 +350,9 @@ describe("StockCapturePage", () => {
       },
     });
 
-    const { container } = render(
-      <ApiProvider client={api}>
-        <MemoryRouter>
-          <StockCapturePage barcodeProvider={noBarcodes} imagePipeline={testImagePipeline} />
-        </MemoryRouter>
-      </ApiProvider>,
-    );
+    renderPage(api);
 
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /photograph an item/iu })).toBeEnabled();
-    });
-    await user.click(screen.getByRole("button", { name: /photograph an item/iu }));
-
-    const fileInput = container.querySelector('input[type="file"]');
-    await user.upload(
-      fileInput as HTMLInputElement,
-      new File(["x"], "w.jpg", { type: "image/jpeg" }),
-    );
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /continue/iu })).toBeEnabled();
-    });
-    await user.click(screen.getByRole("button", { name: /continue/iu }));
+    await photographAndSend(user);
 
     await waitFor(() => {
       expect(screen.getByText(item.name)).toBeInTheDocument();
@@ -388,24 +382,27 @@ describe("StockCapturePage", () => {
   });
 
   /*
-   * Finishing a batch used to leave the batch overview on screen with its
-   * "Add another item" button still pointing at a batch the server had just
-   * closed, so the only thing left to press failed.
+   * Finishing used to leave a dead-end screen whose only way forward was a
+   * button called "Start another batch" — a step that existed because the code
+   * needed it, not because anybody had a decision to make. The next delivery
+   * is now open by the time the confirmation is read.
    */
-  it("does not offer to add to a batch it has just closed", async () => {
+  it("opens the next delivery as soon as one is finished", async () => {
     const user = userEvent.setup();
-    renderPage(createStockCaptureApi());
+    const requests: string[] = [];
+    renderPage(createStockCaptureApi((method, path) => requests.push(`${method} ${path}`)));
 
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /finish this batch/iu })).toBeEnabled();
+      expect(screen.getByRole("button", { name: /finish this delivery/iu })).toBeEnabled();
     });
-    await user.click(screen.getByRole("button", { name: /finish this batch/iu }));
+    await user.click(screen.getByRole("button", { name: /finish this delivery/iu }));
 
     await waitFor(() => {
-      expect(screen.getByText(/that batch is finished/iu)).toBeInTheDocument();
+      expect(screen.getByText(/that delivery is finished/iu)).toBeInTheDocument();
     });
-    expect(screen.queryByRole("button", { name: /add another item/iu })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /start another batch/iu })).toBeInTheDocument();
+    expect(screen.getByText(/nothing is waiting/iu)).toBeInTheDocument();
+    expect(requests).toContain(`POST /stock-capture/batches/${openBatch.id}/complete`);
+    expect(requests.filter((entry) => entry === "POST /stock-capture/batches")).toHaveLength(2);
   });
 
   /*
@@ -414,27 +411,9 @@ describe("StockCapturePage", () => {
    */
   it("keeps the batch recoverable after a receipt is confirmed", async () => {
     const user = userEvent.setup();
-    const { container } = render(
-      <ApiProvider client={createStockCaptureApi()}>
-        <MemoryRouter>
-          <StockCapturePage barcodeProvider={noBarcodes} imagePipeline={testImagePipeline} />
-        </MemoryRouter>
-      </ApiProvider>,
-    );
+    renderPage(createStockCaptureApi());
 
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /photograph an item/iu })).toBeEnabled();
-    });
-    await user.click(screen.getByRole("button", { name: /photograph an item/iu }));
-    const fileInput = container.querySelector('input[type="file"]');
-    await user.upload(
-      fileInput as HTMLInputElement,
-      new File(["x"], "w.jpg", { type: "image/jpeg" }),
-    );
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: /continue/iu })).toBeEnabled();
-    });
-    await user.click(screen.getByRole("button", { name: /continue/iu }));
+    await photographAndSend(user);
     await waitFor(() => {
       expect(screen.getByText(item.name)).toBeInTheDocument();
     });

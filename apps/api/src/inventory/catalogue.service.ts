@@ -10,7 +10,11 @@ import { ApplicationFailureException } from "@stockcontrol/platform";
 import type { StockControlDatabase } from "@stockcontrol/platform-database";
 import type { Kysely } from "kysely";
 
-import { createItemInTransaction, duplicateOrRethrow } from "./catalogue-writer";
+import {
+  createItemInTransaction as insertItemRow,
+  duplicateOrRethrow,
+  type CatalogueTransaction,
+} from "./catalogue-writer";
 import {
   findItemByCode,
   findItemDetail,
@@ -75,6 +79,37 @@ export class CatalogueService {
     return this.requireDetail(itemId, viewer);
   }
 
+  public async uploadItemPhotoInTransaction(
+    tx: CatalogueTransaction,
+    itemId: string,
+    actorUserId: string,
+    input: ImageUploadRequest,
+    viewer: ItemDetailOptions,
+  ): Promise<{ readonly item: ItemDetailView; readonly photoId: string }> {
+    const { photoId } = await this.photos.saveItemPhotoInTransaction(
+      tx,
+      itemId,
+      actorUserId,
+      input,
+    );
+    return { item: await this.detailInTransaction(tx, itemId, viewer), photoId };
+  }
+
+  /**
+   * Returns the object key alongside the item so the caller can delete the
+   * underlying storage object only after its own transaction has committed —
+   * see `PhotosService.deleteItemPhotoInTransaction`.
+   */
+  public async deleteItemPhotoInTransaction(
+    tx: CatalogueTransaction,
+    itemId: string,
+    photoId: string,
+    viewer: ItemDetailOptions,
+  ): Promise<{ readonly item: ItemDetailView; readonly objectKey: string }> {
+    const { objectKey } = await this.photos.deleteItemPhotoInTransaction(tx, itemId, photoId);
+    return { item: await this.detailInTransaction(tx, itemId, viewer), objectKey };
+  }
+
   public async setItemPhotoCover(
     itemId: string,
     photoId: string,
@@ -96,16 +131,35 @@ export class CatalogueService {
     return { rows, total, limit: query.limit, offset: query.offset };
   }
 
-  public listLocations(): Promise<readonly LocationView[]> {
-    return listLocations(this.database);
+  public listLocations(query?: {
+    readonly limit?: number;
+    readonly offset?: number;
+    readonly activeOnly?: boolean;
+  }): Promise<readonly LocationView[]> {
+    return listLocations(this.database, query);
   }
 
   public async createItem(input: NewItem, viewer: ItemDetailOptions): Promise<ItemDetailView> {
-    const { id } = await this.database
-      .transaction()
-      .execute((tx) => createItemInTransaction(tx, input));
+    const { id } = await this.database.transaction().execute((tx) => insertItemRow(tx, input));
 
     const item = await findItemDetail(this.database, id, viewer);
+
+    if (item === undefined) {
+      throw new ApplicationFailureException(
+        resourceUnavailable({ detail: "The new item could not be read back." }),
+      );
+    }
+
+    return item;
+  }
+
+  public async createItemInTransaction(
+    tx: CatalogueTransaction,
+    input: NewItem,
+    viewer: ItemDetailOptions,
+  ): Promise<ItemDetailView> {
+    const { id } = await insertItemRow(tx, input);
+    const item = await findItemDetail(tx, id, viewer);
 
     if (item === undefined) {
       throw new ApplicationFailureException(
@@ -122,6 +176,43 @@ export class CatalogueService {
    * balances and transactions stay exactly where they are.
    */
   public async updateItem(
+    itemId: string,
+    edit: ItemEdit,
+    viewer: ItemDetailOptions,
+  ): Promise<ItemDetailView> {
+    return this.updateItemOn(this.database, itemId, edit, viewer);
+  }
+
+  public updateItemInTransaction(
+    tx: CatalogueTransaction,
+    itemId: string,
+    edit: ItemEdit,
+    viewer: ItemDetailOptions,
+  ): Promise<ItemDetailView> {
+    return this.updateItemOn(tx, itemId, edit, viewer);
+  }
+
+  /** Reorders an item's photos so the chosen one is its cover. */
+  public async setItemPhotoCoverInTransaction(
+    tx: CatalogueTransaction,
+    itemId: string,
+    photoId: string,
+    viewer: ItemDetailOptions,
+  ): Promise<ItemDetailView> {
+    await this.photos.setCoverInTransaction(tx, itemId, photoId);
+    const item = await findItemDetail(tx, itemId, viewer);
+
+    if (item === undefined) {
+      throw new ApplicationFailureException(
+        resourceUnavailable({ detail: "That item was not found." }),
+      );
+    }
+
+    return item;
+  }
+
+  private async updateItemOn(
+    database: Kysely<StockControlDatabase> | CatalogueTransaction,
     itemId: string,
     edit: ItemEdit,
     viewer: ItemDetailOptions,
@@ -149,7 +240,7 @@ export class CatalogueService {
 
     if (Object.keys(changes).length > 0) {
       try {
-        await this.database
+        await database
           .withSchema(SCHEMA)
           .updateTable("items")
           .set({ ...changes, updated_at: new Date() })
@@ -162,7 +253,7 @@ export class CatalogueService {
       }
     }
 
-    const item = await findItemDetail(this.database, itemId, viewer);
+    const item = await findItemDetail(database, itemId, viewer);
 
     if (item === undefined) {
       throw new ApplicationFailureException(
@@ -179,7 +270,15 @@ export class CatalogueService {
   }
 
   private async requireDetail(itemId: string, viewer: ItemDetailOptions): Promise<ItemDetailView> {
-    const item = await findItemDetail(this.database, itemId, viewer);
+    return this.detailInTransaction(this.database, itemId, viewer);
+  }
+
+  private async detailInTransaction(
+    database: Kysely<StockControlDatabase> | CatalogueTransaction,
+    itemId: string,
+    viewer: ItemDetailOptions,
+  ): Promise<ItemDetailView> {
+    const item = await findItemDetail(database, itemId, viewer);
     if (item === undefined) {
       throw new ApplicationFailureException(
         resourceUnavailable({ detail: "That item was not found." }),

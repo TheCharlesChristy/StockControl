@@ -164,24 +164,28 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
 
   if (path === "/stock-capture") {
     return content(
-      "Add stock",
-      "Photograph an item, check what StockControl thinks it is, then confirm the quantity and where it went.",
+      "Review queue",
+      "Items you photographed that StockControl could not recognise on their own. Anything carrying a code it knows goes straight to the item and never appears here.",
       [
         guidedStep(
-          "Set where the delivery is going",
-          "Choose the store once for the whole batch. Each item starts from that store, and you can still change it for any single item.",
+          "Waiting for you",
+          "These have finished being read. Select Review to see what StockControl suggests, choose the right one, then enter the quantity and the store.",
         ),
         guidedStep(
-          "Photograph the item",
-          "Take one to five photographs, or choose ones you have already taken. Extra angles and a close-up of a label or barcode help. A readable barcode usually identifies the item on its own, without waiting.",
+          "Still being read",
+          "These keep working whether or not this page is open, and move up on their own. There is no need to wait here.",
         ),
         guidedStep(
-          "Check the suggestion",
-          "The best match is marked. Strong, Possible and Weak describe how much the evidence supports each one. Show analysis details lists what was checked for every photograph. Choose None are correct to type the item in yourself.",
+          "Could not be read",
+          "Photograph these again, or select Remove to take them out of the queue. Remove is on every row, so nothing has to be opened first.",
         ),
         guidedStep(
-          "Confirm the receipt",
-          "Enter the quantity and confirm the store. Nothing changes in stock until you select Confirm receipt, and the next screen shows the item's reference and its new balance.",
+          "Photograph another item",
+          "This opens the same camera as the round button on every other screen. Nothing is sent until you answer yes to the question it asks.",
+        ),
+        guidedStep(
+          "Finish this delivery",
+          "Set where the delivery is going once and every item starts from that store. Finishing closes it and opens the next one, and is only available when nothing is queued.",
         ),
       ],
     );
