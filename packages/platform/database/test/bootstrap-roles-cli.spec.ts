@@ -32,6 +32,7 @@ describe("database role bootstrap CLI", () => {
   let originalExitCode: typeof process.exitCode;
   let stderr: ReturnType<typeof vi.spyOn>;
   let stdout: ReturnType<typeof vi.spyOn>;
+  let exit: ReturnType<typeof vi.spyOn>;
 
   const executeCli = async (): Promise<void> => {
     vi.resetModules();
@@ -43,6 +44,7 @@ describe("database role bootstrap CLI", () => {
     process.exitCode = undefined;
     stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     stdout = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    exit = vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
 
     cliMocks.bootstrapConfiguredDatabaseRoles.mockReset();
   });
@@ -51,6 +53,7 @@ describe("database role bootstrap CLI", () => {
     process.exitCode = originalExitCode;
     stderr.mockRestore();
     stdout.mockRestore();
+    exit.mockRestore();
   });
 
   it("reports a successful role bootstrap without exposing configuration", async () => {
@@ -85,7 +88,28 @@ describe("database role bootstrap CLI", () => {
       event: "database.roles.bootstrap.failed",
       level: "error",
     });
-    expect(stderr.mock.calls[0]?.[1]).toEqual(expect.any(Function));
+  });
+
+  /*
+   * Railway reported the 28 November bootstrap failure as a successful
+   * deployment. The forced exit is what prevents that, so it must happen, and
+   * only once the failure line has been written.
+   */
+  it("exits with a failure status only after the error line has flushed", async () => {
+    cliMocks.bootstrapConfiguredDatabaseRoles.mockRejectedValue(
+      new cliMocks.MockDatabaseRoleBootstrapConfigurationError("MissingEnvironmentVariable"),
+    );
+
+    await executeCli();
+    await vi.waitFor(() => expect(stderr).toHaveBeenCalledOnce());
+
+    expect(exit).not.toHaveBeenCalled();
+
+    const flushed = stderr.mock.calls[0]?.[1] as unknown;
+    expect(flushed).toEqual(expect.any(Function));
+    (flushed as () => void)();
+
+    expect(exit).toHaveBeenCalledExactlyOnceWith(1);
   });
 
   it("reports SQLSTATE without serializing a database connection failure", async () => {

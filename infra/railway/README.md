@@ -230,14 +230,16 @@ wrong or stale secret fails closed.
 For a deliberate credential rotation, use this order:
 
 1. Put both proposed URLs on `bootstrap` only. Do not update `migrate`,
-   `api` or `worker` yet.
+   `retain`, `api` or `worker` yet.
 2. Set `DATABASE_ROLE_BOOTSTRAP_ROTATE_PASSWORDS=true` on `bootstrap`,
    deploy it once and require the
    `{"event":"database.roles.bootstrap.complete"}` log line.
 3. Remove the rotation flag (or set it to `false`) before any later bootstrap
    run.
-4. Copy the exact verified migrator URL to `migrate`, deploy it and require a
-   completed migration.
+4. Copy the exact verified migrator URL to both `migrate` and `retain`.
+   Deploy `migrate` and require a completed migration. `retain` picks up the
+   new URL on its next scheduled run; update it before then, or the nightly
+   purge fails to authenticate and expired records stop being removed.
 5. Copy the exact verified runtime URL to both `api` and `worker`, then
    deploy them and require their readiness checks to pass.
 6. Delete the entire temporary `bootstrap` service. This removes
