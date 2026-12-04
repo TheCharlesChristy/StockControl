@@ -101,6 +101,11 @@ report.
 you ask it. Nothing is sent there unless somebody connects an account
 deliberately.
 
+**The AI provider**, only if your installation has AI switched on, and only
+when somebody presses an AI button. That sends the photographs, text or stock
+figures that button describes, and never anybody's name. Which provider it is
+shows beside the button.
+
 Some of these are outside the UK and the EU. Where that is the case, the
 transfer relies on the safeguards those companies have in place for it.
 

@@ -238,7 +238,7 @@ const photographAndSend = async (
     );
   }
 
-  await user.click(await screen.findByRole("button", { name: /add this as a new item/iu }));
+  await user.click(await screen.findByRole("button", { name: /identify with ai/iu }));
 };
 
 describe("the capture upload journey", () => {

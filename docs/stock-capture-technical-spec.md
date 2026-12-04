@@ -1,6 +1,16 @@
 # Assisted stock capture: production implementation specification
 
-Status: **Accepted implementation baseline**  
+Status: **Accepted implementation baseline**
+
+> **Superseded in part.** Identification no longer runs on self-hosted models.
+> The worker sends the photographs to an external AI provider once, when a person
+> presses **Identify with AI**, and the `recognition-core` and `recognition-fusion`
+> services, the visual-example index and the web-evidence heuristics described
+> below are no longer called. The workflow, data model, privacy and confirmation
+> rules still stand. Read
+> [`docs/operations/railway-stock-capture.md`](operations/railway-stock-capture.md)
+> for how it runs today.
+
 Last researched: **14 August 2026**
 Scope: software, model, data, security, and Railway deployment design  
 Primary clients: phone, tablet, and desktop browser

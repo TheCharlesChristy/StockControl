@@ -1,4 +1,12 @@
 import type {
+  AiStatusResponse,
+  AskStockResponse,
+  DeliveryNoteScanResponse,
+  DuplicateFinderResponse,
+  AiImageInput,
+  ItemSuggestionResponse,
+  JobPartsResponse,
+  ReorderResponse,
   ChangePasswordRequest,
   ResetPasswordRequest,
   CreateItemRequest,
@@ -731,5 +739,36 @@ export class ApiClient {
     body: CommitCaptureEntryRequest,
   ): Promise<CommitCaptureEntryResponse> {
     return this.send("POST", `/stock-capture/batches/${batchId}/entries`, { body });
+  }
+
+  // ---- AI features. Each paid call is a POST made by pressing a button -------
+
+  /** Free: reads configuration and this month's recorded spend and calls nobody. */
+  public aiStatus(signal?: AbortSignal): Promise<AiStatusResponse> {
+    return this.send("GET", "/ai/status", { ...(signal === undefined ? {} : { signal }) });
+  }
+
+  public aiReadDeliveryNote(images: readonly AiImageInput[]): Promise<DeliveryNoteScanResponse> {
+    return this.send("POST", "/ai/delivery-note", { body: { images } });
+  }
+
+  public aiSuggestJobParts(description: string): Promise<JobPartsResponse> {
+    return this.send("POST", "/ai/job-parts", { body: { description } });
+  }
+
+  public aiSuggestReorders(): Promise<ReorderResponse> {
+    return this.send("POST", "/ai/reorder");
+  }
+
+  public aiAskStock(question: string): Promise<AskStockResponse> {
+    return this.send("POST", "/ai/ask", { body: { question } });
+  }
+
+  public aiSuggestItemTidy(itemId: string): Promise<ItemSuggestionResponse> {
+    return this.send("POST", `/ai/items/${encodeURIComponent(itemId)}/suggestion`);
+  }
+
+  public aiFindDuplicates(): Promise<DuplicateFinderResponse> {
+    return this.send("POST", "/ai/duplicates");
   }
 }

@@ -28,6 +28,7 @@ const EXPECTED: Readonly<Record<Capability, readonly UserRole[]>> = {
   manageUsers: ["Admin"],
   manageLocations: ["Admin"],
   viewBilling: ["Admin"],
+  useAi: ["Office", "Admin"],
 };
 
 describe("role capabilities", () => {

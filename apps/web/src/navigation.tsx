@@ -7,6 +7,7 @@ import ReceiptLongRounded from "@mui/icons-material/ReceiptLongRounded";
 import WorkOutlineRounded from "@mui/icons-material/WorkOutlineRounded";
 import PaymentsRounded from "@mui/icons-material/PaymentsRounded";
 import MapRounded from "@mui/icons-material/MapRounded";
+import AutoAwesomeRounded from "@mui/icons-material/AutoAwesomeRounded";
 import ManageSearchRounded from "@mui/icons-material/ManageSearchRounded";
 import type { SvgIconProps } from "@mui/material/SvgIcon";
 import type { ComponentType } from "react";
@@ -66,6 +67,13 @@ export const navigationItems: readonly NavigationItem[] = [
     roles: ["Office", "Admin"],
     icon: PlaylistAddCheckCircleRounded,
     requiresFeature: "stockCapture",
+  },
+  {
+    path: "/ai",
+    label: "AI tools",
+    description: "Ask about your stock, read a delivery note and get reorder suggestions.",
+    roles: ["Office", "Admin"],
+    icon: AutoAwesomeRounded,
   },
   {
     path: "/jobs",

@@ -269,7 +269,7 @@ async function photographAndSend(user: ReturnType<typeof userEvent.setup>): Prom
     new File(["fake"], "widget.jpg", { type: "image/jpeg" }),
   );
 
-  await user.click(await screen.findByRole("button", { name: /add this as a new item/iu }));
+  await user.click(await screen.findByRole("button", { name: /identify with ai/iu }));
 }
 
 describe("StockCapturePage", () => {

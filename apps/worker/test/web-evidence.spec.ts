@@ -426,6 +426,33 @@ describe("safeFetch", () => {
     ).rejects.toBeInstanceOf(WebFetchRefusedError);
   });
 
+  // A page that stops halfway must fail the fetch rather than hand back half a
+  // document that then gets read as if it were the whole of it.
+  it("fails when the connection drops partway through a response", async () => {
+    const { cert, key } = generateSelfSignedCertificate();
+    const server = createHttpsServer({ cert, key }, (_request, response) => {
+      response.writeHead(200, { "content-type": "text/html", "content-length": "5000" });
+      response.write("<html>");
+      setTimeout(() => {
+        response.destroy();
+      }, 20);
+    });
+    httpsServers.push(server);
+    await new Promise<void>((resolve) => {
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    const address = server.address();
+    if (address === null || typeof address === "string") throw new Error("Server did not bind.");
+
+    await expect(
+      safeFetch(`https://127.0.0.1:${String(address.port)}/cut-off`, {
+        ...DEFAULT_OPTIONS,
+        ca: cert,
+        isAddressDisallowed: allowLoopbackTestServer,
+      }),
+    ).rejects.toThrow();
+  });
+
   it("refuses an unexpected non-2xx, non-redirect status", async () => {
     const { cert, key } = generateSelfSignedCertificate();
     const server = createHttpsServer({ cert, key }, (_request, response) => {

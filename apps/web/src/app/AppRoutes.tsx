@@ -6,6 +6,7 @@ import { CHANGE_PASSWORD_PATH, RequireAuthentication, SignedOutOnly } from "../a
 import { AccessDeniedPage, ErrorPage, LoadingPage, NotFoundPage } from "../components/RouteStates";
 import { AppShell } from "../layout/AppShell";
 import { canAccessNavigationItem, navigationItems } from "../navigation";
+import { AiAssistantPage } from "../pages/AiAssistantPage";
 import { DashboardPage } from "../pages/DashboardPage";
 import { InventoryPage } from "../pages/InventoryPage";
 import { ItemDetailPage } from "../pages/ItemDetailPage";
@@ -113,6 +114,14 @@ export function AppRoutes(): ReactElement {
                   <Suspense fallback={<LoadingPage />}>
                     <StockCapturePage />
                   </Suspense>
+                </Guarded>
+              }
+            />
+            <Route
+              path="/ai"
+              element={
+                <Guarded path="/ai">
+                  <AiAssistantPage />
                 </Guarded>
               }
             />

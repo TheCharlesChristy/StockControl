@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 
 import type { Kysely } from "kysely";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { BackgroundJobEnvelope } from "@stockcontrol/contracts";
 import { CorrelationContext, StructuredLogger } from "@stockcontrol/platform";
+import { AiError, type AiClient, type AiRequest, type AiResponse } from "@stockcontrol/platform-ai";
 import {
   createMigratorDatabase,
   createRuntimeDatabase,
@@ -20,6 +21,50 @@ import type { DownloadedObject, ImageStorage } from "../src/recognition/image-st
 import { createRecognitionHandler } from "../src/recognition/recognition-handler";
 
 const REQUEST_HASH = "a".repeat(64);
+
+const aiAnswer = (body: unknown): AiResponse => ({
+  text: JSON.stringify(body),
+  toolCalls: [],
+  finishReason: "stop",
+  usage: { inputTokens: 1_000, cachedInputTokens: 0, outputTokens: 100 },
+  estimatedCostMicroUsd: 750,
+  priced: true,
+});
+
+/** A provider stand-in. `answer` sees the request, so it can name an item by what was offered. */
+const fakeAi = (
+  answer: (request: AiRequest) => unknown,
+): {
+  readonly client: AiClient;
+  readonly complete: ReturnType<typeof vi.fn<(request: AiRequest) => Promise<AiResponse>>>;
+} => {
+  const complete = vi
+    .fn<(request: AiRequest) => Promise<AiResponse>>()
+    .mockImplementation((request) => Promise.resolve(aiAnswer(answer(request))));
+  return { client: { complete } as unknown as AiClient, complete };
+};
+
+const offeredCatalogue = (request: AiRequest): { n: number; name: string }[] => {
+  const content = (request.messages[1] as unknown as { content: { text?: string }[] }).content;
+  return (
+    JSON.parse((content[0]?.text ?? "").replace("Evidence: ", "")) as {
+      catalogue: { n: number; name: string }[];
+    }
+  ).catalogue;
+};
+
+const reading = (overrides: Record<string, unknown> = {}): Record<string, unknown> => ({
+  photographs: [{ photograph: 1, textLines: ["ACME", "T-100"], codes: [], category: "Fitting" }],
+  identified: true,
+  catalogueNumber: null,
+  manufacturer: "Acme",
+  name: "Acme T-100 tee",
+  partNumber: "T-100",
+  barcode: null,
+  variantAttributes: [{ label: "size", value: "22mm" }],
+  evidencePhotographs: [1],
+  ...overrides,
+});
 
 class FakeImageStorage implements ImageStorage {
   private readonly objects = new Map<string, DownloadedObject>();
@@ -180,22 +225,19 @@ describe.sequential("recognition handler", () => {
       .orderBy("rank")
       .execute();
 
-  const runHandler = (imageStorage: ImageStorage, sessionId: string): Promise<void> => {
+  const runHandler = (
+    imageStorage: ImageStorage,
+    sessionId: string,
+    ai?: AiClient,
+  ): Promise<void> => {
     const handler = createRecognitionHandler({
       database,
       imageStorage,
       configuration: {
-        recognitionCoreUrl: undefined,
-        recognitionCoreTimeoutMilliseconds: 1_000,
-        recognitionFusionUrl: undefined,
-        recognitionFusionApiKey: undefined,
-        recognitionFusionTimeoutMilliseconds: 1_000,
-        recognitionFusionConcurrency: 2,
-        recognitionServiceWakeMilliseconds: 1_000,
         braveSearchApiKey: undefined,
         webFetchTimeoutMilliseconds: 1_000,
-        visualIndexEmbeddingModel: "unset",
       },
+      ai,
       logger: silentLogger(),
     });
     const job: BackgroundJobEnvelope<{ readonly sessionId: string }> = {
@@ -273,7 +315,7 @@ describe.sequential("recognition handler", () => {
     await migrator.destroy();
   });
 
-  it("reaches ReviewReady from Queued with a local code but no configured model services", async () => {
+  it("reaches ReviewReady from Queued with a local code but no AI provider configured", async () => {
     const userId = await insertUser();
     const batchId = await insertBatch(userId);
     const sessionId = await insertSession({
@@ -325,8 +367,7 @@ describe.sequential("recognition handler", () => {
     expect(await sessionStatus(sessionId)).toBe("ReviewReady");
     await expect(sessionModelManifest(sessionId)).resolves.toMatchObject({
       stageReports: expect.arrayContaining([
-        expect.objectContaining({ stage: "Ocr", outcome: "Unavailable", imageOrdinal: 1 }),
-        expect.objectContaining({ stage: "Vlm", outcome: "Unavailable", imageOrdinal: 1 }),
+        expect.objectContaining({ stage: "Vlm", outcome: "Unavailable", imageOrdinal: null }),
       ]),
     });
   });
@@ -437,5 +478,145 @@ describe.sequential("recognition handler", () => {
 
     expect(await sessionStatus(sessionId)).toBe("Cancelled");
     expect(await candidatesFor(sessionId)).toEqual([]);
+  });
+
+  describe("reading the photographs with the AI provider", () => {
+    const sessionWithPhoto = async (): Promise<{
+      sessionId: string;
+      storage: FakeImageStorage;
+      userId: string;
+    }> => {
+      const userId = await insertUser();
+      const batchId = await insertBatch(userId);
+      const sessionId = await insertSession({
+        batchId,
+        actorUserId: userId,
+        status: "Queued",
+        photoCount: 1,
+      });
+      const bytes = Buffer.from("real image bytes");
+      await insertImage({ sessionId, ordinal: 1, bytes, correctDigest: true });
+      const storage = new FakeImageStorage();
+      storage.put(`stock-capture/${sessionId}/1`, bytes);
+      return { sessionId, storage, userId };
+    };
+
+    // One press is one paid call; nothing in the handler may add a second.
+    it("makes exactly one provider call, for the person who pressed, and offers a draft for review", async () => {
+      const { sessionId, storage, userId } = await sessionWithPhoto();
+      const ai = fakeAi(() => reading());
+
+      await runHandler(storage, sessionId, ai.client);
+
+      expect(ai.complete).toHaveBeenCalledTimes(1);
+      expect(ai.complete.mock.calls[0]?.[0]).toMatchObject({
+        feature: "stock_capture_identify",
+        actorUserId: userId,
+      });
+      expect(await sessionStatus(sessionId)).toBe("ReviewReady");
+      const candidates = await candidatesFor(sessionId);
+      expect(candidates[0]).toMatchObject({ kind: "ExternalDraft", item_id: null });
+      await expect(sessionModelManifest(sessionId)).resolves.toMatchObject({
+        suggestedDraft: { manufacturer: "Acme", name: "Acme T-100 tee", partNumber: "T-100" },
+        stageReports: expect.arrayContaining([
+          expect.objectContaining({
+            stage: "Ocr",
+            outcome: "Succeeded",
+            imageOrdinal: 1,
+            observations: ["ACME", "T-100"],
+          }),
+          expect.objectContaining({ stage: "Vlm", outcome: "Succeeded" }),
+        ]),
+      });
+    });
+
+    it("recognises an item the firm already stocks when the model names it from the offered list", async () => {
+      const { sessionId, storage } = await sessionWithPhoto();
+      const name = `Reader Test Elbow ${randomUUID().slice(0, 8)}`;
+      const itemId = await migrator
+        .withSchema(STOCKCONTROL_SCHEMA)
+        .insertInto("items")
+        .values({ id: randomUUID(), reference: `RT-${randomUUID()}`, name, unit: "each" })
+        .returning("id")
+        .executeTakeFirstOrThrow()
+        .then((row) => row.id);
+      createdItemIds.push(itemId);
+      // An item nothing has moved yet sorts last, so make sure it is offered.
+      const ai = fakeAi((request) => {
+        const entry = offeredCatalogue(request).find((candidate) => candidate.name === name);
+        return reading({ catalogueNumber: entry?.n ?? null, identified: entry !== undefined });
+      });
+
+      await runHandler(storage, sessionId, ai.client);
+
+      expect(
+        (await candidatesFor(sessionId)).some((candidate) => candidate.item_id === itemId),
+      ).toBe(true);
+    });
+
+    // The reading failing must not cost the person the barcode and catalogue
+    // evidence they already had, nor spend a second time to try again.
+    it.each([
+      [new AiError("ai.budget_exhausted", "limit"), /spending limit/u],
+      [new AiError("ai.timed_out", "slow"), /took too long/u],
+      [new AiError("ai.provider_rejected", "no", 401), /API key or model name/u],
+      [new AiError("ai.unreachable", "down"), /could not complete/u],
+      [new Error("socket hang up"), /could not complete/u],
+    ])(
+      "still reaches review, saying so, when the provider call fails (%s)",
+      async (failure, note) => {
+        const { sessionId, storage } = await sessionWithPhoto();
+        const complete = vi
+          .fn<(request: AiRequest) => Promise<AiResponse>>()
+          .mockRejectedValue(failure);
+
+        await runHandler(storage, sessionId, { complete } as unknown as AiClient);
+
+        expect(complete).toHaveBeenCalledTimes(1);
+        expect(await sessionStatus(sessionId)).toBe("ReviewReady");
+        const manifest = (await sessionModelManifest(sessionId)) as {
+          stageReports: { stage: string; outcome: string; observations: string[] }[];
+        };
+        const report = manifest.stageReports.find((entry) => entry.stage === "Vlm");
+        expect(report).toMatchObject({ outcome: "Unavailable" });
+        expect(report?.observations[0]).toMatch(note);
+      },
+    );
+
+    it("says an unusable answer was unusable, and still reaches review", async () => {
+      const { sessionId, storage } = await sessionWithPhoto();
+      const ai = fakeAi(() => ({ nonsense: true }));
+
+      await runHandler(storage, sessionId, ai.client);
+
+      expect(ai.complete).toHaveBeenCalledTimes(1);
+      expect(await sessionStatus(sessionId)).toBe("ReviewReady");
+      await expect(sessionModelManifest(sessionId)).resolves.toMatchObject({
+        stageReports: [
+          expect.objectContaining({
+            stage: "Vlm",
+            observations: ["The AI gave an answer that could not be used."],
+          }),
+        ],
+      });
+    });
+
+    it("does not call the provider for a session with no photographs, only a scan", async () => {
+      const userId = await insertUser();
+      const batchId = await insertBatch(userId);
+      const sessionId = await insertSession({
+        batchId,
+        actorUserId: userId,
+        status: "Queued",
+        photoCount: 0,
+        localCodes: [{ value: "5012345678900", symbology: "EAN-13" }],
+      });
+      const ai = fakeAi(() => reading());
+
+      await runHandler(new FakeImageStorage(), sessionId, ai.client);
+
+      expect(ai.complete).not.toHaveBeenCalled();
+      expect(await sessionStatus(sessionId)).toBe("ReviewReady");
+    });
   });
 });
