@@ -15,14 +15,25 @@ const REQUEST_TIMEOUT_MS = 20_000;
 /*
  * Railway refuses a client more than 16 `usage` queries running at once
  * ("Too many usage queries are running at once. Please retry in 120 seconds.
- * Limit: 16 concurrent usage queries per client."), and it counts each aliased
- * `usage` field, not each HTTP request. The page used to send 4 requests of 8
- * days together, plus the period total: 33 at once, which is what staging hit.
- * Ten leaves headroom under the limit for a second reader of the same token.
+ * Limit: 16 concurrent usage queries per client.").
+ *
+ * What it counts is not documented. Counting aliased `usage` fields was tried
+ * and was not enough: staging was refused with only nine fields in flight, and
+ * four measurements per field is what makes that 36. So the unit here is one
+ * measurement of one field, and the budget is half the limit, which leaves room
+ * for the Railway dashboard or a second reader of the same token. A two-day
+ * request is exactly that budget, so usage is read one request at a time.
  */
-const MAX_CONCURRENT_USAGE_QUERIES = 10;
+const MAX_CONCURRENT_USAGE_UNITS = 8;
 
-const DAYS_PER_REQUEST = 4;
+const DAYS_PER_REQUEST = 2;
+
+/**
+ * A finished day does not change, so it is read once and kept. Usage reaches
+ * Railway a little after the minute it describes, so a day is only trusted once
+ * it ended an hour ago.
+ */
+const SETTLE_MS = 3_600_000;
 
 export type RailwayFailureKind =
   "unauthorised" | "rate-limited" | "unreachable" | "timed-out" | "rejected";
@@ -177,9 +188,9 @@ function parseEstimateRows(value: unknown): UsageRow[] {
 }
 
 /**
- * Lets at most `capacity` units of work run at once, where a request weighs as
- * many units as it contains `usage` queries. First come, first served, so a
- * large batch is not starved by small ones.
+ * Lets at most `capacity` units of work run at once, a request weighing what
+ * it asks for. First come, first served, so a large batch is not starved by
+ * small ones.
  */
 class ConcurrencyGate {
   private inUse = 0;
@@ -245,7 +256,13 @@ class ConcurrencyGate {
 }
 
 export class RailwayClient {
-  private readonly gate = new ConcurrencyGate(MAX_CONCURRENT_USAGE_QUERIES);
+  private readonly gate = new ConcurrencyGate(MAX_CONCURRENT_USAGE_UNITS);
+  /**
+   * Days already read in full, kept for the life of the process. It is what
+   * lets a read that Railway cut short carry on from where it stopped, and
+   * what makes every read after the first ask for a day or two, not thirty.
+   */
+  private readonly settledDays = new Map<string, DailyUsage>();
 
   public constructor(
     private readonly configuration: RailwayBillingConfiguration,
@@ -254,17 +271,17 @@ export class RailwayClient {
 
   /**
    * Runs one query. A partial answer with errors in it is treated as a failure.
-   * `usageQueries` is how many `usage` fields it holds, so the gate can keep the
-   * total in flight under Railway's concurrency limit.
+   * `usageFields` is how many `usage` fields it holds; each carries every
+   * measurement, and the gate keeps the total in flight under Railway's limit.
    */
   private query(
     step: string,
     query: string,
     variables: Record<string, unknown>,
     signal: AbortSignal,
-    usageQueries = 0,
+    usageFields = 0,
   ): Promise<Json> {
-    return this.gate.run(usageQueries, step, signal, () =>
+    return this.gate.run(usageFields * RAILWAY_MEASUREMENT_NAMES.length, step, signal, () =>
       this.send(step, query, variables, signal),
     );
   }
@@ -441,21 +458,30 @@ export class RailwayClient {
   }
 
   /**
-   * The month is read in batches of four days, each day an aliased `usage`
-   * field. The gate in `query` runs two batches at a time, so no more than ten
-   * `usage` fields are ever in flight together; the rest wait their turn.
+   * Only the days not already settled are asked for, two to a request and one
+   * request at a time (see `MAX_CONCURRENT_USAGE_UNITS`). Each batch is kept as
+   * it arrives, so when Railway refuses part-way through, the next read starts
+   * where this one stopped instead of from the beginning.
    */
   private async loadDays(
     days: readonly string[],
     now: Date,
     signal: AbortSignal,
   ): Promise<DailyUsage[]> {
-    const batches: (readonly string[])[] = [];
-    for (let offset = 0; offset < days.length; offset += DAYS_PER_REQUEST) {
-      batches.push(days.slice(offset, offset + DAYS_PER_REQUEST));
+    const wanted = new Set(days);
+    for (const date of this.settledDays.keys()) {
+      if (!wanted.has(date)) {
+        this.settledDays.delete(date);
+      }
     }
-    const loaded = await Promise.all(
-      batches.map(async (batch): Promise<DailyUsage[]> => {
+    const missing = days.filter((day) => !this.settledDays.has(day));
+    const batches: (readonly string[])[] = [];
+    for (let offset = 0; offset < missing.length; offset += DAYS_PER_REQUEST) {
+      batches.push(missing.slice(offset, offset + DAYS_PER_REQUEST));
+    }
+    const fresh = new Map<string, DailyUsage>();
+    await Promise.all(
+      batches.map(async (batch): Promise<void> => {
         const variableDefinitions = batch.flatMap((_, index) => [
           `$s${String(index)}: DateTime!`,
           `$e${String(index)}: DateTime!`,
@@ -485,13 +511,19 @@ export class RailwayClient {
           signal,
           batch.length,
         );
-        return batch.map((date, index) => ({
-          date,
-          rows: parseUsageRows(data[`d${String(index)}`]),
-        }));
+        batch.forEach((date, index) => {
+          const usage = { date, rows: parseUsageRows(data[`d${String(index)}`]) };
+          fresh.set(date, usage);
+          if (startOfDay(addDays(date, 1)).getTime() + SETTLE_MS <= now.getTime()) {
+            this.settledDays.set(date, usage);
+          }
+        });
       }),
     );
-    return loaded.flat();
+    return days.flatMap((day) => {
+      const usage = this.settledDays.get(day) ?? fresh.get(day);
+      return usage === undefined ? [] : [usage];
+    });
   }
 
   /**
