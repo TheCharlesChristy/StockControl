@@ -272,12 +272,14 @@ released even if something keeps the service from sleeping. A slept service
 wakes on its next private-network request, which starts the container again
 and loads the models for that request.
 
-Serverless has a cost unloading does not. Railway warns that the first request
-to a slept service may be answered with a `502`, and the worker reports every
-stage that service provides, barcode included, as `Unavailable` rather than
-waiting. The person can still identify the item by hand, but the first capture
-after a long quiet spell may arrive with less evidence than the rest. If that matters more than the
-remaining idle cost, leave Serverless off and rely on unloading alone.
+Serverless has a cost unloading does not: the first capture after a long quiet
+spell waits for the container to start. Railway refuses the first request to a
+slept service, so the worker polls each service's health endpoint for up to
+`RECOGNITION_SERVICE_WAKE_MS` before calling it (see Path B, step 3). Only if a
+service is still not answering when that runs out does the worker report the
+stages it provides, barcode included, as `Unavailable`, leaving the person to
+identify the item by hand. If that wait matters more than the remaining idle
+cost, leave Serverless off and rely on unloading alone.
 
 Do not turn on Serverless for `worker`. It polls PostgreSQL continuously, so
 it never goes quiet enough to sleep, and it is the service that wakes the
