@@ -12,7 +12,17 @@ export const RAILWAY_GRAPHQL_URL = "https://backboard.railway.com/graphql/v2";
 
 const REQUEST_TIMEOUT_MS = 20_000;
 
-const DAYS_PER_REQUEST = 8;
+/*
+ * Railway refuses a client more than 16 `usage` queries running at once
+ * ("Too many usage queries are running at once. Please retry in 120 seconds.
+ * Limit: 16 concurrent usage queries per client."), and it counts each aliased
+ * `usage` field, not each HTTP request. The page used to send 4 requests of 8
+ * days together, plus the period total: 33 at once, which is what staging hit.
+ * Ten leaves headroom under the limit for a second reader of the same token.
+ */
+const MAX_CONCURRENT_USAGE_QUERIES = 10;
+
+const DAYS_PER_REQUEST = 4;
 
 export type RailwayFailureKind =
   "unauthorised" | "rate-limited" | "unreachable" | "timed-out" | "rejected";
@@ -43,6 +53,8 @@ export class RailwayRequestError extends Error {
     public readonly httpStatus?: number,
     /** Railway's trace id, which is what its support asks for. */
     public readonly traceId?: string,
+    /** When Railway said how long to wait, in whole seconds. */
+    public readonly retryAfterSeconds?: number,
   ) {
     super(kind);
     this.name = "RailwayRequestError";
@@ -53,6 +65,18 @@ const IDENTIFIER = /^[A-Za-z0-9_.-]{1,64}$/u;
 
 const identifierOf = (value: unknown): string | undefined =>
   typeof value === "string" && IDENTIFIER.test(value) ? value : undefined;
+
+/** Railway's fixed wording for its concurrency limit, and a generic rate-limit message. */
+const RATE_LIMIT_MESSAGE = /too many|rate.?limit|retry in \d+ seconds?/iu;
+const RETRY_IN_SECONDS = /retry in (\d+) seconds?/iu;
+const MAX_RETRY_AFTER_SECONDS = 900;
+
+const retryAfterFrom = (value: unknown): number | undefined => {
+  const seconds = Number(value);
+  return Number.isInteger(seconds) && seconds > 0
+    ? Math.min(seconds, MAX_RETRY_AFTER_SECONDS)
+    : undefined;
+};
 
 const MAX_PROVIDER_MESSAGE = 300;
 
@@ -152,14 +176,100 @@ function parseEstimateRows(value: unknown): UsageRow[] {
   return rows;
 }
 
+/**
+ * Lets at most `capacity` units of work run at once, where a request weighs as
+ * many units as it contains `usage` queries. First come, first served, so a
+ * large batch is not starved by small ones.
+ */
+class ConcurrencyGate {
+  private inUse = 0;
+  private readonly waiting: { readonly weight: number; readonly start: () => void }[] = [];
+
+  public constructor(private readonly capacity: number) {}
+
+  public async run<T>(
+    weight: number,
+    step: string,
+    signal: AbortSignal,
+    task: () => Promise<T>,
+  ): Promise<T> {
+    if (weight > 0) {
+      await this.acquire(weight, step, signal);
+    }
+    try {
+      return await task();
+    } finally {
+      if (weight > 0) {
+        this.inUse -= weight;
+        this.drain();
+      }
+    }
+  }
+
+  private acquire(weight: number, step: string, signal: AbortSignal): Promise<void> {
+    if (signal.aborted) {
+      return Promise.reject(new RailwayRequestError("timed-out", step));
+    }
+    if (this.waiting.length === 0 && this.inUse + weight <= this.capacity) {
+      this.inUse += weight;
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve, reject) => {
+      const entry = {
+        weight,
+        start: (): void => {
+          signal.removeEventListener("abort", onAbort);
+          this.inUse += weight;
+          resolve();
+        },
+      };
+      const onAbort = (): void => {
+        this.waiting.splice(this.waiting.indexOf(entry), 1);
+        reject(new RailwayRequestError("timed-out", step));
+      };
+      signal.addEventListener("abort", onAbort, { once: true });
+      this.waiting.push(entry);
+    });
+  }
+
+  private drain(): void {
+    for (
+      let next = this.waiting[0];
+      next !== undefined && this.inUse + next.weight <= this.capacity;
+      next = this.waiting[0]
+    ) {
+      this.waiting.shift();
+      next.start();
+    }
+  }
+}
+
 export class RailwayClient {
+  private readonly gate = new ConcurrencyGate(MAX_CONCURRENT_USAGE_QUERIES);
+
   public constructor(
     private readonly configuration: RailwayBillingConfiguration,
     private readonly fetchFunction: FetchFunction = globalThis.fetch.bind(globalThis),
   ) {}
 
-  /** Runs one query. A partial answer with errors in it is treated as a failure. */
-  private async query(
+  /**
+   * Runs one query. A partial answer with errors in it is treated as a failure.
+   * `usageQueries` is how many `usage` fields it holds, so the gate can keep the
+   * total in flight under Railway's concurrency limit.
+   */
+  private query(
+    step: string,
+    query: string,
+    variables: Record<string, unknown>,
+    signal: AbortSignal,
+    usageQueries = 0,
+  ): Promise<Json> {
+    return this.gate.run(usageQueries, step, signal, () =>
+      this.send(step, query, variables, signal),
+    );
+  }
+
+  private async send(
     step: string,
     query: string,
     variables: Record<string, unknown>,
@@ -189,7 +299,15 @@ export class RailwayClient {
       throw new RailwayRequestError("unauthorised", step);
     }
     if (response.status === 429) {
-      throw new RailwayRequestError("rate-limited", step);
+      throw new RailwayRequestError(
+        "rate-limited",
+        step,
+        undefined,
+        undefined,
+        429,
+        undefined,
+        retryAfterFrom(response.headers.get("retry-after")),
+      );
     }
 
     let body: unknown;
@@ -216,8 +334,14 @@ export class RailwayClient {
       const first = (errors as readonly unknown[])[0];
       const extensions =
         isRecord(first) && isRecord(first["extensions"]) ? first["extensions"] : {};
+      const message = isRecord(first) ? first["message"] : undefined;
+      // Railway reports its concurrency limit as BAD_USER_INPUT in a 200, so
+      // the code and status say "your request was wrong" when the request was
+      // fine and only the timing was not.
+      const limited =
+        !unauthorised && typeof message === "string" && RATE_LIMIT_MESSAGE.test(message);
       throw new RailwayRequestError(
-        unauthorised ? "unauthorised" : "rejected",
+        unauthorised ? "unauthorised" : limited ? "rate-limited" : "rejected",
         step,
         unauthorised
           ? undefined
@@ -228,6 +352,9 @@ export class RailwayClient {
         identifierOf(extensions["code"]),
         response.status,
         isRecord(first) ? identifierOf(first["traceId"]) : undefined,
+        limited && typeof message === "string"
+          ? retryAfterFrom(RETRY_IN_SECONDS.exec(message)?.[1])
+          : undefined,
       );
     }
 
@@ -314,14 +441,9 @@ export class RailwayClient {
   }
 
   /**
-   * The month is read in batches of days, each day an aliased `usage` field.
-   * One 31-field query was the original shape; Railway documents no limit on
-   * aliases or query cost, so whether it hits one is unknown, and if it does
-   * the whole page is lost with an error that cannot say so. Eight days a
-   * request is four requests. They used to be sent one after another to stay
-   * inside Railway's per-second limit, which made the page wait for four round
-   * trips in a row; four at once is well inside the ten a second a Hobby plan
-   * allows, and it is the single biggest saving in the page's load time.
+   * The month is read in batches of four days, each day an aliased `usage`
+   * field. The gate in `query` runs two batches at a time, so no more than ten
+   * `usage` fields are ever in flight together; the rest wait their turn.
    */
   private async loadDays(
     days: readonly string[],
@@ -361,6 +483,7 @@ export class RailwayClient {
       }`,
           variables,
           signal,
+          batch.length,
         );
         return batch.map((date, index) => ({
           date,
@@ -387,6 +510,7 @@ export class RailwayClient {
         start: startIso,
       },
       signal,
+      1,
     );
     return parseUsageRows(data["usage"]);
   }
@@ -399,6 +523,7 @@ export class RailwayClient {
         }`,
       { projectId: this.configuration.projectId, measurements: RAILWAY_MEASUREMENT_NAMES },
       signal,
+      1,
     );
     return parseEstimateRows(data["estimatedUsage"]);
   }

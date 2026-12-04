@@ -62,12 +62,20 @@ const setupSteps: RailwayBillingNotConfigured["steps"] = [
   },
 ];
 
+const waitFor = (seconds: number): string => {
+  if (seconds < 90) return `${String(seconds)} seconds`;
+  const minutes = Math.round(seconds / 60);
+  return `${String(minutes)} ${minutes === 1 ? "minute" : "minutes"}`;
+};
+
 const reasonFor = (error: RailwayRequestError): string => {
   switch (error.kind) {
     case "unauthorised":
       return "Railway did not accept the API token for this project. RAILWAY_API_TOKEN must be an account or workspace token (a project token is refused) that can see the project; create one under Railway account settings, then Tokens.";
     case "rate-limited":
-      return "Railway is limiting how often its API can be read. Try again in a few minutes.";
+      return error.retryAfterSeconds === undefined
+        ? "Railway is limiting how often its API can be read. Try again in a few minutes."
+        : `Railway is limiting how often its API can be read and asked us to wait about ${waitFor(error.retryAfterSeconds)}. The page will try again after that; the AI figures are not affected.`;
     case "unreachable":
       return "StockControl could not reach Railway's API just now. Try again in a few minutes.";
     case "timed-out":
@@ -118,6 +126,13 @@ export class BillingService {
   private cached: CachedRailway | null = null;
   private inFlight: Promise<RailwayOutcome> | null = null;
   private lastAttemptAt = Number.NEGATIVE_INFINITY;
+  /**
+   * Set when Railway says how long to wait. Until then nothing asks it again,
+   * not a visit, not the page polling, not the refresh button: its own answer
+   * to being asked too often is not made better by asking again.
+   */
+  private retryNotBefore = Number.NEGATIVE_INFINITY;
+  private lastFailure: RailwayOutcome | null = null;
 
   public constructor(
     private readonly configuration: BillingConfiguration,
@@ -199,6 +214,11 @@ export class BillingService {
     const cached = this.cached;
     const age = cached === null ? Number.POSITIVE_INFINITY : now.getTime() - cached.at;
 
+    const standing = cached ?? this.lastFailure;
+    if (now.getTime() < this.retryNotBefore && standing !== null) {
+      return respond(standing, { refreshDeclined: refresh });
+    }
+
     if (cached !== null && age < (refresh ? MIN_REFRESH_MS : CACHE_MS)) {
       return respond(cached, { refreshDeclined: refresh });
     }
@@ -248,7 +268,11 @@ export class BillingService {
   ): Promise<RailwayOutcome> {
     const startedAt = Date.now();
     const view = await this.buildRailway(source, days, now);
+    if (view.state !== "ready") {
+      this.lastFailure = { view, at: now.getTime() };
+    }
     if (view.state === "ready") {
+      this.lastFailure = null;
       this.cached = { view, at: now.getTime() };
       // The real figure for how long Railway takes, which nothing else records.
       this.logger.log({ event: "billing.railway_loaded", durationMs: Date.now() - startedAt });
@@ -309,6 +333,9 @@ export class BillingService {
           ...(error.httpStatus === undefined ? {} : { httpStatus: error.httpStatus }),
           ...(error.traceId === undefined ? {} : { traceId: error.traceId }),
         });
+        if (error.kind === "rate-limited" && error.retryAfterSeconds !== undefined) {
+          this.retryNotBefore = now.getTime() + error.retryAfterSeconds * 1000;
+        }
         return { state: "unavailable", reason: reasonFor(error) };
       }
       this.logger.warn({
