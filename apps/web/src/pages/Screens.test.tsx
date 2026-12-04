@@ -386,8 +386,8 @@ describe("transactions", () => {
   it("keeps its filters in the address bar", async () => {
     const user = userEvent.setup();
     renderScreen(<TransactionsPage />, {
-      path: "/transactions",
-      route: "/transactions?itemId=ITM-0001",
+      path: "/activity",
+      route: "/activity?itemId=ITM-0001",
     });
 
     await screen.findByRole("table", { name: "Transaction log" });

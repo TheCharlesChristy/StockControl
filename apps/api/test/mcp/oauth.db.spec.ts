@@ -157,6 +157,47 @@ describe.sequential("OAuth grant lifecycle against PostgreSQL", () => {
     expect(await oauth.resolveAccessToken(narrower.accessToken)).toBeNull();
   });
 
+  // ChatGPT access is Office and Admin only. A connection that predates that
+  // rule, or belongs to somebody whose role has since changed, must stop working
+  // rather than wait to be revoked.
+  it("stops an Engineer's existing connection working, and restores it if they become Office", async () => {
+    const requestId = await oauth.createAuthorizationRequest({
+      userId,
+      clientId,
+      redirectUri,
+      state: null,
+      scopes: [MCP_SCOPES[0]],
+      codeChallenge: challenge,
+      codeChallengeMethod: "S256",
+      resourceUri,
+    });
+    const approval = await oauth.approveAuthorizationRequest(requestId, userId);
+    const tokens = await oauth.exchangeAuthorizationCode(
+      approval.code,
+      clientId,
+      redirectUri,
+      verifier,
+      resourceUri,
+    );
+    const setRole = (role: "Engineer" | "Office"): Promise<unknown> =>
+      migrator
+        .withSchema(STOCKCONTROL_SCHEMA)
+        .updateTable("users")
+        .set({ role })
+        .where("id", "=", userId)
+        .execute();
+
+    try {
+      await setRole("Engineer");
+      expect(await oauth.resolveAccessToken(tokens.accessToken)).toBeNull();
+
+      await setRole("Office");
+      expect(await oauth.resolveAccessToken(tokens.accessToken)).not.toBeNull();
+    } finally {
+      await setRole("Office");
+    }
+  });
+
   it("rejects replay, bad PKCE and expired authorization requests", async () => {
     await expect(oauth.approveAuthorizationRequest("not-a-request", userId)).rejects.toMatchObject({
       code: "invalid_request",

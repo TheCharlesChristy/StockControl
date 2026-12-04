@@ -1,6 +1,10 @@
-# Transactions
+# Activity
 
-Transactions are the append-only record of stock changes. They show what happened, when, where,
+**Activity** in the sidebar opens on **Stock movements**, the append-only record of stock changes
+(the old Transactions page, and old `/transactions` links still lead here). Office and Admin users
+also get a second tab, **ChatGPT**, where ChatGPT is switched on: see [ChatGPT activity](#chatgpt-activity).
+
+Stock movements are the append-only record of stock changes. They show what happened, when, where,
 against which job, and who performed the action when that information is available to your role.
 
 ## Who can see what?
@@ -39,3 +43,11 @@ to make a new correction or movement with the appropriate reason. The original e
 log so the history stays accountable.
 
 Related: [Item details](item-details.md), [User details](user-details.md), [Troubleshooting](troubleshooting.md).
+
+## ChatGPT activity
+
+The **ChatGPT** tab lists what has been done in StockControl through a connected ChatGPT account,
+and which accounts are connected, with a button to revoke one. It is only there for Office and
+Admin users, and only where ChatGPT access has been switched on. Connecting ChatGPT is also limited
+to Office and Admin; an Engineer is told so, and any connection that belongs to an Engineer stops
+working. Old `/mcp-activity` links lead to this tab.

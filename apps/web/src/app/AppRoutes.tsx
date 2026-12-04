@@ -24,6 +24,7 @@ import { SubprocessorsPage } from "../pages/SubprocessorsPage";
 import { TermsPage } from "../pages/TermsPage";
 import { SignInPage } from "../pages/SignInPage";
 import { TransactionsPage } from "../pages/TransactionsPage";
+import { ActivityPage, ChatGptActivityOnly, RedirectKeepingQuery } from "../pages/ActivityPage";
 import { McpActivityPage } from "../pages/McpActivityPage";
 import { UserDetailPage } from "../pages/UserDetailPage";
 import { UsersPage } from "../pages/UsersPage";
@@ -157,15 +158,19 @@ export function AppRoutes(): ReactElement {
                 </Guarded>
               }
             />
-            <Route path="/transactions" element={<TransactionsPage />} />
-            <Route
-              path="/mcp-activity"
-              element={
-                <Guarded path="/mcp-activity">
-                  <McpActivityPage />
-                </Guarded>
-              }
-            />
+            <Route path="/activity" element={<ActivityPage />}>
+              <Route index element={<TransactionsPage />} />
+              <Route
+                path="chatgpt"
+                element={
+                  <ChatGptActivityOnly>
+                    <McpActivityPage />
+                  </ChatGptActivityOnly>
+                }
+              />
+            </Route>
+            <Route path="/transactions" element={<RedirectKeepingQuery to="/activity" />} />
+            <Route path="/mcp-activity" element={<RedirectKeepingQuery to="/activity/chatgpt" />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path={CHANGE_PASSWORD_PATH} element={<ChangePasswordPage />} />
             <Route

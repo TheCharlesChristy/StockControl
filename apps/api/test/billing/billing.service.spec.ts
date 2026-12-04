@@ -147,7 +147,7 @@ describe("the hosting half of the costs page", () => {
 
   // Staff saw only "not in the shape this page expects" and could not say which
   // of Railway's queries had been refused, or why.
-  it("names the refused request and Railway's error class on the page, and still hides its text", async () => {
+  it("names the refused request, Railway's error class and its words on the page", async () => {
     const response = await service(
       {
         load: () =>
@@ -155,9 +155,9 @@ describe("the hosting half of the costs page", () => {
             new RailwayRequestError(
               "rejected",
               "usage",
-              undefined,
+              "Invalid date range",
               "BAD_USER_INPUT",
-              400,
+              200,
               "trace-9",
             ),
           ),
@@ -168,10 +168,16 @@ describe("the hosting half of the costs page", () => {
     const reason = response.railway.state === "unavailable" ? response.railway.reason : "";
     expect(reason).toContain('the "usage" request');
     expect(reason).toContain("BAD_USER_INPUT");
-    expect(reason).toContain("HTTP 400");
+    expect(reason).toContain("HTTP 200");
+    expect(reason).toContain('Railway said: "Invalid date range"');
     expect(reason).toContain("trace-9");
     expect(noLogging.warn).toHaveBeenCalledWith(
-      expect.objectContaining({ step: "usage", errorCode: "BAD_USER_INPUT", traceId: "trace-9" }),
+      expect.objectContaining({
+        step: "usage",
+        errorCode: "BAD_USER_INPUT",
+        traceId: "trace-9",
+        providerMessage: "Invalid date range",
+      }),
     );
   });
 

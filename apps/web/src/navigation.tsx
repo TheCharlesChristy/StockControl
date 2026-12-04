@@ -8,7 +8,6 @@ import WorkOutlineRounded from "@mui/icons-material/WorkOutlineRounded";
 import PaymentsRounded from "@mui/icons-material/PaymentsRounded";
 import MapRounded from "@mui/icons-material/MapRounded";
 import AutoAwesomeRounded from "@mui/icons-material/AutoAwesomeRounded";
-import ManageSearchRounded from "@mui/icons-material/ManageSearchRounded";
 import type { SvgIconProps } from "@mui/material/SvgIcon";
 import type { ComponentType } from "react";
 
@@ -91,19 +90,11 @@ export const navigationItems: readonly NavigationItem[] = [
     icon: PlaylistAddCheckRounded,
   },
   {
-    path: "/transactions",
-    label: "Transactions",
+    path: "/activity",
+    label: "Activity",
     description: "See the full history of stock changes.",
     roles: [],
     icon: ReceiptLongRounded,
-  },
-  {
-    path: "/mcp-activity",
-    label: "ChatGPT activity",
-    description: "Inspect the StockControl activity performed through ChatGPT.",
-    roles: [],
-    icon: ManageSearchRounded,
-    requiresFeature: "mcpActivity",
   },
   {
     path: "/locations",
@@ -145,4 +136,15 @@ export function navigationForUser(
   features: SessionFeatures = noFeatures,
 ): readonly NavigationItem[] {
   return navigationItems.filter((item) => canAccessNavigationItem(user, item, features));
+}
+
+/**
+ * ChatGPT activity is an Office and Admin view, and only exists where ChatGPT
+ * access is switched on. It is a tab of Activity rather than a menu entry.
+ */
+export function canSeeChatGptActivity(
+  user: RoleHolder,
+  features: SessionFeatures = noFeatures,
+): boolean {
+  return features.mcpActivity === true && (user.role === "Office" || user.role === "Admin");
 }

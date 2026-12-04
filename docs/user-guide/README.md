@@ -40,7 +40,7 @@ and [User details](user-details.md). Admins also manage accounts and edit the ma
 | [Jobs](jobs.md)                                     | Finding, filtering, and creating jobs                                         |
 | [Job details](job-details.md)                       | Assignments, reservations, collection, release, job-site stock, and closing   |
 | [Stock requests](stock-requests.md)                 | Asking for stock, reviewing requests, approving, rejecting, and withdrawing   |
-| [Transactions](transactions.md)                     | Filtering and exporting the append-only stock history                         |
+| [Activity](transactions.md)                         | Filtering and exporting stock history; ChatGPT activity for Office and Admin  |
 | [Locations](locations.md)                           | Finding locations and editing maps as an Admin                                |
 | [Team & access](team-and-access.md)                 | Creating users and changing role or account status                            |
 | [User details](user-details.md)                     | Editing one user and reviewing their activity                                 |

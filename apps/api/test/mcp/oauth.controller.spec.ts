@@ -19,12 +19,19 @@ const configuration = {
 
 const user = {
   id: "00000000-0000-4000-8000-000000000001",
-  username: "engineer",
+  username: "office",
   email: null,
-  displayName: "Engineer",
-  role: "Engineer",
+  displayName: "Office",
+  role: "Office",
   profilePhotoUrl: null,
   mustChangePassword: false,
+} as const;
+
+const engineer = {
+  ...user,
+  username: "engineer",
+  displayName: "Engineer",
+  role: "Engineer",
 } as const;
 
 const replyFor = (): {
@@ -48,10 +55,13 @@ const replyFor = (): {
   return { reply, code, header, send, redirect };
 };
 
-const requestFor = (query: Record<string, unknown>): FastifyRequest => {
+const requestFor = (
+  query: Record<string, unknown>,
+  signedInAs: typeof user | typeof engineer = user,
+): FastifyRequest => {
   const request = { query, url: "/oauth/authorize" } as FastifyRequest;
   attachSession(request, {
-    user,
+    user: signedInAs,
     issuedAt: "2026-08-21T00:00:00.000Z",
     expiresAt: "2026-08-22T00:00:00.000Z",
   });
@@ -70,6 +80,64 @@ const validQuery = {
 };
 
 describe("OAuth controller input handling", () => {
+  // ChatGPT access is for Office and Admin. The Engineer role never sees the
+  // consent screen, and a handle somebody else started cannot be approved by one.
+  it("refuses to show an Engineer the consent screen, and creates nothing for them to approve", async () => {
+    const oauth = { createAuthorizationRequest: vi.fn() };
+    const controller = new OAuthController(oauth as never, configuration);
+    const { reply, code, send } = replyFor();
+
+    await controller.authorizeScreen(requestFor(validQuery, engineer), reply);
+
+    expect(code).toHaveBeenCalledWith(400);
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ error: "access_denied" }));
+    expect(oauth.createAuthorizationRequest).not.toHaveBeenCalled();
+  });
+
+  it("refuses an Engineer who resumes a request after signing in", async () => {
+    const oauth = { bindAuthorizationRequest: vi.fn() };
+    const controller = new OAuthController(oauth as never, configuration);
+    const { reply, send } = replyFor();
+
+    await controller.resumeAuthorizeScreen(
+      requestFor({ request_id: "opaque-request-handle-123456789012345678901234567890" }, engineer),
+      reply,
+    );
+
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ error: "access_denied" }));
+    expect(oauth.bindAuthorizationRequest).not.toHaveBeenCalled();
+  });
+
+  it("refuses to let an Engineer approve a connection, but lets them cancel one", async () => {
+    const oauth = {
+      approveAuthorizationRequest: vi.fn(),
+      denyAuthorizationRequest: vi.fn().mockResolvedValue({
+        redirectUri: configuration.redirectUris[0],
+        state: null,
+      }),
+    };
+    const controller = new OAuthController(oauth as never, configuration);
+
+    const approving = replyFor();
+    await controller.authorize(
+      requestFor(validQuery, engineer),
+      { request_id: "request-id", decision: "approve" },
+      approving.reply,
+    );
+    expect(approving.send).toHaveBeenCalledWith(
+      expect.objectContaining({ error: "access_denied" }),
+    );
+    expect(oauth.approveAuthorizationRequest).not.toHaveBeenCalled();
+
+    const cancelling = replyFor();
+    await controller.authorize(
+      requestFor(validQuery, engineer),
+      { request_id: "request-id", decision: "deny" },
+      cancelling.reply,
+    );
+    expect(oauth.denyAuthorizationRequest).toHaveBeenCalled();
+  });
+
   it("exempts the embedded consent approval from the application origin guard", () => {
     const reflector = new Reflector();
     const handler = Object.getOwnPropertyDescriptor(OAuthController.prototype, "authorize")?.value;

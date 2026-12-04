@@ -140,6 +140,16 @@ const insertEvent = async (
     .execute();
 };
 
+/**
+ * ChatGPT can act in StockControl as the person who connected it, so it is
+ * limited to the people who run the stockroom's records. An Engineer in a van
+ * has no use for it, and every extra way in is a way for something to go wrong.
+ */
+export const roleMayUseChatGpt = (role: string): boolean => role === "Office" || role === "Admin";
+
+export const CHATGPT_ROLE_MESSAGE =
+  "Assistants such as ChatGPT can only be connected by Office and Admin users. Ask an administrator if you need it.";
+
 export class OAuthTokenError extends Error {
   public constructor(
     public readonly code:
@@ -147,6 +157,7 @@ export class OAuthTokenError extends Error {
       | "invalid_scope"
       | "invalid_grant"
       | "invalid_client"
+      | "access_denied"
       | "unsupported_grant_type",
     message: string,
   ) {
@@ -657,6 +668,9 @@ export class OAuthService {
     if (
       row === undefined ||
       !row.is_active ||
+      // Checked on every call, not only when connecting, so a connection made
+      // before the rule (or before somebody's role was changed) stops working.
+      !roleMayUseChatGpt(row.role) ||
       row.access_token_expires_at === null ||
       row.access_token_expires_at.getTime() <= this.now().getTime()
     ) {

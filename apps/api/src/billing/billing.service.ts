@@ -73,16 +73,16 @@ const reasonFor = (error: RailwayRequestError): string => {
     case "timed-out":
       return "Railway took too long to answer, so hosting costs could not be loaded. Try again in a minute; the AI figures are not affected.";
     case "rejected": {
-      // Which query, and Railway's own error class, are what turn "something is
-      // wrong" into something that can be fixed. Both are short identifiers
-      // from Railway or from this code; neither can carry the token.
+      // Which query, Railway's error class and its own words are what turn
+      // "something is wrong" into something that can be fixed. The words are
+      // shortened and have the token blanked out (see RailwayRequestError).
       const where = [
         ...(error.step === undefined ? [] : [`the "${error.step}" request`]),
         ...(error.errorCode === undefined ? [] : [error.errorCode]),
         ...(error.httpStatus === undefined ? [] : [`HTTP ${String(error.httpStatus)}`]),
       ];
       const detail =
-        error.schemaProblem === undefined ? "" : ` Railway said: ${error.schemaProblem}`;
+        error.providerMessage === undefined ? "" : ` Railway said: "${error.providerMessage}"`;
       return `Railway's API refused or did not understand a request${where.length === 0 ? "" : ` (${where.join(", ")})`}.${detail}${error.traceId === undefined ? "" : ` Trace ${error.traceId}.`}`;
     }
   }
@@ -302,7 +302,9 @@ export class BillingService {
           event: "billing.railway_unavailable",
           kind: error.kind,
           ...(error.step === undefined ? {} : { step: error.step }),
-          ...(error.schemaProblem === undefined ? {} : { schemaProblem: error.schemaProblem }),
+          ...(error.providerMessage === undefined
+            ? {}
+            : { providerMessage: error.providerMessage }),
           ...(error.errorCode === undefined ? {} : { errorCode: error.errorCode }),
           ...(error.httpStatus === undefined ? {} : { httpStatus: error.httpStatus }),
           ...(error.traceId === undefined ? {} : { traceId: error.traceId }),

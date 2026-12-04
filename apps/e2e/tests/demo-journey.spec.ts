@@ -230,7 +230,7 @@ test("the demo journey: create, receive, reserve, collect, and account for it", 
   const actor = await signedInName(page);
 
   await page.getByRole("link", { name: "See the full log" }).click();
-  await page.waitForURL(/\/transactions\?itemId=/);
+  await page.waitForURL(/\/activity\?itemId=/);
 
   const log = page.getByRole("table", { name: "Transaction log" });
   await expect(log.locator("tbody tr")).toHaveCount(3);
@@ -380,7 +380,7 @@ test("role decides which sections and controls are offered", async ({ page }) =>
   await expect(page.getByRole("link", { name: "Stock requests" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Team & access" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Jobs" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Transactions" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Activity" })).toBeVisible();
 
   await page.getByRole("table", { name: "Inventory" }).getByRole("link").first().click();
   await expect(page.getByRole("button", { name: "Take from store" })).toBeVisible();
@@ -394,7 +394,7 @@ test("role decides which sections and controls are offered", async ({ page }) =>
  */
 test("an Engineer's log holds only their own activity", async ({ page }) => {
   await signIn(page, ENGINEER);
-  await page.goto("/transactions");
+  await page.goto("/activity");
 
   await expect(page.getByRole("heading", { name: "Your activity" })).toBeVisible();
   /* No "Who" column, because every row is the same person. */
@@ -467,7 +467,7 @@ test("signing out ends the session and signing back in starts at the dashboard",
   page,
 }) => {
   await signIn(page, OFFICE);
-  await page.goto("/transactions");
+  await page.goto("/activity");
   await expect(page.getByRole("heading", { name: /Every change/ })).toBeVisible();
 
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -484,7 +484,7 @@ test("signing out ends the session and signing back in starts at the dashboard",
 
 test("the transaction log accounts for activity with its actor", async ({ page }) => {
   await signIn(page, OFFICE);
-  await page.goto("/transactions");
+  await page.goto("/activity");
 
   const log = page.getByRole("table", { name: "Transaction log" });
   await expect(log).toBeVisible();

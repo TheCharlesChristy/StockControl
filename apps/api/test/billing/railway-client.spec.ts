@@ -141,16 +141,21 @@ describe("reading usage from Railway", () => {
     expect(String((failure as RailwayRequestError).message)).not.toContain("secret");
   });
 
-  // On staging the page said "not in the shape this page expects" and nothing
-  // else, so a renamed Railway field could not be told from any other failure.
-  it("names the query that failed and keeps only a schema complaint from Railway", async () => {
+  // Staging answered BAD_USER_INPUT and nothing else, so what Railway objected
+  // to could not be read without another round trip.
+  it("keeps Railway's own words for a refused request, so the cause can be read", async () => {
     const { fetch } = routed({
       usage: () =>
         new Response(
           JSON.stringify({
-            errors: [{ message: 'Cannot query field "usage" on type "Query".' }],
+            errors: [
+              {
+                message: 'Cannot query field "usage" on type "Query".',
+                extensions: { code: "GRAPHQL_VALIDATION_FAILED" },
+              },
+            ],
           }),
-          { status: 200 },
+          { status: 400 },
         ),
     });
 
@@ -161,15 +166,21 @@ describe("reading usage from Railway", () => {
     expect(failure).toMatchObject({
       kind: "rejected",
       step: "usage",
-      schemaProblem: 'Cannot query field "usage" on type "Query".',
+      providerMessage: 'Cannot query field "usage" on type "Query".',
     });
   });
 
-  it("drops any other Railway error text, because it can quote the request", async () => {
+  it("blanks the token out of Railway's words and keeps them to one short line", async () => {
     const { fetch } = routed({
       usage: () =>
         new Response(
-          JSON.stringify({ errors: [{ message: "Something failed for secret-token-value" }] }),
+          JSON.stringify({
+            errors: [
+              {
+                message: `Bad value for secret-token-value\n\tnear ${"x".repeat(1_000)}`,
+              },
+            ],
+          }),
           { status: 200 },
         ),
     });
@@ -178,8 +189,37 @@ describe("reading usage from Railway", () => {
       .load(days, now)
       .catch((error: unknown) => error)) as RailwayRequestError;
 
-    expect(failure).toMatchObject({ kind: "rejected", step: "usage" });
-    expect(failure.schemaProblem).toBeUndefined();
+    expect(failure.providerMessage).toContain("Bad value for [token] near xxx");
+    expect(failure.providerMessage).not.toContain("secret");
+    expect(failure.providerMessage).not.toMatch(/[\n\t]/u);
+    expect(failure.providerMessage?.length).toBeLessThanOrEqual(300);
+  });
+
+  // The refusal that says "Not Authorized" is about the token, and its words
+  // add nothing the page does not already say.
+  it("does not keep Railway's words for an authorisation failure", async () => {
+    const { fetch } = routed({
+      project: () =>
+        new Response(JSON.stringify({ errors: [{ message: "Not Authorized" }] }), { status: 200 }),
+    });
+    const failure = (await new RailwayClient(configuration, fetch)
+      .load(days, now)
+      .catch((error: unknown) => error)) as RailwayRequestError;
+    expect(failure).toMatchObject({ kind: "unauthorised" });
+    expect(failure.providerMessage).toBeUndefined();
+  });
+
+  // Every example in Railway's docs writes a DateTime as 2024-01-01T00:00:00Z.
+  it("sends dates in Railway's documented form, without fractional seconds", async () => {
+    const { fetch, bodies } = routed({});
+    await new RailwayClient(configuration, fetch).load(days, new Date("2026-12-04T10:00:00.789Z"));
+    const sent = bodies
+      .flatMap((body) => Object.values(body.variables))
+      .filter((value): value is string => typeof value === "string" && /^\d{4}-/u.test(value));
+    expect(sent.length).toBeGreaterThan(0);
+    for (const value of sent) {
+      expect(value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/u);
+    }
   });
 
   it.each([
@@ -257,7 +297,7 @@ describe("reading usage from Railway", () => {
     const noCustomer = routed({ customer: () => new Response("{}", { status: 403 }) });
     await new RailwayClient(configuration, noCustomer.fetch).load(days, now);
     const fallback = noCustomer.bodies.find((body) => body.query.includes("BillingPeriodUsage"));
-    expect(fallback?.variables["start"]).toBe("2026-12-01T00:00:00.000Z");
+    expect(fallback?.variables["start"]).toBe("2026-12-01T00:00:00Z");
   });
 
   it("reads a month in batches so no single request carries 31 aliased queries", async () => {
@@ -308,7 +348,7 @@ describe("reading usage from Railway", () => {
       httpStatus: 200,
       traceId: "trace-123",
     });
-    expect(failure.schemaProblem).toBeUndefined();
+    expect(failure.providerMessage).toBe("Problem processing request for [token]");
     expect(JSON.stringify(failure)).not.toContain("secret");
   });
 
@@ -317,8 +357,8 @@ describe("reading usage from Railway", () => {
     await new RailwayClient(configuration, fetch).load(days, now);
 
     const usageCall = bodies.find((body) => body.query.includes("BillingUsage"));
-    expect(usageCall?.variables["e1"]).toBe(now.toISOString());
-    expect(usageCall?.variables["e0"]).toBe("2026-12-04T00:00:00.000Z");
+    expect(usageCall?.variables["e1"]).toBe("2026-12-04T10:00:00Z");
+    expect(usageCall?.variables["e0"]).toBe("2026-12-04T00:00:00Z");
   });
 
   // The page waited for these one after another: eight round trips in a row
