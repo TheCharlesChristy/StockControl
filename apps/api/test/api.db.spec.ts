@@ -312,6 +312,13 @@ describe("authorisation is enforced on the server", () => {
     expect((await request(admin, "GET", "/users")).status).toBe(200);
   });
 
+  it("keeps what the service costs to the Admin, who is the one paying for it", async () => {
+    expect((await request(engineer, "GET", "/billing")).status).toBe(403);
+    expect((await request(office, "GET", "/billing")).status).toBe(403);
+    expect((await request(null, "GET", "/billing")).status).toBe(401);
+    expect((await request(admin, "GET", "/billing")).status).toBe(200);
+  });
+
   it("lets every role read the inventory", async () => {
     for (const actor of [engineer, office, admin]) {
       expect((await request(actor, "GET", "/items")).status).toBe(200);

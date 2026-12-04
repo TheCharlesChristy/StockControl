@@ -33,6 +33,11 @@ const LocationsPage = lazy(async () => ({
   default: (await import("../pages/LocationsPage")).LocationsPage,
 }));
 
+/* Admin-only and rarely opened, so it stays out of everyone else's first load. */
+const BillingPage = lazy(async () => ({
+  default: (await import("../pages/BillingPage")).BillingPage,
+}));
+
 /* No other screen needs the camera/barcode/upload machinery this pulls in. */
 const StockCapturePage = lazy(async () => ({
   default: (await import("../features/stock-capture/StockCapturePage")).StockCapturePage,
@@ -162,6 +167,16 @@ export function AppRoutes(): ReactElement {
               element={
                 <Guarded path="/team">
                   <UserDetailPage />
+                </Guarded>
+              }
+            />
+            <Route
+              path="/billing"
+              element={
+                <Guarded path="/billing">
+                  <Suspense fallback={<LoadingPage />}>
+                    <BillingPage />
+                  </Suspense>
                 </Guarded>
               }
             />

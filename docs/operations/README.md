@@ -9,6 +9,7 @@ These runbooks govern each dedicated customer installation.
 | [Database credentials](./database-credentials.md) | Rotate existing PostgreSQL credentials safely             |
 | [Backup and restore](./backup-and-restore.md)     | Verify backups and rehearse or perform recovery           |
 | [Monitoring](./monitoring.md)                     | Operate health checks, alerts, and routine maintenance    |
+| [Costs page](./billing.md)                        | Connect Railway and read the Admin hosting and AI costs   |
 | [Incident response](./incident-response.md)       | Contain, recover, and learn from an incident              |
 | [Personal data breach](./personal-data-breach.md) | Run the 72-hour notification clock alongside an incident  |
 | [Legacy Lightsail deployment](./deployment.md)    | Historical AWS/Lightsail procedure retained for reference |
