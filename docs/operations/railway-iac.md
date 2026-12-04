@@ -31,7 +31,8 @@ and is never read by Railway.
 ## Before the first apply
 
 1. **Set the new secrets on Railway first.** `AI_API_KEY` and `AI_MODEL` on
-   `api` and `worker`, and `RAILWAY_API_TOKEN` on `api`. `AI_API_URL` is in code,
+   `api` only (the worker reads them from `api` by reference), and `RAILWAY_API_TOKEN`
+   on `api`. `AI_API_URL` is in code,
    and the API and worker refuse to start when only some of URL, key and model
    are set, so applying before the key and model exist breaks both deploys.
 2. Check the three values this change guessed, all in one place in the file:

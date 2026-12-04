@@ -12,8 +12,20 @@ const cliMocks = vi.hoisted(() => {
     }
   }
 
+  class MockMigrationIntegrityError extends Error {
+    public override readonly name = "MigrationIntegrityError";
+
+    public constructor(
+      public readonly code: string,
+      public readonly migrationName: string,
+    ) {
+      super(`Migration integrity validation failed for ${migrationName} (${code}).`);
+    }
+  }
+
   return {
     MockDatabaseMigrationError,
+    MockMigrationIntegrityError,
     migrateConfiguredDatabase: vi.fn(),
   };
 });
@@ -24,6 +36,7 @@ vi.mock("../src/migrations/service", () => ({
 
 vi.mock("../src/migrations/runner", () => ({
   DatabaseMigrationError: cliMocks.MockDatabaseMigrationError,
+  MigrationIntegrityError: cliMocks.MockMigrationIntegrityError,
 }));
 
 describe("database migration CLI", () => {
@@ -112,6 +125,29 @@ describe("database migration CLI", () => {
       ],
       sqlState: "23514",
     });
+  });
+
+  /*
+   * Staging failed this check on every release for days and the log said only
+   * "MigrationIntegrityError", so nobody could tell a changed migration from an
+   * unknown one. The code and the migration name are the two facts needed.
+   */
+  it("says which migration failed the integrity check and why", async () => {
+    cliMocks.migrateConfiguredDatabase.mockRejectedValue(
+      new cliMocks.MockMigrationIntegrityError("ChecksumMismatch", "0007_assisted_stock_capture"),
+    );
+
+    await executeCli();
+    await vi.waitFor(() => expect(stderr).toHaveBeenCalledOnce());
+
+    expect(JSON.parse(String(stderr.mock.calls[0]?.[0]))).toEqual({
+      error: "MigrationIntegrityError",
+      event: "database.migration.failed",
+      integrityCode: "ChecksumMismatch",
+      integrityMigration: "0007_assisted_stock_capture",
+      level: "error",
+    });
+    expect(process.exitCode).toBe(1);
   });
 
   it("uses a stable error label and never serializes arbitrary failures", async () => {
