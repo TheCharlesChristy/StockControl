@@ -21,6 +21,7 @@ const now = new Date("2026-12-04T10:00:00.000Z");
 function routed(handlers: {
   readonly project?: () => Response;
   readonly usage?: () => Response;
+  readonly period?: () => Response;
   readonly estimate?: () => Response;
   readonly customer?: () => Response;
 }): { fetch: FetchFunction; bodies: { query: string; variables: Record<string, unknown> }[] } {
@@ -40,6 +41,14 @@ function routed(handlers: {
               workspaceId: "ws-1",
               services: { edges: [{ node: { id: "svc-1", name: "api" } }] },
             },
+          }),
+      );
+    }
+    if (body.query.includes("BillingPeriodUsage")) {
+      return Promise.resolve(
+        handlers.period?.() ??
+          answer({
+            usage: [{ measurement: "CPU_USAGE", value: 100, tags: { serviceId: "svc-1" } }],
           }),
       );
     }
@@ -66,7 +75,6 @@ function routed(handlers: {
     return Promise.resolve(
       handlers.usage?.() ??
         answer({
-          period: [{ measurement: "CPU_USAGE", value: 100, tags: { serviceId: "svc-1" } }],
           d0: [{ measurement: "CPU_USAGE", value: 40, tags: { serviceId: "svc-1" } }],
           d1: [{ measurement: "MEMORY_USAGE_GB", value: 60, tags: { serviceId: "svc-1" } }],
         }),
@@ -76,7 +84,7 @@ function routed(handlers: {
 }
 
 describe("reading usage from Railway", () => {
-  it("collects services, each day's usage, the period, the estimate and the customer in a few calls", async () => {
+  it("collects services, each day's usage, the period, the estimate and the customer in a handful of calls", async () => {
     const { fetch, bodies } = routed({});
     const data = await new RailwayClient(configuration, fetch).load(days, now);
 
@@ -95,8 +103,8 @@ describe("reading usage from Railway", () => {
       softLimitUsd: 20,
       hardLimitUsd: 50,
     });
-    // Four calls however long the window: project, usage, estimate, customer.
-    expect(bodies).toHaveLength(4);
+    // Project, customer, one batch of days, period, estimate.
+    expect(bodies).toHaveLength(5);
   });
 
   it("sends the token only to Railway's own address, as a bearer credential", async () => {
@@ -200,12 +208,15 @@ describe("reading usage from Railway", () => {
     });
   });
 
-  it("keeps the usage when only the end-of-period estimate fails", async () => {
+  it("keeps the usage when only the end-of-period estimate fails, and says it did", async () => {
     const { fetch } = routed({ estimate: () => new Response("{}", { status: 429 }) });
     const data = await new RailwayClient(configuration, fetch).load(days, now);
 
     expect(data.estimate).toBeNull();
     expect(data.days).toHaveLength(2);
+    expect(data.degraded).toEqual([
+      { step: "estimate", kind: "rate-limited", errorCode: undefined },
+    ]);
   });
 
   it("keeps the usage when billing-period details cannot be read", async () => {
@@ -213,7 +224,92 @@ describe("reading usage from Railway", () => {
     const data = await new RailwayClient(configuration, fetch).load(days, now);
 
     expect(data.customer).toBeNull();
-    expect(data.periodUsage).toHaveLength(1);
+    expect(data.days).toHaveLength(2);
+    expect(data.degraded.map((entry) => entry.step)).toEqual(["customer"]);
+  });
+
+  // The period total used to ride in the same query as the days, so one refusal
+  // took the whole page with it.
+  it("falls back to summing the days when Railway's period total is refused", async () => {
+    const { fetch } = routed({
+      period: () =>
+        new Response(
+          JSON.stringify({
+            errors: [{ message: "x", extensions: { code: "BAD_USER_INPUT" } }],
+          }),
+          { status: 400 },
+        ),
+    });
+    const data = await new RailwayClient(configuration, fetch).load(days, now);
+
+    expect(data.periodUsage).toEqual([]);
+    expect(data.degraded).toEqual([
+      { step: "period", kind: "rejected", errorCode: "BAD_USER_INPUT" },
+    ]);
+  });
+
+  it("asks for the period from the billing cycle's start, not from a default the server picks", async () => {
+    const { fetch, bodies } = routed({});
+    await new RailwayClient(configuration, fetch).load(days, now);
+    const period = bodies.find((body) => body.query.includes("BillingPeriodUsage"));
+    expect(period?.variables["start"]).toBe("2026-12-01T00:00:00Z");
+
+    const noCustomer = routed({ customer: () => new Response("{}", { status: 403 }) });
+    await new RailwayClient(configuration, noCustomer.fetch).load(days, now);
+    const fallback = noCustomer.bodies.find((body) => body.query.includes("BillingPeriodUsage"));
+    expect(fallback?.variables["start"]).toBe("2026-12-01T00:00:00.000Z");
+  });
+
+  it("reads a month in batches so no single request carries 31 aliased queries", async () => {
+    const month = Array.from({ length: 31 }, (_, index) => {
+      const date = new Date(Date.UTC(2026, 10, 4 + index));
+      return date.toISOString().slice(0, 10);
+    });
+    const base = routed({});
+    const fetch: FetchFunction = (url, init) => base.fetch(url, init);
+    const data = await new RailwayClient(configuration, fetch).load(month, now);
+
+    const usageCalls = base.bodies.filter((body) => body.query.includes("BillingUsage"));
+    expect(usageCalls).toHaveLength(4);
+    for (const call of usageCalls) {
+      expect(call.query.match(/\bd\d+: usage/gu)?.length ?? 0).toBeLessThanOrEqual(8);
+    }
+    expect(data.days.map((day) => day.date)).toEqual(month);
+  });
+
+  // Railway's documented error object is { message, extensions: { code },
+  // traceId }. The code and trace id say what kind of refusal it was without
+  // carrying any of its text.
+  it("keeps the error class, HTTP status and trace id, but not the message", async () => {
+    const { fetch } = routed({
+      usage: () =>
+        new Response(
+          JSON.stringify({
+            errors: [
+              {
+                message: "Problem processing request for secret-token-value",
+                extensions: { code: "INTERNAL_SERVER_ERROR" },
+                traceId: "trace-123",
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+    });
+
+    const failure = (await new RailwayClient(configuration, fetch)
+      .load(days, now)
+      .catch((error: unknown) => error)) as RailwayRequestError;
+
+    expect(failure).toMatchObject({
+      kind: "rejected",
+      step: "usage",
+      errorCode: "INTERNAL_SERVER_ERROR",
+      httpStatus: 200,
+      traceId: "trace-123",
+    });
+    expect(failure.schemaProblem).toBeUndefined();
+    expect(JSON.stringify(failure)).not.toContain("secret");
   });
 
   it("stops each day's window at the present, so today is not billed for hours that have not happened", async () => {

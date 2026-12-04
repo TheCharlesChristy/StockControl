@@ -17,6 +17,13 @@ import { priceUsage, type AiUsage, type PricedUsage } from "./pricing";
  * 3. The monthly cap, when one is set, is checked before the request leaves.
  *    A single call can overshoot it by what that call costs; that is the price
  *    of not holding a lock across a network round trip.
+ *
+ * The wire format is OpenAI's Responses API (`POST {base}/responses`), not
+ * Chat Completions. Chat Completions refuses function tools on OpenAI's
+ * reasoning models unless `reasoning_effort` is "none" (400 invalid_request_error,
+ * param reasoning_effort), and OpenAI recommends Responses for new work. The
+ * callers keep a chat-shaped `AiMessage` list; it is translated here, in one
+ * place, so no feature has to know which endpoint is behind it.
  */
 
 export type AiErrorCode =
@@ -145,26 +152,104 @@ const nonNegativeInteger = (value: unknown): number =>
 
 const readUsage = (body: unknown): AiUsage => {
   const usage = isRecord(body) && isRecord(body.usage) ? body.usage : {};
-  const details = isRecord(usage.prompt_tokens_details) ? usage.prompt_tokens_details : {};
-  const inputTokens = nonNegativeInteger(usage.prompt_tokens);
+  const details = isRecord(usage.input_tokens_details) ? usage.input_tokens_details : {};
+  const inputTokens = nonNegativeInteger(usage.input_tokens);
   return {
     inputTokens,
     cachedInputTokens: Math.min(nonNegativeInteger(details.cached_tokens), inputTokens),
-    outputTokens: nonNegativeInteger(usage.completion_tokens),
+    // Reasoning tokens are inside output_tokens, and are billed as output.
+    outputTokens: nonNegativeInteger(usage.output_tokens),
   };
 };
 
-const readToolCalls = (message: Record<string, unknown>): readonly AiToolCall[] => {
-  if (!Array.isArray(message.tool_calls)) return [];
+interface ParsedOutput {
+  readonly text: string | null;
+  readonly toolCalls: readonly AiToolCall[];
+}
+
+/**
+ * `output` is a list of items of different kinds, in the order the model
+ * produced them, so it is walked by `type` rather than indexed: a reasoning
+ * model puts a `reasoning` item first, and the answer is not `output[0]`.
+ */
+const readOutput = (body: Record<string, unknown>): ParsedOutput | undefined => {
+  if (!Array.isArray(body.output)) return undefined;
+  const texts: string[] = [];
   const calls: AiToolCall[] = [];
-  for (const entry of message.tool_calls as unknown[]) {
-    if (!isRecord(entry) || typeof entry.id !== "string" || !isRecord(entry.function)) continue;
-    const { name, arguments: args } = entry.function;
-    if (typeof name !== "string" || typeof args !== "string") continue;
-    calls.push({ id: entry.id, type: "function", function: { name, arguments: args } });
+  for (const item of body.output as unknown[]) {
+    if (!isRecord(item)) continue;
+    if (item.type === "message" && Array.isArray(item.content)) {
+      for (const part of item.content as unknown[]) {
+        if (isRecord(part) && part.type === "output_text" && typeof part.text === "string") {
+          texts.push(part.text);
+        }
+      }
+    } else if (item.type === "function_call") {
+      const { call_id: callId, name, arguments: args } = item;
+      if (typeof callId !== "string" || typeof name !== "string" || typeof args !== "string") {
+        continue;
+      }
+      calls.push({ id: callId, type: "function", function: { name, arguments: args } });
+    }
   }
-  return calls;
+  return { text: texts.length === 0 ? null : texts.join(""), toolCalls: calls };
 };
+
+/**
+ * `completed` is a normal end. `incomplete` carries its reason, and running
+ * out of output tokens is by far the likeliest: reasoning tokens count against
+ * the cap, so a small cap can be spent before any answer appears.
+ */
+const readFinishReason = (body: Record<string, unknown>): string | null => {
+  if (body.status === "incomplete") {
+    const details = isRecord(body.incomplete_details) ? body.incomplete_details : {};
+    return typeof details.reason === "string" && IDENTIFIER.test(details.reason)
+      ? details.reason
+      : "incomplete";
+  }
+  return typeof body.status === "string" ? body.status : null;
+};
+
+const toInputContent = (content: string | readonly AiContentPart[]): unknown =>
+  typeof content === "string"
+    ? content
+    : content.map((part) =>
+        part.type === "text"
+          ? { type: "input_text", text: part.text }
+          : {
+              type: "input_image",
+              image_url: part.image_url.url,
+              detail: part.image_url.detail ?? "auto",
+            },
+      );
+
+/**
+ * A replayed assistant turn is sent without the provider's own item ids. With
+ * an id, the provider insists the reasoning item that preceded it comes too,
+ * and with storage off (see `store` below) there is nothing to refer to.
+ */
+const toInputItems = (messages: readonly AiMessage[]): readonly unknown[] =>
+  messages.flatMap((message): unknown[] => {
+    if (message.role === "tool") {
+      return [
+        { type: "function_call_output", call_id: message.tool_call_id, output: message.content },
+      ];
+    }
+    if (message.role === "assistant") {
+      return [
+        ...(message.content === null || message.content.length === 0
+          ? []
+          : [{ role: "assistant", content: message.content }]),
+        ...(message.tool_calls ?? []).map((call) => ({
+          type: "function_call",
+          call_id: call.id,
+          name: call.function.name,
+          arguments: call.function.arguments,
+        })),
+      ];
+    }
+    return [{ role: message.role, content: toInputContent(message.content) }];
+  });
 
 export class AiClient {
   public readonly providerHost: string;
@@ -239,7 +324,7 @@ export class AiClient {
 
     let response: Response;
     try {
-      response = await this.fetchImpl(`${this.configuration.baseUrl}/chat/completions`, {
+      response = await this.fetchImpl(`${this.configuration.baseUrl}/responses`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -292,10 +377,8 @@ export class AiClient {
       }
 
       const usage = readUsage(body);
-      const choice =
-        isRecord(body) && Array.isArray(body.choices) ? (body.choices as unknown[])[0] : undefined;
-      const message = isRecord(choice) && isRecord(choice.message) ? choice.message : undefined;
-      if (message === undefined) {
+      const output = isRecord(body) ? readOutput(body) : undefined;
+      if (!isRecord(body) || output === undefined) {
         await record("failed", usage, requestId);
         throw new AiError(
           "ai.invalid_response",
@@ -303,14 +386,29 @@ export class AiClient {
         );
       }
 
+      if (body.status === "failed") {
+        await record("failed", usage, requestId);
+        const error = isRecord(body.error) ? body.error : {};
+        const code =
+          typeof error.code === "string" && IDENTIFIER.test(error.code) ? error.code : undefined;
+        this.logger.log({
+          event: "ai.provider_failed",
+          feature: request.feature,
+          ...(code === undefined ? {} : { providerReason: code }),
+        });
+        throw new AiError(
+          "ai.provider_rejected",
+          "The AI provider could not produce an answer.",
+          undefined,
+          code,
+        );
+      }
+
       const priced = await record("succeeded", usage, requestId);
       return {
-        text: typeof message.content === "string" ? message.content : null,
-        toolCalls: readToolCalls(message),
-        finishReason:
-          isRecord(choice) && typeof choice.finish_reason === "string"
-            ? choice.finish_reason
-            : null,
+        text: output.text,
+        toolCalls: output.toolCalls,
+        finishReason: readFinishReason(body),
         usage,
         estimatedCostMicroUsd: priced.microUsd,
         priced: priced.basis !== null,
@@ -323,17 +421,23 @@ export class AiClient {
   private buildBody(request: AiRequest): Record<string, unknown> {
     return {
       model: this.configuration.model,
-      messages: request.messages,
-      // `max_completion_tokens` is what current OpenAI models accept; the older
-      // `max_tokens` is rejected by its reasoning models. Compatible servers
-      // that only know the old name need a proxy that maps it.
-      max_completion_tokens: request.maxOutputTokens,
+      input: toInputItems(request.messages),
+      // The Responses API refuses fewer than 16, and the cap includes
+      // reasoning tokens, not only the visible answer.
+      max_output_tokens: Math.max(16, request.maxOutputTokens),
+      // Nothing is kept on the provider's side: every turn replays what it
+      // needs, and a stockroom's catalogue and photographs have no reason to
+      // sit in a provider's response store.
+      store: false,
+      ...(this.configuration.reasoningEffort === undefined
+        ? {}
+        : { reasoning: { effort: this.configuration.reasoningEffort } }),
       ...(request.responseSchema === undefined
         ? {}
         : {
-            response_format: {
-              type: "json_schema",
-              json_schema: {
+            text: {
+              format: {
+                type: "json_schema",
                 name: request.responseSchema.name,
                 strict: true,
                 schema: request.responseSchema.schema,
@@ -343,13 +447,14 @@ export class AiClient {
       ...(request.tools === undefined || request.tools.length === 0
         ? {}
         : {
+            // Not strict: strict mode demands every property be required, and
+            // the tools here take optional ones.
             tools: request.tools.map((tool) => ({
               type: "function",
-              function: {
-                name: tool.name,
-                description: tool.description,
-                parameters: tool.parameters,
-              },
+              name: tool.name,
+              description: tool.description,
+              parameters: tool.parameters,
+              strict: false,
             })),
           }),
     };

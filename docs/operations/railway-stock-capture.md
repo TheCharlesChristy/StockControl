@@ -134,8 +134,14 @@ AI_MODEL=<the model name>
 AI_MONTHLY_BUDGET_USD=20
 ```
 
-`AI_API_URL` is the base of any OpenAI-compatible Chat Completions endpoint;
-`/chat/completions` is added by the application. All three of URL, key and model
+`AI_API_URL` is the base of an endpoint that offers OpenAI's Responses API;
+`/responses` is added by the application. (Chat Completions is not used: it
+refuses function tools on OpenAI's reasoning models with a 400 on
+`reasoning_effort`, and OpenAI recommends Responses for new work.) Nothing is
+stored on the provider's side: requests are sent with `store: false`.
+`AI_REASONING_EFFORT` is optional (`none`, `minimal`, `low`, `medium`, `high`,
+`xhigh` or `max`); leave it unset unless the model is one that reasons and you
+want it to think less, because a model that does not reason refuses the field. All three of URL, key and model
 must be set together or none at all, and in production the URL must be HTTPS.
 Leaving all three unset switches every AI feature off and hides nothing else.
 

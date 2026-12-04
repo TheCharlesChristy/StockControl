@@ -32,6 +32,7 @@ const usageRaw = (): RailwayRawData => ({
     softLimitUsd: null,
     hardLimitUsd: null,
   },
+  degraded: [],
 });
 
 const aiRow = (overrides: Partial<AiUsageRow> = {}): AiUsageRow => ({
@@ -91,6 +92,57 @@ describe("the billing overview", () => {
 
     expect(overview.railway).toMatchObject({ state: "unavailable" });
     expect(JSON.stringify(overview.railway)).toMatch(/did not accept the API token/u);
+  });
+
+  // Staff saw only "not in the shape this page expects" and could not say which
+  // of Railway's queries had been refused, or why.
+  it("names the refused request and Railway's error class on the page, and still hides its text", async () => {
+    const overview = await service(
+      {
+        load: () =>
+          Promise.reject(
+            new RailwayRequestError(
+              "rejected",
+              "usage",
+              undefined,
+              "BAD_USER_INPUT",
+              400,
+              "trace-9",
+            ),
+          ),
+      },
+      { rows: () => Promise.resolve([]) },
+    ).overview(false);
+
+    const reason = overview.railway.state === "unavailable" ? overview.railway.reason : "";
+    expect(reason).toContain('the "usage" request');
+    expect(reason).toContain("BAD_USER_INPUT");
+    expect(reason).toContain("HTTP 400");
+    expect(reason).toContain("trace-9");
+    expect(noLogging.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ step: "usage", errorCode: "BAD_USER_INPUT", traceId: "trace-9" }),
+    );
+  });
+
+  it("logs which optional Railway queries failed while still showing the page", async () => {
+    const overview = await service(
+      {
+        load: () =>
+          Promise.resolve({
+            ...usageRaw(),
+            degraded: [
+              { step: "estimate", kind: "rejected" as const, errorCode: "BAD_USER_INPUT" },
+            ],
+          }),
+      },
+      { rows: () => Promise.resolve([]) },
+    ).overview(false);
+
+    expect(overview.railway.state).toBe("ready");
+    expect(noLogging.warn).toHaveBeenCalledWith({
+      event: "billing.railway_partial",
+      steps: ["estimate:rejected:BAD_USER_INPUT"],
+    });
   });
 
   it("still shows AI spend when Railway is down, and the reverse", async () => {

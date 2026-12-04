@@ -11,6 +11,7 @@ const configuration: AiConfiguration = {
   timeoutMilliseconds: 1_000,
   monthlyBudgetMicroUsd: undefined,
   rateOverride: undefined,
+  reasoningEffort: undefined,
 };
 
 const request: AiRequest = {
@@ -20,14 +21,42 @@ const request: AiRequest = {
   maxOutputTokens: 100,
 };
 
+/*
+ * Shaped like the sample response in OpenAI's published OpenAPI description of
+ * `POST /v1/responses` (github.com/openai/openai-openapi, `Response` and
+ * `ResponseUsage`): an `output` list of typed items and `input_tokens` /
+ * `output_tokens` usage. A reasoning item comes first on purpose, since an
+ * answer is not always `output[0]`.
+ */
 const okBody = {
-  choices: [{ finish_reason: "stop", message: { content: "hi" } }],
+  id: "resp_67ccd3a9da748190baa7f1570fe91ac604becb25c45c1d41",
+  object: "response",
+  status: "completed",
+  incomplete_details: null,
+  error: null,
+  output: [
+    { type: "reasoning", id: "rs_1", summary: [] },
+    {
+      type: "message",
+      id: "msg_1",
+      status: "completed",
+      role: "assistant",
+      content: [{ type: "output_text", text: "hi", annotations: [], logprobs: [] }],
+    },
+  ],
   usage: {
-    prompt_tokens: 1_000,
-    completion_tokens: 200,
-    prompt_tokens_details: { cached_tokens: 400 },
+    input_tokens: 1_000,
+    input_tokens_details: { cached_tokens: 400, cache_write_tokens: 0 },
+    output_tokens: 200,
+    output_tokens_details: { reasoning_tokens: 128 },
+    total_tokens: 1_200,
   },
 };
+
+const bodyOf = (fetchImpl: Mock): Record<string, unknown> =>
+  JSON.parse(
+    (fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body as string,
+  ) as Record<string, unknown>;
 
 const json = (body: unknown, init: ResponseInit = {}): Response =>
   new Response(JSON.stringify(body), { status: 200, ...init });
@@ -68,13 +97,15 @@ describe("the AI client", () => {
 
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
-    expect(url).toBe("https://api.example.com/v1/chat/completions");
+    expect(url).toBe("https://api.example.com/v1/responses");
     expect((init.headers as Record<string, string>).authorization).toBe("Bearer sk-secret");
     expect(JSON.parse(init.body as string)).toMatchObject({
       model: "gpt-6.1-terra",
-      max_completion_tokens: 100,
+      input: [{ role: "user", content: "hello" }],
+      max_output_tokens: 100,
+      store: false,
     });
-    expect(answer).toMatchObject({ text: "hi", finishReason: "stop" });
+    expect(answer).toMatchObject({ text: "hi", finishReason: "completed" });
     expect(records).toEqual([
       expect.objectContaining({
         feature: "item_suggest",
@@ -92,7 +123,10 @@ describe("the AI client", () => {
     expect(answer.priced).toBe(true);
   });
 
-  it("asks for a strict JSON schema and passes tools when given them", async () => {
+  // Staging answered every question with a 400 on `reasoning_effort`: Chat
+  // Completions refuses function tools on reasoning models. None of the
+  // Chat Completions fields may come back, whichever feature is calling.
+  it("speaks the Responses format and none of the Chat Completions one", async () => {
     const fetchImpl = vi.fn(() => Promise.resolve(json(okBody)));
     const { client } = harness(fetchImpl);
 
@@ -102,36 +136,119 @@ describe("the AI client", () => {
       tools: [{ name: "lookup", description: "d", parameters: { type: "object" } }],
     });
 
-    const body = JSON.parse(
-      (fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].body as string,
-    ) as Record<string, unknown>;
-    expect(body.response_format).toEqual({
-      type: "json_schema",
-      json_schema: { name: "thing", strict: true, schema: { type: "object" } },
+    const body = bodyOf(fetchImpl);
+    expect(body.text).toEqual({
+      format: { type: "json_schema", name: "thing", strict: true, schema: { type: "object" } },
     });
     expect(body.tools).toEqual([
       {
         type: "function",
-        function: { name: "lookup", description: "d", parameters: { type: "object" } },
+        name: "lookup",
+        description: "d",
+        parameters: { type: "object" },
+        strict: false,
       },
     ]);
+    for (const retired of [
+      "messages",
+      "max_tokens",
+      "max_completion_tokens",
+      "response_format",
+      "reasoning_effort",
+    ]) {
+      expect(body).not.toHaveProperty(retired);
+    }
+  });
+
+  it("sends the reasoning effort only when the operator chose one", async () => {
+    const without = vi.fn(() => Promise.resolve(json(okBody)));
+    await harness(without).client.complete(request);
+    expect(bodyOf(without)).not.toHaveProperty("reasoning");
+
+    const withEffort = vi.fn(() => Promise.resolve(json(okBody)));
+    await harness(withEffort, { reasoningEffort: "low" }).client.complete(request);
+    expect(bodyOf(withEffort).reasoning).toEqual({ effort: "low" });
+  });
+
+  it("never asks for fewer output tokens than the provider accepts", async () => {
+    const fetchImpl = vi.fn(() => Promise.resolve(json(okBody)));
+    await harness(fetchImpl).client.complete({ ...request, maxOutputTokens: 4 });
+    expect(bodyOf(fetchImpl).max_output_tokens).toBe(16);
+  });
+
+  it("turns images, an assistant tool call and its result into Responses items", async () => {
+    const fetchImpl = vi.fn(() => Promise.resolve(json(okBody)));
+    await harness(fetchImpl).client.complete({
+      ...request,
+      messages: [
+        { role: "system", content: "rules" },
+        {
+          role: "user",
+          content: [
+            { type: "text", text: "Photograph 1:" },
+            {
+              type: "image_url",
+              image_url: { url: "data:image/jpeg;base64,AAAA", detail: "high" },
+            },
+          ],
+        },
+        {
+          role: "assistant",
+          content: null,
+          tool_calls: [
+            { id: "call_1", type: "function", function: { name: "lookup", arguments: "{}" } },
+          ],
+        },
+        { role: "tool", tool_call_id: "call_1", content: '{"ok":true}' },
+      ],
+    });
+
+    expect(bodyOf(fetchImpl).input).toEqual([
+      { role: "system", content: "rules" },
+      {
+        role: "user",
+        content: [
+          { type: "input_text", text: "Photograph 1:" },
+          { type: "input_image", image_url: "data:image/jpeg;base64,AAAA", detail: "high" },
+        ],
+      },
+      { type: "function_call", call_id: "call_1", name: "lookup", arguments: "{}" },
+      { type: "function_call_output", call_id: "call_1", output: '{"ok":true}' },
+    ]);
+  });
+
+  it("reads the answer past a reasoning item, joining its text parts", async () => {
+    const { client } = harness(() =>
+      Promise.resolve(
+        json({
+          ...okBody,
+          output: [
+            { type: "reasoning", id: "rs_1", summary: [] },
+            {
+              type: "message",
+              role: "assistant",
+              content: [
+                { type: "output_text", text: "Two " },
+                { type: "refusal", refusal: "ignored" },
+                { type: "output_text", text: "boxes." },
+              ],
+            },
+          ],
+        }),
+      ),
+    );
+    expect((await client.complete(request)).text).toBe("Two boxes.");
   });
 
   it("returns well-formed tool calls and ignores malformed ones", async () => {
     const { client } = harness(() =>
       Promise.resolve(
         json({
-          choices: [
-            {
-              message: {
-                content: null,
-                tool_calls: [
-                  { id: "c1", function: { name: "lookup", arguments: "{}" } },
-                  { id: "c2", function: { name: "lookup" } },
-                  "junk",
-                ],
-              },
-            },
+          status: "completed",
+          output: [
+            { type: "function_call", id: "fc_1", call_id: "c1", name: "lookup", arguments: "{}" },
+            { type: "function_call", id: "fc_2", call_id: "c2", name: "lookup" },
+            "junk",
           ],
         }),
       ),
@@ -140,10 +257,47 @@ describe("the AI client", () => {
     const answer = await client.complete(request);
 
     expect(answer.text).toBeNull();
-    expect(answer.finishReason).toBeNull();
     expect(answer.toolCalls).toEqual([
       { id: "c1", type: "function", function: { name: "lookup", arguments: "{}" } },
     ]);
+  });
+
+  // Reasoning tokens count against the cap, so a small cap can be spent before
+  // any answer appears. The caller needs to be able to tell that from silence.
+  it("says when the answer was cut short by the output cap", async () => {
+    const { client } = harness(() =>
+      Promise.resolve(
+        json({
+          ...okBody,
+          status: "incomplete",
+          incomplete_details: { reason: "max_output_tokens" },
+          output: [{ type: "reasoning", id: "rs_1", summary: [] }],
+        }),
+      ),
+    );
+    expect(await client.complete(request)).toMatchObject({
+      text: null,
+      finishReason: "max_output_tokens",
+    });
+  });
+
+  it("records a response the provider marked failed, keeping only its error code", async () => {
+    const { client, records, log } = harness(() =>
+      Promise.resolve(
+        json({
+          ...okBody,
+          status: "failed",
+          error: { code: "server_error", message: "echoes 'secret stock note'" },
+          output: [],
+        }),
+      ),
+    );
+
+    const error = await client.complete(request).catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({ code: "ai.provider_rejected", providerReason: "server_error" });
+    expect(records[0]?.outcome).toBe("failed");
+    expect(JSON.stringify([error, log.mock.calls])).not.toContain("secret stock note");
   });
 
   // A call can be billed even when its answer is unusable, and the person who
@@ -172,7 +326,7 @@ describe("the AI client", () => {
       error: {
         message: "Unsupported value: 'secret stock note'",
         type: "invalid_request_error",
-        param: "max_completion_tokens",
+        param: "reasoning_effort",
         code: "unsupported_parameter",
       },
     });
@@ -182,7 +336,7 @@ describe("the AI client", () => {
 
     expect(error).toMatchObject({
       status: 400,
-      providerReason: "unsupported_parameter, invalid_request_error, param max_completion_tokens",
+      providerReason: "unsupported_parameter, invalid_request_error, param reasoning_effort",
     });
     expect(JSON.stringify([error, log.mock.calls])).not.toContain("secret stock note");
     expect(log).toHaveBeenCalledWith(
@@ -223,9 +377,9 @@ describe("the AI client", () => {
     expect(records[0]?.outcome).toBe("failed");
   });
 
-  it("keeps the tokens it was billed for when the answer has no message", async () => {
+  it("keeps the tokens it was billed for when the answer has no output list", async () => {
     const { client, records } = harness(() =>
-      Promise.resolve(json({ choices: [], usage: { prompt_tokens: 50, completion_tokens: 5 } })),
+      Promise.resolve(json({ usage: { input_tokens: 50, output_tokens: 5 } })),
     );
     await expect(client.complete(request)).rejects.toMatchObject({ code: "ai.invalid_response" });
     expect(records[0]).toMatchObject({ outcome: "failed", inputTokens: 50, outputTokens: 5 });
@@ -233,7 +387,12 @@ describe("the AI client", () => {
 
   it("treats a missing usage block as zero rather than inventing one", async () => {
     const { client, records } = harness(() =>
-      Promise.resolve(json({ choices: [{ message: { content: "x" } }] })),
+      Promise.resolve(
+        json({
+          status: "completed",
+          output: [{ type: "message", content: [{ type: "output_text", text: "x" }] }],
+        }),
+      ),
     );
     await client.complete(request);
     expect(records[0]).toMatchObject({ inputTokens: 0, outputTokens: 0, cachedInputTokens: 0 });

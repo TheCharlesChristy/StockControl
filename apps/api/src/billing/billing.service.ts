@@ -61,8 +61,19 @@ const reasonFor = (error: RailwayRequestError): string => {
       return "Railway is limiting how often its API can be read. Try again in a few minutes.";
     case "unreachable":
       return "StockControl could not reach Railway's API just now. Try again in a few minutes.";
-    case "rejected":
-      return "Railway's API answered, but not in the shape this page expects. Railway may have changed its API.";
+    case "rejected": {
+      // Which query, and Railway's own error class, are what turn "something is
+      // wrong" into something that can be fixed. Both are short identifiers
+      // from Railway or from this code; neither can carry the token.
+      const where = [
+        ...(error.step === undefined ? [] : [`the "${error.step}" request`]),
+        ...(error.errorCode === undefined ? [] : [error.errorCode]),
+        ...(error.httpStatus === undefined ? [] : [`HTTP ${String(error.httpStatus)}`]),
+      ];
+      const detail =
+        error.schemaProblem === undefined ? "" : ` Railway said: ${error.schemaProblem}`;
+      return `Railway's API refused or did not understand a request${where.length === 0 ? "" : ` (${where.join(", ")})`}.${detail}${error.traceId === undefined ? "" : ` Trace ${error.traceId}.`}`;
+    }
   }
 };
 
@@ -181,7 +192,18 @@ export class BillingService {
       return { state: "not-configured", steps: setupSteps };
     }
     try {
-      return this.assembleRailway(await this.railway.load(days, now), days, now);
+      const raw = await this.railway.load(days, now);
+      if (raw.degraded.length > 0) {
+        this.logger.warn({
+          event: "billing.railway_partial",
+          steps: raw.degraded.map((entry) =>
+            entry.errorCode === undefined
+              ? `${entry.step}:${entry.kind}`
+              : `${entry.step}:${entry.kind}:${entry.errorCode}`,
+          ),
+        });
+      }
+      return this.assembleRailway(raw, days, now);
     } catch (error) {
       if (error instanceof RailwayRequestError) {
         this.logger.warn({
@@ -189,6 +211,9 @@ export class BillingService {
           kind: error.kind,
           ...(error.step === undefined ? {} : { step: error.step }),
           ...(error.schemaProblem === undefined ? {} : { schemaProblem: error.schemaProblem }),
+          ...(error.errorCode === undefined ? {} : { errorCode: error.errorCode }),
+          ...(error.httpStatus === undefined ? {} : { httpStatus: error.httpStatus }),
+          ...(error.traceId === undefined ? {} : { traceId: error.traceId }),
         });
         return { state: "unavailable", reason: reasonFor(error) };
       }
