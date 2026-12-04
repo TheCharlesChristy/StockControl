@@ -120,12 +120,18 @@ export class RecognitionDispatcher {
     for (const job of claimed) {
       this.startLeaseRenewal(job);
     }
-    for (const job of claimed) {
-      // A stopping worker hands the rest back through releaseHeldLeases.
-      if (this.isDraining()) break;
-      // Renewal stops when the lease is lost; the job now belongs elsewhere.
-      if (!this.inFlight.has(job.id)) continue;
-      await this.run(job);
+    try {
+      for (const job of claimed) {
+        // A stopping worker hands the rest back through releaseHeldLeases.
+        if (this.isDraining()) break;
+        // Renewal stops when the lease is lost; the job now belongs elsewhere.
+        if (!this.inFlight.has(job.id)) continue;
+        await this.run(job);
+      }
+    } finally {
+      /* Anything not run (a drain, or a failure recording a failure) goes
+       * back to the queue now rather than being renewed by nobody's work. */
+      await this.releaseHeldLeases();
     }
 
     return claimed.length;

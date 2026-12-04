@@ -272,6 +272,48 @@ describe.sequential("recognition dispatcher", () => {
     await expect(rowOf(id)).resolves.toMatchObject({ status: "Retry", lease_owner: null });
   });
 
+  /*
+   * Production, December 2026: jobs in a batch run one at a time, and a job
+   * waiting for a sleeping model service can outlast the lease of the job
+   * queued behind it. That job must stay this worker's, not be reclaimed by
+   * another worker and then run twice.
+   */
+  it("keeps a queued job's lease alive while an earlier job in the batch runs", async () => {
+    const first = await enqueue();
+    const second = await enqueue();
+    const ran: string[] = [];
+    let releaseFirst: (() => void) | undefined;
+    const firstBlocked = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const jobs = new BackgroundJobDispatcher(new CorrelationContext(), silentLogger());
+    jobs.register("Recognize", async (envelope) => {
+      ran.push(envelope.id);
+      if (ran.length === 1) await firstBlocked;
+    });
+    const dispatcher = new RecognitionDispatcher(database, jobs, silentLogger(), {
+      leaseOwner: "worker-a",
+      pollIntervalMilliseconds: 50,
+      batchSize: 5,
+      leaseMilliseconds: 600,
+      leaseRenewalMilliseconds: 100,
+    });
+
+    const polling = dispatcher.pollOnce();
+    await waitFor(async () => (await statusOf(first)) === "Running");
+    await new Promise((resolve) => setTimeout(resolve, 1_200));
+
+    const other = dispatcherFor(jobs, "worker-b");
+    await expect(other.pollOnce()).resolves.toBe(0);
+    await expect(rowOf(second)).resolves.toMatchObject({ lease_owner: "worker-a" });
+
+    releaseFirst?.();
+    await expect(polling).resolves.toBe(2);
+    expect(ran).toHaveLength(2);
+    expect(new Set(ran)).toEqual(new Set([first, second]));
+    await expect(rowOf(second)).resolves.toMatchObject({ lease_owner: null });
+  });
+
   it("reports queue depth without throwing on an empty queue", async () => {
     const jobs = new BackgroundJobDispatcher(new CorrelationContext(), silentLogger());
     await expect(dispatcherFor(jobs, "worker-a").reportQueueDepth()).resolves.toBeUndefined();
