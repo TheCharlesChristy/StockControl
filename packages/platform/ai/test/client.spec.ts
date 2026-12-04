@@ -163,6 +163,33 @@ describe("the AI client", () => {
     ]);
   });
 
+  // Staging answered every question with "refused the request" and no clue
+  // whether the model, the key or a setting was wrong. The provider's short
+  // identifiers say which; its message is skipped because it can echo the
+  // request, which holds the stockroom's data.
+  it("keeps the provider's error identifiers and drops its message", async () => {
+    const body = JSON.stringify({
+      error: {
+        message: "Unsupported value: 'secret stock note'",
+        type: "invalid_request_error",
+        param: "max_completion_tokens",
+        code: "unsupported_parameter",
+      },
+    });
+    const { client, log } = harness(() => Promise.resolve(new Response(body, { status: 400 })));
+
+    const error = await client.complete(request).catch((caught: unknown) => caught);
+
+    expect(error).toMatchObject({
+      status: 400,
+      providerReason: "unsupported_parameter, invalid_request_error, param max_completion_tokens",
+    });
+    expect(JSON.stringify([error, log.mock.calls])).not.toContain("secret stock note");
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({ event: "ai.provider_refused", status: 400 }),
+    );
+  });
+
   it("reports a rate limit as its own failure", async () => {
     const { client } = harness(() => Promise.resolve(new Response("{}", { status: 429 })));
     await expect(client.complete(request)).rejects.toMatchObject({ code: "ai.rate_limited" });
