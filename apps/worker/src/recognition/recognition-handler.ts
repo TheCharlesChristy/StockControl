@@ -45,6 +45,7 @@ import {
 } from "./fusion-client";
 import type { ImageStorage } from "./image-storage";
 import type { RecognitionPipelineConfiguration } from "./recognition-configuration";
+import { waitUntilServiceReady, type ServiceWakeResult } from "./service-wake";
 import { encodeFloat16Buffer, findNearestNeighbours } from "./visual-index";
 import { loadVisualIndex } from "./visual-index-store";
 import { gatherWebEvidence } from "./web-evidence";
@@ -464,8 +465,33 @@ const gatherEvidence = async (
   const results: StageResult[] = [];
   const stageReports: RecognitionStageReportView[] = [];
 
+  /* Both wakes start together so their cold starts overlap rather than
+   * adding up; fusion is not needed until after catalogue retrieval. Core is
+   * polled on /health/live, not /ready: it loads its backends before it
+   * listens, and /ready stays 503 for a missing model even though barcode
+   * analysis still works. */
+  const wake = (baseUrl: string | undefined, healthPath: string): Promise<ServiceWakeResult> =>
+    baseUrl === undefined || verifiedImages.length === 0
+      ? Promise.resolve({ ready: true, attempts: 0, waitedMilliseconds: 0 })
+      : waitUntilServiceReady(`${baseUrl}${healthPath}`, {
+          budgetMilliseconds: configuration.recognitionServiceWakeMilliseconds,
+        });
+  const logWake = (service: string, result: ServiceWakeResult): void => {
+    if (result.attempts <= 1 && result.ready) return;
+    logger.log({
+      event: "recognition.service_wake",
+      service,
+      ready: result.ready,
+      attempts: result.attempts,
+      waitedMilliseconds: result.waitedMilliseconds,
+    });
+  };
+  const coreWake = wake(configuration.recognitionCoreUrl, "/health/live");
+  const fusionWake = wake(configuration.recognitionFusionUrl, "/health");
+
   let photoResults: readonly CorePhotoResult[] = [];
   if (configuration.recognitionCoreUrl !== undefined && verifiedImages.length > 0) {
+    logWake("recognition-core", await coreWake);
     const client = new RecognitionCoreClient({
       baseUrl: configuration.recognitionCoreUrl,
       timeoutMilliseconds: configuration.recognitionCoreTimeoutMilliseconds,
@@ -624,6 +650,7 @@ const gatherEvidence = async (
       catalogueMatches.map((match) => [match.itemId, catalogueMatchIdentity(match)]),
     );
 
+    logWake("recognition-fusion", await fusionWake);
     const client = new FusionClient({
       baseUrl: configuration.recognitionFusionUrl,
       apiKey: configuration.recognitionFusionApiKey ?? "",

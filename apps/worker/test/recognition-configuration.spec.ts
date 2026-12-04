@@ -18,6 +18,7 @@ describe("loadRecognitionPipelineConfiguration", () => {
     expect(configuration.recognitionCoreTimeoutMilliseconds).toBe(20_000);
     expect(configuration.recognitionFusionTimeoutMilliseconds).toBe(15_000);
     expect(configuration.recognitionFusionConcurrency).toBe(2);
+    expect(configuration.recognitionServiceWakeMilliseconds).toBe(60_000);
     expect(configuration.webFetchTimeoutMilliseconds).toBe(5_000);
   });
 
@@ -29,6 +30,7 @@ describe("loadRecognitionPipelineConfiguration", () => {
       RECOGNITION_FUSION_API_KEY: "fusion-key",
       RECOGNITION_FUSION_TIMEOUT_MS: "2000",
       RECOGNITION_FUSION_CONCURRENCY: "4",
+      RECOGNITION_SERVICE_WAKE_MS: "30000",
       BRAVE_SEARCH_API_KEY: "brave-key",
       WEB_FETCH_TIMEOUT_MS: "3000",
       VISUAL_INDEX_EMBEDDING_MODEL: "nomic-embed-vision-v1.5",
@@ -41,6 +43,7 @@ describe("loadRecognitionPipelineConfiguration", () => {
       recognitionFusionApiKey: "fusion-key",
       recognitionFusionTimeoutMilliseconds: 2_000,
       recognitionFusionConcurrency: 4,
+      recognitionServiceWakeMilliseconds: 30_000,
       braveSearchApiKey: "brave-key",
       webFetchTimeoutMilliseconds: 3_000,
       visualIndexEmbeddingModel: "nomic-embed-vision-v1.5",

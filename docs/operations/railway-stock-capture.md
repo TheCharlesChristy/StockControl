@@ -213,6 +213,12 @@ runtime images listen on it, while these private worker URLs use port 8000.
 Leaving the service port implicit can therefore make a healthy service listen
 on Railway's assigned port while the worker calls a different one.
 
+Both recognition services may run with Railway's Serverless setting. A
+request to a sleeping service is refused straight away and wakes it, so before
+each job the worker polls `/health/live` (core) and `/health` (fusion) for up
+to `RECOGNITION_SERVICE_WAKE_MS` (default 60000) before calling them. Raise it
+only if a measured cold start exceeds that.
+
 Optionally add `BRAVE_SEARCH_API_KEY` for the bounded web-evidence stage
 (specification section 7.4); leave it unset to skip that stage entirely.
 

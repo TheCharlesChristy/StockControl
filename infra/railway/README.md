@@ -106,7 +106,7 @@ false, regardless of whether the API is configured for MCP. Set both to
 ```text
 RUNTIME_TARGET=api
 NODE_ENV=production
-HOST=0.0.0.0
+HOST=::
 PORT=3000
 PUBLIC_APP_ORIGIN=https://<the exact web domain>
 MCP_ENABLED=true
@@ -131,6 +131,11 @@ FLOOR_PLAN_S3_ACCESS_KEY=${{media.ACCESS_KEY_ID}}
 FLOOR_PLAN_S3_SECRET_KEY=${{media.SECRET_ACCESS_KEY}}
 FLOOR_PLAN_S3_URL_STYLE=virtual
 ```
+
+`HOST=::` makes the API listen on IPv6 as well as IPv4. Railway's private
+network hands `web` both addresses for `api`; with `0.0.0.0` the IPv6 attempt
+is refused and Nginx briefly marks the upstream unavailable before falling
+back to IPv4.
 
 `MCP_REDIRECT_URI` accepts a comma-separated list, one entry per connected AI
 client's own OAuth callback. `MCP_CLIENT_ID` stays a single shared value — it
