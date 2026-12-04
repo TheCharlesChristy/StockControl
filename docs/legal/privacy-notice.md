@@ -69,7 +69,12 @@ beforehand.
 **Photographs you take to identify stock**, if your installation has assisted
 stock capture switched on. The photographs are deleted within 30 days of the
 session ending — usually straight away, always by then — and only the stock
-they produced stays.
+they produced stays. Photograph stock, not people.
+
+**What you send to an AI feature**, if your installation has one switched on.
+Whatever you choose to send it — a photograph of stock, or a question about
+stock — goes to the AI provider named under who else sees it, and the fact that
+you used it is recorded here. Do not include information about people.
 
 **Anything you ask an assistant to do**, if your installation is connected to
 ChatGPT. What you asked it to do is recorded here; what you typed into ChatGPT
@@ -149,11 +154,22 @@ account stays with them.
 **To object, or to restrict how it is used.** Say so, and it has to be
 considered. You will get a reason either way.
 
-Requests are answered within one month. If you are not happy with the answer,
-you can complain to the Information Commissioner's Office at
+**Not to be decided about by a machine.** Nothing about you is decided
+automatically, so there is nothing to opt out of.
+
+Your profile page has a section that sets out each of these and how to ask. A
+request does not have to use any particular words and does not have to be in
+writing. Requests are answered within one month, and the time can be extended
+by up to two more for a complex request, in which case you will be told why
+before the first month is up.
+
+### If you are not happy
+
+Please tell us first if you can. A complaint is acknowledged within 30 days and
+you will be kept up to date until it is dealt with. You do not have to come to
+us first. You can complain straight to the Information Commissioner's Office at
 [ico.org.uk](https://ico.org.uk/make-a-complaint/), or to the data protection
-authority where you live. You can go to them directly — you do not have to come
-to us first.
+authority where you live, and you can ask a court to enforce your rights.
 
 ### If something goes wrong
 

@@ -6,8 +6,10 @@ do.
 **One month**, from the day you receive it. Since 5 February 2026 (Article 12A
 UK GDPR, added by the Data (Use and Access) Act 2025) the month runs from
 receipt, or from when you have confirmed who the person is if you genuinely
-needed to. It may **stop** while you wait for information you reasonably need
-to work out what they are asking for, and restarts when you get it. A complex
+needed to. For an access request only (Article 15), it may **stop** while you wait for
+information you reasonably need to work out what they are asking for, and
+restarts when you get it. Requests to correct, erase, restrict or object get no
+such pause: the month runs, and you can extend it only for complexity or number. A complex
 or numerous request can be extended by two further months, but you must tell the
 person inside the first month that you are extending, and why. There is no fee.
 

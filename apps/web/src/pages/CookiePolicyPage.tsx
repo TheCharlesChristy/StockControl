@@ -60,12 +60,12 @@ export function CookiePolicyPage(): ReactElement {
         <Body>
           No analytics, no advertising, no social media buttons, no embedded videos or maps from
           other sites, no fonts or scripts loaded from anyone else&apos;s servers, and no tracking
-          of you across other sites. Your browser talks only to this site. The single exception is
-          that photographs you upload go straight to the secure storage service described under{" "}
+          of you across other sites. Your browser talks only to this site. Photographs you upload
+          pass through it to the storage service described under{" "}
           <Link component={RouterLink} to={SUBPROCESSORS_PATH}>
             who else handles your information
           </Link>
-          , which can see your device&apos;s address while they upload.
+          , so that service never sees your device.
         </Body>
         <Body>
           Your browser may ask whether this site can use your camera, to scan a barcode or take a

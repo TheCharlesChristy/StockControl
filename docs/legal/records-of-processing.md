@@ -130,12 +130,12 @@ those customers a notice too — see the
 
 ## Processors
 
-| Processor          | What they do                                                                                         | Where                                                 | Contract                                             |
-| ------------------ | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------- |
-| Railway            | Hosts the application, the database and the object storage                                           | _installation_ — confirm the region                   | Railway's DPA                                        |
-| Tigris Data        | Provides the object storage behind Railway's Buckets; the browser uploads photographs to it directly | US company; data location follows the Railway Bucket  | Sub-processor of Railway — confirm on Railway's list |
-| GitHub (Microsoft) | Receives issue reports; hosts the source                                                             | US                                                    | GitHub's DPA                                         |
-| OpenAI             | Receives assistant requests and AI feature requests, where either is on                              | US; European residency available for new API projects | OpenAI's DPA and the customer's own terms            |
+| Processor          | What they do                                                                                                                       | Where                                                 | Contract                                             |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------- |
+| Railway            | Hosts the application, the database and the object storage                                                                         | _installation_ — confirm the region                   | Railway's DPA                                        |
+| Tigris Data        | Provides the object storage behind Railway's Buckets; the StockControl server writes photographs to it; the browser never connects | US company; data location follows the Railway Bucket  | Sub-processor of Railway — confirm on Railway's list |
+| GitHub (Microsoft) | Receives issue reports; hosts the source                                                                                           | US                                                    | GitHub's DPA                                         |
+| OpenAI             | Receives assistant requests and AI feature requests, where either is on                                                            | US; European residency available for new API projects | OpenAI's DPA and the customer's own terms            |
 
 Also to confirm, as the Railway audit leaves it open: who handles DNS and TLS
 for the installation's domain. If a proxy or CDN sits in front of it, add it

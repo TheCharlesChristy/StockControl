@@ -98,13 +98,45 @@ Nothing below has been guessed. Each is blank on the pages until supplied.
 The first group comes from **Christy Plumbing**, the controller. The second is
 for the **developer** (Charles). The third is a joint decision.
 
+**Confirmed and found in public records (4 December 2026)**
+
+The controller is **Christy Plumbing & Heating Limited**, company number
+07172135, registered office 40 Kimbolton Road, Bedford, MK40 2NR, per
+[Companies House](https://find-and-update.company-information.service.gov.uk/company/07172135)
+and the company's website footer. A second company, Christy Plumbing & Heating
+Services Ltd (14467288), shares that office; Charles has confirmed the first is
+the controller. Suggested settings, still to be set by whoever owns the Railway
+`web` service:
+
+| Setting                        | Value                                      |
+| ------------------------------ | ------------------------------------------ |
+| `VITE_DATA_CONTROLLER_NAME`    | `Christy Plumbing & Heating Limited`       |
+| `VITE_COMPANY_NUMBER`          | `07172135`                                 |
+| `VITE_REGISTERED_OFFICE`       | `40 Kimbolton Road, Bedford, MK40 2NR`     |
+| `VITE_HOSTING_REGION`          | `Netherlands (europe-west4)`               |
+| `VITE_PRIVACY_CONTACT`         | Still to come from the customer            |
+| `VITE_ICO_REGISTRATION_NUMBER` | Still to come from the customer. See below |
+
+**ICO registration.** Every UK controller must pay the ICO's data protection fee
+unless an exemption applies. A limited company that processes personal data only
+for staff administration, advertising and marketing its own business, and
+accounts and records is generally exempt, but CCTV, for instance, takes a
+business out of that exemption, and the ICO's own self-assessment is what
+decides. The business is on the public register if it pays, under a number that
+looks like `Z1234567` or `ZA123456`. To find out: search the
+[ICO register](https://ico.org.uk/ESDWebPages/Search) for the company name or
+postcode MK41 6AJ, check the payment emails and receipts, or run the
+[self-assessment](https://ico.org.uk/for-organisations/data-protection-fee/self-assessment/).
+If it is exempt, leave the setting blank and say so in the records of
+processing, rather than leaving the question open.
+
 **From Christy Plumbing**
 
 - [ ] Whether the business is a limited company or a sole trader or partnership.
       That decides whether a company number and registered office exist; a sole
       trader gives its trading name and business address instead and leaves the
       company number blank.
-- [ ] Legal name of the controller (`VITE_DATA_CONTROLLER_NAME`).
+- [ ] That the controller named above is the right entity.
 - [ ] Companies House number (`VITE_COMPANY_NUMBER`).
 - [ ] Registered office (`VITE_REGISTERED_OFFICE`).
 - [ ] Privacy contact — an email address is best, because the profile page can
@@ -174,5 +206,10 @@ for the **developer** (Charles). The third is a joint decision.
 6. **Build the rights-request log** (table, admin queue, due dates) once the
    current migrations have landed. Include it in the personal data export and
    the retention schedule at the same time.
-7. **Review the DPIA and these pages** at least annually, or when an AI feature
+7. **Tighten the Content Security Policy.** `infra/railway/web-nginx.conf.template`
+   still allows connections to `*.storageapi.dev`, but uploads now go through the
+   same-origin API and the browser never contacts the storage provider. Removing
+   the allowance makes "the browser reaches no third party" enforced rather than
+   merely true. It is an infrastructure change, so it is left for a separate PR.
+8. **Review the DPIA and these pages** at least annually, or when an AI feature
    is added or changed. The `Last reviewed` date is on every page.

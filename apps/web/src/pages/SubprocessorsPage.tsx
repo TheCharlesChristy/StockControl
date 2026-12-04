@@ -28,10 +28,9 @@ export function SubprocessorsPage(): ReactElement {
         <Link component={RouterLink} to={PRIVACY_PATH}>
           privacy notice
         </Link>
-        . They act on the business&apos;s instructions and do not use the information for their own
-        purposes, and each is bound by a written data processing agreement. The first group is
-        always involved. The second group is involved only if your installation has switched the
-        feature on.
+        . The business relies on each one&apos;s data processing terms, which limit it to acting on
+        the business&apos;s instructions. The first group is always involved. The second group is
+        involved only if your installation has switched the feature on.
       </Body>
 
       <Section title="The business responsible">
@@ -45,7 +44,7 @@ export function SubprocessorsPage(): ReactElement {
               "Railway Corporation — hosting",
               "Runs the application, the database and the private storage that holds photographs. It holds everything described in the privacy notice. Hosting region for this installation: " +
                 (installation.hostingRegion ?? "not yet recorded") +
-                ". Railway is a United States company, so its staff can reach the data from outside the UK and EU; that rests on the standard contractual clauses and UK addendum in its data processing agreement.",
+                ". Railway is a United States company, so its staff can reach the data from outside the UK and EU; that relies on the standard contractual clauses and UK addendum in its data processing terms.",
             ],
             [
               "Whoever runs StockControl for the business",
@@ -53,7 +52,7 @@ export function SubprocessorsPage(): ReactElement {
             ],
             [
               "Tigris Data — photograph storage (through Railway)",
-              "Provides the storage behind Railway's storage buckets. Photographs you upload travel directly from your browser to it over an encrypted connection using a short-lived, single-use address, so it can see your device's address while they upload.",
+              "Provides the storage behind Railway's storage buckets. The StockControl server writes your photographs to it over an encrypted connection. Your browser does not connect to it.",
             ],
           ]}
         />
@@ -64,7 +63,7 @@ export function SubprocessorsPage(): ReactElement {
           rows={[
             [
               "OpenAI — AI features and the ChatGPT assistant",
-              "Receives what is sent to an AI feature, which can include a photograph of stock or the text of a question about stock, and what you ask the ChatGPT assistant to do. Nothing is sent to OpenAI unless the feature has been switched on for this installation. OpenAI is a United States company; the transfer rests on the safeguards in its data processing agreement. Do not photograph or type about people, and do not put customer details into an AI request.",
+              "Receives what is sent to an AI feature, which can include a photograph of stock or the text of a question about stock, and what you ask the ChatGPT assistant to do. Nothing is sent to OpenAI unless the feature has been switched on for this installation. OpenAI is a United States company; the transfer relies on the safeguards in its data processing terms. Do not photograph or type about people, and do not put customer details into an AI request.",
             ],
             [
               "GitHub (Microsoft) — issue reports",

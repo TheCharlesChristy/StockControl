@@ -39,8 +39,12 @@ that service may receive a photograph or the description of a job, but never
 your name, and we do not put your details in it. [Add the accountant, the
 payment provider, and anyone else who actually receives it.]
 
-**How long.** We keep job and accounting records for six years after the job,
-because tax law expects it, and delete them after that.
+**How long.** [State the period the business actually keeps job and accounting
+records, and what it does when the period ends. Do not promise deletion unless
+somebody does it: StockControl does not delete ledger or job records
+automatically, and erasure at the six-year boundary is a reviewed manual step
+in the [retention schedule](./retention-schedule.md). Six years is the usual
+period because tax law expects it.]
 
 **Your rights.** You can ask us for a copy of what we hold, to correct it, to
 delete it where we do not have to keep it, to restrict or object to how we use
