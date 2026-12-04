@@ -466,7 +466,10 @@ const gatherEvidence = async (
   const stageReports: RecognitionStageReportView[] = [];
 
   /* Both wakes start together so their cold starts overlap rather than
-   * adding up; fusion is not needed until after catalogue retrieval. */
+   * adding up; fusion is not needed until after catalogue retrieval. Core is
+   * polled on /health/live, not /ready: it loads its backends before it
+   * listens, and /ready stays 503 for a missing model even though barcode
+   * analysis still works. */
   const wake = (baseUrl: string | undefined, healthPath: string): Promise<ServiceWakeResult> =>
     baseUrl === undefined || verifiedImages.length === 0
       ? Promise.resolve({ ready: true, attempts: 0, waitedMilliseconds: 0 })
@@ -483,7 +486,7 @@ const gatherEvidence = async (
       waitedMilliseconds: result.waitedMilliseconds,
     });
   };
-  const coreWake = wake(configuration.recognitionCoreUrl, "/health/ready");
+  const coreWake = wake(configuration.recognitionCoreUrl, "/health/live");
   const fusionWake = wake(configuration.recognitionFusionUrl, "/health");
 
   let photoResults: readonly CorePhotoResult[] = [];

@@ -77,7 +77,8 @@ describe("waitUntilServiceReady", () => {
     expect(result.waitedMilliseconds).toBeLessThanOrEqual(20_000);
   });
 
-  it("abandons a probe that hangs instead of waiting on it forever", async () => {
+  it("abandons a probe that hangs instead of waiting past the budget", async () => {
+    const startedAt = Date.now();
     const result = await waitUntilServiceReady("http://core/health/ready", {
       budgetMilliseconds: 1,
       fetchImpl: (_input, init) =>
@@ -90,7 +91,8 @@ describe("waitUntilServiceReady", () => {
 
     expect(result.ready).toBe(false);
     expect(result.attempts).toBe(1);
-  }, 10_000);
+    expect(Date.now() - startedAt).toBeLessThan(1_000);
+  });
 
   it("uses the real clock and timer when none are supplied", async () => {
     const statuses = [503, 200];

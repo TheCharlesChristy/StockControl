@@ -215,7 +215,7 @@ on Railway's assigned port while the worker calls a different one.
 
 Both recognition services may run with Railway's Serverless setting. A
 request to a sleeping service is refused straight away and wakes it, so before
-each job the worker polls `/health/ready` (core) and `/health` (fusion) for up
+each job the worker polls `/health/live` (core) and `/health` (fusion) for up
 to `RECOGNITION_SERVICE_WAKE_MS` (default 60000) before calling them. Raise it
 only if a measured cold start exceeds that.
 

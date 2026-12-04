@@ -109,7 +109,7 @@ export const createExemplarHandler = (
       .orderBy("ordinal")
       .execute();
 
-    const wake = await waitUntilServiceReady(`${configuration.recognitionCoreUrl}/health/ready`, {
+    const wake = await waitUntilServiceReady(`${configuration.recognitionCoreUrl}/health/live`, {
       budgetMilliseconds: configuration.recognitionServiceWakeMilliseconds,
     });
     if (!wake.ready) {

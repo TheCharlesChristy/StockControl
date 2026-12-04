@@ -22,11 +22,15 @@ const defaultSleep = (milliseconds: number): Promise<void> =>
     setTimeout(resolve, milliseconds);
   });
 
-const probe = async (fetchImpl: FetchLike, healthUrl: string): Promise<boolean> => {
+const probe = async (
+  fetchImpl: FetchLike,
+  healthUrl: string,
+  timeoutMilliseconds: number,
+): Promise<boolean> => {
   const controller = new AbortController();
   const timer = setTimeout(() => {
     controller.abort();
-  }, PROBE_TIMEOUT_MILLISECONDS);
+  }, timeoutMilliseconds);
   try {
     const response = await fetchImpl(healthUrl, { method: "GET", signal: controller.signal });
     return response.ok;
@@ -63,7 +67,10 @@ export const waitUntilServiceReady = async (
 
   for (;;) {
     attempts += 1;
-    if (await probe(fetchImpl, healthUrl)) {
+    // A probe never outlives the budget, so a hanging service cannot stretch
+    // the job past RECOGNITION_SERVICE_WAKE_MS.
+    const remaining = Math.max(1, deadline - now());
+    if (await probe(fetchImpl, healthUrl, Math.min(PROBE_TIMEOUT_MILLISECONDS, remaining))) {
       return { ready: true, attempts, waitedMilliseconds: now() - startedAt };
     }
     if (now() + delay > deadline) {
