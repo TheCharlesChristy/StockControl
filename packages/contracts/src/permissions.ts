@@ -20,6 +20,7 @@ export const capabilities = [
   "viewAllActivity",
   "manageUsers",
   "manageLocations",
+  "useAi",
 ] as const;
 
 export type Capability = (typeof capabilities)[number];
@@ -31,8 +32,13 @@ const engineer: readonly Capability[] = ["view", "issue", "reserve", "collect", 
  * operational one. Without it, every transaction list the server serves is
  * narrowed to the caller's own actions.
  */
+/**
+ * `useAi` is Office and Admin only because every AI button costs the business
+ * money, and an Engineer in a van has no way to tell what a press costs.
+ */
 const office: readonly Capability[] = [
   ...engineer,
+  "useAi",
   "manageStock",
   "manageCatalogue",
   "manageJobs",

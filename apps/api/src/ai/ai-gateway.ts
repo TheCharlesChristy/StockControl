@@ -1,0 +1,168 @@
+import {
+  serviceUnavailable,
+  type AiCostView,
+  type AiFeature,
+  type AiStatusResponse,
+} from "@stockcontrol/contracts";
+import { ApplicationFailureException } from "@stockcontrol/platform";
+import { AiError, type AiClient, type AiRequest, type AiResponse } from "@stockcontrol/platform-ai";
+
+/*
+ * Every AI feature in the API goes through here, which is what lets the rules
+ * about money live in one place:
+ *
+ * - A press is one person asking for one thing. The gateway allows a person one
+ *   press at a time, so a double click or a retrying browser cannot pay twice,
+ *   and a handful per minute, so a front-end bug that fires a request in a loop
+ *   is stopped after a few rather than running up the bill until somebody
+ *   notices.
+ * - Nothing here is reachable except from a route handler that has already
+ *   checked the caller's capability; there is no timer, queue or startup path.
+ */
+
+const MAX_PRESSES_PER_MINUTE = 10;
+const WINDOW_MILLISECONDS = 60_000;
+
+export interface AiActor {
+  readonly id: string;
+}
+
+/** What a feature uses to talk to the provider during one press. */
+export interface AiPress {
+  call(
+    request: Pick<AiRequest, "messages" | "maxOutputTokens" | "responseSchema" | "tools">,
+  ): Promise<AiResponse>;
+  cost(): AiCostView;
+}
+
+const unavailable = (code: string, detail: string): ApplicationFailureException =>
+  new ApplicationFailureException(serviceUnavailable({ code, detail }));
+
+export const aiFailureFor = (error: AiError): ApplicationFailureException => {
+  switch (error.code) {
+    case "ai.budget_exhausted":
+      return unavailable(
+        "ai.budget_exhausted",
+        "This month's AI spending limit has been reached. An administrator can raise it, or it resets next month.",
+      );
+    case "ai.rate_limited":
+      return unavailable(
+        "ai.provider_busy",
+        "The AI provider is busy. Wait a moment, then press the button again.",
+      );
+    case "ai.timed_out":
+    case "ai.unreachable":
+      return unavailable(
+        "ai.provider_unreachable",
+        "The AI provider did not answer. Nothing has changed; press the button again to try once more.",
+      );
+    case "ai.invalid_response":
+      return unavailable(
+        "ai.unusable_answer",
+        "The AI gave an answer that could not be used. That attempt may still have been charged; press the button again to try once more.",
+      );
+    case "ai.ledger_unavailable":
+      return unavailable(
+        "ai.limit_check_failed",
+        "AI use could not be checked against the monthly limit, so nothing was sent. Try again shortly.",
+      );
+    default:
+      return unavailable(
+        "ai.provider_refused",
+        error.status === 401 || error.status === 403 || error.status === 404
+          ? "The AI provider refused the request. An administrator should check the API key and model name."
+          : "The AI provider refused the request. Press the button again to try once more.",
+      );
+  }
+};
+
+export class AiGateway {
+  private readonly inFlight = new Set<string>();
+  private readonly presses = new Map<string, number[]>();
+
+  public constructor(
+    private readonly client: AiClient | undefined,
+    private readonly now: () => number = () => Date.now(),
+  ) {}
+
+  public async status(): Promise<AiStatusResponse> {
+    if (this.client === undefined) {
+      return {
+        enabled: false,
+        model: null,
+        providerHost: null,
+        monthSpendUsd: 0,
+        monthlyLimitUsd: null,
+        limitReached: false,
+      };
+    }
+    const budget = await this.client.budget();
+    return {
+      enabled: true,
+      model: this.client.model,
+      providerHost: this.client.providerHost,
+      monthSpendUsd: budget.spentMicroUsd / 1_000_000,
+      monthlyLimitUsd: budget.capMicroUsd === undefined ? null : budget.capMicroUsd / 1_000_000,
+      limitReached: budget.capMicroUsd !== undefined && budget.spentMicroUsd >= budget.capMicroUsd,
+    };
+  }
+
+  /** Runs one person's button press. Provider failures leave as plain-English failures. */
+  public async press<T>(
+    actor: AiActor,
+    feature: AiFeature,
+    work: (press: AiPress) => Promise<T>,
+  ): Promise<T> {
+    const client = this.client;
+    if (client === undefined) {
+      throw unavailable(
+        "ai.not_configured",
+        "AI has not been set up. An administrator needs to add an AI provider before this button can be used.",
+      );
+    }
+
+    this.admit(actor.id);
+    let calls = 0;
+    let micro = 0;
+    let priced = true;
+    try {
+      return await work({
+        call: async (request) => {
+          calls += 1;
+          const response = await client.complete({ ...request, feature, actorUserId: actor.id });
+          micro += response.estimatedCostMicroUsd;
+          priced &&= response.priced;
+          return response;
+        },
+        cost: () => ({ estimatedCostUsd: micro / 1_000_000, priced, calls }),
+      });
+    } catch (error: unknown) {
+      throw error instanceof AiError ? aiFailureFor(error) : error;
+    } finally {
+      this.inFlight.delete(actor.id);
+    }
+  }
+
+  private admit(actorId: string): void {
+    if (this.inFlight.has(actorId)) {
+      throw unavailable(
+        "ai.already_working",
+        "The AI is still working on your last request. Wait for it to finish before pressing again.",
+      );
+    }
+
+    const now = this.now();
+    const recent = (this.presses.get(actorId) ?? []).filter(
+      (moment) => now - moment < WINDOW_MILLISECONDS,
+    );
+    if (recent.length >= MAX_PRESSES_PER_MINUTE) {
+      this.presses.set(actorId, recent);
+      throw unavailable(
+        "ai.slow_down",
+        "That is a lot of AI requests in a minute. Wait a little before pressing again.",
+      );
+    }
+    this.presses.set(actorId, [...recent, now]);
+    this.inFlight.add(actorId);
+  }
+}
