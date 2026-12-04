@@ -196,6 +196,12 @@ export const PERSONAL_DATA_SOURCES: readonly PersonalDataSource[] = Object.freez
     orderBy: "committed_at",
   },
   {
+    label: "AI requests you made",
+    table: "ai_usage_events",
+    scope: { kind: "direct", columns: ["actor_user_id"] },
+    orderBy: "occurred_at",
+  },
+  {
     label: "Stock you added by photograph",
     table: "stock_capture_batches",
     scope: { kind: "direct", columns: ["actor_user_id"] },

@@ -518,7 +518,31 @@ export interface RecognitionFeedbackTable {
   readonly created_at: GeneratedImmutableColumn<Date>;
 }
 
+export type AiUsageOutcome = "succeeded" | "failed";
+
+/**
+ * Millionths of a US dollar are held as bigint, which the driver returns as a
+ * string, so a sum read back needs `Number()` (safe far beyond any real bill).
+ */
+export interface AiUsageEventsTable {
+  readonly id: ImmutableColumn<string>;
+  readonly occurred_at: GeneratedImmutableColumn<Date>;
+  readonly feature: ImmutableColumn<string>;
+  readonly model: ImmutableColumn<string>;
+  readonly provider_host: ImmutableColumn<string>;
+  readonly input_tokens: ImmutableColumn<number>;
+  readonly cached_input_tokens: ImmutableColumn<number>;
+  readonly output_tokens: ImmutableColumn<number>;
+  readonly estimated_cost_micro_usd: ColumnType<string, number | string, never>;
+  readonly pricing_basis: ImmutableColumn<string | null>;
+  readonly outcome: ImmutableColumn<AiUsageOutcome>;
+  readonly latency_ms: ImmutableColumn<number>;
+  readonly request_id: ImmutableColumn<string | null>;
+  readonly actor_user_id: ImmutableColumn<string>;
+}
+
 export interface StockControlDatabase {
+  readonly ai_usage_events: AiUsageEventsTable;
   readonly item_visual_examples: ItemVisualExamplesTable;
   readonly items: ItemsTable;
   readonly job_assignments: JobAssignmentsTable;
