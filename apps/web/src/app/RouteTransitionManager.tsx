@@ -16,6 +16,7 @@ const fixedRouteTitles: Readonly<Record<string, string>> = {
   "/loading": "Loading",
   "/error": "Error",
   "/profile": "Profile",
+  "/activity/chatgpt": "Activity",
   [CHANGE_PASSWORD_PATH]: "Change password",
   [LEGAL_PATH]: "Privacy and legal",
   [PRIVACY_PATH]: "Privacy notice",

@@ -330,9 +330,26 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
     );
   }
 
-  if (path === "/transactions") {
+  if (path === "/activity/chatgpt") {
     return content(
-      "Transactions",
+      "ChatGPT activity",
+      "See what has been done in StockControl through ChatGPT, and who connected it.",
+      [
+        guidedStep(
+          "Narrow the calls",
+          "Filter by tool, outcome, kind of operation, person and dates. A call that did not finish stays visible so it can be reconciled.",
+        ),
+        guidedStep(
+          "Check the connections below",
+          "Each connected ChatGPT account is listed. Revoke one to cut its access straight away.",
+        ),
+      ],
+    );
+  }
+
+  if (path === "/activity") {
+    return content(
+      "Activity",
       "Filter the audit log to find a movement, then export the filtered results if needed.",
       [
         guidedStep(

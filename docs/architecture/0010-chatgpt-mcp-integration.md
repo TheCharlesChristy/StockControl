@@ -22,7 +22,8 @@ Existing application services and the transactional stock engine remain the
 only business-operation path. OAuth grants are linked to a current
 StockControl user. Effective permission is the intersection of the granted
 OAuth scope and the user's live role capability, reloaded for every tool call.
-Disabling a user, changing their role, or revoking a grant takes effect on the
+ChatGPT access is limited to Office and Admin (4 Dec 2026): an Engineer cannot connect, and a token
+belonging to an Engineer is refused on every call. Disabling a user, changing their role, or revoking a grant takes effect on the
 next call.
 
 OAuth grant state is mutable only through its dedicated service. Browser consent

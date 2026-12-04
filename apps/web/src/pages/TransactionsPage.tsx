@@ -222,7 +222,7 @@ export function TransactionsPage(): ReactElement {
   return (
     <Box>
       <PageHeader
-        eyebrow="Transactions"
+        eyebrow="Activity"
         title={seesEveryone ? "Every change, and who made it" : "Your activity"}
         description={
           seesEveryone

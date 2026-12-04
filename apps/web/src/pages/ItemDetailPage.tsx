@@ -600,7 +600,7 @@ export function ItemDetailPage(): ReactElement {
                 </Typography>
                 <Button
                   component={RouterLink}
-                  to={`/transactions?itemId=${encodeURIComponent(data.reference)}`}
+                  to={`/activity?itemId=${encodeURIComponent(data.reference)}`}
                   size="small"
                 >
                   See the full log
