@@ -56,18 +56,33 @@ Anyone else sees **Try again**, and can ask an office user to add the item.
 ## The review queue
 
 **Review queue** in the sidebar is where photographed items wait. Anything StockControl recognised
-on its own never appears here — it went straight to the item.
+on its own never appears here — it went straight to the item. A number beside the name says how
+many are waiting for you. The queue is yours: other people do not see your items, and you do not see
+theirs.
+
+Each row shows the first photo, how many you took, and what StockControl thinks it is, for example
+**22 mm compression elbow — Strong match, already in your catalogue**. When it could not suggest
+anything it says why, such as the monthly AI limit having been reached, and you can still open the
+item and type it in.
 
 The queue is grouped by what it needs from you:
 
 - **Waiting for you** — finished being read. Select **Review**.
 - **Still being read** — working away, whether or not this page is open. They move up on their own.
-- **Could not be read** — photograph them again, or **Remove** them.
+- **Could not be read** — select **Photograph again**, or **Remove** them. You can also add the
+  item from Inventory without photographs.
 
 **Remove** is on every row, so nothing has to be opened just to be cleared out.
 
-**Photograph another item** here opens the same camera, wired to this delivery: anything you send
-from it joins this queue instead of starting a second one.
+**Receiving into** at the top sets the store for everything on the page; each item starts from
+there and you can still change it per item. It is not remembered after you leave the page.
+
+There is no "finish" step. An item stays until you review it or remove it, and what has been added
+to stock is in **Transactions**. Photographs are cleared away after you confirm an item, after you
+remove it, and in any case after 30 days.
+
+The **Assistant** can tell you how many items are waiting ("Is anything waiting for me?") and link
+to the queue. It cannot open, read or change them: that stays here, with you.
 
 ## Check the suggestion
 
@@ -96,17 +111,7 @@ The confirmation screen shows the item, its reference, how it is counted, and ho
 now. Enter the quantity and check the store, then read the summary line before selecting **Confirm
 receipt**.
 
-Success shows the item's reference and its new balance, with a link to the item. The queue then
-lists everything added so far under **Added to stock**.
-
-## Finish the delivery
-
-At the bottom of the queue, **Where it is going** sets the store once for the whole delivery; every
-item starts from there and you can still change it per item.
-
-Select **Finish this delivery** when it is done. The next one opens straight away, so there is
-nothing else to press. You cannot finish while anything is still queued — review or remove it
-first.
+Success shows the item's reference and its new balance, with a link to the item.
 
 ## When something goes wrong
 

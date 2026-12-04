@@ -23,7 +23,7 @@ import {
   useMediaQuery,
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
-import { useCallback, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useState, type ReactElement } from "react";
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import { useApi, useResource } from "../api/ApiContext";
@@ -34,12 +34,14 @@ import { ImagePreview } from "../components/ImagePreview";
 import { PageHelp } from "../components/PageHelp";
 import { ReportIssueDialog } from "../components/ReportIssueDialog";
 import { ScanFab } from "../components/ScanFab";
+import { QUEUE_CHANGED_EVENT } from "../features/stock-capture/queue-events";
 import { isLegalPath } from "../legal/documents";
 import { LegalLinks } from "../legal/LegalLinks";
 import { LEGAL_PATH } from "../app/paths";
 import { navigationForUser, navigationItems } from "../navigation";
 
 const drawerWidth = 272;
+const QUEUE_COUNT_REFRESH_MS = 30_000;
 
 /*
  * Shared by the workspace sections and the privacy entry beneath them, so the
@@ -90,6 +92,39 @@ export function AppShell(): ReactElement | null {
   );
   const issueReporting = useResource(loadIssueReporting);
   const issueReportingEnabled = issueReporting.data?.enabled === true;
+
+  /*
+   * How many photographed items are waiting on this person. Read when the page
+   * opens, each time they move to another one, and every half minute while the
+   * tab is in front of them so it does not go stale under the queue page. It
+   * counts rows in a table and never touches the AI provider, which is why it
+   * may run on a timer when nothing that costs money may.
+   */
+  const queueVisible =
+    user !== null &&
+    navigationForUser(user, features).some((item) => item.path === "/stock-capture");
+  const currentPath = location.pathname;
+  const loadQueueSummary = useCallback(
+    (signal: AbortSignal) =>
+      queueVisible && currentPath !== ""
+        ? api.getCaptureQueueSummary(signal)
+        : Promise.resolve(null),
+    [api, queueVisible, currentPath],
+  );
+  const queueSummary = useResource(loadQueueSummary);
+  const waitingCount = queueSummary.data?.ready ?? 0;
+  const reloadQueueSummary = queueSummary.reload;
+  useEffect(() => {
+    if (!queueVisible) return undefined;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") reloadQueueSummary();
+    }, QUEUE_COUNT_REFRESH_MS);
+    window.addEventListener(QUEUE_CHANGED_EVENT, reloadQueueSummary);
+    return (): void => {
+      clearInterval(timer);
+      window.removeEventListener(QUEUE_CHANGED_EVENT, reloadQueueSummary);
+    };
+  }, [queueVisible, reloadQueueSummary]);
 
   if (user === null) {
     return null;
@@ -165,6 +200,14 @@ export function AppShell(): ReactElement | null {
                 },
               }}
             />
+            {item.path === "/stock-capture" && waitingCount > 0 && (
+              <Chip
+                size="small"
+                label={String(waitingCount)}
+                aria-label={`${String(waitingCount)} waiting for you`}
+                sx={{ bgcolor: "#FFB020", color: "#1A1A1A", fontWeight: 800, height: 22 }}
+              />
+            )}
           </ListItemButton>
         </Tooltip>
       );

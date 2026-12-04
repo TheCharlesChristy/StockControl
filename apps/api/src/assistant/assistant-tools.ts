@@ -13,6 +13,8 @@ import {
   reorderSuggestions,
   stockOverview,
 } from "./assistant-reads";
+import { isStockCaptureEnabled } from "../stock-capture/capture-configuration";
+import { countQueue } from "../stock-capture/queue-rows";
 import type { ChangeLookups } from "./assistant-lookups";
 
 /*
@@ -44,6 +46,8 @@ export interface AssistantToolContext {
 interface ToolBase {
   readonly name: string;
   readonly capability: Capability;
+  /** Absent from the model's tool list unless assisted stock capture is switched on. */
+  readonly requiresStockCapture?: true;
   readonly description: string;
   /** JSON Schema for the model. Bookkeeping fields the model need not supply are absent. */
   readonly parameters: Readonly<Record<string, unknown>>;
@@ -299,6 +303,18 @@ const readTools: readonly AssistantReadTool[] = [
     label: () => "Recent deliveries",
     validate: (args) => ({ days: args["days"] }),
     run: ({ services, now }, args) => recentDeliveries(services.database, args, now),
+  },
+  {
+    kind: "read",
+    name: "review_queue",
+    capability: "manageStock",
+    requiresStockCapture: true,
+    description:
+      "How many items the person has photographed that are waiting in their review queue: ready for them to check, still being read, and could not be read. Counts only. Use for “is anything waiting for me?” or “what is in my review queue?”. When any are waiting, point them to it with the link [the review queue](/stock-capture). It is the person's own queue, and you cannot open or change its items.",
+    parameters: noArguments,
+    label: () => "Review queue",
+    validate: () => ({}),
+    run: ({ services, actor }) => countQueue(services.database, actor.id),
   },
   fromSpec("list_transactions", {
     description:
@@ -698,5 +714,12 @@ export const findAssistantTool = (name: string): AssistantTool | undefined =>
   ASSISTANT_TOOLS.find((tool) => tool.name === name);
 
 /** The tools this role may use, which is also all it is told about. */
-export const toolsForRole = (role: UserRole): readonly AssistantTool[] =>
-  ASSISTANT_TOOLS.filter((tool) => roleHasCapability(role, tool.capability));
+export const toolsForRole = (
+  role: UserRole,
+  stockCaptureEnabled: boolean = isStockCaptureEnabled(),
+): readonly AssistantTool[] =>
+  ASSISTANT_TOOLS.filter(
+    (tool) =>
+      roleHasCapability(role, tool.capability) &&
+      (tool.requiresStockCapture !== true || stockCaptureEnabled),
+  );

@@ -43,14 +43,16 @@ describe.sequential("the assistant", () => {
   let migrator: Kysely<StockControlDatabase>;
   let provider: FakeProvider;
   let script: FakeScript = () => ({ text: "No script set." });
-  const people: Record<"alice" | "bob" | "carol" | "dave" | "erin" | "engineer", Person> = {
-    alice: { id: "", cookie: "" },
-    bob: { id: "", cookie: "" },
-    carol: { id: "", cookie: "" },
-    dave: { id: "", cookie: "" },
-    erin: { id: "", cookie: "" },
-    engineer: { id: "", cookie: "" },
-  };
+  const people: Record<"alice" | "bob" | "carol" | "dave" | "erin" | "frank" | "engineer", Person> =
+    {
+      alice: { id: "", cookie: "" },
+      bob: { id: "", cookie: "" },
+      carol: { id: "", cookie: "" },
+      dave: { id: "", cookie: "" },
+      erin: { id: "", cookie: "" },
+      frank: { id: "", cookie: "" },
+      engineer: { id: "", cookie: "" },
+    };
   const item = { id: randomUUID(), reference: `AST-${SUFFIX}-ELB`, name: `Elbow 22mm ${SUFFIX}` };
   const store = { id: randomUUID(), code: `AST-${SUFFIX}-S`, name: `Test store ${SUFFIX}` };
   const van = { id: randomUUID(), code: `AST-${SUFFIX}-V`, name: `Test van ${SUFFIX}` };
@@ -102,6 +104,7 @@ describe.sequential("the assistant", () => {
       createUser("carol", "Office"),
       createUser("dave", "Office"),
       createUser("erin", "Office"),
+      createUser("frank", "Office"),
       createUser("engineer", "Engineer"),
     ]);
     await db()
@@ -123,6 +126,8 @@ describe.sequential("the assistant", () => {
 
   afterAll(async () => {
     const ids = Object.values(people).map((person) => person.id);
+    await db().deleteFrom("stock_recognition_sessions").where("actor_user_id", "in", ids).execute();
+    await db().deleteFrom("stock_capture_batches").where("actor_user_id", "in", ids).execute();
     await db().deleteFrom("assistant_actions").where("user_id", "in", ids).execute();
     await db()
       .deleteFrom("assistant_messages")
@@ -429,6 +434,78 @@ describe.sequential("the assistant", () => {
       "awaiting_confirmation",
     ]);
     expect(done.message.actions[0]?.summary).toContain("Receive 5 each of");
+  });
+
+  describe("the review queue lookup", () => {
+    const askAboutTheQueue: FakeScript = (call) =>
+      call.toolResults.length === 0
+        ? { toolCalls: [{ name: "review_queue", arguments: {} }] }
+        : { text: `Looked: ${JSON.stringify(call.toolResults[0])}` };
+
+    beforeAll(async () => {
+      const batchId = randomUUID();
+      await db()
+        .insertInto("stock_capture_batches")
+        .values({ id: batchId, actor_user_id: people.frank.id, request_hash: "a".repeat(64) })
+        .execute();
+      for (const status of [
+        "ReviewReady",
+        "ReviewReady",
+        "Fusing",
+        "Failed",
+        "Committed",
+      ] as const) {
+        await db()
+          .insertInto("stock_recognition_sessions")
+          .values({
+            id: randomUUID(),
+            batch_id: batchId,
+            actor_user_id: people.frank.id,
+            request_hash: randomUUID().replaceAll("-", "").repeat(2),
+            status,
+            photo_count: 1,
+            expires_at: new Date(Date.now() + 86_400_000),
+          })
+          .execute();
+      }
+    });
+
+    /*
+     * The queue is a person's own, so what the assistant says about it must be
+     * theirs too, and counts only: no photograph, no name, no id.
+     */
+    it("tells a person how many of their own photographed items are waiting", async () => {
+      process.env["STOCK_CAPTURE_ENABLED"] = "true";
+      try {
+        script = askAboutTheQueue;
+        const done = doneOf(
+          (await send(people.frank, { text: "Anything waiting for me?" })).events,
+        );
+
+        expect(done.message.steps).toEqual([
+          expect.objectContaining({ label: "Review queue", status: "done" }),
+        ]);
+        expect(done.message.text).toContain('{"ready":2,"working":1,"stuck":1}');
+
+        script = askAboutTheQueue;
+        const other = doneOf(
+          (await send(people.alice, { text: "Anything waiting for me?" })).events,
+        );
+        expect(other.message.text).toContain('{"ready":0,"working":0,"stuck":0}');
+      } finally {
+        delete process.env["STOCK_CAPTURE_ENABLED"];
+      }
+    });
+
+    it("is not there to be asked when stock capture is off, even if the model names it", async () => {
+      script = askAboutTheQueue;
+      const done = doneOf((await send(people.frank, { text: "Anything waiting for me?" })).events);
+
+      expect(done.message.steps).toEqual([
+        expect.objectContaining({ label: "A tool that is not available", status: "failed" }),
+      ]);
+      expect(provider.calls[0]?.toolNames).not.toContain("review_queue");
+    });
   });
 
   it("forwards a photo to the provider and never keeps it", async () => {

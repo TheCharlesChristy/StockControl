@@ -177,15 +177,11 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         ),
         guidedStep(
           "Could not be read",
-          "Photograph these again, or select Remove to take them out of the queue. Remove is on every row, so nothing has to be opened first.",
+          "Select Photograph again, or Remove to take them out of the queue. Remove is on every row, so nothing has to be opened first.",
         ),
         guidedStep(
-          "Photograph another item",
-          "This opens the same camera as the round button on every other screen. Nothing is sent until you answer yes to the question it asks.",
-        ),
-        guidedStep(
-          "Finish this delivery",
-          "Set where the delivery is going once and every item starts from that store. Finishing closes it and opens the next one, and is only available when nothing is queued.",
+          "Receiving into",
+          "Choose the store once and every item starts from it. You can still change it for each item. There is nothing to finish: items stay here until you review or remove them.",
         ),
       ],
     );

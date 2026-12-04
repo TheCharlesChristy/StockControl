@@ -23,9 +23,8 @@ model services to run. Without a provider the capture flow still works: a
 session reaches `ReviewReady` on barcode evidence alone, and a person can always
 type the item in by hand.
 
-The same three provider settings switch on the other AI features in the API
-(delivery notes, job parts, reorder suggestions, asking about your stock and
-catalogue tidying). They are described in
+The same three provider settings switch on the Assistant chat in the API, which
+is independent of this flag. They are described in
 [AI provider](#ai-provider-and-what-it-costs) below.
 
 ## Deploy the worker and turn the flag on
@@ -107,7 +106,7 @@ checks pass.
 
 ### 4. Smoke-check the capture path
 
-Sign in as an Office or Admin user. **Add stock** now appears in navigation.
+Sign in as an Office or Admin user. **Review queue** now appears in navigation.
 Photograph a seeded item's barcode: the photograph should upload, run through
 every recognition stage, and return the seeded item as the best match.
 Photograph an unlabelled item: with no AI provider configured it reaches
@@ -118,13 +117,13 @@ and transaction log reflect it, and that resubmitting the same confirmation
 does not create a second one.
 
 Then confirm the janitor: after the commit above, and again after cancelling
-an in-progress session from **Add stock**, check the `worker` logs for
+an in-progress session from **Review queue**, check the `worker` logs for
 `capture.cleanup.completed` — the photographs that session declared should
 no longer exist in the `media` Bucket under `stock-capture/<sessionId>/`.
 
 ## AI provider and what it costs
 
-Set these on **both** `api` and `worker` (the API serves the buttons, the worker
+Set these on **both** `api` and `worker` (the API serves the Assistant, the worker
 runs photo identification):
 
 ```text
@@ -147,7 +146,7 @@ Leaving all three unset switches every AI feature off and hides nothing else.
 
 How the cost is kept in check:
 
-- **Nothing calls the provider by itself.** Every AI call starts from a button
+- **Nothing calls the provider by itself.** Every AI call starts from a button or a Send
   that a person presses. There is no timer, no page-load call and no
   background retry; an identification job is attempted once and a failure is
   shown, never repeated.
@@ -184,9 +183,9 @@ Unset `STOCK_CAPTURE_ENABLED` on `api` (or set it to anything other than
 `true`) and redeploy. The routes stop being registered, the navigation entry
 disappears, and no new capture work is enqueued. `worker` can be left running
 harmlessly idle or stopped independently — stopping it first is not required,
-since `api` alone gates whether anything is enqueued for it. The other AI
-buttons are controlled separately: unset `AI_API_URL`, `AI_API_KEY` and
-`AI_MODEL` to turn those off. No data is lost:
+since `api` alone gates whether anything is enqueued for it. The Assistant
+is controlled separately: unset `AI_API_URL`, `AI_API_KEY` and
+`AI_MODEL` to turn it off. No data is lost:
 existing batches, sessions and committed stock transactions are untouched by
 turning the flag off, and the capture janitor keeps deleting session
 photographs on the schedule it always has, flag or no flag.

@@ -378,7 +378,9 @@ export class AssistantService {
     };
     const tool = findAssistantTool(toolCall.function.name);
 
-    if (tool === undefined || !roleHasCapability(user.role, tool.capability)) {
+    /* Offered tools, not merely known ones: a tool held back because its
+     * feature is off must also be refused when a model names it anyway. */
+    if (tool === undefined || !toolsForRole(user.role).includes(tool)) {
       report({ label: "A tool that is not available", status: "failed", detail: null });
       return JSON.stringify({ error: "That tool is not available." });
     }

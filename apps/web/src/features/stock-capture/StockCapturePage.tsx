@@ -19,10 +19,11 @@ import { revokePreviews, type CapturedPhoto } from "../scan/photo-tray";
 import { ScanSheet } from "../scan/ScanSheet";
 import { CandidateReview } from "./CandidateReview";
 import { ReviewQueue } from "./ReviewQueue";
-import { captureReducer, initialCaptureStage, type AddedEntry } from "./capture-reducer";
+import { captureReducer, initialCaptureStage } from "./capture-reducer";
 import { clearCaptureProgress, loadCaptureProgress, saveCaptureProgress } from "./capture-storage";
 import { takeOfferedPhotos } from "./handoff";
 import { createIdempotencyKeeper } from "./idempotency";
+import { QUEUE_CHANGED_EVENT } from "./queue-events";
 import { ReceiptConfirmation } from "./ReceiptConfirmation";
 import { RecognitionProgress } from "./RecognitionProgress";
 import { SendingPhotos } from "./SendingPhotos";
@@ -109,11 +110,9 @@ export function StockCapturePage({
   const photosRef = useRef<readonly CapturedPhoto[]>([]);
   const pollDelayRef = useRef(POLL_INITIAL_MS);
   const [scanning, setScanning] = useState(false);
-  const [finishing, setFinishing] = useState(false);
   const [batchActionError, setBatchActionError] = useState<string | null>(null);
   const [batchNotice, setBatchNotice] = useState<string | null>(null);
   const [defaultLocationId, setDefaultLocationId] = useState("");
-  const [addedEntries, setAddedEntries] = useState<readonly AddedEntry[]>([]);
   const [checkNonce, setCheckNonce] = useState(0);
 
   /*
@@ -448,11 +447,23 @@ export function StockCapturePage({
     };
   }, []);
 
+  /*
+   * The sidebar's count is the shell's, not this page's. Telling it when the
+   * queue's contents have moved keeps the number beside the page from
+   * disagreeing with the page for as long as its own timer takes to notice.
+   */
+  const queueSignature =
+    stage.kind === "BatchOverview"
+      ? stage.batch.sessions.map((entry) => `${entry.id}:${entry.status}`).join(",")
+      : null;
+  useEffect(() => {
+    if (queueSignature !== null) window.dispatchEvent(new Event(QUEUE_CHANGED_EVENT));
+  }, [queueSignature]);
+
   /** Opens an empty queue, forgetting anything the last one held. */
   const openFreshQueue = useCallback(
     (notice: string | null): Promise<void> => {
       clearCaptureProgress();
-      setAddedEntries([]);
       setBatchActionError(null);
       entryKeys.reset();
       sessionKeys.reset();
@@ -477,36 +488,6 @@ export function StockCapturePage({
     [api, entryKeys, sessionKeys],
   );
 
-  /*
-   * Finishing closes the delivery and opens the next one in the same breath.
-   * It used to leave a dead-end screen whose only way forward was a button
-   * called "Start another batch" — a step that existed because the code needed
-   * it, not because anybody had a decision to make.
-   */
-  const finishDelivery = useCallback((): void => {
-    if (stage.kind !== "BatchOverview") return;
-    const added = stage.batch.committedEntryCount;
-    setFinishing(true);
-    setBatchActionError(null);
-    api
-      .completeCaptureBatch(stage.batch.id)
-      .then(() =>
-        openFreshQueue(
-          added === 0
-            ? "That delivery is finished. Nothing was added to stock."
-            : `That delivery is finished. ${String(added)} ${
-                added === 1 ? "item was" : "items were"
-              } added to stock.`,
-        ),
-      )
-      .catch((caught: unknown) => {
-        setBatchActionError(messageFor(caught, "The delivery could not be finished."));
-      })
-      .finally(() => {
-        setFinishing(false);
-      });
-  }, [api, openFreshQueue, stage]);
-
   /** Takes a session out of the queue without opening it, which is the whole
    *  point of a queue you can manage. */
   const removeSession = useCallback(
@@ -526,6 +507,29 @@ export function StockCapturePage({
             .getCaptureBatch(batch.id)
             .then((fresh) => dispatch({ type: "BatchReady", batch: fresh }))
             .catch(() => undefined);
+        });
+    },
+    [api, stage],
+  );
+
+  /** Clears a stuck item out of the queue, then opens the camera for another
+   *  go, the same two steps `retrySession` takes from inside the item. */
+  const photographAgain = useCallback(
+    (summary: RecognitionSessionSummaryView): void => {
+      if (stage.kind !== "BatchOverview") return;
+      const { batch } = stage;
+      setBatchActionError(null);
+      api
+        .cancelCaptureSession(summary.id)
+        .catch((caught: unknown) => {
+          setBatchActionError(messageFor(caught, "The failed item could not be removed."));
+        })
+        .finally(() => {
+          api
+            .getCaptureBatch(batch.id)
+            .then((fresh) => dispatch({ type: "BatchReady", batch: fresh }))
+            .catch(() => undefined);
+          setScanning(true);
         });
     },
     [api, stage],
@@ -686,16 +690,6 @@ export function StockCapturePage({
         saveCaptureProgress({ batchId: result.batch.id, sessionId: null });
         entryKeys.reset();
         sessionKeys.reset();
-        setAddedEntries((current) => [
-          ...current,
-          {
-            itemId: result.item.id,
-            reference: result.item.reference,
-            name: result.item.name,
-            quantity: draft.quantity,
-            unit: result.item.unit,
-          },
-        ]);
         dispatch({ type: "CommitSucceeded", result });
       })
       .catch((caught: unknown) => {
@@ -721,7 +715,7 @@ export function StockCapturePage({
       </Button>
 
       <PageHeader
-        eyebrow="Assisted stock capture"
+        eyebrow="Photographed items"
         title="Review queue"
         description="Items you photographed that StockControl could not recognise on their own. Nothing changes in stock until you confirm it."
       />
@@ -744,18 +738,16 @@ export function StockCapturePage({
       {stage.kind === "BatchOverview" && (
         <ReviewQueue
           batch={stage.batch}
-          added={addedEntries}
           locations={locationList}
           defaultLocationId={defaultLocationId}
           notice={batchNotice}
           error={batchActionError}
-          finishing={finishing}
           onDefaultLocationChange={setDefaultLocationId}
           onDismissNotice={() => setBatchNotice(null)}
           onScan={() => setScanning(true)}
           onOpenSession={resumeSession}
+          onPhotographAgain={photographAgain}
           onRemoveSession={removeSession}
-          onFinishDelivery={finishDelivery}
         />
       )}
 

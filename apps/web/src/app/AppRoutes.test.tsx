@@ -21,6 +21,7 @@ import type {
 import { createFakeApiClient } from "../test/fake-api";
 import { createStubAuthClient } from "../test/auth";
 import { setDesktopViewport } from "../test/setup";
+import { QUEUE_CHANGED_EVENT } from "../features/stock-capture/queue-events";
 import { StockControlProviders } from "./App";
 import { AppRoutes } from "./AppRoutes";
 
@@ -315,6 +316,62 @@ describe("StockControl application routes", () => {
       await screen.findByRole("heading", { name: "What you have, and where" }),
     ).toBeInTheDocument();
     expect(openNavigation).toHaveAttribute("aria-expanded", "false");
+  });
+
+  /*
+   * The only hint that something was waiting used to be a chip inside the
+   * camera, which nobody sees until they have already decided to photograph
+   * something.
+   */
+  it("shows how many photographed items are waiting beside the review queue", async () => {
+    setDesktopViewport(true);
+    const requests: string[] = [];
+    render(
+      <StockControlProviders
+        authClient={
+          new FakeAuthClient(userForRole("Office"), userForRole("Office"), { stockCapture: true })
+        }
+        apiClient={createFakeApiClient(
+          { "/stock-capture/queue-summary": { queue: { ready: 3, working: 1, stuck: 0 } } },
+          ({ path }) => requests.push(path),
+        )}
+      >
+        <MemoryRouter initialEntries={["/dashboard"]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </StockControlProviders>,
+    );
+
+    const queue = await screen.findByRole("link", { name: /review queue/iu });
+    expect(await within(queue).findByLabelText("3 waiting for you")).toBeInTheDocument();
+
+    /* The queue page says so when its contents move, so the number beside it
+     * does not disagree with it until the next tick. */
+    const before = requests.filter((path) => path === "/stock-capture/queue-summary").length;
+    window.dispatchEvent(new Event(QUEUE_CHANGED_EVENT));
+    await waitFor(() => {
+      expect(requests.filter((path) => path === "/stock-capture/queue-summary")).toHaveLength(
+        before + 1,
+      );
+    });
+  });
+
+  it("does not ask about a queue it will not show", async () => {
+    setDesktopViewport(true);
+    const requests: string[] = [];
+    render(
+      <StockControlProviders
+        authClient={new FakeAuthClient(userForRole("Office"))}
+        apiClient={createFakeApiClient({}, ({ path }) => requests.push(path))}
+      >
+        <MemoryRouter initialEntries={["/dashboard"]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </StockControlProviders>,
+    );
+
+    await screen.findByRole("link", { name: "Inventory" });
+    expect(requests).not.toContain("/stock-capture/queue-summary");
   });
 
   it.each(["Engineer", "Office"] as const)(

@@ -1,5 +1,15 @@
-import { Box, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
+import {
+  Box,
+  Link,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  Typography,
+} from "@mui/material";
 import type { ReactElement, ReactNode } from "react";
+import { Link as RouterLink } from "react-router-dom";
 
 /*
  * Just enough Markdown for an answer about stock: paragraphs, bullet and
@@ -7,10 +17,25 @@ import type { ReactElement, ReactNode } from "react";
  * elements and never HTML, so nothing the model writes (or an item name it
  * quotes) can inject markup or a link, and there is no dependency to keep
  * patched. Anything it does not recognise is shown as plain text.
+ *
+ * The one link it understands is to the review queue, and only to that exact
+ * path, as an in-app navigation. A general link syntax would let words the
+ * model copied out of a photographed note or an item name send somebody
+ * anywhere; an allow-list of one page cannot.
  */
 
+const INTERNAL_LINK = /^\[([^\]]{1,80})\]\((\/stock-capture)\)$/u;
+
 const inline = (text: string): ReactNode[] =>
-  text.split(/(\*\*[^*]+\*\*|`[^`]+`)/u).map((part, index) => {
+  text.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]{1,80}\]\(\/stock-capture\))/u).map((part, index) => {
+    const link = INTERNAL_LINK.exec(part);
+    if (link !== null) {
+      return (
+        <Link component={RouterLink} to={link[2] ?? "/stock-capture"} key={index}>
+          {link[1]}
+        </Link>
+      );
+    }
     if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
       return <strong key={index}>{part.slice(2, -2)}</strong>;
     }

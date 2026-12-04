@@ -1,8 +1,8 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type {
+  RecognitionQueueRowView,
   RecognitionSessionStatus,
-  RecognitionSessionSummaryView,
   StockCaptureBatchView,
 } from "@stockcontrol/contracts";
 import { MemoryRouter } from "react-router-dom";
@@ -13,8 +13,8 @@ import { howLongAgo, ReviewQueue } from "./ReviewQueue";
 const session = (
   id: string,
   status: RecognitionSessionStatus,
-  over: Partial<RecognitionSessionSummaryView> = {},
-): RecognitionSessionSummaryView => ({
+  over: Partial<RecognitionQueueRowView> = {},
+): RecognitionQueueRowView => ({
   id,
   status,
   photoCount: 2,
@@ -22,10 +22,13 @@ const session = (
   expiresAt: "2026-08-10T15:00:00.000Z",
   committedItemId: null,
   failureCode: null,
+  thumbnailUrl: null,
+  bestGuess: null,
+  problem: null,
   ...over,
 });
 
-const batchOf = (...sessions: readonly RecognitionSessionSummaryView[]): StockCaptureBatchView => ({
+const batchOf = (...sessions: readonly RecognitionQueueRowView[]): StockCaptureBatchView => ({
   id: "batch-1",
   status: "Open",
   defaultLocationId: null,
@@ -37,9 +40,9 @@ const batchOf = (...sessions: readonly RecognitionSessionSummaryView[]): StockCa
 
 interface Handlers {
   readonly onScan?: () => void;
-  readonly onOpenSession?: (session: RecognitionSessionSummaryView) => void;
-  readonly onRemoveSession?: (session: RecognitionSessionSummaryView) => void;
-  readonly onFinishDelivery?: () => void;
+  readonly onOpenSession?: (session: RecognitionQueueRowView) => void;
+  readonly onPhotographAgain?: (session: RecognitionQueueRowView) => void;
+  readonly onRemoveSession?: (session: RecognitionQueueRowView) => void;
 }
 
 function renderQueue(batch: StockCaptureBatchView, handlers: Handlers = {}): void {
@@ -47,18 +50,16 @@ function renderQueue(batch: StockCaptureBatchView, handlers: Handlers = {}): voi
     <MemoryRouter>
       <ReviewQueue
         batch={batch}
-        added={[]}
         locations={[]}
         defaultLocationId=""
         notice={null}
         error={null}
-        finishing={false}
         onDefaultLocationChange={vi.fn()}
         onDismissNotice={vi.fn()}
         onScan={handlers.onScan ?? vi.fn()}
         onOpenSession={handlers.onOpenSession ?? vi.fn()}
+        onPhotographAgain={handlers.onPhotographAgain ?? vi.fn()}
         onRemoveSession={handlers.onRemoveSession ?? vi.fn()}
-        onFinishDelivery={handlers.onFinishDelivery ?? vi.fn()}
       />
     </MemoryRouter>,
   );
@@ -106,21 +107,98 @@ describe("the review queue", () => {
     expect(screen.queryByRole("region", { name: /waiting for you/iu })).not.toBeInTheDocument();
   });
 
-  it("will not finish a delivery with work still in it", () => {
-    renderQueue(batchOf(session("a", "ReviewReady")));
+  /*
+   * Four waiting items that all said "2 photos, 5 minutes ago" were the
+   * reason this page was redesigned: the reader had to open each one to learn
+   * which was which.
+   */
+  it("says what each waiting item looks like, in words", () => {
+    renderQueue(
+      batchOf(
+        session("a", "ReviewReady", {
+          thumbnailUrl: "/api/v1/stock-capture/sessions/a/images/i1",
+          bestGuess: { name: "22 mm compression elbow", confidence: "Strong", inCatalogue: true },
+        }),
+        session("b", "ReviewReady", {
+          bestGuess: { name: "Brass ball valve", confidence: null, inCatalogue: false },
+        }),
+      ),
+    );
 
-    expect(screen.getByRole("button", { name: /finish this delivery/iu })).toBeDisabled();
-    expect(screen.getByText(/review or remove everything above/iu)).toBeInTheDocument();
+    expect(screen.getByText("22 mm compression elbow")).toBeInTheDocument();
+    expect(screen.getByText(/strong match, already in your catalogue/iu)).toBeInTheDocument();
+    expect(screen.getByText(/suggested, not in your catalogue yet/iu)).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /first photo of this item/iu })).toHaveAttribute(
+      "src",
+      "/api/v1/stock-capture/sessions/a/images/i1",
+    );
   });
 
-  it("finishes a delivery once the queue is clear", async () => {
+  it("falls back to the camera icon when a photo cannot be loaded", () => {
+    renderQueue(
+      batchOf(
+        session("a", "ReviewReady", {
+          thumbnailUrl: "/api/v1/stock-capture/sessions/a/images/gone",
+          bestGuess: { name: "22 mm elbow", confidence: "Strong", inCatalogue: true },
+        }),
+      ),
+    );
+
+    fireEvent.error(screen.getByRole("img", { name: /first photo of this item/iu }));
+
+    expect(
+      screen.queryByRole("img", { name: /first photo of this item/iu }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText("22 mm elbow")).toBeInTheDocument();
+  });
+
+  /* The reason is the reading stage's own plain-English note, so a person can
+   * tell "the limit was reached" from "it could not tell" before opening it. */
+  it("gives the reason when nothing could be suggested", () => {
+    renderQueue(
+      batchOf(
+        session("a", "ReviewReady", {
+          problem: "This month's AI spending limit has been reached.",
+        }),
+      ),
+    );
+
+    expect(screen.getByText("Nothing recognised")).toBeInTheDocument();
+    expect(screen.getByText(/spending limit has been reached/iu)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Review" })).toBeEnabled();
+  });
+
+  it("offers to photograph a stuck item again as well as remove it", async () => {
     const user = userEvent.setup();
-    const onFinishDelivery = vi.fn();
-    renderQueue(batchOf(), { onFinishDelivery });
+    const onPhotographAgain = vi.fn();
+    renderQueue(batchOf(session("a", "Failed")), { onPhotographAgain });
 
-    await user.click(screen.getByRole("button", { name: /finish this delivery/iu }));
+    await user.click(screen.getByRole("button", { name: "Photograph again" }));
 
-    expect(onFinishDelivery).toHaveBeenCalledOnce();
+    expect(onPhotographAgain).toHaveBeenCalledWith(expect.objectContaining({ id: "a" }));
+  });
+
+  it("does not offer Review on something that is still being read", () => {
+    renderQueue(batchOf(session("a", "ProcessingImages")));
+
+    const working = screen.getByRole("region", { name: /still being read/iu });
+    expect(within(working).getByText(/reading photos/iu)).toBeInTheDocument();
+    expect(within(working).queryByRole("button", { name: "Review" })).not.toBeInTheDocument();
+  });
+
+  /*
+   * "Finish this delivery" only flipped a status and blocked itself while
+   * anything was queued. It must not come back as a button nobody can explain.
+   */
+  it("has no delivery to finish", () => {
+    renderQueue(batchOf(session("a", "ReviewReady")));
+
+    expect(screen.queryByRole("button", { name: /finish/iu })).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/receiving into/iu)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Transactions" })).toHaveAttribute(
+      "href",
+      "/transactions",
+    );
   });
 
   it("explains an empty queue rather than showing an empty list", async () => {
