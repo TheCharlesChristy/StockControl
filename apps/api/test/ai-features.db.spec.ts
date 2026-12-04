@@ -32,36 +32,56 @@ const SCHEMA = "stockcontrol" as const;
 const PNG_1X1 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
+/** The request as the Responses API receives it: a list of typed input items. */
 type Body = {
-  messages: { role: string; content: unknown; tool_calls?: unknown }[];
+  input: { role?: string; type?: string; content?: unknown; output?: unknown }[];
   tools?: unknown;
 };
 
 /** Pulls the JSON the feature put in the first user message. */
 const userJson = (body: Body): Record<string, unknown> => {
-  const message = body.messages.find((candidate) => candidate.role === "user");
+  const message = body.input.find((candidate) => candidate.role === "user");
   return JSON.parse(message?.content as string) as Record<string, unknown>;
 };
 
-const completion = (
-  content: unknown,
-  usage = { prompt_tokens: 1_000, completion_tokens: 100 },
-): Response =>
+const usageOf = (inputTokens: number, outputTokens: number): Record<string, unknown> => ({
+  input_tokens: inputTokens,
+  input_tokens_details: { cached_tokens: 0 },
+  output_tokens: outputTokens,
+  output_tokens_details: { reasoning_tokens: 0 },
+  total_tokens: inputTokens + outputTokens,
+});
+
+const completion = (content: unknown, usage = usageOf(1_000, 100)): Response =>
   new Response(
     JSON.stringify({
-      choices: [
+      status: "completed",
+      output: [
         {
-          finish_reason: "stop",
-          message:
-            typeof content === "string" || content === null
-              ? { content }
-              : { content: JSON.stringify(content) },
+          type: "message",
+          role: "assistant",
+          content:
+            content === null
+              ? []
+              : [
+                  {
+                    type: "output_text",
+                    text: typeof content === "string" ? content : JSON.stringify(content),
+                  },
+                ],
         },
       ],
       usage,
     }),
     { status: 200, headers: { "x-request-id": "req_integration" } },
   );
+
+const functionCall = (id: string, name: string, args: unknown): Record<string, unknown> => ({
+  type: "function_call",
+  call_id: id,
+  name,
+  arguments: JSON.stringify(args),
+});
 
 describe.sequential("the AI features against a real database", () => {
   let migrator: Kysely<StockControlDatabase>;
@@ -101,6 +121,7 @@ describe.sequential("the AI features against a real database", () => {
     timeoutMilliseconds: 5_000,
     monthlyBudgetMicroUsd: undefined,
     rateOverride: undefined,
+    reasoningEffort: undefined,
   };
 
   let gateway: AiGateway;
@@ -380,8 +401,8 @@ describe.sequential("the AI features against a real database", () => {
     expect(result.lines[0]?.match?.itemId).toBe(items.elbow.id);
     expect(result.lines[1]).toMatchObject({ match: null, quantity: 12 });
     expect(result.lines[2]).toMatchObject({ quantity: null });
-    const content = (calls[0] as Body).messages[1]?.content as { type: string }[];
-    expect(content[0]?.type).toBe("image_url");
+    const content = (calls[0] as Body).input[1]?.content as { type: string }[];
+    expect(content[0]?.type).toBe("input_image");
   });
 
   // The bytes must be a picture before anything is sent anywhere.
@@ -425,43 +446,18 @@ describe.sequential("the AI features against a real database", () => {
       if (round === 1) {
         return new Response(
           JSON.stringify({
-            choices: [
-              {
-                finish_reason: "tool_calls",
-                message: {
-                  content: null,
-                  tool_calls: [
-                    {
-                      id: "c1",
-                      type: "function",
-                      function: {
-                        name: "search_items",
-                        arguments: JSON.stringify({ query: `zz${tag} elbow` }),
-                      },
-                    },
-                    {
-                      id: "c2",
-                      type: "function",
-                      function: {
-                        name: "recent_use",
-                        arguments: JSON.stringify({ reference: items.elbow.reference, days: 90 }),
-                      },
-                    },
-                    {
-                      id: "c3",
-                      type: "function",
-                      function: { name: "delete_everything", arguments: "{}" },
-                    },
-                  ],
-                },
-              },
+            status: "completed",
+            output: [
+              functionCall("c1", "search_items", { query: `zz${tag} elbow` }),
+              functionCall("c2", "recent_use", { reference: items.elbow.reference, days: 90 }),
+              functionCall("c3", "delete_everything", {}),
             ],
-            usage: { prompt_tokens: 500, completion_tokens: 50 },
+            usage: usageOf(500, 50),
           }),
           { status: 200 },
         );
       }
-      const toolMessages = body.messages.filter((message) => message.role === "tool");
+      const toolMessages = body.input.filter((item) => item.type === "function_call_output");
       return completion(`Found ${String(toolMessages.length)} tool results.`);
     });
 
@@ -472,15 +468,17 @@ describe.sequential("the AI features against a real database", () => {
 
     expect(result.answer).toBe("Found 3 tool results.");
     expect(result.cost.calls).toBe(2);
-    const secondRound = (calls[1] as Body).messages.filter((message) => message.role === "tool");
-    const search = JSON.parse(secondRound[0]?.content as string) as {
+    const secondRound = (calls[1] as Body).input.filter(
+      (item) => item.type === "function_call_output",
+    );
+    const search = JSON.parse(secondRound[0]?.output as string) as {
       items: { reference: string }[];
     };
     expect(search.items.map((entry) => entry.reference)).toEqual(
       expect.arrayContaining([items.elbow.reference, items.twin.reference]),
     );
-    expect(JSON.parse(secondRound[1]?.content as string)).toMatchObject({ used: 90, days: 90 });
-    expect(JSON.parse(secondRound[2]?.content as string)).toEqual({
+    expect(JSON.parse(secondRound[1]?.output as string)).toMatchObject({ used: 90, days: 90 });
+    expect(JSON.parse(secondRound[2]?.output as string)).toEqual({
       error: "There is no such tool.",
     });
   });
@@ -493,21 +491,9 @@ describe.sequential("the AI features against a real database", () => {
         ? completion("Here is what I could find.")
         : new Response(
             JSON.stringify({
-              choices: [
-                {
-                  message: {
-                    content: null,
-                    tool_calls: [
-                      {
-                        id: "c",
-                        type: "function",
-                        function: { name: "low_stock", arguments: "{}" },
-                      },
-                    ],
-                  },
-                },
-              ],
-              usage: { prompt_tokens: 10, completion_tokens: 1 },
+              status: "completed",
+              output: [functionCall("c", "low_stock", {})],
+              usage: usageOf(10, 1),
             }),
             { status: 200 },
           ),

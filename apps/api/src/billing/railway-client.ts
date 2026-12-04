@@ -1,4 +1,4 @@
-import { addDays, startOfDay } from "./dates";
+import { addDays, monthStart, startOfDay, utcDay } from "./dates";
 import type { RailwayBillingConfiguration } from "./billing-configuration";
 import type { DailyUsage, ServiceName, UsageRow } from "./railway-analysis";
 import { RAILWAY_MEASUREMENT_NAMES } from "./railway-pricing";
@@ -11,6 +11,8 @@ import { RAILWAY_MEASUREMENT_NAMES } from "./railway-pricing";
 export const RAILWAY_GRAPHQL_URL = "https://backboard.railway.com/graphql/v2";
 
 const REQUEST_TIMEOUT_MS = 20_000;
+
+const DAYS_PER_REQUEST = 8;
 
 export type RailwayFailureKind = "unauthorised" | "rate-limited" | "unreachable" | "rejected";
 
@@ -30,6 +32,17 @@ export class RailwayRequestError extends Error {
     public readonly kind: RailwayFailureKind,
     public readonly step?: string,
     public readonly schemaProblem?: string,
+    /**
+     * `extensions.code` of Railway's first error (`GRAPHQL_VALIDATION_FAILED`,
+     * `BAD_USER_INPUT`, `INTERNAL_SERVER_ERROR`, ...), kept only when it looks
+     * like an identifier. Railway's documented error object is
+     * `{ message, extensions: { code }, traceId }`; the code says what kind of
+     * refusal this was without carrying any of its text.
+     */
+    public readonly errorCode?: string,
+    public readonly httpStatus?: number,
+    /** Railway's trace id, which is what its support asks for. */
+    public readonly traceId?: string,
   ) {
     super(kind);
     this.name = "RailwayRequestError";
@@ -38,6 +51,11 @@ export class RailwayRequestError extends Error {
 
 const SCHEMA_COMPLAINT =
   /^(?:Cannot query field|Unknown argument|Unknown type|Unknown directive|Field "[A-Za-z_]+" argument|Variable "\$[A-Za-z0-9_]+")[^\n]{0,160}$/u;
+
+const IDENTIFIER = /^[A-Za-z0-9_.-]{1,64}$/u;
+
+const identifierOf = (value: unknown): string | undefined =>
+  typeof value === "string" && IDENTIFIER.test(value) ? value : undefined;
 
 /** The first GraphQL error that is a schema complaint, or nothing. */
 const schemaProblemIn = (errors: readonly unknown[]): string | undefined => {
@@ -58,6 +76,13 @@ export interface RailwayCustomerData {
   readonly hardLimitUsd: number | null;
 }
 
+/** A part of the page that Railway would not give us, and why, for the log. */
+export interface RailwayDegradation {
+  readonly step: string;
+  readonly kind: RailwayFailureKind;
+  readonly errorCode: string | undefined;
+}
+
 export interface RailwayRawData {
   readonly projectName: string;
   readonly services: readonly ServiceName[];
@@ -66,6 +91,8 @@ export interface RailwayRawData {
   readonly periodUsage: readonly UsageRow[];
   readonly estimate: readonly UsageRow[] | null;
   readonly customer: RailwayCustomerData | null;
+  /** Optional queries that failed. The page still renders from the rest. */
+  readonly degraded: readonly RailwayDegradation[];
 }
 
 export type FetchFunction = (input: string, init: RequestInit) => Promise<Response>;
@@ -173,10 +200,16 @@ export class RailwayClient {
           typeof entry["message"] === "string" &&
           /not authori[sz]ed|unauthori[sz]ed/iu.test(entry["message"]),
       );
+      const first = (errors as readonly unknown[])[0];
+      const extensions =
+        isRecord(first) && isRecord(first["extensions"]) ? first["extensions"] : {};
       throw new RailwayRequestError(
         unauthorised ? "unauthorised" : "rejected",
         step,
         unauthorised ? undefined : schemaProblemIn(errors as readonly unknown[]),
+        identifierOf(extensions["code"]),
+        response.status,
+        isRecord(first) ? identifierOf(first["traceId"]) : undefined,
       );
     }
 
@@ -258,97 +291,117 @@ export class RailwayClient {
   }
 
   /**
-   * One request for the whole month: each day is its own aliased `usage`
-   * field, so loading the page costs one call against Railway's rate limit
-   * instead of thirty-one.
+   * The month is read in batches of days, each day an aliased `usage` field.
+   * One 31-field query was the original shape; Railway documents no limit on
+   * aliases or query cost, so whether it hits one is unknown, and if it does
+   * the whole page is lost with an error that cannot say so. Eight days a
+   * request is four requests, sent one after another to stay inside Railway's
+   * per-second limit (10 on Hobby, 50 on Pro).
    */
-  private async loadUsage(
-    days: readonly string[],
-    now: Date,
-  ): Promise<{
-    days: DailyUsage[];
-    periodUsage: UsageRow[];
-    estimate: UsageRow[] | null;
-  }> {
-    const variableDefinitions = days.flatMap((_, index) => [
-      `$s${String(index)}: DateTime!`,
-      `$e${String(index)}: DateTime!`,
-    ]);
-    const dayFields = days.map(
-      (_, index) =>
-        `d${String(index)}: usage(projectId: $projectId, measurements: $measurements, groupBy: [SERVICE_ID], startDate: $s${String(index)}, endDate: $e${String(index)}) { measurement value tags { serviceId } }`,
-    );
-    const variables: Record<string, unknown> = {
-      projectId: this.configuration.projectId,
-      measurements: RAILWAY_MEASUREMENT_NAMES,
-    };
-    days.forEach((day, index) => {
-      variables[`s${String(index)}`] = startOfDay(day).toISOString();
-      const next = startOfDay(addDays(day, 1));
-      variables[`e${String(index)}`] = new Date(
-        Math.min(next.getTime(), now.getTime()),
-      ).toISOString();
-    });
+  private async loadDays(days: readonly string[], now: Date): Promise<DailyUsage[]> {
+    const result: DailyUsage[] = [];
+    for (let offset = 0; offset < days.length; offset += DAYS_PER_REQUEST) {
+      const batch = days.slice(offset, offset + DAYS_PER_REQUEST);
+      const variableDefinitions = batch.flatMap((_, index) => [
+        `$s${String(index)}: DateTime!`,
+        `$e${String(index)}: DateTime!`,
+      ]);
+      const dayFields = batch.map(
+        (_, index) =>
+          `d${String(index)}: usage(projectId: $projectId, measurements: $measurements, groupBy: [SERVICE_ID], startDate: $s${String(index)}, endDate: $e${String(index)}) { measurement value tags { serviceId } }`,
+      );
+      const variables: Record<string, unknown> = {
+        projectId: this.configuration.projectId,
+        measurements: RAILWAY_MEASUREMENT_NAMES,
+      };
+      batch.forEach((day, index) => {
+        variables[`s${String(index)}`] = startOfDay(day).toISOString();
+        const next = startOfDay(addDays(day, 1));
+        variables[`e${String(index)}`] = new Date(
+          Math.min(next.getTime(), now.getTime()),
+        ).toISOString();
+      });
 
-    const data = await this.query(
-      "usage",
-      `query BillingUsage($projectId: String!, $measurements: [MetricMeasurement!]!, ${variableDefinitions.join(", ")}) {
-        period: usage(projectId: $projectId, measurements: $measurements, groupBy: [SERVICE_ID]) { measurement value tags { serviceId } }
+      const data = await this.query(
+        "usage",
+        `query BillingUsage($projectId: String!, $measurements: [MetricMeasurement!]!, ${variableDefinitions.join(", ")}) {
         ${dayFields.join("\n        ")}
       }`,
-      variables,
-    );
+        variables,
+      );
+      batch.forEach((date, index) => {
+        result.push({ date, rows: parseUsageRows(data[`d${String(index)}`]) });
+      });
+    }
+    return result;
+  }
 
-    let estimate: UsageRow[] | null = null;
-    try {
-      const estimateData = await this.query(
-        "estimate",
-        `query BillingEstimate($projectId: String!, $measurements: [MetricMeasurement!]!) {
+  /**
+   * Railway's own total for the billing period, from an explicit start date
+   * rather than whatever default the server picks when none is given.
+   */
+  private async loadPeriod(startIso: string): Promise<UsageRow[]> {
+    const data = await this.query(
+      "period",
+      `query BillingPeriodUsage($projectId: String!, $measurements: [MetricMeasurement!]!, $start: DateTime!) {
+        usage(projectId: $projectId, measurements: $measurements, groupBy: [SERVICE_ID], startDate: $start) { measurement value tags { serviceId } }
+      }`,
+      {
+        projectId: this.configuration.projectId,
+        measurements: RAILWAY_MEASUREMENT_NAMES,
+        start: startIso,
+      },
+    );
+    return parseUsageRows(data["usage"]);
+  }
+
+  private async loadEstimate(): Promise<UsageRow[]> {
+    const data = await this.query(
+      "estimate",
+      `query BillingEstimate($projectId: String!, $measurements: [MetricMeasurement!]!) {
           estimatedUsage(projectId: $projectId, measurements: $measurements) { measurement estimatedValue }
         }`,
-        { projectId: this.configuration.projectId, measurements: RAILWAY_MEASUREMENT_NAMES },
-      );
-      estimate = parseEstimateRows(estimateData["estimatedUsage"]);
-    } catch (error) {
-      // The estimate is a bonus: losing it must not lose the usage already read.
-      if (!(error instanceof RailwayRequestError)) {
-        throw error;
-      }
-    }
-
-    return {
-      days: days.map((date, index) => ({
-        date,
-        rows: parseUsageRows(data[`d${String(index)}`]),
-      })),
-      periodUsage: parseUsageRows(data["period"]),
-      estimate,
-    };
+      { projectId: this.configuration.projectId, measurements: RAILWAY_MEASUREMENT_NAMES },
+    );
+    return parseEstimateRows(data["estimatedUsage"]);
   }
 
   public async load(days: readonly string[], now: Date): Promise<RailwayRawData> {
+    const degraded: RailwayDegradation[] = [];
+    // Billing-period details, the period total and the estimate are extras: the
+    // daily usage is the point, so losing one of them must not lose the page.
+    const optional = async <T>(step: string, run: () => Promise<T>): Promise<T | null> => {
+      try {
+        return await run();
+      } catch (error) {
+        if (!(error instanceof RailwayRequestError)) {
+          throw error;
+        }
+        degraded.push({ step, kind: error.kind, errorCode: error.errorCode });
+        return null;
+      }
+    };
+
     const project = await this.loadProject();
     const workspaceId = this.configuration.workspaceId ?? project.workspaceId;
-    const [usage, customer] = await Promise.all([
-      this.loadUsage(days, now),
+    const customer =
       workspaceId === null
-        ? Promise.resolve(null)
-        : this.loadCustomer(workspaceId).catch((error: unknown) => {
-            // Billing-period and limit details are optional; the usage is the point.
-            if (error instanceof RailwayRequestError) {
-              return null;
-            }
-            throw error;
-          }),
-    ]);
+        ? null
+        : await optional("customer", () => this.loadCustomer(workspaceId));
+
+    const periodStart = customer?.periodStart ?? startOfDay(monthStart(utcDay(now))).toISOString();
+    const dailyUsage = await this.loadDays(days, now);
+    const periodUsage = await optional("period", () => this.loadPeriod(periodStart));
+    const estimate = await optional("estimate", () => this.loadEstimate());
 
     return {
       projectName: project.name,
       services: project.services,
-      days: usage.days,
-      periodUsage: usage.periodUsage,
-      estimate: usage.estimate,
+      days: dailyUsage,
+      periodUsage: periodUsage ?? [],
+      estimate,
       customer,
+      degraded,
     };
   }
 }

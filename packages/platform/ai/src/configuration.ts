@@ -7,6 +7,18 @@ export interface AiTokenRates {
   readonly outputUsdPerMillion: number;
 }
 
+export const AI_REASONING_EFFORTS = [
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+] as const;
+
+export type AiReasoningEffort = (typeof AI_REASONING_EFFORTS)[number];
+
 export interface AiConfiguration {
   /** Ends in the API version segment, without a trailing slash: `https://api.openai.com/v1`. */
   readonly baseUrl: string;
@@ -15,6 +27,12 @@ export interface AiConfiguration {
   readonly timeoutMilliseconds: number;
   /** Undefined means no cap. Whole millionths of a US dollar. */
   readonly monthlyBudgetMicroUsd: number | undefined;
+  /**
+   * Sent as `reasoning.effort` when set, and left out when not: a model that
+   * does not reason refuses the field, and the models that do each accept a
+   * different subset of values.
+   */
+  readonly reasoningEffort: AiReasoningEffort | undefined;
   /** Set only when the operator supplied all three prices, which then beat the built-in card. */
   readonly rateOverride: AiTokenRates | undefined;
 }
@@ -111,12 +129,20 @@ export const loadAiConfiguration = (
     );
   }
 
+  const effort = trimmedOrUndefined(environment.AI_REASONING_EFFORT)?.toLowerCase();
+  if (effort !== undefined && !(AI_REASONING_EFFORTS as readonly string[]).includes(effort)) {
+    throw new AiConfigurationError(
+      `AI_REASONING_EFFORT must be one of ${AI_REASONING_EFFORTS.join(", ")}, or left unset.`,
+    );
+  }
+
   return {
     baseUrl: parseBaseUrl(baseUrl, environment.NODE_ENV === "production"),
     apiKey,
     model,
     timeoutMilliseconds:
       readNumber(environment, "AI_REQUEST_TIMEOUT_MS", { integer: true }) ?? 90_000,
+    reasoningEffort: effort as AiReasoningEffort | undefined,
     monthlyBudgetMicroUsd: budgetUsd === undefined ? undefined : Math.round(budgetUsd * 1_000_000),
     rateOverride:
       input === undefined || cached === undefined || output === undefined

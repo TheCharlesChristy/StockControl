@@ -24,7 +24,17 @@ describe("AI configuration", () => {
       timeoutMilliseconds: 90_000,
       monthlyBudgetMicroUsd: undefined,
       rateOverride: undefined,
+      reasoningEffort: undefined,
     });
+  });
+
+  it("takes a reasoning effort only from the values the provider documents", () => {
+    expect(
+      loadAiConfiguration({ ...complete, AI_REASONING_EFFORT: " Low " })?.reasoningEffort,
+    ).toBe("low");
+    expect(() => loadAiConfiguration({ ...complete, AI_REASONING_EFFORT: "lots" })).toThrow(
+      /AI_REASONING_EFFORT must be one of/u,
+    );
   });
 
   // A half-configured installation that silently has no AI buttons is a support
