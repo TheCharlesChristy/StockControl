@@ -1,0 +1,186 @@
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  RAILWAY_GRAPHQL_URL,
+  RailwayClient,
+  RailwayRequestError,
+  type FetchFunction,
+} from "../../src/billing/railway-client";
+
+const configuration = { token: "secret-token-value", projectId: "project-1", workspaceId: null };
+
+const answer = (data: unknown, status = 200): Response =>
+  new Response(JSON.stringify({ data }), {
+    status,
+    headers: { "content-type": "application/json" },
+  });
+
+const days = ["2026-12-03", "2026-12-04"];
+const now = new Date("2026-12-04T10:00:00.000Z");
+
+function routed(handlers: {
+  readonly project?: () => Response;
+  readonly usage?: () => Response;
+  readonly estimate?: () => Response;
+  readonly customer?: () => Response;
+}): { fetch: FetchFunction; bodies: { query: string; variables: Record<string, unknown> }[] } {
+  const bodies: { query: string; variables: Record<string, unknown> }[] = [];
+  const fetch: FetchFunction = (_url, init) => {
+    const body = JSON.parse(init.body as string) as {
+      query: string;
+      variables: Record<string, unknown>;
+    };
+    bodies.push(body);
+    if (body.query.includes("ProjectServices")) {
+      return Promise.resolve(
+        handlers.project?.() ??
+          answer({
+            project: {
+              name: "Plumbing",
+              workspaceId: "ws-1",
+              services: { edges: [{ node: { id: "svc-1", name: "api" } }] },
+            },
+          }),
+      );
+    }
+    if (body.query.includes("BillingEstimate")) {
+      return Promise.resolve(
+        handlers.estimate?.() ??
+          answer({ estimatedUsage: [{ measurement: "CPU_USAGE", estimatedValue: 5000 }] }),
+      );
+    }
+    if (body.query.includes("BillingCustomer")) {
+      return Promise.resolve(
+        handlers.customer?.() ??
+          answer({
+            workspace: {
+              customer: {
+                currentUsage: 3.2,
+                billingPeriod: { start: "2026-12-01T00:00:00Z", end: "2027-01-01T00:00:00Z" },
+                usageLimit: { softLimit: 20, hardLimit: 50 },
+              },
+            },
+          }),
+      );
+    }
+    return Promise.resolve(
+      handlers.usage?.() ??
+        answer({
+          period: [{ measurement: "CPU_USAGE", value: 100, tags: { serviceId: "svc-1" } }],
+          d0: [{ measurement: "CPU_USAGE", value: 40, tags: { serviceId: "svc-1" } }],
+          d1: [{ measurement: "MEMORY_USAGE_GB", value: 60, tags: { serviceId: "svc-1" } }],
+        }),
+    );
+  };
+  return { fetch, bodies };
+}
+
+describe("reading usage from Railway", () => {
+  it("collects services, each day's usage, the period, the estimate and the customer in a few calls", async () => {
+    const { fetch, bodies } = routed({});
+    const data = await new RailwayClient(configuration, fetch).load(days, now);
+
+    expect(data.projectName).toBe("Plumbing");
+    expect(data.services).toEqual([{ id: "svc-1", name: "api" }]);
+    expect(data.days[0]?.rows[0]).toMatchObject({
+      measurement: "CPU_USAGE",
+      serviceId: "svc-1",
+      value: 40,
+    });
+    expect(data.days[1]?.rows[0]?.measurement).toBe("MEMORY_USAGE_GB");
+    expect(data.periodUsage).toHaveLength(1);
+    expect(data.estimate).toEqual([{ measurement: "CPU_USAGE", serviceId: null, value: 5000 }]);
+    expect(data.customer).toMatchObject({
+      currentUsageUsd: 3.2,
+      softLimitUsd: 20,
+      hardLimitUsd: 50,
+    });
+    // Four calls however long the window: project, usage, estimate, customer.
+    expect(bodies).toHaveLength(4);
+  });
+
+  it("sends the token only to Railway's own address, as a bearer credential", async () => {
+    const calls: { url: string; headers: unknown }[] = [];
+    const base = routed({});
+    const fetch: FetchFunction = (url, init) => {
+      calls.push({ url, headers: init.headers });
+      return base.fetch(url, init);
+    };
+    await new RailwayClient(configuration, fetch).load(days, now);
+
+    for (const call of calls) {
+      expect(call.url).toBe(RAILWAY_GRAPHQL_URL);
+      expect(call.headers).toMatchObject({ authorization: "Bearer secret-token-value" });
+    }
+  });
+
+  it("never lets the token or Railway's error text into the failure it throws", async () => {
+    // GraphQL errors can echo the query, and the request carries a credential.
+    const { fetch } = routed({
+      project: () =>
+        new Response(
+          JSON.stringify({ errors: [{ message: "Not Authorized: secret-token-value rejected" }] }),
+          { status: 200 },
+        ),
+    });
+
+    const failure = await new RailwayClient(configuration, fetch)
+      .load(days, now)
+      .catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(RailwayRequestError);
+    expect((failure as RailwayRequestError).kind).toBe("unauthorised");
+    expect(String((failure as RailwayRequestError).message)).not.toContain("secret");
+  });
+
+  it.each([
+    ["a 401", () => new Response("{}", { status: 401 }), "unauthorised"],
+    ["a 429", () => new Response("{}", { status: 429 }), "rate-limited"],
+    ["a 500 with no body", () => new Response("oops", { status: 500 }), "unreachable"],
+    ["an answer that is not JSON", () => new Response("<html>", { status: 200 }), "rejected"],
+    [
+      "GraphQL errors",
+      () => new Response(JSON.stringify({ errors: [{ message: "bad field" }] })),
+      "rejected",
+    ],
+  ])("reports %s as %s", async (_label, respond, kind) => {
+    const { fetch } = routed({ project: respond });
+
+    await expect(new RailwayClient(configuration, fetch).load(days, now)).rejects.toMatchObject({
+      kind,
+    });
+  });
+
+  it("reports an unreachable network as unreachable", async () => {
+    const fetch = vi.fn<FetchFunction>().mockRejectedValue(new TypeError("fetch failed"));
+
+    await expect(new RailwayClient(configuration, fetch).load(days, now)).rejects.toMatchObject({
+      kind: "unreachable",
+    });
+  });
+
+  it("keeps the usage when only the end-of-period estimate fails", async () => {
+    const { fetch } = routed({ estimate: () => new Response("{}", { status: 429 }) });
+    const data = await new RailwayClient(configuration, fetch).load(days, now);
+
+    expect(data.estimate).toBeNull();
+    expect(data.days).toHaveLength(2);
+  });
+
+  it("keeps the usage when billing-period details cannot be read", async () => {
+    const { fetch } = routed({ customer: () => new Response("{}", { status: 403 }) });
+    const data = await new RailwayClient(configuration, fetch).load(days, now);
+
+    expect(data.customer).toBeNull();
+    expect(data.periodUsage).toHaveLength(1);
+  });
+
+  it("stops each day's window at the present, so today is not billed for hours that have not happened", async () => {
+    const { fetch, bodies } = routed({});
+    await new RailwayClient(configuration, fetch).load(days, now);
+
+    const usageCall = bodies.find((body) => body.query.includes("BillingUsage"));
+    expect(usageCall?.variables["e1"]).toBe(now.toISOString());
+    expect(usageCall?.variables["e0"]).toBe("2026-12-04T00:00:00.000Z");
+  });
+});

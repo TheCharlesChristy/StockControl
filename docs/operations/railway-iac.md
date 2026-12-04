@@ -103,9 +103,10 @@ overwritten by the next apply.
 - **The release order** (migrate, then api, then web). Applying the file does not
   deploy anything in order; keep following the release procedure.
 
-## Variables that depend on open pull requests
+## Variables the application reads that this file does not set
 
-`RAILWAY_API_TOKEN` is read by the admin Costs page, and `VITE_COMPANY_NUMBER`,
-`VITE_REGISTERED_OFFICE`, `VITE_ICO_FEE_EXEMPT` and `VITE_HOSTING_REGION` by the
-legal pages. Until those pull requests reach an environment the variables are set
-and unused, which is harmless.
+`RAILWAY_WORKSPACE_ID` is optional for the admin Costs page (it adds the billing
+period and Railway's own total) and is not declared here. `RAILWAY_PROJECT_ID` is
+supplied by Railway. `VITE_ICO_REGISTRATION_NUMBER` is left out because the business
+is exempt from the ICO fee; declare it in `railway.ts` if that changes. See
+[the Costs page](./billing.md) for the first.

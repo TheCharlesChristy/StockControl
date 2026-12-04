@@ -15,14 +15,24 @@ import { JobsPage } from "../pages/JobsPage";
 import { RequestsPage } from "../pages/RequestsPage";
 import { ChangePasswordPage } from "../pages/ChangePasswordPage";
 import { ProfilePage } from "../pages/ProfilePage";
+import { AccessibilityPage } from "../pages/AccessibilityPage";
+import { CookiePolicyPage } from "../pages/CookiePolicyPage";
 import { PrivacyNoticePage } from "../pages/PrivacyNoticePage";
+import { SubprocessorsPage } from "../pages/SubprocessorsPage";
+import { TermsPage } from "../pages/TermsPage";
 import { SignInPage } from "../pages/SignInPage";
 import { TransactionsPage } from "../pages/TransactionsPage";
 import { McpActivityPage } from "../pages/McpActivityPage";
 import { UserDetailPage } from "../pages/UserDetailPage";
 import { UsersPage } from "../pages/UsersPage";
 import { RouteErrorBoundary } from "./ErrorBoundaries";
-import { PRIVACY_PATH } from "./paths";
+import {
+  ACCESSIBILITY_PATH,
+  COOKIES_PATH,
+  PRIVACY_PATH,
+  SUBPROCESSORS_PATH,
+  TERMS_PATH,
+} from "./paths";
 import { RouteTransitionManager } from "./RouteTransitionManager";
 
 /*
@@ -31,6 +41,11 @@ import { RouteTransitionManager } from "./RouteTransitionManager";
  */
 const LocationsPage = lazy(async () => ({
   default: (await import("../pages/LocationsPage")).LocationsPage,
+}));
+
+/* Admin-only and rarely opened, so it stays out of everyone else's first load. */
+const BillingPage = lazy(async () => ({
+  default: (await import("../pages/BillingPage")).BillingPage,
 }));
 
 /* No other screen needs the camera/barcode/upload machinery this pulls in. */
@@ -83,6 +98,10 @@ export function AppRoutes(): ReactElement {
           are inside.
         */}
         <Route path={PRIVACY_PATH} element={<PrivacyNoticePage />} />
+        <Route path={COOKIES_PATH} element={<CookiePolicyPage />} />
+        <Route path={TERMS_PATH} element={<TermsPage />} />
+        <Route path={SUBPROCESSORS_PATH} element={<SubprocessorsPage />} />
+        <Route path={ACCESSIBILITY_PATH} element={<AccessibilityPage />} />
 
         <Route element={<RequireAuthentication />}>
           <Route element={<AppShell />}>
@@ -162,6 +181,16 @@ export function AppRoutes(): ReactElement {
               element={
                 <Guarded path="/team">
                   <UserDetailPage />
+                </Guarded>
+              }
+            />
+            <Route
+              path="/billing"
+              element={
+                <Guarded path="/billing">
+                  <Suspense fallback={<LoadingPage />}>
+                    <BillingPage />
+                  </Suspense>
                 </Guarded>
               }
             />

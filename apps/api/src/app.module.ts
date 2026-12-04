@@ -43,6 +43,10 @@ import { ExpiredSessionSweeper } from "./auth/expired-session-sweeper";
 import { loadPublicAppOrigin, RequestOriginGuard } from "./auth/request-origin.guard";
 import { SessionService } from "./auth/session-service";
 import { SignInRateLimiter } from "./auth/sign-in-rate-limiter";
+import { AiUsageReader } from "./billing/ai-usage-reader";
+import { loadBillingConfiguration } from "./billing/billing-configuration";
+import { BillingController } from "./billing/billing.controller";
+import { BillingService } from "./billing/billing.service";
 import { DashboardController } from "./dashboard/dashboard.controller";
 import { DashboardService } from "./dashboard/dashboard.service";
 import { DatabaseLifecycle } from "./database/database-lifecycle";
@@ -219,6 +223,64 @@ const providers: Provider[] = [
     provide: API_TOKENS.photosService,
     useFactory: (database: Database) => new PhotosService(database),
     inject: [SYSTEM_TOKENS.database],
+  },
+  {
+    provide: API_TOKENS.billingService,
+    useFactory: (database: Database, logger: StructuredLogger) =>
+      BillingService.forConfiguration(
+        loadBillingConfiguration(),
+        new AiUsageReader(database),
+        logger,
+      ),
+    inject: [SYSTEM_TOKENS.database, SYSTEM_TOKENS.logger],
+  },
+  {
+    /*
+     * Read once at startup so a half-set AI_API_URL / AI_API_KEY / AI_MODEL stops
+     * the process here, with a message naming what is missing, instead of
+     * leaving an installation whose AI buttons silently never appear. With none
+     * of the three set there is no client and every AI route says so.
+     */
+    provide: API_TOKENS.aiGateway,
+    useFactory: (database: Database, logger: StructuredLogger) => {
+      const configuration = loadAiConfiguration();
+      return new AiGateway(
+        configuration === undefined
+          ? undefined
+          : new AiClient(configuration, createKyselyAiUsageLedger(database), {
+              log: (entry) => {
+                logger.warn(entry);
+              },
+            }),
+      );
+    },
+    inject: [SYSTEM_TOKENS.database, SYSTEM_TOKENS.logger],
+  },
+  {
+    provide: API_TOKENS.deliveryNoteService,
+    useFactory: (database: Database, gateway: AiGateway) =>
+      new DeliveryNoteService(database, gateway),
+    inject: [SYSTEM_TOKENS.database, API_TOKENS.aiGateway],
+  },
+  {
+    provide: API_TOKENS.jobPartsService,
+    useFactory: (database: Database, gateway: AiGateway) => new JobPartsService(database, gateway),
+    inject: [SYSTEM_TOKENS.database, API_TOKENS.aiGateway],
+  },
+  {
+    provide: API_TOKENS.reorderService,
+    useFactory: (database: Database, gateway: AiGateway) => new ReorderService(database, gateway),
+    inject: [SYSTEM_TOKENS.database, API_TOKENS.aiGateway],
+  },
+  {
+    provide: API_TOKENS.askStockService,
+    useFactory: (database: Database, gateway: AiGateway) => new AskStockService(database, gateway),
+    inject: [SYSTEM_TOKENS.database, API_TOKENS.aiGateway],
+  },
+  {
+    provide: API_TOKENS.itemTidyService,
+    useFactory: (database: Database, gateway: AiGateway) => new ItemTidyService(database, gateway),
+    inject: [SYSTEM_TOKENS.database, API_TOKENS.aiGateway],
   },
   {
     /*
@@ -439,6 +501,7 @@ const mcpProviders: Provider[] = mcpEnabled
     SystemController,
     AuthController,
     DashboardController,
+    BillingController,
     InventoryController,
     JobsController,
     IssuesController,

@@ -13,7 +13,7 @@ they are what they are.
 
 | Record                                         | Kept for  | Why that long                                                                                   |
 | ---------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------- |
-| Stock movements (`transactions`)               | 6 years   | Accounting records. Companies Act 2006 s.388 and HMRC's six-year rule set this, not us.         |
+| Stock movements (`transactions`)               | 6 years   | Accounting records. HMRC's six-year rule for business records sets this, not us.                |
 | User accounts (`users`)                        | See below | Held while the ledger that points at them is held.                                              |
 | Assistant activity (`mcp_*`)                   | 12 months | Long enough to investigate a disputed action. Committed to in ADR 0010.                         |
 | Assistant grant history (`oauth_grant_events`) | 12 months | Same window; it is the record of who connected what.                                            |
@@ -24,6 +24,12 @@ they are what they are.
 | Sign-in sessions (`sessions`)                  | To expiry | Swept hourly by the API once expired.                                                           |
 | Assistant sign-in attempts                     | Minutes   | Short-lived by construction; swept continuously.                                                |
 | Backups                                        | See below | Set by the platform, not by this schedule.                                                      |
+
+Why six rather than the three that Companies Act 2006 s.388 requires of a
+private company: HMRC expects most business records for six years, and a
+ledger that is kept for the longer period satisfies both. Revisit if a
+solicitor or accountant advises a shorter period; a shorter one would need the
+schema change described below.
 
 ## Two things this job deliberately does not delete
 
@@ -94,6 +100,14 @@ Before changing one:
    [privacy notice](./privacy-notice.md#how-long-it-is-kept), which tells
    people these periods. Changing the code and not the notice makes the notice
    untrue.
+
+## Server logs
+
+Request logs (the connecting IP address, path, status and timing) are kept by
+Railway, not by the application, for as long as the plan keeps them. This job
+cannot shorten that. Record the actual period in the [records of
+processing](./records-of-processing.md) and in the notice; today the notice says
+only that the hosting company keeps them for the limited time its logs last.
 
 ## Backups
 

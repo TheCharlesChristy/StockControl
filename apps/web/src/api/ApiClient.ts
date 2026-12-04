@@ -53,6 +53,7 @@ import type {
   McpActivityListResponse,
   McpActivityQuery,
   McpConnectionListResponse,
+  BillingOverviewResponse,
 } from "@stockcontrol/contracts";
 
 /**
@@ -623,6 +624,16 @@ export class ApiClient {
   ): Promise<McpActivityListResponse> {
     return this.send("GET", "/mcp-activity", {
       query,
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
+
+  public getBillingOverview(
+    refresh = false,
+    signal?: AbortSignal,
+  ): Promise<BillingOverviewResponse> {
+    return this.send("GET", "/billing", {
+      ...(refresh ? { query: { refresh: "true" } } : {}),
       ...(signal === undefined ? {} : { signal }),
     });
   }
