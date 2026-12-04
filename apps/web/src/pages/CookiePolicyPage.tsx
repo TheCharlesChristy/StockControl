@@ -1,0 +1,93 @@
+import { Link } from "@mui/material";
+import type { ReactElement } from "react";
+import { Link as RouterLink } from "react-router-dom";
+
+import { PRIVACY_PATH, SUBPROCESSORS_PATH } from "../app/paths";
+import { Body, LegalPage, Rows, Section } from "../legal/LegalPage";
+
+export const COOKIE_POLICY_REVIEWED = "4 December 2026";
+
+/**
+ * Everything StockControl stores in a browser, and why none of it needs a
+ * consent banner.
+ *
+ * The inventory below is the part that has to stay true. PECR regulation 6
+ * covers local storage as well as cookies, so a "just a UUID in local storage"
+ * is on this list too, and the guard test beside the web sources fails when
+ * something is stored that this page does not name.
+ */
+export function CookiePolicyPage(): ReactElement {
+  return (
+    <LegalPage title="Cookies and similar technologies" reviewed={COOKIE_POLICY_REVIEWED}>
+      <Body>
+        Cookies, and similar things like local storage, are small pieces of information a website
+        keeps in your browser. StockControl keeps only what it needs to work. It does not use any
+        cookie or storage for tracking, advertising or analytics.
+      </Body>
+
+      <Section title="What StockControl stores">
+        <Rows
+          rows={[
+            [
+              "Sign-in cookie (stockcontrol.session)",
+              "Set when you sign in. It holds one random value that lets the server recognise you from one page to the next, and nothing else. It cannot be read by scripts, is only sent to this site, and is deleted when you sign out or after 12 hours, whichever comes first. On a connection protected by HTTPS the browser knows it as __Host-stockcontrol.session.",
+            ],
+            [
+              "Stock capture progress (stockcontrol.capture.progress, local storage)",
+              "Only if you use assisted stock capture. It holds two random reference numbers so that a reload or a dropped connection picks up the batch you were in the middle of instead of losing it. It never holds a photograph or anything you typed. It is removed when you finish or discard the batch, and you can clear it any time by clearing this site's data in your browser.",
+            ],
+          ]}
+        />
+      </Section>
+
+      <Section title="Why there is no consent banner">
+        <Body>
+          The law on cookies in the UK (the Privacy and Electronic Communications Regulations, as
+          amended by the Data (Use and Access) Act 2025) and in the EU (the ePrivacy Directive)
+          requires your agreement before a site stores something on your device, except where the
+          storage is strictly necessary to provide something you have asked for. Staying signed in
+          after you have signed in, and resuming a capture you started, are exactly that.
+        </Body>
+        <Body>
+          Asking permission for something that is not optional would teach people that the question
+          is meaningless, so StockControl does not ask. If a future version ever stored anything
+          that is not strictly necessary, it would ask first, before storing it, and this page would
+          change.
+        </Body>
+      </Section>
+
+      <Section title="What StockControl does not do">
+        <Body>
+          No analytics, no advertising, no social media buttons, no embedded videos or maps from
+          other sites, no fonts or scripts loaded from anyone else&apos;s servers, and no tracking
+          of you across other sites. Your browser talks only to this site. The single exception is
+          that photographs you upload go straight to the secure storage service described under{" "}
+          <Link component={RouterLink} to={SUBPROCESSORS_PATH}>
+            who else handles your information
+          </Link>
+          , which can see your device&apos;s address while they upload.
+        </Body>
+        <Body>
+          Your browser may ask whether this site can use your camera, to scan a barcode or take a
+          photograph. That is a permission you control in the browser, not a cookie, and nothing is
+          recorded from the camera unless you take a photograph.
+        </Body>
+      </Section>
+
+      <Section title="Your choices">
+        <Body>
+          You can delete or block cookies in your browser settings. Because the sign-in cookie is
+          what keeps you signed in, blocking it means you will not be able to sign in. Signing out
+          removes it at once.
+        </Body>
+        <Body>
+          More about what is recorded about you, and your rights, is in the{" "}
+          <Link component={RouterLink} to={PRIVACY_PATH}>
+            privacy notice
+          </Link>
+          .
+        </Body>
+      </Section>
+    </LegalPage>
+  );
+}

@@ -1,4 +1,11 @@
-import { fireEvent, render, screen, waitFor, type RenderResult } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+  type RenderResult,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
@@ -382,5 +389,46 @@ describe("the privacy notice", () => {
       expect(document.title).toBe("Privacy notice · StockControl");
       expect(screen.getByRole("main")).toHaveFocus();
     });
+  });
+});
+
+/*
+ * Every legal page is read before somebody is inside, so each sits outside the
+ * authentication guard — like the privacy notice, an easy thing to undo by
+ * accident when routes are reshuffled.
+ */
+describe("the other legal pages", () => {
+  it.each([
+    { path: "/cookies", heading: "Cookies and similar technologies", title: "Cookie policy" },
+    { path: "/terms", heading: "Terms of use", title: "Terms of use" },
+    {
+      path: "/subprocessors",
+      heading: "Who else handles your information",
+      title: "Sub-processors",
+    },
+    { path: "/accessibility", heading: "Accessibility", title: "Accessibility" },
+  ])("$path can be read without signing in", async ({ path, heading, title }) => {
+    renderRoute(path);
+
+    expect(await screen.findByRole("heading", { name: heading, level: 1 })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Username")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(document.title).toBe(`${title} \u00b7 StockControl`);
+    });
+  });
+
+  it("are all linked from the sign-in screen", async () => {
+    renderRoute("/sign-in");
+
+    const legal = await screen.findByRole("navigation", { name: "Legal" });
+    for (const name of [
+      "How your information is used",
+      "Cookies",
+      "Terms of use",
+      "Who else handles your information",
+      "Accessibility",
+    ]) {
+      expect(within(legal).getByRole("link", { name })).toBeInTheDocument();
+    }
   });
 });

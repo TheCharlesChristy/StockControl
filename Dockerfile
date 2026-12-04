@@ -23,7 +23,7 @@ ARG RUNTIME_TARGET=web
 FROM ${NODE_IMAGE} AS build
 
 ARG PNPM_VERSION
-# Read by apps/web/src/pages/PrivacyNoticePage.tsx via import.meta.env at
+# Read by apps/web/src/legal/installation.ts (the legal pages) via import.meta.env at
 # build time — Vite has no way to read them later, so setting these as
 # Railway service variables on `web` only takes effect on the next build.
 # Undeclared here, Railway's auto-forwarded build args for them would have
@@ -32,6 +32,10 @@ ARG PNPM_VERSION
 # docs/operations/railway-deployment.md.
 ARG VITE_DATA_CONTROLLER_NAME
 ARG VITE_PRIVACY_CONTACT
+ARG VITE_COMPANY_NUMBER
+ARG VITE_REGISTERED_OFFICE
+ARG VITE_ICO_REGISTRATION_NUMBER
+ARG VITE_HOSTING_REGION
 ENV PNPM_HOME=/pnpm
 ENV PATH="${PNPM_HOME}:${PATH}"
 

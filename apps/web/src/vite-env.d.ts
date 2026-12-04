@@ -10,6 +10,14 @@ interface ImportMetaEnv {
   readonly VITE_DATA_CONTROLLER_NAME?: string;
   /** Where a person sends a question or a request about their information. */
   readonly VITE_PRIVACY_CONTACT?: string;
+  /** Companies House number of the controller, shown on the terms and notices. */
+  readonly VITE_COMPANY_NUMBER?: string;
+  /** Registered office of the controller, as it appears at Companies House. */
+  readonly VITE_REGISTERED_OFFICE?: string;
+  /** Where the database and uploaded photographs are hosted, e.g. "Netherlands (europe-west4)". */
+  readonly VITE_HOSTING_REGION?: string;
+  /** The controller's data protection fee registration number with the ICO. */
+  readonly VITE_ICO_REGISTRATION_NUMBER?: string;
 }
 
 interface ImportMeta {

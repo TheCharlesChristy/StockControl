@@ -7,7 +7,8 @@ systematic monitoring. Recording every stock movement against the person who
 made it is both.
 
 Rows marked _installation_ have to be filled in per deployment. The rest are
-true of the software wherever it runs.
+true of the software wherever it runs. Last reviewed 4 December 2026; see the
+[compliance audit](./compliance-audit.md) for what changed and what is open.
 
 ## Controller
 
@@ -58,14 +59,14 @@ and edits to location maps. Same basis, same reasoning, shorter retention.
 
 ### 3. Assisted stock capture — _only where `STOCK_CAPTURE_ENABLED=true`_
 
-|            |                                                                                                                                                                                                                                                                |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Why**    | To identify stock from a photograph instead of typing it in                                                                                                                                                                                                    |
-| **People** | Whoever takes the photograph, and anybody incidentally in shot                                                                                                                                                                                                 |
-| **Data**   | Photographs of a stockroom, derived similarity vectors, what the recogniser proposed, and whether the person accepted it                                                                                                                                       |
-| **Basis**  | Article 6(1)(f) — legitimate interests in an accurate, quickly captured inventory                                                                                                                                                                              |
-| **Kept**   | Photographs ≤ 30 days; session records 90 days                                                                                                                                                                                                                 |
-| **Note**   | A photograph taken in a working stockroom can catch a colleague in the background. It is not taken for that, is not searched for people, and is deleted quickly — which is why the retention job treats these rows as evidence rather than as business records |
+|            |                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Why**    | To identify stock from a photograph instead of typing it in                                                                                                                                                                                                                                                                                                                                                               |
+| **People** | Whoever takes the photograph, and anybody incidentally in shot                                                                                                                                                                                                                                                                                                                                                            |
+| **Data**   | Photographs of a stockroom, derived similarity vectors, what the recogniser proposed, and whether the person accepted it                                                                                                                                                                                                                                                                                                  |
+| **Basis**  | Article 6(1)(f) — legitimate interests in an accurate, quickly captured inventory                                                                                                                                                                                                                                                                                                                                         |
+| **Kept**   | Photographs ≤ 30 days; session records 90 days                                                                                                                                                                                                                                                                                                                                                                            |
+| **Note**   | Where recognition is done by an external AI provider rather than the installation's own services, the photograph leaves the installation: see activity 4a. A photograph taken in a working stockroom can catch a colleague in the background. It is not taken for that, is not searched for people, and is deleted quickly — which is why the retention job treats these rows as evidence rather than as business records |
 
 ### 4. The ChatGPT assistant — _only where `MCP_ENABLED=true`_
 
@@ -78,6 +79,19 @@ and edits to location maps. Same basis, same reasoning, shorter retention.
 | **Kept**        | 12 months                                                                                                        |
 | **Shared with** | OpenAI — see below                                                                                               |
 
+### 4a. AI features — _only where an AI provider is configured_
+
+|                 |                                                                                                                                                                                                                      |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Why**         | To help a person recognise stock, read a delivery note or draft a description, on request                                                                                                                            |
+| **People**      | The member of staff who presses the button, and anybody incidentally in a photograph                                                                                                                                 |
+| **Data sent**   | Photographs of stock, item names and part descriptions, delivery note images, job descriptions and stock quantities, depending on the feature. No usernames or email addresses                                       |
+| **Data kept**   | A usage record: who, when, which feature, which model, tokens and estimated cost. Never the prompt, image or response                                                                                                |
+| **Basis**       | Article 6(1)(f) — legitimate interests in faster, more accurate stock capture and in controlling AI spend                                                                                                            |
+| **Kept**        | Usage record 12 months. At the provider: up to 30 days for abuse monitoring by default, or none under zero data retention                                                                                            |
+| **Shared with** | The AI provider — see [processors](#processors) and [AI features](./ai-features.md)                                                                                                                                  |
+| **Note**        | Every call is started by a button press. Photographs can show colleagues, customers or vehicles by accident; they are minimised and stripped of metadata before sending, and staff are told not to photograph people |
+
 ### 5. Issue reports
 
 |           |                                                                                                                                                                             |
@@ -86,6 +100,16 @@ and edits to location maps. Same basis, same reasoning, shorter retention.
 | **Data**  | What the reporter writes, the page, and a digest standing in for their identity                                                                                             |
 | **Basis** | Article 6(1)(f) — legitimate interests in fixing the software                                                                                                               |
 | **Note**  | Published to a world-readable tracker. The reporter's name and role are not sent. The dialog says so before they write anything, and asks them to keep customer details out |
+
+### 6. Server logs
+
+|                 |                                                                                                                                                            |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Why**         | Security, and finding and fixing faults                                                                                                                    |
+| **Data**        | The IP address of the connecting device, the path requested, status and timing. Error logs carry the error's name, never its message                       |
+| **Basis**       | Article 6(1)(f) — legitimate interests in securing the service                                                                                             |
+| **Kept**        | For as long as Railway keeps platform logs on this plan — _installation_, confirm and record here. The API does not write them to the application database |
+| **Shared with** | Railway, as the hosting processor                                                                                                                          |
 
 ## Categories of personal data
 
@@ -97,17 +121,22 @@ assessment has to be redone — free-text fields are where this goes wrong.
 Note that `jobs.customer` frequently holds the name and implied address of a
 domestic customer, which is personal data about somebody who is not a member of
 staff. It is held under Article 6(1)(b) as part of performing that customer's
-job, and it falls under the same six-year accounting retention.
+job, and it falls under the same six-year accounting retention. The business owes
+those customers a notice too — see the
+[customer notice template](./customer-privacy-notice-template.md).
 
 ## Processors
 
-| Processor          | What they do                                               | Where                               | Contract                                  |
-| ------------------ | ---------------------------------------------------------- | ----------------------------------- | ----------------------------------------- |
-| Railway            | Hosts the application, the database and the object storage | _installation_ — confirm the region | Railway's DPA                             |
-| GitHub (Microsoft) | Receives issue reports; hosts the source                   | US                                  | GitHub's DPA                              |
-| OpenAI             | Receives assistant requests, where the integration is on   | US                                  | OpenAI's DPA and the customer's own terms |
+| Processor          | What they do                                                                                         | Where                                                 | Contract                                             |
+| ------------------ | ---------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | ---------------------------------------------------- |
+| Railway            | Hosts the application, the database and the object storage                                           | _installation_ — confirm the region                   | Railway's DPA                                        |
+| Tigris Data        | Provides the object storage behind Railway's Buckets; the browser uploads photographs to it directly | US company; data location follows the Railway Bucket  | Sub-processor of Railway — confirm on Railway's list |
+| GitHub (Microsoft) | Receives issue reports; hosts the source                                                             | US                                                    | GitHub's DPA                                         |
+| OpenAI             | Receives assistant requests and AI feature requests, where either is on                              | US; European residency available for new API projects | OpenAI's DPA and the customer's own terms            |
 
-Nobody else. There is no analytics provider, no error-reporting service, no
+Also to confirm, as the Railway audit leaves it open: who handles DNS and TLS
+for the installation's domain. If a proxy or CDN sits in front of it, add it
+here. Nobody else is known. There is no analytics provider, no error-reporting service, no
 advertising network, no CDN, and no third-party font host — the fonts are
 served by the application itself, which is enforced by the Content Security
 Policy rather than by remembering.
@@ -122,6 +151,10 @@ is certified under it.
 
 Two practical points that matter more than the paperwork:
 
+- **Check for strays.** The Railway audit of 4 December 2026 found an unattached
+  5 GB volume in `sfo` that is probably a former database. If it holds personal
+  data it is a US-region copy this register does not describe. Verify and delete
+  it.
 - **Pick the region deliberately.** Railway offers EU regions. An installation
   serving UK or EU staff should use one, which turns the largest transfer into
   no transfer at all. Record the chosen region here.
