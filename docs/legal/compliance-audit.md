@@ -106,7 +106,8 @@ The controller is **Christy Plumbing & Heating Limited**, company number
 and the company's website footer. A second company, Christy Plumbing & Heating
 Services Ltd (14467288), shares that office; Charles has confirmed the first is
 the controller. Suggested settings, still to be set by whoever owns the Railway
-`web` service:
+`web` service (the privacy contact and ICO exemption are confirmed by Charles
+and should be confirmed by Christy Plumbing):
 
 | Setting                     | Value                                            |
 | --------------------------- | ------------------------------------------------ |
@@ -114,7 +115,7 @@ the controller. Suggested settings, still to be set by whoever owns the Railway
 | `VITE_COMPANY_NUMBER`       | `07172135`                                       |
 | `VITE_REGISTERED_OFFICE`    | `40 Kimbolton Road, Bedford, MK40 2NR`           |
 | `VITE_HOSTING_REGION`       | `Netherlands (europe-west4)`                     |
-| `VITE_PRIVACY_CONTACT`      | Still to come from the customer                  |
+| `VITE_PRIVACY_CONTACT`      | `info@christyplumbing.co.uk`                     |
 | `VITE_ICO_FEE_EXEMPT`       | `true` — the customer has confirmed it is exempt |
 
 **ICO registration — exempt (confirmed).** Charles reports that Christy Plumbing is exempt from the fee. Set `VITE_ICO_FEE_EXEMPT=true` and leave the number blank, and the pages say "Exempt from the data protection fee". The decision belongs in the business's own records, with the date and who made it, and has to be re-checked if its processing changes: the exemption covers staff administration, advertising and marketing its own business, and accounts and records, and a feature outside those would end it. Notes on how to check, for the record:
@@ -141,8 +142,11 @@ processing, rather than leaving the question open.
 - [ ] That the controller named above is the right entity.
 - [ ] Companies House number (`VITE_COMPANY_NUMBER`).
 - [ ] Registered office (`VITE_REGISTERED_OFFICE`).
-- [ ] Privacy contact — an email address is best, because the profile page can
-      then write the request for the person (`VITE_PRIVACY_CONTACT`).
+- [x] Privacy contact: the general address `info@christyplumbing.co.uk`, an
+      email address so the profile page can write the request for the person
+      (`VITE_PRIVACY_CONTACT`). Charles confirmed it is acceptable; Christy
+      Plumbing should confirm the inbox is read daily and that whoever reads it
+      knows a request or complaint there starts the one-month and 30-day clocks.
 - [x] ICO fee: exempt, confirmed. Record when and by whom, in the business's own
       files.
 - [ ] Hosting region in words (`VITE_HOSTING_REGION`) — the Railway audit says
