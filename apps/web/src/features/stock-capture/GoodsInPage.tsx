@@ -43,9 +43,11 @@ import {
   clearQuantity,
   loadQuantity,
   loadReceivingStore,
+  loadUseAi,
   pruneQuantities,
   saveQuantity,
   saveReceivingStore,
+  saveUseAi,
 } from "./capture-storage";
 import {
   goodsReducer,
@@ -130,6 +132,8 @@ export function GoodsInPage({
   const [chosenStore, setChosenStore] = useState<string | null>(null);
   const storeId = useMemo(() => chosenStore ?? loadReceivingStore(owner), [chosenStore, owner]);
   const [openingCount, setOpeningCount] = useState(false);
+  const [chosenUseAi, setChosenUseAi] = useState<boolean | undefined>(undefined);
+  const useAi = useMemo(() => chosenUseAi ?? loadUseAi(owner), [chosenUseAi, owner]);
   const [scanning, setScanning] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [connectionLost, setConnectionLost] = useState(false);
@@ -617,6 +621,11 @@ export function GoodsInPage({
 
   // ---- Rendering ------------------------------------------------------------------
 
+  const changeUseAi = (value: boolean): void => {
+    setChosenUseAi(value);
+    saveUseAi(owner, value);
+  };
+
   const changeStore = (id: string): void => {
     setChosenStore(id);
     saveReceivingStore(owner, id);
@@ -636,9 +645,11 @@ export function GoodsInPage({
     return `Pressing this sends ${what} to ${where} and uses AI credit. Each photo is read once. Barcodes the catalogue knows are free and are not sent.`;
   })();
 
-  const heldWithoutAi = aiOff || aiLimit;
+  const heldWithoutAi = aiOff || aiLimit || !useAi;
   const showFooter =
-    summary.toIdentify.length > 0 || summary.ready.length > 0 || summary.awaitingYes.length > 1;
+    (useAi && summary.toIdentify.length > 0) ||
+    summary.ready.length > 0 ||
+    summary.awaitingYes.length > 1;
 
   return (
     <Box sx={{ pb: 4 }}>
@@ -696,6 +707,22 @@ export function GoodsInPage({
                   ))}
                 </Select>
               </FormControl>
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={useAi}
+                    disabled={aiOff}
+                    onChange={(event) => changeUseAi(event.target.checked)}
+                  />
+                }
+                label="Use AI to read photos"
+              />
+              {!useAi && !aiOff && (
+                <Typography variant="body2" color="text.secondary">
+                  Photos stay on this device and are never sent. Type what each one is. This is
+                  remembered on this browser.
+                </Typography>
+              )}
               <FormControlLabel
                 control={
                   <Switch
@@ -781,6 +808,9 @@ export function GoodsInPage({
                     onAttachPhotos={(files) => void attachPhotos(line, files)}
                     onReadAgain={() => readAgain(line)}
                     onRetry={() => retryLine(line)}
+                    onTypeInstead={(selection) =>
+                      dispatch({ type: "TypedInstead", id: line.id, selection })
+                    }
                     retryDisabled={sending || adding}
                     onUseExisting={() => {
                       if (line.duplicateOf !== null) {
@@ -832,7 +862,7 @@ export function GoodsInPage({
           }}
         >
           <Stack spacing={1.25}>
-            {summary.toIdentify.length > 0 && (
+            {useAi && summary.toIdentify.length > 0 && (
               <Box>
                 <Button
                   fullWidth

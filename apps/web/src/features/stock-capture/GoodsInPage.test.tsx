@@ -709,6 +709,67 @@ describe("Goods in", () => {
     });
   });
 
+  describe("typing instead of using AI", () => {
+    it("lets a photographed item be typed and added without its photo ever being sent", async () => {
+      const user = userEvent.setup();
+      const { api, calls } = createServer();
+      renderPage(api);
+
+      await choosePhotos(user, "tee");
+      await user.click(await screen.findByText("Type it myself"));
+      await user.type(screen.getByLabelText("Name"), "Brass tee");
+      await user.click(await screen.findByRole("button", { name: /^add 1 item to van 2$/iu }));
+
+      await screen.findByText(/of Brass tee added to Van 2/iu);
+      // Only a photo-less session carries it: no uploads, so no AI reading.
+      expect(calls.some(({ path }) => path.endsWith("/uploads"))).toBe(false);
+      expect(
+        calls
+          .filter(({ path }) => path === "/stock-capture/sessions")
+          .map(({ body }) => body.manual),
+      ).toEqual([true]);
+      expect(screen.queryByRole("button", { name: /with AI/u })).not.toBeInTheDocument();
+    });
+
+    it("can be switched off for the person, which hides Identify and is remembered", async () => {
+      const user = userEvent.setup();
+      const { api } = createServer();
+      renderPage(api);
+
+      await choosePhotos(user, "tee");
+      expect(await screen.findByRole("button", { name: "Identify 1 with AI" })).toBeEnabled();
+
+      await user.click(screen.getByRole("switch", { name: "Use AI to read photos" }));
+
+      expect(screen.queryByRole("button", { name: /with AI/u })).not.toBeInTheDocument();
+      expect(screen.getByText(/never sent/iu)).toBeInTheDocument();
+      expect(screen.getByText(/Type what it is\./u)).toBeInTheDocument();
+      expect(
+        JSON.parse(window.localStorage.getItem("stockcontrol.capture.progress") ?? "{}"),
+      ).toMatchObject({
+        aiOff: { "user-office": true },
+      });
+
+      await user.click(screen.getByRole("switch", { name: "Use AI to read photos" }));
+      expect(await screen.findByRole("button", { name: "Identify 1 with AI" })).toBeEnabled();
+    });
+
+    it("starts switched off for a person who switched it off before", async () => {
+      window.localStorage.setItem(
+        "stockcontrol.capture.progress",
+        JSON.stringify({ aiOff: { "user-office": true } }),
+      );
+      const user = userEvent.setup();
+      renderPage(createServer().api);
+
+      await choosePhotos(user, "tee");
+
+      expect(await screen.findByText("Type it myself")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /with AI/u })).not.toBeInTheDocument();
+      expect(screen.getByRole("switch", { name: "Use AI to read photos" })).not.toBeChecked();
+    });
+  });
+
   describe("adding", () => {
     it("asks which store before anything is added, where there is more than one", async () => {
       const user = userEvent.setup();
