@@ -18,7 +18,7 @@ import { Link as RouterLink } from "react-router-dom";
  * quotes) can inject markup or a link, and there is no dependency to keep
  * patched. Anything it does not recognise is shown as plain text.
  *
- * The one link it understands is to the review queue, and only to that exact
+ * The one link it understands is to the Goods in page, and only to that exact
  * path, as an in-app navigation. A general link syntax would let words the
  * model copied out of a photographed note or an item name send somebody
  * anywhere; an allow-list of one page cannot.

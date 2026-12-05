@@ -1,44 +1,55 @@
-import type { ReceiptDraft, SavedReceipt } from "./capture-reducer";
-
 const STORAGE_KEY = "stockcontrol.capture.progress";
 
-export interface CaptureProgress {
-  readonly batchId: string;
-  readonly sessionId: string | null;
-}
-
-interface StoredReceipt extends SavedReceipt {
-  readonly expiresAt: string;
-}
-
+/*
+ * The only things Goods in keeps in this browser: which store you were
+ * receiving into, and the quantity typed against an item that is still being
+ * read, so a reload does not lose the number. Both are references and words
+ * the person typed. Photographs and upload credentials never come near here.
+ *
+ * Earlier versions also kept batch ids and half-filled receipts under this key.
+ * Writing back only the fields below is what clears them.
+ */
 interface CaptureStorage {
-  readonly openingCounts?:
-    Readonly<Record<string, ReceiptDraft & { readonly expiresAt: string }>> | undefined;
-  readonly shelves?:
-    Readonly<Record<string, { readonly batchId: string; readonly locationId: string }>> | undefined;
-  readonly progress?: CaptureProgress | undefined;
-  readonly receipts?: Readonly<Record<string, StoredReceipt>> | undefined;
-  readonly stores?:
-    Readonly<Record<string, { readonly batchId: string; readonly locationId: string }>> | undefined;
+  readonly stores?: Readonly<Record<string, string>> | undefined;
+  readonly quantities?:
+    Readonly<Record<string, { readonly quantity: string; readonly expiresAt: string }>> | undefined;
 }
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  value !== null && typeof value === "object";
 
 function read(storage: Storage): CaptureStorage {
   try {
     const raw = storage.getItem(STORAGE_KEY);
     if (raw === null) return {};
     const value: unknown = JSON.parse(raw);
-    if (value === null || typeof value !== "object") return {};
-    const data = value as CaptureStorage & Partial<CaptureProgress>;
-    // Older clients wrote only the batch and session at the top level.
-    if (typeof data.batchId === "string") {
-      return {
-        progress: {
-          batchId: data.batchId,
-          sessionId: typeof data.sessionId === "string" ? data.sessionId : null,
-        },
-      };
+    if (!isRecord(value)) return {};
+
+    const stores: Record<string, string> = {};
+    if (isRecord(value["stores"])) {
+      for (const [owner, entry] of Object.entries(value["stores"])) {
+        // The previous shape was { batchId, locationId }.
+        if (typeof entry === "string") stores[owner] = entry;
+        else if (isRecord(entry) && typeof entry["locationId"] === "string") {
+          stores[owner] = entry["locationId"];
+        }
+      }
     }
-    return data;
+
+    const quantities: Record<string, { quantity: string; expiresAt: string }> = {};
+    if (isRecord(value["quantities"])) {
+      for (const [key, entry] of Object.entries(value["quantities"])) {
+        if (
+          isRecord(entry) &&
+          typeof entry["quantity"] === "string" &&
+          typeof entry["expiresAt"] === "string"
+        ) {
+          quantities[key] = { quantity: entry["quantity"], expiresAt: entry["expiresAt"] };
+        }
+      }
+    }
+
+    return { stores, quantities };
   } catch {
     return {};
   }
@@ -47,128 +58,86 @@ function read(storage: Storage): CaptureStorage {
 function write(data: CaptureStorage, storage: Storage): void {
   try {
     if (
-      data.progress === undefined &&
-      Object.keys(data.receipts ?? {}).length === 0 &&
       Object.keys(data.stores ?? {}).length === 0 &&
-      Object.keys(data.openingCounts ?? {}).length === 0 &&
-      Object.keys(data.shelves ?? {}).length === 0
+      Object.keys(data.quantities ?? {}).length === 0
     ) {
       storage.removeItem(STORAGE_KEY);
     } else {
       storage.setItem(STORAGE_KEY, JSON.stringify(data));
     }
   } catch {
-    // An open receipt can still be completed if the browser declines storage.
+    // The list works without it; a reload just forgets the store and the numbers.
   }
 }
 
-export const loadCaptureProgress = (
-  storage: Storage = window.localStorage,
-): CaptureProgress | null => read(storage).progress ?? null;
-
-export const saveCaptureProgress = (
-  progress: CaptureProgress,
-  storage: Storage = window.localStorage,
-): void => write({ ...read(storage), progress }, storage);
-
-export const clearCaptureProgress = (storage: Storage = window.localStorage): void =>
-  write({ ...read(storage), progress: undefined }, storage);
-
-// Store only editable fields. Photo bytes and upload grants stay out of browser storage.
-const receiptKey = (owner: string, id: string): string => `${owner}:${id}`;
-
-export function loadReceipt(owner: string, id: string): SavedReceipt | undefined {
-  const entry = read(window.localStorage).receipts?.[receiptKey(owner, id)];
-  if (entry === undefined || !(Date.parse(entry.expiresAt) > Date.now())) return undefined;
-  const { selection, draft } = entry;
-  return { selection, draft };
+export function loadReceivingStore(owner: string, storage: Storage = window.localStorage): string {
+  return read(storage).stores?.[owner] ?? "";
 }
 
-export function saveReceipt(
+export function saveReceivingStore(
   owner: string,
-  id: string,
-  expiresAt: string,
-  receipt: SavedReceipt,
+  locationId: string,
+  storage: Storage = window.localStorage,
 ): void {
-  const storage = window.localStorage;
-  const data = read(storage);
-  write(
-    { ...data, receipts: { ...data.receipts, [receiptKey(owner, id)]: { ...receipt, expiresAt } } },
-    storage,
-  );
+  write({ ...read(storage), stores: { ...read(storage).stores, [owner]: locationId } }, storage);
 }
 
-export function clearReceipt(owner: string, id: string, keepOpeningCount = false): void {
-  const storage = window.localStorage;
-  const data = read(storage);
-  const receipts = { ...data.receipts };
-  delete receipts[receiptKey(owner, id)];
-  const openingCounts = { ...data.openingCounts };
-  if (!keepOpeningCount) delete openingCounts[receiptKey(owner, id)];
-  write({ ...data, receipts, openingCounts }, storage);
+const quantityKey = (owner: string, sessionId: string): string => `${owner}:${sessionId}`;
+
+export function loadQuantity(
+  owner: string,
+  sessionId: string,
+  storage: Storage = window.localStorage,
+): string | undefined {
+  const entry = read(storage).quantities?.[quantityKey(owner, sessionId)];
+  return entry !== undefined && Date.parse(entry.expiresAt) > Date.now()
+    ? entry.quantity
+    : undefined;
 }
 
-export function pruneReceipts(): void {
-  const storage = window.localStorage;
-  const data = read(storage);
-  const receipts = Object.fromEntries(
-    Object.entries(data.receipts ?? {}).filter(
-      ([, entry]) => Date.parse(entry.expiresAt) > Date.now(),
-    ),
-  );
-  const openingCounts = Object.fromEntries(
-    Object.entries(data.openingCounts ?? {}).filter(
-      ([, entry]) => Date.parse(entry.expiresAt) > Date.now(),
-    ),
-  );
-  write({ ...data, receipts, openingCounts }, storage);
-}
-
-export function receiptStore(owner: string, batchId: string, fallback: string): string {
-  const entry = read(window.localStorage).stores?.[owner];
-  return entry?.batchId === batchId ? entry.locationId : fallback;
-}
-
-export function rememberReceiptStore(owner: string, batchId: string, locationId: string): void {
-  const storage = window.localStorage;
-  const data = read(storage);
-  write({ ...data, stores: { ...data.stores, [owner]: { batchId, locationId } } }, storage);
-}
-
-export function loadOpeningCount(owner: string, sessionId: string): ReceiptDraft | undefined {
-  const entry = read(window.localStorage).openingCounts?.[receiptKey(owner, sessionId)];
-  if (entry === undefined || !(Date.parse(entry.expiresAt) > Date.now())) return undefined;
-  const { quantity, locationId, acknowledgedDuplicatePartNumber } = entry;
-  return { openingCount: true, quantity, locationId, acknowledgedDuplicatePartNumber };
-}
-
-export function saveOpeningCount(
+export function saveQuantity(
   owner: string,
   sessionId: string,
   expiresAt: string,
-  draft: ReceiptDraft,
+  quantity: string,
+  storage: Storage = window.localStorage,
 ): void {
-  const storage = window.localStorage;
   const data = read(storage);
   write(
     {
       ...data,
-      openingCounts: {
-        ...data.openingCounts,
-        [receiptKey(owner, sessionId)]: { ...draft, expiresAt },
+      quantities: {
+        ...data.quantities,
+        [quantityKey(owner, sessionId)]: { quantity, expiresAt },
       },
     },
     storage,
   );
 }
 
-export function loadShelf(owner: string, batchId: string): string {
-  const entry = read(window.localStorage).shelves?.[owner];
-  return entry?.batchId === batchId ? entry.locationId : "";
+export function clearQuantity(
+  owner: string,
+  sessionId: string,
+  storage: Storage = window.localStorage,
+): void {
+  const data = read(storage);
+  const quantities = { ...data.quantities };
+  delete quantities[quantityKey(owner, sessionId)];
+  write({ ...data, quantities }, storage);
 }
 
-export function saveShelf(owner: string, batchId: string, locationId: string): void {
-  const storage = window.localStorage;
+/** Drops numbers for sessions that have expired, which nothing else would. */
+export function pruneQuantities(storage: Storage = window.localStorage): void {
   const data = read(storage);
-  write({ ...data, shelves: { ...data.shelves, [owner]: { batchId, locationId } } }, storage);
+  write(
+    {
+      ...data,
+      quantities: Object.fromEntries(
+        Object.entries(data.quantities ?? {}).filter(
+          ([, entry]) => Date.parse(entry.expiresAt) > Date.now(),
+        ),
+      ),
+    },
+    storage,
+  );
 }

@@ -53,8 +53,8 @@ const BillingPage = lazy(async () => ({
 }));
 
 /* No other screen needs the camera/barcode/upload machinery this pulls in. */
-const StockCapturePage = lazy(async () => ({
-  default: (await import("../features/stock-capture/StockCapturePage")).StockCapturePage,
+const GoodsInPage = lazy(async () => ({
+  default: (await import("../features/stock-capture/GoodsInPage")).GoodsInPage,
 }));
 
 interface GuardedProps {
@@ -134,7 +134,7 @@ export function AppRoutes(): ReactElement {
               element={
                 <Guarded path="/stock-capture">
                   <Suspense fallback={<LoadingPage />}>
-                    <StockCapturePage />
+                    <GoodsInPage />
                   </Suspense>
                 </Guarded>
               }

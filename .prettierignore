@@ -13,3 +13,7 @@ services/recognition-core/.pytest_cache
 services/recognition-core/.ruff_cache
 services/recognition-core/**/__pycache__
 
+
+# Written by the Railway CLI on every config-as-code migration, in its own
+# formatting; reformatting it here would be undone the next time it runs.
+.railway/.cac-migration.json

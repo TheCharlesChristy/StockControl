@@ -163,7 +163,6 @@ describe("the assistant page", () => {
       await userEvent.click(await screen.findByRole("button", { name: "Start photo receipt" }));
       const handoff = takeCaptureHandoff();
       expect(handoff).toMatchObject({
-        identify: false,
         conversationId: "photo-chat",
         name: "Copper coupling",
         partNumber: "CC22",

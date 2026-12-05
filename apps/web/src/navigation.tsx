@@ -61,8 +61,8 @@ export const navigationItems: readonly NavigationItem[] = [
   },
   {
     path: "/stock-capture",
-    label: "Intake",
-    description: "Add photos, review matches and confirm incoming stock.",
+    label: "Goods in",
+    description: "Photograph or scan what has arrived and add it to stock in one go.",
     roles: ["Office", "Admin"],
     icon: PlaylistAddCheckCircleRounded,
     requiresFeature: "stockCapture",

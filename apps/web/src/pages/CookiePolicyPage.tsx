@@ -43,7 +43,7 @@ export function CookiePolicyPage(): ReactElement {
             ],
             [
               "Stock capture progress (stockcontrol.capture.progress, local storage)",
-              "Only if you use assisted stock capture. It holds batch and item references, your chosen receiving location and any editable receipt fields you have started, so you can finish on the same browser. It never holds photographs or upload credentials. Receipt drafts are discarded on confirmation, removal or expiry. You can clear this information any time by clearing this site's data in your browser.",
+              "Only if you use assisted stock capture. It holds your chosen receiving store and any quantities you have typed on the Goods in list, so you can finish on the same browser. It never holds photographs or upload credentials. Quantities are discarded when the item is added, removed or expires. You can clear this information any time by clearing this site's data in your browser.",
             ],
           ]}
         />
