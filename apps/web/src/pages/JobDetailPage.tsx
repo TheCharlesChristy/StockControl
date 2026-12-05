@@ -37,6 +37,7 @@ import {
   LoadingRows,
   PageHeader,
   StatTile,
+  StatTileGrid,
   transactionKindLabels,
 } from "../components/DataStates";
 import { ReserveDialog } from "../components/ReserveDialog";
@@ -469,11 +470,7 @@ export function JobDetailPage(): ReactElement {
               </Alert>
             )}
 
-            <Stack
-              direction={{ xs: "column", sm: "row" }}
-              spacing={2}
-              data-help-target="job-summary"
-            >
+            <StatTileGrid helpTarget="job-summary">
               <StatTile
                 label="Status"
                 value={data.status}
@@ -482,7 +479,7 @@ export function JobDetailPage(): ReactElement {
               />
               <StatTile label="Open commitments" value={String(openReservations.length)} />
               <StatTile label="Items at site" value={String(data.jobSiteStock.length)} />
-            </Stack>
+            </StatTileGrid>
 
             <AssigneesPanel job={data} canManage={canManageJobs} onChanged={job.reload} />
 

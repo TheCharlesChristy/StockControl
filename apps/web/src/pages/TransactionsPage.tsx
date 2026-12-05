@@ -2,6 +2,7 @@ import FileDownloadRounded from "@mui/icons-material/FileDownloadRounded";
 import ClearRounded from "@mui/icons-material/ClearRounded";
 import KeyboardArrowDownRounded from "@mui/icons-material/KeyboardArrowDownRounded";
 import KeyboardArrowRightRounded from "@mui/icons-material/KeyboardArrowRightRounded";
+import TuneRounded from "@mui/icons-material/TuneRounded";
 import {
   Box,
   ButtonBase,
@@ -203,6 +204,8 @@ export function TransactionsPage(): ReactElement {
   const from = normaliseDateQuery(searchParams.get("from"));
   const to = normaliseDateQuery(searchParams.get("to"));
   const page = Math.max(1, Number(searchParams.get("page") ?? 1) || 1);
+  const phone = usePhone();
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   const setFilter = (key: string, value: string): void => {
     setSearchParams(
@@ -255,6 +258,25 @@ export function TransactionsPage(): ReactElement {
   );
   const people = useResource(loadPeople);
 
+  const activeFilters: readonly { readonly key: string; readonly label: string }[] = [
+    ...(itemId.length > 0 ? [{ key: "itemId", label: itemId }] : []),
+    ...(kind.length > 0
+      ? [{ key: "kind", label: transactionKindLabels[kind as TransactionKind] }]
+      : []),
+    ...(actorUserId.length > 0
+      ? [
+          {
+            key: "actorUserId",
+            label:
+              (people.data?.users ?? []).find((person) => person.id === actorUserId)?.displayName ??
+              "One person",
+          },
+        ]
+      : []),
+    ...(from.length > 0 ? [{ key: "from", label: `From ${from}` }] : []),
+    ...(to.length > 0 ? [{ key: "to", label: `To ${to}` }] : []),
+  ];
+
   const deferredItemId = useDeferredValue(itemId);
   const query = useCallback(
     (limit: number, offset: number) => {
@@ -277,7 +299,6 @@ export function TransactionsPage(): ReactElement {
     [api, query, page],
   );
   const transactions = useResource(load);
-  const phone = usePhone();
   const data = transactions.data;
   const pageCount = data === undefined ? 1 : Math.max(1, Math.ceil(data.total / PAGE_SIZE));
 
@@ -351,123 +372,157 @@ export function TransactionsPage(): ReactElement {
       />
 
       <Paper variant="outlined" sx={{ mb: 2.5, p: { xs: 1.5, sm: 2 } }}>
-        <Typography variant="subtitle2" sx={{ mb: 1.25, fontWeight: 800 }}>
-          Narrow the list
-        </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-          Search by the item code, name, barcode, or part number. Dates use{" "}
-          <strong>dd/mm/yyyy</strong>, or choose a quick range below.
-        </Typography>
-        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mb: 1.5 }}>
-          <Button size="small" variant="outlined" onClick={() => setDateRange(0)}>
-            Today
-          </Button>
-          <Button size="small" variant="outlined" onClick={() => setDateRange(6)}>
-            Last 7 days
-          </Button>
-          <Button size="small" onClick={() => setDateRange(null)}>
-            Clear dates
-          </Button>
-        </Stack>
-        <Stack
-          direction={{ xs: "column", md: "row" }}
-          spacing={1.5}
-          data-help-target="transactions-filters"
-        >
-          <TextField
-            label="Item"
-            value={itemId}
-            onChange={(event) => setFilter("itemId", event.target.value)}
-            placeholder="e.g. A2 Hex Bolt or ITM-0"
-            helperText="Partial matches are supported"
-            size="small"
-            sx={{ flex: 2 }}
-          />
-          <TextField
-            select
-            label="Action"
-            value={kind}
-            onChange={(event) => setFilter("kind", event.target.value)}
-            size="small"
-            sx={{ flex: 1, minWidth: 140 }}
+        {phone ? (
+          <Stack spacing={1}>
+            <Button
+              variant="outlined"
+              startIcon={<TuneRounded />}
+              onClick={() => {
+                setFiltersOpen((open) => !open);
+              }}
+              aria-expanded={filtersOpen}
+              aria-controls="transactions-filter-panel"
+              sx={{ minHeight: 44, alignSelf: "flex-start" }}
+            >
+              {activeFilters.length === 0 ? "Filters" : `Filters (${activeFilters.length})`}
+            </Button>
+            {!filtersOpen && activeFilters.length > 0 && (
+              <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                {activeFilters.map((filter) => (
+                  <Chip
+                    key={filter.key}
+                    label={filter.label}
+                    onDelete={() => {
+                      setFilter(filter.key, "");
+                    }}
+                  />
+                ))}
+              </Stack>
+            )}
+          </Stack>
+        ) : (
+          <Typography variant="subtitle2" sx={{ mb: 1.25, fontWeight: 800 }}>
+            Narrow the list
+          </Typography>
+        )}
+        <Collapse in={!phone || filtersOpen} id="transactions-filter-panel">
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5, mt: phone ? 1.5 : 0 }}>
+            Search by the item code, name, barcode, or part number. Dates use{" "}
+            <strong>dd/mm/yyyy</strong>, or choose a quick range below.
+          </Typography>
+          <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mb: 1.5 }}>
+            <Button size="small" variant="outlined" onClick={() => setDateRange(0)}>
+              Today
+            </Button>
+            <Button size="small" variant="outlined" onClick={() => setDateRange(6)}>
+              Last 7 days
+            </Button>
+            <Button size="small" onClick={() => setDateRange(null)}>
+              Clear dates
+            </Button>
+          </Stack>
+          <Stack
+            direction={{ xs: "column", md: "row" }}
+            spacing={1.5}
+            data-help-target="transactions-filters"
           >
-            <MenuItem value="">Anything</MenuItem>
-            {transactionKinds.map((option: TransactionKind) => (
-              <MenuItem key={option} value={option}>
-                {transactionKindLabels[option]}
-              </MenuItem>
-            ))}
-          </TextField>
-          {seesEveryone && (
+            <TextField
+              label="Item"
+              value={itemId}
+              onChange={(event) => setFilter("itemId", event.target.value)}
+              placeholder="e.g. A2 Hex Bolt or ITM-0"
+              helperText="Partial matches are supported"
+              size="small"
+              sx={{ flex: 2 }}
+            />
             <TextField
               select
-              label="Who"
-              value={actorUserId}
-              onChange={(event) => setFilter("actorUserId", event.target.value)}
+              label="Action"
+              value={kind}
+              onChange={(event) => setFilter("kind", event.target.value)}
               size="small"
-              sx={{ flex: 1, minWidth: 160 }}
+              sx={{ flex: 1, minWidth: 140 }}
             >
-              <MenuItem value="">Anyone</MenuItem>
-              {(people.data?.users ?? []).map((person) => (
-                <MenuItem key={person.id} value={person.id}>
-                  {person.displayName}
+              <MenuItem value="">Anything</MenuItem>
+              {transactionKinds.map((option: TransactionKind) => (
+                <MenuItem key={option} value={option}>
+                  {transactionKindLabels[option]}
                 </MenuItem>
               ))}
             </TextField>
-          )}
-          <TextField
-            label="From date"
-            value={from}
-            onChange={(event) => setFilter("from", event.target.value)}
-            placeholder="dd/mm/yyyy"
-            size="small"
-            slotProps={{
-              htmlInput: { inputMode: "numeric", pattern: "[0-9/]*", "aria-label": "From date" },
-              input: {
-                endAdornment: from.length > 0 && (
-                  <InputAdornment position="end">
-                    <IconButton
-                      size="small"
-                      aria-label="Clear from date"
-                      onClick={() => setFilter("from", "")}
-                    >
-                      <ClearRounded fontSize="small" />
-                    </IconButton>
-                  </InputAdornment>
-                ),
-              },
-            }}
-            helperText={from.length > 0 && parseUkDate(from) === undefined ? "Use dd/mm/yyyy" : " "}
-            sx={{ flex: 1, minWidth: 150 }}
-          />
-          <TextField
-            label="To date"
-            value={to}
-            onChange={(event) => setFilter("to", event.target.value)}
-            placeholder="dd/mm/yyyy"
-            size="small"
-            slotProps={{
-              htmlInput: { inputMode: "numeric", pattern: "[0-9/]*", "aria-label": "To date" },
-              input: {
-                endAdornment: to.length > 0 && (
-                  <InputAdornment position="end">
-                    <IconButton
-                      size="small"
-                      aria-label="Clear to date"
-                      onClick={() => setFilter("to", "")}
-                    >
-                      <ClearRounded fontSize="small" />
-                    </IconButton>
-                  </InputAdornment>
-                ),
-              },
-            }}
-            helperText={
-              to.length > 0 && parseUkDate(to, true) === undefined ? "Use dd/mm/yyyy" : " "
-            }
-            sx={{ flex: 1, minWidth: 150 }}
-          />
-        </Stack>
+            {seesEveryone && (
+              <TextField
+                select
+                label="Who"
+                value={actorUserId}
+                onChange={(event) => setFilter("actorUserId", event.target.value)}
+                size="small"
+                sx={{ flex: 1, minWidth: 160 }}
+              >
+                <MenuItem value="">Anyone</MenuItem>
+                {(people.data?.users ?? []).map((person) => (
+                  <MenuItem key={person.id} value={person.id}>
+                    {person.displayName}
+                  </MenuItem>
+                ))}
+              </TextField>
+            )}
+            <TextField
+              label="From date"
+              value={from}
+              onChange={(event) => setFilter("from", event.target.value)}
+              placeholder="dd/mm/yyyy"
+              size="small"
+              slotProps={{
+                htmlInput: { inputMode: "numeric", pattern: "[0-9/]*", "aria-label": "From date" },
+                input: {
+                  endAdornment: from.length > 0 && (
+                    <InputAdornment position="end">
+                      <IconButton
+                        size="small"
+                        aria-label="Clear from date"
+                        onClick={() => setFilter("from", "")}
+                      >
+                        <ClearRounded fontSize="small" />
+                      </IconButton>
+                    </InputAdornment>
+                  ),
+                },
+              }}
+              helperText={
+                from.length > 0 && parseUkDate(from) === undefined ? "Use dd/mm/yyyy" : " "
+              }
+              sx={{ flex: 1, minWidth: 150 }}
+            />
+            <TextField
+              label="To date"
+              value={to}
+              onChange={(event) => setFilter("to", event.target.value)}
+              placeholder="dd/mm/yyyy"
+              size="small"
+              slotProps={{
+                htmlInput: { inputMode: "numeric", pattern: "[0-9/]*", "aria-label": "To date" },
+                input: {
+                  endAdornment: to.length > 0 && (
+                    <InputAdornment position="end">
+                      <IconButton
+                        size="small"
+                        aria-label="Clear to date"
+                        onClick={() => setFilter("to", "")}
+                      >
+                        <ClearRounded fontSize="small" />
+                      </IconButton>
+                    </InputAdornment>
+                  ),
+                },
+              }}
+              helperText={
+                to.length > 0 && parseUkDate(to, true) === undefined ? "Use dd/mm/yyyy" : " "
+              }
+              sx={{ flex: 1, minWidth: 150 }}
+            />
+          </Stack>
+        </Collapse>
       </Paper>
 
       {transactions.status === "error" && transactions.error !== undefined && (

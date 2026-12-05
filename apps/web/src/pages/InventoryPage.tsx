@@ -31,7 +31,13 @@ export function InventoryPage(): ReactElement {
         title="What you have, and where"
         description="Search by item code, name, barcode or part number. Expand a row to see the per-location breakdown. Available is what is free to take: it counts stores only, never stock already dropped at a job site."
         actions={
-          <Stack direction="row" spacing={1.5} data-help-target="inventory-actions">
+          <Stack
+            direction="row"
+            spacing={1.5}
+            useFlexGap
+            flexWrap="wrap"
+            data-help-target="inventory-actions"
+          >
             {features.stockCapture && canManageStock && (
               <Button
                 component={RouterLink}
@@ -45,10 +51,22 @@ export function InventoryPage(): ReactElement {
             <Button
               variant="outlined"
               data-help-target="inventory-export"
+              aria-label="Export CSV"
               startIcon={<FileDownloadRounded />}
               onClick={() => void table.current?.exportCsv()}
+              /*
+               * Three labelled buttons wrap to a second row on a phone. The
+               * export is the least used, so it shrinks to its icon there.
+               */
+              sx={{
+                minWidth: 44,
+                px: { xs: 1.25, sm: 2 },
+                "& .MuiButton-startIcon": { mr: { xs: 0, sm: 1 }, ml: { xs: 0, sm: -0.5 } },
+              }}
             >
-              Export CSV
+              <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
+                Export CSV
+              </Box>
             </Button>
             {canManageCatalogue && (
               <Button
