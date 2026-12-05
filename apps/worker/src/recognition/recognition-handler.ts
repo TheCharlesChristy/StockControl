@@ -303,22 +303,52 @@ const catalogueMatchIdentity = (match: CatalogueMatch): CandidateIdentityInput =
   name: match.name,
 });
 
+/*
+ * This sentence is what a stockroom sees on the line, so it says what the
+ * provider said (its status and its own short error identifiers, which the AI
+ * client has already restricted to plain identifiers) and who can fix it.
+ * "Refused the request" alone sent a person to retry something that only an
+ * administrator could mend, and hid an expired key behind a shrug.
+ */
+const providerDetail = (error: AiError): string =>
+  error.status === undefined
+    ? ""
+    : ` (error ${String(error.status)}${
+        error.providerReason === undefined ? "" : `: ${error.providerReason}`
+      })`;
+
 const failureNote = (error: unknown): string => {
   if (error instanceof AiError) {
+    const detail = providerDetail(error);
+    const reason = error.providerReason ?? "";
     switch (error.code) {
       case "ai.budget_exhausted":
         return "This month's AI spending limit has been reached.";
       case "ai.timed_out":
-        return "The AI provider took too long to answer.";
+        return "The AI provider took too long to answer. Try again.";
+      case "ai.rate_limited":
+        return reason.includes("insufficient_quota")
+          ? `The AI account has run out of credit${detail}. An administrator needs to add credit, then press Try again.`
+          : `The AI provider is busy${detail}. Try again in a minute.`;
       case "ai.provider_rejected":
-        return "The AI provider refused the request. The API key or model name may need checking.";
+        if (error.status === 401 || error.status === 403) {
+          return reason.includes("expired")
+            ? `The AI provider says the API key has expired${detail}. An administrator needs to replace the key, then press Try again.`
+            : `The AI provider did not accept the API key${detail}. An administrator needs to check it, then press Try again.`;
+        }
+        if (error.status === 404) {
+          return `The AI provider does not know the model name${detail}. An administrator needs to check it.`;
+        }
+        return `The AI provider refused the request${detail}. An administrator needs to check the API key and model name.`;
+      case "ai.unreachable":
+        return "The AI provider could not be reached. Check the connection and try again.";
       default:
-        return "The AI provider could not complete the request.";
+        return "The AI provider could not complete the request. Try again.";
     }
   }
   return error instanceof AiReadingInvalidError
-    ? "The AI gave an answer that could not be used."
-    : "The AI provider could not complete the request.";
+    ? "The AI gave an answer that could not be used. Try again."
+    : "The AI provider could not complete the request. Try again.";
 };
 
 /**

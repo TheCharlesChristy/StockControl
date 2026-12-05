@@ -476,33 +476,57 @@ export function GoodsInPage({
 
   // ---- The Identify press ------------------------------------------------------
 
-  const identify = useCallback(async (): Promise<void> => {
-    if (batchId === null) return;
-    const targets = summarise(linesRef.current).toIdentify;
-    if (targets.length === 0) return;
+  const sendLines = useCallback(
+    async (targets: readonly GoodsLine[]): Promise<void> => {
+      if (batchId === null || targets.length === 0) return;
 
-    setSending(true);
-    setNotice(null);
-    dispatch({ type: "SendingStarted", ids: targets.map((line) => line.id) });
+      setSending(true);
+      setNotice(null);
+      dispatch({ type: "SendingStarted", ids: targets.map((line) => line.id) });
 
-    await runLimited(targets, SEND_CONCURRENCY, async (line) => {
-      try {
-        const sessionId = await sendLine(api, imagePipeline, batchId, line);
-        dispatch({ type: "Sent", id: line.id, sessionId });
-      } catch (caught) {
-        const failure = caught instanceof SendFailure ? caught : null;
-        const stray = failure?.sessionId ?? null;
-        if (stray !== null) void api.cancelCaptureSession(stray).catch(() => undefined);
-        dispatch({
-          type: "SendFailed",
-          id: line.id,
-          message: failure?.message ?? "Those photos could not be sent. Try again.",
-          sessionKey: newId(),
-        });
-      }
-    });
-    setSending(false);
-  }, [api, batchId, imagePipeline]);
+      await runLimited(targets, SEND_CONCURRENCY, async (line) => {
+        try {
+          const sessionId = await sendLine(api, imagePipeline, batchId, line);
+          dispatch({ type: "Sent", id: line.id, sessionId });
+        } catch (caught) {
+          const failure = caught instanceof SendFailure ? caught : null;
+          const stray = failure?.sessionId ?? null;
+          if (stray !== null) void api.cancelCaptureSession(stray).catch(() => undefined);
+          dispatch({
+            type: "SendFailed",
+            id: line.id,
+            message: failure?.message ?? "Those photos could not be sent. Try again.",
+            sessionKey: newId(),
+          });
+        }
+      });
+      setSending(false);
+    },
+    [api, batchId, imagePipeline],
+  );
+
+  const identify = useCallback(
+    (): Promise<void> => sendLines(summarise(linesRef.current).toIdentify),
+    [sendLines],
+  );
+
+  /**
+   * "Try again" on one line whose photographs did not go, or whose reading the
+   * AI provider could not give. It is a press like Identify, so it is the same
+   * paid action a person chose on purpose, never something the page does itself.
+   * A new session key makes the server treat it as a fresh attempt rather than
+   * replaying the failed one.
+   */
+  const retryLine = useCallback(
+    (line: GoodsLine): void => {
+      if (line.sessionId !== null)
+        void api.cancelCaptureSession(line.sessionId).catch(() => undefined);
+      const sessionKey = newId();
+      dispatch({ type: "ReadAgain", id: line.id, sessionKey });
+      void sendLines([{ ...line, sessionId: null, session: null, sessionKey }]);
+    },
+    [api, sendLines],
+  );
 
   // ---- The Add press -------------------------------------------------------------
 
@@ -756,6 +780,8 @@ export function GoodsInPage({
                     onAccept={() => dispatch({ type: "Accepted", id: line.id })}
                     onAttachPhotos={(files) => void attachPhotos(line, files)}
                     onReadAgain={() => readAgain(line)}
+                    onRetry={() => retryLine(line)}
+                    retryDisabled={sending || adding}
                     onUseExisting={() => {
                       if (line.duplicateOf !== null) {
                         dispatch({

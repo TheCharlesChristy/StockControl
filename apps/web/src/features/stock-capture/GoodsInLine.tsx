@@ -4,6 +4,7 @@ import CheckCircleRounded from "@mui/icons-material/CheckCircleRounded";
 import ImageOutlined from "@mui/icons-material/ImageOutlined";
 import MoreVertRounded from "@mui/icons-material/MoreVertRounded";
 import RemoveRounded from "@mui/icons-material/RemoveRounded";
+import ReplayRounded from "@mui/icons-material/ReplayRounded";
 import {
   Box,
   Button,
@@ -42,6 +43,8 @@ export interface GoodsLineActions {
   readonly onAccept: () => void;
   readonly onAttachPhotos: (files: readonly File[]) => void;
   readonly onReadAgain: () => void;
+  /** Sends this line's photographs again after a failure. */
+  readonly onRetry: () => void;
   readonly onUseExisting: () => void;
   readonly onAddAnyway: () => void;
 }
@@ -50,6 +53,8 @@ interface GoodsInLineProps extends GoodsLineActions {
   readonly line: GoodsLine;
   /** Whether the Identify press exists at all on this installation. */
   readonly canIdentify: boolean;
+  /** Another send or add is in flight, so a second press would overlap it. */
+  readonly retryDisabled: boolean;
 }
 
 const stepQuantity = (quantity: string, by: number): string => {
@@ -162,6 +167,8 @@ export function GoodsInLine({
   onAccept,
   onAttachPhotos,
   onReadAgain,
+  onRetry,
+  retryDisabled,
   onUseExisting,
   onAddAnyway,
 }: GoodsInLineProps): ReactElement {
@@ -181,6 +188,11 @@ export function GoodsInLine({
   const photoCount = line.photos.length + (line.session?.photos.length ?? 0);
   const thumbnail =
     line.photos[0]?.previewUrl ?? line.session?.photos[0]?.url ?? line.thumbnailUrl ?? null;
+  // The photographs never got there, or got there and the AI provider could not
+  // answer. Neither says anything about the item, so asking again is the fix.
+  const failedToRead =
+    (line.phase === "Held" && line.error !== null) ||
+    (line.phase === "Reviewed" && choice === null && line.problem !== null);
   const needsCheck = line.phase === "Reviewed" && choice !== null && !line.checked;
   const alternatives =
     line.session === null
@@ -225,7 +237,7 @@ export function GoodsInLine({
   } else if (line.phase === "Reading") {
     title = "Reading…";
   } else if (choice === null) {
-    title = "Could not tell what this is";
+    title = failedToRead ? "The AI could not read this" : "Could not tell what this is";
   } else {
     title = name === "" ? "Name this item" : needsCheck ? `${name}?` : name;
   }
@@ -339,6 +351,20 @@ export function GoodsInLine({
             <Typography variant="body2" color="error" role="alert">
               {line.error}
             </Typography>
+          )}
+
+          {canIdentify && line.photos.length > 0 && failedToRead && (
+            <Box>
+              <Button
+                size="small"
+                variant="contained"
+                disabled={retryDisabled}
+                onClick={onRetry}
+                startIcon={<ReplayRounded />}
+              >
+                Try again
+              </Button>
+            </Box>
           )}
 
           {line.duplicateOf !== null && (

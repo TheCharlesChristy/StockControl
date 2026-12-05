@@ -88,9 +88,14 @@ into use.
 
 - **Identify is greyed out** — AI is not switched on, or the monthly AI spending limit has been
   reached. The reason is shown under the button, and your administrator can change either.
-- **The photos could not be sent** — they are still on the line. Press **Identify** again.
-- **Could not tell what this is** — add another photo, use **Read again**, or choose **Type the
-  name**. This also appears when the AI service could not give an answer.
+- **The photos could not be sent** — they are still on the line. Choose **Try again** on that line,
+  or press **Identify** again to send everything that is waiting.
+- **The AI could not read this** — the line says why, in the provider's own words, such as an
+  expired API key, a used-up account or a busy service. A key or account problem is for your
+  administrator to mend; once it is, choose **Try again**. Trying again is a press like
+  **Identify**, so it may use AI credit.
+- **Could not tell what this is** — the AI answered but could not recognise the item. Add another
+  photo, use **Read again**, or choose **Type the name**.
 - **A line says it expired** — it waited too long and its photographs were cleared away.
   Photograph it again.
 - **StockControl cannot reach the server** — nothing has been lost. Check your connection; the page
