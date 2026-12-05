@@ -131,7 +131,6 @@ export function GoodsInPage({
    * would be looked for under nobody's. */
   const [chosenStore, setChosenStore] = useState<string | null>(null);
   const storeId = useMemo(() => chosenStore ?? loadReceivingStore(owner), [chosenStore, owner]);
-  const [openingCount, setOpeningCount] = useState(false);
   const [chosenUseAi, setChosenUseAi] = useState<boolean | undefined>(undefined);
   const useAi = useMemo(() => chosenUseAi ?? loadUseAi(owner), [chosenUseAi, owner]);
   const [scanning, setScanning] = useState(false);
@@ -574,7 +573,7 @@ export function GoodsInPage({
           sessionId = started.id;
         }
 
-        const command = commitCommand(line, sessionId, store.id, openingCount);
+        const command = commitCommand(line, sessionId, store.id);
         if (command === null) return;
         const keeper = entryKeepers.get(line.id) ?? createIdempotencyKeeper();
         entryKeepers.set(line.id, keeper);
@@ -607,17 +606,7 @@ export function GoodsInPage({
 
     setAdding(false);
     window.dispatchEvent(new Event(QUEUE_CHANGED_EVENT));
-  }, [
-    api,
-    batchId,
-    duplicateFor,
-    entryKeepers,
-    manualKeepers,
-    openingCount,
-    owner,
-    store,
-    storeName,
-  ]);
+  }, [api, batchId, duplicateFor, entryKeepers, manualKeepers, owner, store, storeName]);
 
   // ---- Rendering ------------------------------------------------------------------
 
@@ -716,15 +705,6 @@ export function GoodsInPage({
                   />
                 }
                 label="Use AI to read photos"
-              />
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={openingCount}
-                    onChange={(event) => setOpeningCount(event.target.checked)}
-                  />
-                }
-                label="These are already on the shelf (first count)"
               />
 
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>

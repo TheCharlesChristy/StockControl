@@ -133,7 +133,6 @@ export const commitCommand = (
   line: GoodsLine,
   sessionId: string,
   locationId: string,
-  openingCount: boolean,
 ): Omit<CommitCaptureEntryRequest, "clientEntryId"> | null => {
   const { choice } = line;
   if (choice === null) return null;
@@ -155,7 +154,6 @@ export const commitCommand = (
     quantity: line.quantity,
     locationId,
     acknowledgedDuplicatePartNumber: line.acknowledgedDuplicatePartNumber,
-    ...(openingCount ? { openingCount: true as const } : {}),
   };
 };
 

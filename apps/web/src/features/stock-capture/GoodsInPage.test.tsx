@@ -803,22 +803,6 @@ describe("Goods in", () => {
       );
     });
 
-    it("counts a first count when asked", async () => {
-      const user = userEvent.setup();
-      const { api, calls } = createServer();
-      renderPage(
-        api,
-        decoder(() => KNOWN_CODE),
-      );
-
-      await user.click(await screen.findByRole("switch", { name: /already on the shelf/iu }));
-      await choosePhotos(user, "bolt");
-      await user.click(await screen.findByRole("button", { name: /^add 1 item to van 2$/iu }));
-
-      await screen.findByText(/added to Van 2/iu);
-      expect(entries(calls)[0]).toMatchObject({ openingCount: true });
-    });
-
     it("sends the quantity that was typed", async () => {
       const user = userEvent.setup();
       const { api, calls } = createServer();

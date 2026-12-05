@@ -39,10 +39,6 @@ could not settle. Then you add everything to stock with one press.
 9. Choose **Add N items to the store**. Lines that are added are marked as such. A line that
    cannot be added stays on the list with the reason, and the rest still go in.
 
-**The first time you stock a shelf:** switch on **These are already on the shelf (first count)**
-before adding. The quantities then set the opening balance for those items in that store. If an
-item already has stock history there, use **Correct count** on the inventory item instead.
-
 ## Typing instead of using AI
 
 AI is optional. Nothing is ever sent unless you press **Identify**, and you can keep a photograph
