@@ -45,22 +45,31 @@ import { Viewfinder } from "./Viewfinder";
 
 type CameraState = "starting" | "scanning" | "unavailable";
 
+const FLASH_MS = 2_500;
+/** How long a code that was just handled is ignored. Long enough to move the
+ *  phone away from the label, short enough that a second box counts. */
+const REREAD_AFTER_MS = 2_500;
+
+/**
+ * What the sheet does instead of leaving when it is the Goods in camera.
+ *
+ * A delivery is many items, and closing the camera after each one would put a
+ * button press between every pair of them. So the sheet stays open, hands each
+ * result on, and says in a line what it just did.
+ */
+export interface ReceivingHandlers {
+  readonly onMatch: (item: ItemDetailView) => void;
+  /** A photograph that matched nothing, with whatever code it held. */
+  readonly onPhotos: (photos: readonly CapturedPhoto[]) => void;
+  /** A typed code that matched nothing and has no photograph. */
+  readonly onCode: (code: string) => void;
+}
+
 export interface ScanSheetProps {
   readonly open: boolean;
   readonly onClose: () => void;
-  /**
-   * Where photos go when somebody asks for the item to be identified. The
-   * capture page passes its own so that photos taken inside an open delivery
-   * join that batch; left out, they are handed to the capture page through the
-   * handoff slot and it decides.
-   */
-  readonly onIdentifyPhotos?: (photos: readonly CapturedPhoto[]) => void;
-  /** Off on the capture page, which is the queue — linking to it from itself
-   *  would be a button that goes nowhere. */
-  readonly showQueue?: boolean;
-  readonly countingShelf?: boolean;
-  readonly onReceiveMatch?: (item: ItemDetailView) => void;
-  readonly onManualPhotos?: (photos: readonly CapturedPhoto[]) => void;
+  /** Present on the Goods in page, and only there. */
+  readonly receiving?: ReceivingHandlers;
   /** Override the real decoder and shutter in tests, which have neither a
    *  camera nor a canvas. */
   readonly barcodeProvider?: BarcodeProvider;
@@ -84,11 +93,7 @@ export interface ScanSheetProps {
 export function ScanSheet({
   open,
   onClose,
-  onIdentifyPhotos,
-  onReceiveMatch,
-  countingShelf = false,
-  onManualPhotos,
-  showQueue = true,
+  receiving,
   barcodeProvider,
   frameGrabber,
 }: ScanSheetProps): ReactElement {
@@ -133,8 +138,10 @@ export function ScanSheet({
 
   const loadOpenBatch = useCallback(
     (signal: AbortSignal) =>
-      canAddItem && showQueue ? api.getOpenCaptureBatch(signal) : Promise.resolve(null),
-    [api, canAddItem, showQueue],
+      canAddItem && receiving === undefined
+        ? api.getOpenCaptureBatch(signal)
+        : Promise.resolve(null),
+    [api, canAddItem, receiving],
   );
   const openBatch = useResource(loadOpenBatch);
   const waitingToReview = (openBatch.data?.sessions ?? []).filter(
@@ -168,14 +175,48 @@ export function ScanSheet({
     dispatch({ type: "Reframed", keepPhotos });
   }, []);
 
+  /** Says what the camera just did, for a few seconds, over the picture. */
+  const [flash, setFlash] = useState<string | null>(null);
+  useEffect(() => {
+    if (flash === null) return undefined;
+    const timer = window.setTimeout(() => setFlash(null), FLASH_MS);
+    return (): void => window.clearTimeout(timer);
+  }, [flash]);
+
   /**
-   * Turns whatever was read into the item it refers to, and leaves. Our own
-   * labels encode the item's URL, so a decoded same-origin link is followed
-   * rather than looked up; anything else is treated as a code, which is what
-   * makes a supplier barcode on the packaging work as well as our own label.
+   * Back to the picture for the next item, without closing. The code that was
+   * just handled stays ignored for a moment, because a label held in frame is
+   * decoded many times a second; after that it counts again, so scanning the
+   * same box twice is two of them.
+   */
+  const keepGoing = useCallback((message: string, code: string, discard: boolean): void => {
+    /* Photographs handed to the list are the list's now. Only a shot that was
+     * read for its barcode and then not needed is ours to let go of. */
+    if (discard) revokePreviews(photosRef.current);
+    photosRef.current = [];
+    dispatch({ type: "StartOver" });
+    setFlash(message);
+    handledCodeRef.current = code;
+    window.setTimeout(() => {
+      if (handledCodeRef.current === code) handledCodeRef.current = null;
+    }, REREAD_AFTER_MS);
+  }, []);
+
+  /**
+   * Turns whatever was read into the item it refers to. Our own labels encode
+   * the item's URL, so a decoded same-origin link is followed rather than
+   * looked up; anything else is treated as a code, which is what makes a
+   * supplier barcode on the packaging work as well as our own label.
+   *
+   * The ordinary sheet leaves for the item's page. The Goods in camera hands
+   * the item to the list and carries on.
    */
   const resolve = useCallback(
-    async (raw: string, source: ScanSource): Promise<void> => {
+    async (
+      raw: string,
+      source: ScanSource,
+      shots: readonly CapturedPhoto[] = [],
+    ): Promise<void> => {
       const code = raw.trim();
       if (code.length === 0 || lookupInFlightRef.current) return;
 
@@ -183,15 +224,24 @@ export function ScanSheet({
       lookupInFlightRef.current = true;
       dispatch({ type: "LookupStarted", code });
 
+      const matched = (item: ItemDetailView): void => {
+        if (receiving === undefined) {
+          void navigate(`/inventory/${item.id}`);
+          finish();
+          return;
+        }
+        receiving.onMatch(item);
+        keepGoing(`Added ${item.name}`, code, true);
+      };
+
       try {
         if (/^https?:\/\//iu.test(code)) {
           const url = new URL(code);
 
           if (url.origin === window.location.origin) {
             const itemId = /^\/inventory\/([^/]+)$/u.exec(url.pathname)?.[1];
-            if (onReceiveMatch !== undefined && itemId !== undefined) {
-              onReceiveMatch(await api.getItem(itemId));
-              finish();
+            if (receiving !== undefined && itemId !== undefined) {
+              matched(await api.getItem(itemId));
               return;
             }
             void navigate(`${url.pathname}${url.search}`);
@@ -200,19 +250,26 @@ export function ScanSheet({
           }
         }
 
-        const item = await api.lookupItem(code);
-        if (onReceiveMatch === undefined) void navigate(`/inventory/${item.id}`);
-        else onReceiveMatch(item);
-        finish();
+        matched(await api.lookupItem(code));
       } catch {
         /* Every way of not finding it is the same answer to the person: this
-         * is not something StockControl can recognise on its own. */
-        dispatch({ type: "LookupFailed", code, source });
+         * is not something StockControl can recognise on its own. The Goods in
+         * camera does not stop to say so: it keeps what it was shown. */
+        if (receiving === undefined) {
+          dispatch({ type: "LookupFailed", code, source });
+        } else if (shots.length > 0) {
+          photosRef.current = [];
+          receiving.onPhotos(shots);
+          keepGoing("Photo added", code, false);
+        } else {
+          receiving.onCode(code);
+          keepGoing(`Added code ${code}`, code, false);
+        }
       } finally {
         lookupInFlightRef.current = false;
       }
     },
-    [api, finish, navigate, onReceiveMatch],
+    [api, finish, keepGoing, navigate, receiving],
   );
 
   /*
@@ -222,9 +279,13 @@ export function ScanSheet({
    * sheet — and the capture page re-renders every few seconds while polling.
    */
   const resolveRef = useRef(resolve);
+  const receivingRef = useRef(receiving);
+  const keepGoingRef = useRef(keepGoing);
   useEffect(() => {
     resolveRef.current = resolve;
-  }, [resolve]);
+    receivingRef.current = receiving;
+    keepGoingRef.current = keepGoing;
+  }, [keepGoing, receiving, resolve]);
 
   useEffect(() => {
     if (!open || videoElement === null) {
@@ -343,9 +404,24 @@ export function ScanSheet({
       ).then((codes) => {
         dispatch({ type: "CodesRead", codes });
 
+        /* The shots as the list should receive them, carrying what was read:
+         * state holds the same facts, but not in time for this call. */
+        const byOrdinal = new Map(codes.map((entry) => [entry.ordinal, entry.localCodes]));
+        const read = taken.map((photo) => ({
+          ...photo,
+          localCodes: byOrdinal.get(photo.ordinal) ?? [],
+        }));
+
         const found = codes.flatMap((entry) => entry.localCodes)[0];
         if (found !== undefined) {
-          void resolveRef.current(found.value, "photo");
+          void resolveRef.current(found.value, "photo", read);
+          return;
+        }
+
+        if (receivingRef.current !== undefined) {
+          photosRef.current = [];
+          receivingRef.current.onPhotos(read);
+          keepGoingRef.current("Photo added", "", false);
           return;
         }
 
@@ -394,7 +470,8 @@ export function ScanSheet({
     dispatch({ type: "PhotoDiscarded", ordinal });
   }, []);
 
-  /** The opt-in, and the only path by which a photo leaves the device. */
+  /** Moves the photographs to the Goods in list. They stay on this device:
+   *  sending them is a separate press there. */
   const addAsNewItem = useCallback((): void => {
     const photos = photosRef.current;
     if (photos.length === 0) return;
@@ -402,16 +479,10 @@ export function ScanSheet({
     /* Ownership moves with them, before anything downstream can unmount this
      * sheet: whatever runs next must not find them still on our books. */
     photosRef.current = [];
-
-    if (onIdentifyPhotos === undefined) {
-      offerPhotosToCapture(photos);
-      void navigate("/stock-capture");
-    } else {
-      onIdentifyPhotos(photos);
-    }
-
+    offerPhotosToCapture(photos);
+    void navigate("/stock-capture");
     finish();
-  }, [finish, navigate, onIdentifyPhotos]);
+  }, [finish, navigate]);
 
   const handleManualSubmit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
@@ -419,6 +490,7 @@ export function ScanSheet({
   };
 
   const { stage } = state;
+
   const reading = stage.kind === "Reading" || stage.kind === "Looking";
   const frozenPreviewUrl =
     stage.kind !== "Framing" && state.photos.length > 0
@@ -461,17 +533,6 @@ export function ScanSheet({
             : { kind: "camera", onClick: () => reframe(true) }
         }
         onAddItem={addAsNewItem}
-        countingShelf={countingShelf}
-        onManual={
-          onManualPhotos === undefined
-            ? undefined
-            : () => {
-                const photos = photosRef.current;
-                photosRef.current = [];
-                onManualPhotos(photos);
-                finish();
-              }
-        }
         onRetake={() => reframe(false)}
       />
     ) : null;
@@ -513,6 +574,11 @@ export function ScanSheet({
           onFilesChosen={handleFiles}
           onClose={finish}
         >
+          {flash !== null && (
+            <Alert severity="success" role="status">
+              {flash}
+            </Alert>
+          )}
           {state.notice !== null && <Alert severity="warning">{state.notice}</Alert>}
           {question}
         </CodeEntry>
@@ -529,7 +595,16 @@ export function ScanSheet({
           onFilesChosen={handleFiles}
           {...(question === null && !typing ? {} : { panel: question ?? typedCodePanel })}
         >
-          {waitingToReview > 0 && stage.kind === "Framing" && (
+          {flash !== null && (
+            <Chip
+              role="status"
+              color="success"
+              label={flash}
+              sx={{ position: "absolute", top: 68, left: "50%", transform: "translateX(-50%)" }}
+            />
+          )}
+
+          {waitingToReview > 0 && stage.kind === "Framing" && flash === null && (
             <Chip
               component={RouterLink}
               to="/stock-capture"
@@ -538,8 +613,8 @@ export function ScanSheet({
               icon={<PendingActionsRounded />}
               label={
                 waitingToReview === 1
-                  ? "1 item ready to review"
-                  : `${String(waitingToReview)} items ready to review`
+                  ? "1 item ready to add"
+                  : `${String(waitingToReview)} items ready to add`
               }
               sx={{ position: "absolute", top: 68, left: "50%", transform: "translateX(-50%)" }}
             />

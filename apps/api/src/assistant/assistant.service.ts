@@ -678,7 +678,7 @@ const idsOf = (result: unknown): JsonObject => {
 
 const outcomeOf = (result: unknown): string => {
   if (isRecord(result) && Array.isArray(result["sessionIds"])) {
-    return "Suggestions saved. Open Intake to check them and confirm the receipts.";
+    return "Suggestions saved. Open Goods in to check them and add the stock.";
   }
   if (isRecord(result) && isRecord(result["item"])) {
     const item = result["item"];

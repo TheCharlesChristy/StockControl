@@ -807,6 +807,38 @@ describe("assisted stock capture: commitEntry", () => {
     expect(new Set(references.map((row) => row.reference)).size).toBe(2);
   });
 
+  /*
+   * Goods in adds a whole delivery to one batch at once, which is a shape the
+   * tests above never had: each used a batch of its own. Two commits in the
+   * same batch used to deadlock, because the entry insert takes a shared lock
+   * on the batch row through its foreign key and the exclusive lock the commit
+   * asks for next is an upgrade of it. Postgres answers that by killing one of
+   * them, which reached the person as a 500 on one line of a delivery.
+   */
+  it("commits several entries into one batch at the same time without deadlocking", async () => {
+    const batch = await openBatch();
+    const sessions = await Promise.all(
+      Array.from({ length: 6 }, () => reviewReadySessionWithoutCandidate(batch)),
+    );
+
+    const responses = await Promise.all(
+      sessions.map((sessionId) =>
+        request(office, "POST", `/stock-capture/batches/${batch}/entries`, {
+          clientEntryId: randomUUID(),
+          sessionId,
+          selection: newItemSelection(),
+          quantity: "1",
+          locationId: storeLocationId,
+          acknowledgedDuplicatePartNumber: false,
+        }),
+      ),
+    );
+
+    expect(responses.map(({ status }) => status)).toEqual(sessions.map(() => 201));
+    const view = await request(office, "GET", `/stock-capture/batches/${batch}`);
+    expect((view.body as { batch: StockCaptureBatchView }).batch.committedEntryCount).toBe(6);
+  });
+
   it("serialises a batch close racing a concurrent commit rather than corrupting either", async () => {
     const batchId = await openBatch();
     const sessionId = await reviewReadySessionWithoutCandidate(batchId);

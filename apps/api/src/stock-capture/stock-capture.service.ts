@@ -567,6 +567,22 @@ export class StockCaptureService {
         throw captureNotFound("That item");
       }
 
+      /*
+       * The batch is locked before the entry row is written, not after. The
+       * insert below takes a shared lock on the batch through its foreign key,
+       * and asking for the exclusive lock later is an upgrade of that one: two
+       * commits in the same batch each hold the shared lock and wait for the
+       * other's to clear, and Postgres resolves that by killing one of them
+       * with a 500. Adding a whole delivery at once is exactly that shape.
+       */
+      const batch = await tx
+        .withSchema(SCHEMA)
+        .selectFrom("stock_capture_batches")
+        .select(["status"])
+        .where("id", "=", sessionLink.batch_id)
+        .forUpdate()
+        .executeTakeFirstOrThrow();
+
       const requestHash = hashOf(
         canonicalRequest("commit-entry", {
           actorUserId: command.actorUserId,
@@ -615,14 +631,6 @@ export class StockCaptureService {
           batchId: sessionLink.batch_id,
         };
       }
-
-      const batch = await tx
-        .withSchema(SCHEMA)
-        .selectFrom("stock_capture_batches")
-        .select(["status"])
-        .where("id", "=", sessionLink.batch_id)
-        .forUpdate()
-        .executeTakeFirstOrThrow();
 
       if (batch.status !== "Open") throw batchNotOpen();
 

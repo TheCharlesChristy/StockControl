@@ -106,18 +106,18 @@ checks pass.
 
 ### 4. Smoke-check the capture path
 
-Sign in as an Office or Admin user. **Review queue** now appears in navigation.
+Sign in as an Office or Admin user. **Goods in** now appears in navigation.
 Photograph a seeded item's barcode: the photograph should upload, run through
 every recognition stage, and return the seeded item as the best match.
 Photograph an unlabelled item: with no AI provider configured it reaches
 `ReviewReady` recommending manual entry. Let it, type the item in, and post one
-stock receipt. With a provider configured it offers **Identify with AI** first
-(see below). Confirm the item's balance
+stock receipt. With a provider configured, **Identify N with AI** on the Goods in
+list reads the photographs (see below). Confirm the item's balance
 and transaction log reflect it, and that resubmitting the same confirmation
 does not create a second one.
 
-Then confirm the janitor: after the commit above, and again after cancelling
-an in-progress session from **Review queue**, check the `worker` logs for
+Then confirm the janitor: after the commit above, and again after removing
+an in-progress line from **Goods in**, check the `worker` logs for
 `capture.cleanup.completed` — the photographs that session declared should
 no longer exist in the `media` Bucket under `stock-capture/<sessionId>/`.
 

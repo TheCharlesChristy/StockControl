@@ -39,7 +39,7 @@ export function InventoryPage(): ReactElement {
                 variant="outlined"
                 startIcon={<AddAPhotoRounded />}
               >
-                Intake
+                Goods in
               </Button>
             )}
             <Button

@@ -163,18 +163,18 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
   }
 
   if (path === "/stock-capture") {
-    return content("Intake", "Add photos, review matches and resume receipts.", [
+    return content("Goods in", "Photograph or scan what has arrived, then add it all in one go.", [
       guidedStep(
-        "Add photos",
-        "Take or choose photos of the stock arriving. If a code matches the catalogue, the receipt opens with the item selected.",
+        "Choose the store",
+        "Pick where this delivery is going once. It is remembered for next time.",
       ),
       guidedStep(
-        "Review and resume",
-        "Open a receipt under Ready to review or Drafts. Processing and Needs attention expand to show the other items.",
+        "Scan or photograph each item",
+        "Every item becomes a line. A barcode StockControl already knows is filled in at once. Anything else waits on your device until you press Identify, which reads all the waiting photos together and says where they go and that it uses AI credit.",
       ),
       guidedStep(
-        "More actions",
-        "The menu next to Add photos opens manual entry, the default store and Activity. Use the menu on a receipt to remove it or photograph it again.",
+        "Check only what it was unsure about",
+        "Tap Yes, that's it or pick another match. Change the quantity if it is not one. Then press Add to put every ready line into stock.",
       ),
     ]);
   }

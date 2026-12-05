@@ -349,9 +349,9 @@ const readTools: readonly AssistantReadTool[] = [
     capability: "manageStock",
     requiresStockCapture: true,
     description:
-      "How many items the person has photographed that are waiting in their review queue: ready for them to check, still being read, and could not be read. Counts only. Use for “is anything waiting for me?” or “what is in my review queue?”. When any are waiting, point them to it with the link [Intake](/stock-capture). Use list_receipt_reviews when you need the item details.",
+      "How many items the person has photographed that are waiting on their Goods in list: ready for them to check, still being read, and could not be read. Counts only. Use for “is anything waiting for me?” or “what is on my Goods in list?”. When any are waiting, point them to it with the link [Goods in](/stock-capture). Use list_receipt_reviews when you need the item details.",
     parameters: noArguments,
-    label: () => "Intake",
+    label: () => "Goods in",
     validate: () => ({}),
     run: ({ services, actor }) => countQueue(services.database, actor.id),
   },

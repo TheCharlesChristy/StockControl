@@ -352,7 +352,6 @@ export function AssistantPage(): ReactElement {
     const match = matches.length === 1 ? matches[0] : undefined;
     offerCaptureHandoff({
       photos,
-      identify: false,
       ...suggested,
       ...(match === undefined ? {} : { item: match }),
       ...(chat.conversationId === undefined ? {} : { conversationId: chat.conversationId }),
