@@ -2,15 +2,17 @@ const STORAGE_KEY = "stockcontrol.capture.progress";
 
 /*
  * The only things Goods in keeps in this browser: which store you were
- * receiving into, and the quantity typed against an item that is still being
- * read, so a reload does not lose the number. Both are references and words
- * the person typed. Photographs and upload credentials never come near here.
+ * receiving into, whether you have chosen not to use AI, and the quantity typed
+ * against an item that is still being read, so a reload does not lose the
+ * number. All are references, a yes/no and words the person typed. Photographs and upload credentials never come near here.
  *
  * Earlier versions also kept batch ids and half-filled receipts under this key.
  * Writing back only the fields below is what clears them.
  */
 interface CaptureStorage {
   readonly stores?: Readonly<Record<string, string>> | undefined;
+  /** Owners who have switched AI off. Absent means on, so the default needs no write. */
+  readonly aiOff?: Readonly<Record<string, true>> | undefined;
   readonly quantities?:
     Readonly<Record<string, { readonly quantity: string; readonly expiresAt: string }>> | undefined;
 }
@@ -49,7 +51,14 @@ function read(storage: Storage): CaptureStorage {
       }
     }
 
-    return { stores, quantities };
+    const aiOff: Record<string, true> = {};
+    if (isRecord(value["aiOff"])) {
+      for (const [owner, off] of Object.entries(value["aiOff"])) {
+        if (off === true) aiOff[owner] = true;
+      }
+    }
+
+    return { stores, aiOff, quantities };
   } catch {
     return {};
   }
@@ -59,6 +68,7 @@ function write(data: CaptureStorage, storage: Storage): void {
   try {
     if (
       Object.keys(data.stores ?? {}).length === 0 &&
+      Object.keys(data.aiOff ?? {}).length === 0 &&
       Object.keys(data.quantities ?? {}).length === 0
     ) {
       storage.removeItem(STORAGE_KEY);
@@ -80,6 +90,23 @@ export function saveReceivingStore(
   storage: Storage = window.localStorage,
 ): void {
   write({ ...read(storage), stores: { ...read(storage).stores, [owner]: locationId } }, storage);
+}
+
+/** Whether this person wants photos read by AI. On unless they said otherwise. */
+export function loadUseAi(owner: string, storage: Storage = window.localStorage): boolean {
+  return read(storage).aiOff?.[owner] !== true;
+}
+
+export function saveUseAi(
+  owner: string,
+  useAi: boolean,
+  storage: Storage = window.localStorage,
+): void {
+  const data = read(storage);
+  const aiOff = { ...data.aiOff };
+  if (useAi) delete aiOff[owner];
+  else aiOff[owner] = true;
+  write({ ...data, aiOff }, storage);
 }
 
 const quantityKey = (owner: string, sessionId: string): string => `${owner}:${sessionId}`;

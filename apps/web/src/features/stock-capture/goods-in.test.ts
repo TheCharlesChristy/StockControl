@@ -207,6 +207,53 @@ describe("the Identify press", () => {
   });
 });
 
+describe("typing instead of using AI", () => {
+  const typed: ReceiptSelection = {
+    kind: "NewItem",
+    candidateId: null,
+    reference: null,
+    name: "",
+    unit: "each",
+    barcode: null,
+    partNumber: null,
+  };
+
+  it("takes a photographed line out of the Identify press without sending anything", () => {
+    const state = run(
+      { lines: [line("a", { photos: [photo()] })] },
+      { type: "TypedInstead", id: "a", selection: typed },
+    );
+    expect(summarise(state.lines).toIdentify).toEqual([]);
+    expect(state.lines[0]).toMatchObject({ phase: "Reviewed", sessionId: null, session: null });
+    // Still on the device, so the line keeps its thumbnail, but nothing has gone anywhere.
+    expect(state.lines[0]?.photos).toHaveLength(1);
+  });
+
+  it("needs a name before it can be added, and is ready the moment it has one", () => {
+    const state = run(
+      { lines: [line("a", { photos: [photo()] })] },
+      { type: "TypedInstead", id: "a", selection: typed },
+    );
+    expect(summarise(state.lines).needAttention.map(({ id }) => id)).toEqual(["a"]);
+
+    const named = run(state, {
+      type: "Chosen",
+      id: "a",
+      selection: { ...typed, name: "Brass tee" },
+    });
+    expect(summarise(named.lines).ready.map(({ id }) => id)).toEqual(["a"]);
+  });
+
+  it("can be put back for AI with Read again", () => {
+    const state = run(
+      { lines: [line("a", { photos: [photo()] })] },
+      { type: "TypedInstead", id: "a", selection: typed },
+      { type: "ReadAgain", id: "a", sessionKey: "k2" },
+    );
+    expect(summarise(state.lines).toIdentify.map(({ id }) => id)).toEqual(["a"]);
+  });
+});
+
 describe("what comes back", () => {
   const reading = (): GoodsState =>
     run(

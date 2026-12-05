@@ -170,6 +170,8 @@ export type GoodsAction =
   /** One yes for every suggestion that is waiting for one. */
   | { readonly type: "AcceptedAll" }
   | { readonly type: "ReadAgain"; readonly id: string; readonly sessionKey: string }
+  /** The person will say what it is themselves: the photographs are never sent. */
+  | { readonly type: "TypedInstead"; readonly id: string; readonly selection: ReceiptSelection }
   | { readonly type: "SendingStarted"; readonly ids: readonly string[] }
   | { readonly type: "Sent"; readonly id: string; readonly sessionId: string }
   | {
@@ -277,6 +279,21 @@ export function goodsReducer(state: GoodsState, action: GoodsAction): GoodsState
         choice: line.hint === null ? null : line.choice,
         proposal: null,
         checked: false,
+        error: null,
+        problem: null,
+        duplicateOf: null,
+      }));
+
+    case "TypedInstead":
+      return update(state, action.id, (line) => ({
+        ...line,
+        phase: "Reviewed",
+        sessionId: null,
+        session: null,
+        choice: action.selection,
+        proposal: null,
+        // Typing a name is the person's own word, so there is nothing to confirm.
+        checked: true,
         error: null,
         problem: null,
         duplicateOf: null,

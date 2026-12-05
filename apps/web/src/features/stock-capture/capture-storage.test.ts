@@ -4,9 +4,11 @@ import {
   clearQuantity,
   loadQuantity,
   loadReceivingStore,
+  loadUseAi,
   pruneQuantities,
   saveQuantity,
   saveReceivingStore,
+  saveUseAi,
 } from "./capture-storage";
 
 class FakeStorage implements Storage {
@@ -40,6 +42,20 @@ describe("Goods in browser storage", () => {
     const storage = new FakeStorage();
     expect(loadReceivingStore("user-1", storage)).toBe("");
     expect(loadQuantity("user-1", "session-1", storage)).toBeUndefined();
+  });
+
+  it("uses AI unless the person said otherwise, and remembers it per person", () => {
+    const storage = new FakeStorage();
+    expect(loadUseAi("user-1", storage)).toBe(true);
+
+    saveUseAi("user-1", false, storage);
+    expect(loadUseAi("user-1", storage)).toBe(false);
+    expect(loadUseAi("user-2", storage)).toBe(true);
+
+    saveUseAi("user-1", true, storage);
+    expect(loadUseAi("user-1", storage)).toBe(true);
+    // Back to the default leaves nothing behind in the browser.
+    expect(storage.getItem(KEY)).toBeNull();
   });
 
   it("remembers the store per person, so a shared tablet does not borrow somebody else's", () => {
@@ -94,6 +110,7 @@ describe("Goods in browser storage", () => {
 
     expect(JSON.parse(storage.getItem(KEY) ?? "{}")).toEqual({
       stores: { "user-1": "store-new" },
+      aiOff: {},
       quantities: {},
     });
   });
