@@ -5,8 +5,6 @@ import { selectionStroke, shapeStroke } from "./constants";
 import { MAP_UNITS, boundsOf, polylinePoints } from "./geometry";
 import type { LiveGeometryStore } from "./live-geometry-store";
 
-const NAME_FONT_SIZE = 2.8;
-const CODE_FONT_SIZE = 2.2;
 /**
  * Rough advance width of one character as a fraction of the font size. The
  * label is a plain sans-serif, so this is close enough to keep text inside its
@@ -85,16 +83,21 @@ interface MapLocationShapeProps {
   readonly location: MapLocationView;
   readonly selected: boolean;
   readonly editable: boolean;
+  readonly colour: string;
+  readonly opacity: number;
+  /** Ringed because it is one of the places holding the item being looked for. */
+  readonly emphasised: boolean;
   readonly store: LiveGeometryStore;
 }
 
 interface MapLocationLabelProps {
   readonly location: MapLocationView;
-  readonly placement: MapLabelPlacement;
+  /** Whether other shapes sit inside this one, which moves its name to the top edge. */
+  readonly isParent: boolean;
+  readonly scale: number;
+  readonly dimmed: boolean;
   readonly store: LiveGeometryStore;
 }
-
-export type MapLabelPlacement = "center" | "top" | "bottom";
 
 const useLiveGeometry = (location: MapLocationView, store: LiveGeometryStore): MapGeometry => {
   const live = useSyncExternalStore(store.subscribe, () => store.getShapeGeometry(location.id));
@@ -128,15 +131,18 @@ export const MapLocationShape = memo(function MapLocationShape({
   location,
   selected,
   editable,
+  colour,
+  opacity,
+  emphasised,
   store,
 }: MapLocationShapeProps): ReactElement {
   const geometry = useLiveGeometry(location, store);
   const shapeProps = {
     "data-location-id": location.id,
-    fill: location.stock.colour,
-    fillOpacity: location.status === "Archived" ? 0.42 : 0.82,
-    stroke: selected ? selectionStroke : shapeStroke,
-    strokeWidth: selected ? 2 : 1,
+    fill: colour,
+    fillOpacity: opacity,
+    stroke: selected || emphasised ? selectionStroke : shapeStroke,
+    strokeWidth: selected ? 3 : emphasised ? 2.5 : 1,
     vectorEffect: "non-scaling-stroke" as const,
     style: { cursor: editable ? "move" : "pointer" },
   };
@@ -164,71 +170,82 @@ export const MapLocationShape = memo(function MapLocationShape({
   );
 });
 
-/** Labels render after all areas, so a nested area can never paint over them. */
+/** The smallest a shape may be, on screen, before its name stops being drawn. */
+const LABEL_MIN_WIDTH_PIXELS = 52;
+const LABEL_MIN_WIDTH_PIXELS_PARENT = 84;
+const LABEL_MIN_HEIGHT_PIXELS = 22;
+/** The code is a second line, and only earns its room on a larger shape. */
+const CODE_MIN_HEIGHT_PIXELS = 46;
+const LABEL_FONT_PIXELS = 12;
+const CODE_FONT_PIXELS = 10;
+const LINE_GAP_PIXELS = 13;
+
+/**
+ * Labels render after all areas, so a nested area can never paint over them.
+ *
+ * Their size is fixed on screen and their presence depends on room, which is
+ * what makes zooming reveal detail the way a map does: far out you read the
+ * rooms, close in you read the shelves. The old labels scaled with the map, so
+ * they were as unreadable as the shapes they sat on until you were zoomed right
+ * in.
+ */
 export const MapLocationLabel = memo(function MapLocationLabel({
   location,
-  placement,
+  isParent,
+  scale,
+  dimmed,
   store,
 }: MapLocationLabelProps): ReactElement {
   const geometry = useLiveGeometry(location, store);
-  const centre = geometryCentre(geometry);
-  /*
-   * SVG text does not wrap and does not clip, so a name longer than its shape
-   * used to run out across the floor plan. The label is trimmed to the shape,
-   * outlined for contrast, and rendered in a top layer so nested areas cannot
-   * hide it.
-   */
-  const hasCode = location.code.length > 0;
   const bounds = boundsOf(geometry);
-  const labelCentreY =
-    placement === "bottom"
-      ? bounds.maxY - (hasCode ? 4 : 2) / MAP_UNITS
-      : placement === "top"
-        ? bounds.minY + (hasCode ? 4 : 2) / MAP_UNITS
-        : centre.y;
-  const nameY = labelCentreY - (hasCode ? 1.5 / MAP_UNITS : 0);
-  const space = labelSpace(geometry, nameY);
-  const labelX = space.centreX * MAP_UNITS;
-  const nameLine = truncateToWidth(location.name, space.width * MAP_UNITS, NAME_FONT_SIZE);
-  const codeLine = hasCode
-    ? truncateToWidth(location.code, space.width * MAP_UNITS, CODE_FONT_SIZE)
-    : undefined;
+  const widthPixels = (bounds.maxX - bounds.minX) * MAP_UNITS * scale;
+  const heightPixels = (bounds.maxY - bounds.minY) * MAP_UNITS * scale;
+  const empty = <g data-location-label-for={location.id} aria-hidden="true" />;
+  const minWidth = isParent ? LABEL_MIN_WIDTH_PIXELS_PARENT : LABEL_MIN_WIDTH_PIXELS;
+  if (widthPixels < minWidth || heightPixels < LABEL_MIN_HEIGHT_PIXELS) return empty;
 
-  if (nameLine.length === 0) return <g data-location-label-for={location.id} aria-hidden="true" />;
+  /* A parent's name sits on its top edge so the shapes inside it stay clear. */
+  const nameY = isParent
+    ? bounds.minY + (LABEL_FONT_PIXELS * 0.9) / scale / MAP_UNITS
+    : geometryCentre(geometry).y;
+  const space = labelSpace(geometry, nameY);
+  const spacePixels = space.width * MAP_UNITS * scale;
+  const nameLine = truncateToWidth(location.name, spacePixels, LABEL_FONT_PIXELS);
+  if (nameLine.length === 0) return empty;
+  const showCode = location.code.length > 0 && !isParent && heightPixels >= CODE_MIN_HEIGHT_PIXELS;
+  const codeLine = showCode ? truncateToWidth(location.code, spacePixels, CODE_FONT_PIXELS) : "";
+  const labelX = space.centreX * MAP_UNITS;
 
   return (
-    <g data-location-label-for={location.id} pointerEvents="none" aria-hidden="true">
-      {placement !== "center" && (
-        <line
-          x1={centre.x * MAP_UNITS}
-          y1={centre.y * MAP_UNITS}
-          x2={labelX}
-          y2={labelCentreY * MAP_UNITS}
-          stroke="#071B3A"
-          strokeOpacity={0.55}
-          strokeWidth={0.8}
-          strokeDasharray="1.5 1.5"
-          vectorEffect="non-scaling-stroke"
-        />
-      )}
+    <g
+      data-location-label-for={location.id}
+      pointerEvents="none"
+      aria-hidden="true"
+      opacity={dimmed ? 0.35 : 1}
+    >
       <text
         x={labelX}
-        y={nameY * MAP_UNITS}
+        y={nameY * MAP_UNITS - (codeLine.length > 0 ? LINE_GAP_PIXELS / 2 / scale : 0)}
         textAnchor="middle"
         dominantBaseline="middle"
         pointerEvents="none"
         fill="#FFFFFF"
         stroke="#071B3A"
         strokeOpacity={0.82}
-        strokeWidth={1.1}
+        strokeWidth={3 / scale}
         paintOrder="stroke"
-        fontSize={NAME_FONT_SIZE}
+        fontSize={LABEL_FONT_PIXELS / scale}
         fontWeight="700"
         style={{ userSelect: "none" }}
       >
         <tspan x={labelX}>{nameLine}</tspan>
-        {codeLine !== undefined && codeLine.length > 0 && (
-          <tspan x={labelX} dy="4" fontSize={CODE_FONT_SIZE} fontWeight="500">
+        {codeLine.length > 0 && (
+          <tspan
+            x={labelX}
+            dy={LINE_GAP_PIXELS / scale}
+            fontSize={CODE_FONT_PIXELS / scale}
+            fontWeight="500"
+          >
             {codeLine}
           </tspan>
         )}

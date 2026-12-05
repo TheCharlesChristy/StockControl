@@ -50,10 +50,10 @@ export default defineConfig(({ mode }) => {
         exclude: ["src/main.tsx", "src/test/**", "src/**/*.d.ts"],
         /* Ratchet floors, not targets — see apps/api/vitest.config.ts. */
         thresholds: {
-          branches: 70,
-          functions: 68,
-          lines: 76,
-          statements: 76,
+          branches: 72,
+          functions: 71,
+          lines: 79,
+          statements: 78,
         },
       },
     },

@@ -36,6 +36,11 @@ import {
 
 /** How close, in normalized units, a click must be to close a polygon. */
 const POLYGON_CLOSE_DISTANCE = 0.02;
+/**
+ * How far a press may wander and still be a tap. Fingers are less precise than
+ * mice, and a tap that nudged the map was the thing that made it feel unsteady.
+ */
+const TAP_SLOP_PIXELS = 8;
 /** Arrow-key nudge, and the larger step Shift selects. */
 const NUDGE_STEP = 0.005;
 const NUDGE_STEP_LARGE = 0.02;
@@ -62,6 +67,12 @@ type Gesture =
       readonly pointerId: number;
       readonly startClient: Point;
       readonly startViewport: Viewport;
+      /**
+       * Set when the press landed on a shape or on empty ground rather than on a
+       * pan tool. If it never travels it was a tap, and selects (or clears) on
+       * release; if it does, it was a drag, and the map moves instead.
+       */
+      readonly tap?: { readonly locationId: string | null };
     }
   | { readonly kind: "pinch"; readonly start: PinchStart };
 
@@ -130,6 +141,7 @@ export function useCanvasInteraction(options: CanvasInteractionOptions): CanvasI
   const gestureStartClientRef = useRef<Point>({ x: 0, y: 0 });
   const polygonRef = useRef<readonly Point[]>([]);
   const pointersRef = useRef(new Map<number, Point>());
+  const panStartedRef = useRef(false);
 
   const locationsById = useMemo(
     () => new Map(options.locations.map((location) => [location.id, location])),
@@ -188,6 +200,14 @@ export function useCanvasInteraction(options: CanvasInteractionOptions): CanvasI
     const { store, viewport } = optionsRef.current;
 
     if (gesture.kind === "pan") {
+      if (gesture.tap !== undefined && !panStartedRef.current) {
+        const travelled = Math.hypot(
+          pending.clientX - gesture.startClient.x,
+          pending.clientY - gesture.startClient.y,
+        );
+        if (travelled <= TAP_SLOP_PIXELS) return;
+        panStartedRef.current = true;
+      }
       viewport.applyViewport(
         panBy(
           gesture.startViewport,
@@ -299,6 +319,7 @@ export function useCanvasInteraction(options: CanvasInteractionOptions): CanvasI
         if (commit && rectangle !== null) onCreateLocation(rectangle);
       }
       movedRef.current = false;
+      panStartedRef.current = false;
     },
     [cancelFrame, optionsRef],
   );
@@ -400,14 +421,28 @@ export function useCanvasInteraction(options: CanvasInteractionOptions): CanvasI
         handleElement?.getAttribute("data-handle-location") ??
         null;
 
+      const startPan = (tap: string | null): void => {
+        gestureRef.current = {
+          kind: "pan",
+          pointerId: event.pointerId,
+          startClient: client,
+          startViewport: viewport.viewport,
+          tap: { locationId: tap },
+        };
+      };
+
       if (locationId === null) {
-        onSelect(null);
+        startPan(null);
         return;
       }
       const location = locationsRef.current.get(locationId);
       if (location === undefined) return;
+      /* Looking at the map: a drag moves the map, a tap picks the place. */
+      if (!canEdit || location.status === "Archived") {
+        startPan(locationId);
+        return;
+      }
       onSelect(locationId);
-      if (!canEdit || location.status === "Archived") return;
 
       if (isResizeHandle(handle) && location.geometry.kind === "Rectangle") {
         gestureRef.current = {
@@ -458,6 +493,16 @@ export function useCanvasInteraction(options: CanvasInteractionOptions): CanvasI
       pointersRef.current.delete(event.pointerId);
       if (gestureRef.current.kind === "idle") return;
       if (gestureRef.current.kind === "pinch" && pointersRef.current.size > 0) return;
+      const gesture = gestureRef.current;
+      if (
+        commit &&
+        gesture.kind === "pan" &&
+        gesture.tap !== undefined &&
+        Math.hypot(event.clientX - gesture.startClient.x, event.clientY - gesture.startClient.y) <=
+          TAP_SLOP_PIXELS
+      ) {
+        optionsRef.current.onSelect(gesture.tap.locationId);
+      }
       cancelFrame();
       if (commit) {
         /* Settle on the release position rather than the last painted frame. */
@@ -470,7 +515,7 @@ export function useCanvasInteraction(options: CanvasInteractionOptions): CanvasI
       }
       endGesture(commit);
     },
-    [cancelFrame, endGesture, flush],
+    [cancelFrame, endGesture, flush, optionsRef],
   );
 
   const onPointerUp = useCallback(
@@ -598,8 +643,8 @@ export function useCanvasInteraction(options: CanvasInteractionOptions): CanvasI
   const cursor = useMemo(() => {
     if (options.viewport.spaceHeld || options.mode === "pan") return "grab";
     if (options.mode === "rectangle" || options.mode === "polygon") return "crosshair";
-    return "default";
-  }, [options.mode, options.viewport.spaceHeld]);
+    return options.canEdit ? "default" : "grab";
+  }, [options.canEdit, options.mode, options.viewport.spaceHeld]);
 
   return {
     cursor,

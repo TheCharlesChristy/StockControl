@@ -146,8 +146,13 @@ export function AppShell(): ReactElement | null {
   const secondaryNavigation = roleNavigation.filter(
     (item) => !primaryNavigationPaths.has(item.path),
   );
-  const isLocationWorkspace =
-    location.pathname === "/locations" || location.pathname === "/assistant";
+  /*
+   * The map is the page: it runs edge to edge under the header, with nothing
+   * round it, the way a mapping app does. The assistant keeps its padded
+   * full-height frame.
+   */
+  const isMapPage = location.pathname === "/locations";
+  const isLocationWorkspace = isMapPage || location.pathname === "/assistant";
   /*
    * The capture page opens the same scan sheet from inside its own batch, so a
    * floating button that opened a second, batch-less one would be the same
@@ -455,7 +460,11 @@ export function AppShell(): ReactElement | null {
           height: isLocationWorkspace ? "100dvh" : undefined,
           ml: { md: `${drawerWidth}px` },
           pt: { xs: "64px", sm: "70px" },
-          overflow: isLocationWorkspace ? { xs: "auto", lg: "hidden" } : undefined,
+          overflow: isMapPage
+            ? "hidden"
+            : isLocationWorkspace
+              ? { xs: "auto", lg: "hidden" }
+              : undefined,
           backgroundImage:
             "radial-gradient(circle at 95% 2%, rgba(0,48,157,0.06), transparent 28%)",
         }}
@@ -463,16 +472,16 @@ export function AppShell(): ReactElement | null {
         <Box
           sx={{
             width: "100%",
-            maxWidth: 1480,
+            maxWidth: isMapPage ? "none" : 1480,
             mx: "auto",
-            px: { xs: 2, sm: 3, lg: 4 },
-            py: isLocationWorkspace ? { xs: 1.5, md: 2 } : { xs: 2.5, md: 4 },
+            px: isMapPage ? 0 : { xs: 2, sm: 3, lg: 4 },
+            py: isMapPage ? 0 : isLocationWorkspace ? { xs: 1.5, md: 2 } : { xs: 2.5, md: 4 },
             /*
              * The scan button floats over the bottom-right corner. Without this
              * it lands on the last row of a long table — the one you scrolled
              * all the way down to read.
              */
-            pb: isLocationWorkspace ? { xs: 1.5, md: 2 } : { xs: 12, md: 12 },
+            pb: isMapPage ? 0 : isLocationWorkspace ? { xs: 1.5, md: 2 } : { xs: 12, md: 12 },
             height: isLocationWorkspace ? "100%" : undefined,
             display: isLocationWorkspace ? "flex" : undefined,
             flexDirection: isLocationWorkspace ? "column" : undefined,

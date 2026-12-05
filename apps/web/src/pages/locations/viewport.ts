@@ -26,7 +26,8 @@ export interface Size {
 
 /** Zoom range, expressed as multiples of the scale that fits the canvas. */
 export const MIN_SCALE_FACTOR = 0.5;
-export const MAX_SCALE_FACTOR = 8;
+/* A single shelf is a few percent of the map, so close-ups need real headroom. */
+export const MAX_SCALE_FACTOR = 16;
 /** Ratio applied by the toolbar's zoom buttons and the +/- keys. */
 export const ZOOM_STEP = 1.25;
 /** Breathing room left around the map when fitting. */
@@ -56,8 +57,64 @@ export const fitViewport = (size: Size, padding: number = FIT_PADDING): Viewport
   };
 };
 
+/** A region of the map, in 0–100 map units. */
+export interface MapRegion {
+  readonly minX: number;
+  readonly minY: number;
+  readonly maxX: number;
+  readonly maxY: number;
+}
+
+/** Screen space taken by floating panels, which framing must keep clear of. */
+export interface Insets {
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly left: number;
+}
+
+export const noInsets: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
+
+export const wholeMapRegion: MapRegion = { minX: 0, minY: 0, maxX: MAP_UNITS, maxY: MAP_UNITS };
+
 export const clampScale = (scale: number, fitScale: number): number =>
   Math.min(Math.max(scale, fitScale * MIN_SCALE_FACTOR), fitScale * MAX_SCALE_FACTOR);
+
+/**
+ * Frames `region` in whatever part of the canvas the floating panels leave free.
+ * The scale is capped at `maxScale` so a tiny shelf is not blown up until it
+ * fills the screen and the map around it is lost.
+ */
+export const frameRegion = (
+  size: Size,
+  region: MapRegion,
+  insets: Insets = noInsets,
+  padding: number = FIT_PADDING,
+  maxScale: number = Number.POSITIVE_INFINITY,
+): Viewport => {
+  const freeWidth = Math.max(1, size.width - insets.left - insets.right - padding * 2);
+  const freeHeight = Math.max(1, size.height - insets.top - insets.bottom - padding * 2);
+  const regionWidth = Math.max(region.maxX - region.minX, 0.5);
+  const regionHeight = Math.max(region.maxY - region.minY, 0.5);
+  const scale = Math.min(freeWidth / regionWidth, freeHeight / regionHeight, maxScale);
+  const centreX = (region.minX + region.maxX) / 2;
+  const centreY = (region.minY + region.maxY) / 2;
+  return {
+    scale,
+    offsetX: insets.left + (size.width - insets.left - insets.right) / 2 - centreX * scale,
+    offsetY: insets.top + (size.height - insets.top - insets.bottom) / 2 - centreY * scale,
+  };
+};
+
+/** The viewport `progress` (0–1) of the way from one framing to another, eased out. */
+export const blendViewports = (from: Viewport, to: Viewport, progress: number): Viewport => {
+  const eased = 1 - (1 - progress) ** 3;
+  return {
+    scale: from.scale + (to.scale - from.scale) * eased,
+    offsetX: from.offsetX + (to.offsetX - from.offsetX) * eased,
+    offsetY: from.offsetY + (to.offsetY - from.offsetY) * eased,
+  };
+};
 
 /** Canvas-relative pixels to map units (0–100). */
 export const screenToMap = (viewport: Viewport, offset: Point): Point => ({
