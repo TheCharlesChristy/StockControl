@@ -341,8 +341,10 @@ export function GoodsInPage({
   const showList = intakes.length > 1;
   const selected = intakes.find((entry) => entry.id === activeId);
 
+  // On a phone the bar is there even with one intake, so it is clear there is
+  // a list of them and where to start another.
   const list =
-    showList && activeId !== null
+    (showList || phone) && activeId !== null
       ? { ...rows, selectedId: activeId, onSelect: setActiveId, onNew: startNew }
       : null;
 
@@ -357,8 +359,13 @@ export function GoodsInPage({
           Back to the conversation
         </Button>
       )}
-      {!showList && load.kind === "Ready" && (
-        <Button variant="outlined" startIcon={<AddRounded />} onClick={startNew}>
+      {(phone || !showList) && load.kind === "Ready" && (
+        <Button
+          variant={phone ? "contained" : "outlined"}
+          startIcon={<AddRounded />}
+          onClick={startNew}
+          sx={{ minHeight: { xs: 44, sm: undefined } }}
+        >
           New intake
         </Button>
       )}

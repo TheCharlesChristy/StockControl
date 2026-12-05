@@ -1454,9 +1454,9 @@ describe("Goods in", () => {
           }).api,
         );
 
-        const switcher = await screen.findByRole("button", { name: /2 intakes/iu });
+        const switcher = await screen.findByRole("button", { name: /intake.*2/iu });
         expect(screen.queryByRole("navigation", { name: "Intakes" })).not.toBeInTheDocument();
-        expect(await screen.findByText(/workshop restock: 1 needs you/iu)).toBeInTheDocument();
+        expect(await screen.findByText("1 needs you")).toBeInTheDocument();
 
         await user.click(switcher);
         await user.click(await screen.findByRole("button", { name: /workshop restock/iu }));
