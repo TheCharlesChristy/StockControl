@@ -23,6 +23,7 @@ import { useApi } from "../api/ApiContext";
 import { useAuth } from "../auth/AuthContext";
 import { formatDateTime, formatQuantity } from "./DataStates";
 import { ItemAvatar } from "./ItemAvatar";
+import { decimalInputSlotProps } from "./decimal-input";
 
 function reservationPath(request: StockRequestView): string | null {
   return request.status === "Approved" && request.jobId !== null && request.reservationId !== null
@@ -245,6 +246,7 @@ export function StockRequestList({
               <>
                 <TextField
                   label="Quantity to approve"
+                  slotProps={decimalInputSlotProps}
                   value={quantity}
                   onChange={(event) => setQuantity(event.target.value)}
                   helperText={

@@ -15,7 +15,7 @@ function PublicFrame(): ReactElement {
   return (
     <Box
       sx={{
-        minHeight: "100vh",
+        minHeight: "100dvh",
         bgcolor: "background.default",
         backgroundImage: "radial-gradient(circle at 95% 2%, rgba(0,48,157,0.06), transparent 28%)",
       }}

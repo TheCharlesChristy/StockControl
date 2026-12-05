@@ -377,6 +377,23 @@ describe("job detail", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByLabelText(/Quantity/u)).toHaveValue("30");
   });
+
+  /*
+   * Passing `inputMode` to a TextField as a plain prop puts it on the wrapping
+   * <div>, where nothing reads it, so for a while every quantity box had the
+   * attribute in the code and a full letter keyboard on a phone. The check has
+   * to be on the <input> itself.
+   */
+  it("asks a phone for a number pad when typing a quantity", async () => {
+    const user = userEvent.setup();
+    renderScreen(<JobDetailPage />, options);
+
+    await screen.findByRole("heading", { name: testJob.name });
+    await user.click(screen.getByRole("button", { name: "Collect to site" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText(/Quantity/u)).toHaveAttribute("inputmode", "decimal");
+  });
 });
 
 describe("transactions", () => {
@@ -474,7 +491,11 @@ describe("stock requests", () => {
     const collect = await screen.findByRole("button", { name: "Collect to site" });
     const row = collect.closest("tr");
     expect(row).toHaveAttribute("id", `reservation-${id}`);
-    expect(row).toHaveFocus();
+    // Focus moves in an effect after the row renders, so a loaded CI runner
+    // can reach this line first; it failed there once with the focus still pending.
+    await waitFor(() => {
+      expect(row).toHaveFocus();
+    });
   });
 
   it("lets Office decide a request and shows who asked for what", async () => {

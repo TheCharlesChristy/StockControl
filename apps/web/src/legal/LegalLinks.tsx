@@ -24,6 +24,13 @@ const LINKS: readonly (readonly [path: string, label: string])[] = [
   [ACCESSIBILITY_PATH, "Accessibility"],
 ];
 
+/*
+ * These are lines of small print, 15px tall, and on a phone they sit in a row
+ * of five. A taller box around each is what makes the right one the one that
+ * gets hit.
+ */
+const touchTarget = { "@media (pointer: coarse)": { minHeight: 44 } } as const;
+
 /**
  * Where a person looks for the legal pages. They are no use if the only way to
  * reach them is to know the URL, which is why this sits in the footer of the
@@ -39,14 +46,19 @@ export function LegalLinks(): ReactElement {
       aria-label="Legal"
       direction="row"
       useFlexGap
-      sx={{ flexWrap: "wrap", columnGap: 2, rowGap: 0.5 }}
+      sx={{
+        flexWrap: "wrap",
+        columnGap: 2,
+        rowGap: 0.5,
+        "@media (pointer: coarse)": { rowGap: 0 },
+      }}
     >
       <Typography variant="caption" sx={{ fontWeight: 750 }}>
         <MuiLink
           component={RouterLink}
           to={LEGAL_PATH}
           underline="hover"
-          sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}
+          sx={{ display: "inline-flex", alignItems: "center", gap: 0.5, ...touchTarget }}
         >
           <PrivacyTipRounded sx={{ fontSize: 15 }} aria-hidden />
           Privacy and legal
@@ -54,7 +66,12 @@ export function LegalLinks(): ReactElement {
       </Typography>
       {LINKS.map(([path, label]) => (
         <Typography key={path} variant="caption" color="text.secondary">
-          <MuiLink component={RouterLink} to={path} color="inherit">
+          <MuiLink
+            component={RouterLink}
+            to={path}
+            color="inherit"
+            sx={{ display: "inline-flex", alignItems: "center", ...touchTarget }}
+          >
             {label}
           </MuiLink>
         </Typography>

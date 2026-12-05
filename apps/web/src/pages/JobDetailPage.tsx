@@ -42,6 +42,7 @@ import {
 } from "../components/DataStates";
 import { ReserveDialog } from "../components/ReserveDialog";
 import { ItemAvatar } from "../components/ItemAvatar";
+import { decimalInputSlotProps } from "../components/decimal-input";
 
 function asApiError(caught: unknown): ApiError {
   return caught instanceof ApiError
@@ -146,7 +147,7 @@ function CollectDialog({
               value={quantity}
               onChange={(event) => setQuantity(event.target.value)}
               disabled={submitting}
-              inputMode="decimal"
+              slotProps={decimalInputSlotProps}
               error={error?.fieldError("quantity") !== undefined}
               helperText={
                 error?.fieldError("quantity") ??
