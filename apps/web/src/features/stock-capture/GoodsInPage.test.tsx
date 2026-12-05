@@ -75,6 +75,8 @@ interface Reading {
   readonly name: string | null;
   readonly band?: "Strong" | "Possible" | "Weak";
   readonly partNumber?: string;
+  /** The AI provider could not answer, and this is what the worker recorded. */
+  readonly unavailable?: string;
 }
 
 interface ServerOptions {
@@ -85,6 +87,8 @@ interface ServerOptions {
   readonly existingSessions?: readonly RecognitionQueueRowView[];
   readonly onEntry?: (body: CommitCaptureEntryRequest) => Response | null;
   readonly failUploads?: boolean;
+  /** Only the first upload request fails, as a dropped connection would. */
+  readonly failFirstUpload?: boolean;
   /** What the catalogue returns for the known barcode. */
   readonly knownItem?: ItemDetailView;
   /** What the catalogue search has to offer. `false` makes the search fail. */
@@ -111,6 +115,7 @@ const createServer = (
     { status: RecognitionSessionStatus; photoCount: number; reading: Reading | null }
   >();
   let sent = 0;
+  let failedOnce = false;
   for (const row of options.existingSessions ?? []) {
     sessions.set(row.id, { status: row.status, photoCount: row.photoCount, reading: null });
   }
@@ -132,7 +137,7 @@ const createServer = (
       failureCode: null,
       thumbnailUrl: null,
       bestGuess: null,
-      problem: null,
+      problem: sessions.get(id)?.reading?.unavailable ?? null,
     };
   };
 
@@ -167,7 +172,17 @@ const createServer = (
               },
             ],
       suggestedDraft: null,
-      stageReports: [],
+      stageReports:
+        reading?.unavailable === undefined
+          ? []
+          : [
+              {
+                stage: "Vlm",
+                outcome: "Unavailable",
+                imageOrdinal: null,
+                observations: [reading.unavailable],
+              },
+            ],
       recommendManualEntry: false,
     };
   };
@@ -248,7 +263,8 @@ const createServer = (
       if (!sessions.has(id)) return Promise.resolve(json({ detail: "Gone", code: "x" }, 404));
       if (rest === "" && method === "GET") return Promise.resolve(json({ session: view(id) }));
       if (rest === "/uploads") {
-        if (options.failUploads === true) {
+        if (options.failUploads === true || (options.failFirstUpload === true && !failedOnce)) {
+          failedOnce = true;
           return Promise.resolve(
             json({ detail: "The photo store is unavailable.", code: "x" }, 503),
           );
@@ -571,6 +587,76 @@ describe("Goods in", () => {
 
         await screen.findByText(/of Brass tee added to Van 2/iu);
         expect(screen.queryByText("Already in your catalogue?")).not.toBeInTheDocument();
+      });
+    });
+
+    describe("offers Try again where asking again is the fix", () => {
+      it("re-sends a line whose photographs did not go, without pressing Identify again", async () => {
+        const user = userEvent.setup();
+        const { api, calls } = createServer({
+          failFirstUpload: true,
+          readings: [{ name: "Brass tee", band: "Possible" }],
+        });
+        renderPage(api);
+
+        await choosePhotos(user, "tee");
+        await user.click(await screen.findByRole("button", { name: "Identify 1 with AI" }));
+        expect(await screen.findByText("The photo store is unavailable.")).toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", { name: "Try again" }));
+
+        expect(await screen.findByText("Brass tee?")).toBeInTheDocument();
+        // Two sessions were started, never a third: the retry is one press for one line.
+        expect(
+          calls.filter(
+            ({ method, path }) => method === "POST" && path === "/stock-capture/sessions",
+          ),
+        ).toHaveLength(2);
+        expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+      });
+
+      /*
+       * Why this exists: on staging the AI key had expired and every line said
+       * only that nothing could be told. The reason is the worker's own words,
+       * and the way out is another press once someone has mended it.
+       */
+      it("shows why the AI could not read a line, and reads it again when asked", async () => {
+        const user = userEvent.setup();
+        const { api } = createServer({
+          readings: [
+            {
+              name: null,
+              unavailable:
+                "The AI provider says the API key has expired (error 401: expired_secret_key). An administrator needs to replace the key, then press Try again.",
+            },
+            { name: "Brass tee", band: "Possible" },
+          ],
+        });
+        renderPage(api);
+
+        await choosePhotos(user, "tee");
+        await user.click(await screen.findByRole("button", { name: "Identify 1 with AI" }));
+
+        expect(await screen.findByText("The AI could not read this")).toBeInTheDocument();
+        expect(
+          screen.getByText(/API key has expired \(error 401: expired_secret_key\)/u),
+        ).toBeInTheDocument();
+
+        await user.click(screen.getByRole("button", { name: "Try again" }));
+
+        expect(await screen.findByText("Brass tee?")).toBeInTheDocument();
+        expect(screen.queryByText(/API key has expired/u)).not.toBeInTheDocument();
+      });
+
+      it("does not offer it when the AI answered and simply could not tell", async () => {
+        const user = userEvent.setup();
+        renderPage(createServer({ readings: [{ name: null }] }).api);
+
+        await choosePhotos(user, "blur");
+        await user.click(await screen.findByRole("button", { name: "Identify 1 with AI" }));
+
+        expect(await screen.findByText("Could not tell what this is")).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
       });
     });
 

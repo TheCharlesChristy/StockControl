@@ -559,8 +559,24 @@ describe.sequential("recognition handler", () => {
     it.each([
       [new AiError("ai.budget_exhausted", "limit"), /spending limit/u],
       [new AiError("ai.timed_out", "slow"), /took too long/u],
-      [new AiError("ai.provider_rejected", "no", 401), /API key or model name/u],
-      [new AiError("ai.unreachable", "down"), /could not complete/u],
+      // The reported staging failure: the key had expired, and the line said only
+      // that the request was "refused", so nobody knew to replace the key.
+      [
+        new AiError("ai.provider_rejected", "no", 401, "expired_secret_key, invalid_request_error"),
+        /API key has expired \(error 401: expired_secret_key, invalid_request_error\).*replace the key/u,
+      ],
+      [new AiError("ai.provider_rejected", "no", 401), /did not accept the API key \(error 401\)/u],
+      [
+        new AiError("ai.provider_rejected", "no", 404, "model_not_found"),
+        /does not know the model/u,
+      ],
+      [new AiError("ai.provider_rejected", "no", 400), /refused the request \(error 400\)/u],
+      [
+        new AiError("ai.rate_limited", "no", 429, "insufficient_quota"),
+        /run out of credit \(error 429: insufficient_quota\)/u,
+      ],
+      [new AiError("ai.rate_limited", "no", 429), /busy \(error 429\)/u],
+      [new AiError("ai.unreachable", "down"), /could not be reached/u],
       [new Error("socket hang up"), /could not complete/u],
     ])(
       "still reaches review, saying so, when the provider call fails (%s)",
@@ -595,7 +611,7 @@ describe.sequential("recognition handler", () => {
         stageReports: [
           expect.objectContaining({
             stage: "Vlm",
-            observations: ["The AI gave an answer that could not be used."],
+            observations: ["The AI gave an answer that could not be used. Try again."],
           }),
         ],
       });
