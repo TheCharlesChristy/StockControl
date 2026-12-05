@@ -37,6 +37,7 @@ import {
 } from "./candidate-fusion";
 import { loadRecentCatalogue, queryCatalogue, type CatalogueMatch } from "./catalogue-retrieval";
 import type { ImageStorage } from "./image-storage";
+import type { VisualShadow } from "./visual-shadow";
 import type { RecognitionPipelineConfiguration } from "./recognition-configuration";
 import { gatherWebEvidence } from "./web-evidence";
 
@@ -84,6 +85,8 @@ export interface RecognitionHandlerDependencies {
   /** Undefined when no AI provider is configured; the stages that need one report Unavailable. */
   readonly ai: AiClient | undefined;
   readonly logger: StructuredLogger;
+  /** The own-photo match, run unseen. Undefined switches it off. */
+  readonly visualShadow?: VisualShadow | undefined;
 }
 
 /**
@@ -367,11 +370,22 @@ const gatherEvidence = async (
   localCodes: readonly LocalBarcodeObservation[],
   actorUserId: string,
   logger: StructuredLogger,
+  visualShadow: VisualShadow | undefined,
 ): Promise<GatheredEvidence | null> => {
   const results: StageResult[] = [];
   const stageReports: RecognitionStageReportView[] = [];
   let reading: AiReading | null = null;
   let recent: Awaited<ReturnType<typeof loadRecentCatalogue>> = [];
+
+  /*
+   * Started before the AI call so a sleeping recognition-core wakes while the
+   * provider is thinking instead of after it. It cannot reject, so leaving it
+   * unawaited on an early return is safe.
+   */
+  const shadow =
+    visualShadow === undefined || verifiedImages.length === 0
+      ? Promise.resolve<readonly RecognitionStageReportView[]>([])
+      : visualShadow(sessionId, verifiedImages);
 
   if (verifiedImages.length > 0) {
     if (ai === undefined) {
@@ -413,6 +427,9 @@ const gatherEvidence = async (
       }
     }
   }
+
+  // Reported only; nothing below reads it, which is what keeps it a shadow.
+  stageReports.push(...(await shadow));
 
   if (reading !== null) {
     await database
@@ -603,7 +620,7 @@ const markFailed = async (
 export const createRecognitionHandler = (
   dependencies: RecognitionHandlerDependencies,
 ): ((job: BackgroundJobEnvelope<{ readonly sessionId: string }>) => Promise<void>) => {
-  const { database, imageStorage, configuration, ai, logger } = dependencies;
+  const { database, imageStorage, configuration, ai, logger, visualShadow } = dependencies;
 
   return async (job) => {
     const { sessionId } = job.payload;
@@ -662,6 +679,7 @@ export const createRecognitionHandler = (
       localCodes,
       session.actor_user_id,
       logger,
+      visualShadow,
     );
     if (evidence === null) return;
 

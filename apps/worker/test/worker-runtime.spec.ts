@@ -161,6 +161,37 @@ describe("WorkerRuntime", () => {
     expect(sweep).toHaveBeenCalledOnce();
   });
 
+  it("runs the item-photo enrolment on every heartbeat, and logs a stable event when it fails", async () => {
+    vi.useFakeTimers();
+    const lines: string[] = [];
+    const logger = new StructuredLogger(new CorrelationContext(), "worker-test", {
+      write: (line) => lines.push(line),
+    });
+    const enrol = vi
+      .fn<() => Promise<void>>()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("database unreachable"));
+    const runtime = new WorkerRuntime(
+      new CorrelationContext(),
+      logger,
+      {
+        get: () => ({ service: "worker-test", version: "1.0.0", commit: "abc123", builtAt: null }),
+      },
+      new WorkerHealthEndpoint({ host: "127.0.0.1", port: 0 }),
+      undefined,
+      1_000,
+      undefined,
+      enrol,
+    );
+
+    await runtime.start();
+    await vi.advanceTimersByTimeAsync(2_000);
+    await runtime.onApplicationShutdown();
+
+    expect(enrol).toHaveBeenCalledTimes(2);
+    expect(lines.some((line) => line.includes("recognition.enrolment_sweep_failed"))).toBe(true);
+  });
+
   it("logs a stable event when the capture lifecycle sweep fails", async () => {
     vi.useFakeTimers();
     const lines: string[] = [];

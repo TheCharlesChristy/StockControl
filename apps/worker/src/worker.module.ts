@@ -25,6 +25,7 @@ import { DatabaseLifecycle } from "./database-lifecycle";
 import { createCaptureCleanupHandler } from "./recognition/capture-cleanup-handler";
 import { sweepCaptureLifecycle } from "./recognition/capture-expiry-sweeper";
 import { S3ImageStorage, type ImageStorage } from "./recognition/image-storage";
+import { createItemPhotoEnroller } from "./recognition/item-photo-enrolment";
 import {
   RecognitionDispatcher,
   type RecognitionDispatcherOptions,
@@ -32,6 +33,9 @@ import {
 import { resolveDispatcherOptions } from "./recognition/dispatcher-configuration";
 import { loadRecognitionPipelineConfiguration } from "./recognition/recognition-configuration";
 import { createRecognitionHandler } from "./recognition/recognition-handler";
+import { RecognitionCoreClient } from "./recognition/core-client";
+import { waitUntilServiceReady } from "./recognition/service-wake";
+import { createVisualShadowFromConfiguration } from "./recognition/visual-shadow";
 import { WorkerRuntime } from "./worker-runtime";
 import { resolveWorkerHealthConfiguration, WorkerHealthEndpoint } from "./worker-health";
 import { WORKER_TOKENS } from "./worker.tokens";
@@ -99,7 +103,14 @@ const providers: Provider[] = [
             });
       jobs.register(
         "Recognize",
-        createRecognitionHandler({ database, imageStorage, configuration, ai, logger }),
+        createRecognitionHandler({
+          database,
+          imageStorage,
+          configuration,
+          ai,
+          logger,
+          visualShadow: createVisualShadowFromConfiguration(configuration, database, logger),
+        }),
       );
       /*
        * Visual examples were built here from the self-hosted similarity model,
@@ -150,8 +161,29 @@ const providers: Provider[] = [
       healthEndpoint: WorkerHealthEndpoint,
       recognition: RecognitionDispatcher,
       database: Kysely<StockControlDatabase>,
-    ) =>
-      new WorkerRuntime(
+      imageStorage: ImageStorage,
+    ) => {
+      const configuration = loadRecognitionPipelineConfiguration(process.env);
+      const coreUrl = configuration.recognitionCoreUrl;
+      // Without recognition-core there is nothing to embed with, so the
+      // enrolment sweep does not exist rather than running and doing nothing.
+      const enrolItemPhotos =
+        coreUrl === undefined
+          ? undefined
+          : createItemPhotoEnroller({
+              database,
+              imageStorage,
+              logger,
+              core: new RecognitionCoreClient({
+                baseUrl: coreUrl,
+                timeoutMilliseconds: configuration.recognitionCoreTimeoutMilliseconds,
+              }),
+              wake: () =>
+                waitUntilServiceReady(`${coreUrl}/health/live`, {
+                  budgetMilliseconds: configuration.recognitionServiceWakeMilliseconds,
+                }),
+            });
+      return new WorkerRuntime(
         context,
         logger,
         versionProvider,
@@ -159,7 +191,9 @@ const providers: Provider[] = [
         recognition,
         undefined,
         () => sweepCaptureLifecycle(database, logger).then(() => undefined),
-      ),
+        enrolItemPhotos,
+      );
+    },
     inject: [
       WORKER_TOKENS.correlationContext,
       WORKER_TOKENS.logger,
@@ -167,6 +201,7 @@ const providers: Provider[] = [
       WORKER_TOKENS.healthEndpoint,
       WORKER_TOKENS.recognitionDispatcher,
       WORKER_TOKENS.database,
+      WORKER_TOKENS.imageStorage,
     ],
   },
 ];

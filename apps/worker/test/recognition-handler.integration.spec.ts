@@ -19,6 +19,7 @@ import {
 
 import type { DownloadedObject, ImageStorage } from "../src/recognition/image-storage";
 import { createRecognitionHandler } from "../src/recognition/recognition-handler";
+import type { VisualShadow } from "../src/recognition/visual-shadow";
 
 const REQUEST_HASH = "a".repeat(64);
 
@@ -229,6 +230,7 @@ describe.sequential("recognition handler", () => {
     imageStorage: ImageStorage,
     sessionId: string,
     ai?: AiClient,
+    visualShadow?: VisualShadow,
   ): Promise<void> => {
     const handler = createRecognitionHandler({
       database,
@@ -236,9 +238,13 @@ describe.sequential("recognition handler", () => {
       configuration: {
         braveSearchApiKey: undefined,
         webFetchTimeoutMilliseconds: 1_000,
+        recognitionCoreUrl: undefined,
+        recognitionCoreTimeoutMilliseconds: 1_000,
+        recognitionServiceWakeMilliseconds: 1_000,
       },
       ai,
       logger: silentLogger(),
+      visualShadow,
     });
     const job: BackgroundJobEnvelope<{ readonly sessionId: string }> = {
       id: randomUUID(),
@@ -370,6 +376,57 @@ describe.sequential("recognition handler", () => {
         expect.objectContaining({ stage: "Vlm", outcome: "Unavailable", imageOrdinal: null }),
       ]),
     });
+  });
+
+  it("records the photo match beside the other stages without letting it change the outcome", async () => {
+    const userId = await insertUser();
+    const batchId = await insertBatch(userId);
+    const sessionId = await insertSession({
+      batchId,
+      actorUserId: userId,
+      status: "Queued",
+      photoCount: 1,
+    });
+    const bytes = Buffer.from("real image bytes");
+    await insertImage({ sessionId, ordinal: 1, bytes, correctDigest: true });
+    const storage = new FakeImageStorage();
+    storage.put(`stock-capture/${sessionId}/1`, bytes);
+    const shadow = vi.fn<VisualShadow>().mockResolvedValue([
+      {
+        stage: "VisualExample",
+        outcome: "Succeeded",
+        imageOrdinal: 1,
+        observations: ["Indeterminate NoExamples"],
+      },
+    ]);
+
+    await runHandler(storage, sessionId, undefined, shadow);
+
+    expect(shadow).toHaveBeenCalledWith(sessionId, [expect.objectContaining({ ordinal: 1 })]);
+    expect(await sessionStatus(sessionId)).toBe("ReviewReady");
+    expect(await candidatesFor(sessionId)).toEqual([]);
+    await expect(sessionModelManifest(sessionId)).resolves.toMatchObject({
+      stageReports: expect.arrayContaining([
+        expect.objectContaining({ stage: "VisualExample", outcome: "Succeeded" }),
+      ]),
+    });
+  });
+
+  it("does not run the photo match for a session with no photographs", async () => {
+    const userId = await insertUser();
+    const batchId = await insertBatch(userId);
+    const sessionId = await insertSession({
+      batchId,
+      actorUserId: userId,
+      status: "Queued",
+      photoCount: 0,
+      localCodes: [{ value: "not-a-valid-code", symbology: "Code128" }],
+    });
+    const shadow = vi.fn<VisualShadow>().mockResolvedValue([]);
+
+    await runHandler(new FakeImageStorage(), sessionId, undefined, shadow);
+
+    expect(shadow).not.toHaveBeenCalled();
   });
 
   it("rejects an image whose downloaded bytes do not match the declared digest", async () => {
