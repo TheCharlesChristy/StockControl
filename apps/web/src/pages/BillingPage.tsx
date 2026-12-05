@@ -1,7 +1,6 @@
 import AutorenewRounded from "@mui/icons-material/AutorenewRounded";
 import CheckCircleOutlineRounded from "@mui/icons-material/CheckCircleOutlineRounded";
 import InfoOutlined from "@mui/icons-material/InfoOutlined";
-import SavingsOutlined from "@mui/icons-material/SavingsOutlined";
 import WarningAmberRounded from "@mui/icons-material/WarningAmberRounded";
 import {
   Alert,
@@ -11,7 +10,6 @@ import {
   Chip,
   CircularProgress,
   Collapse,
-  LinearProgress,
   Paper,
   Skeleton,
   Stack,
@@ -23,107 +21,63 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
-import {
-  compareAdvice,
-  type AiBillingReady,
-  type AiBillingView,
-  type BillingAdvice,
-  type BillingAiResponse,
-  type BillingRailwayResponse,
-  type BillingWindow,
-  type CostForecast,
-  type DailyCostPoint,
-  type RailwayBillingReady,
-  type RailwayBillingView,
-  type RailwayResource,
+import type {
+  AiBillingView,
+  BillingAiResponse,
+  BillingRailwayResponse,
+  BillingWindow,
+  DailyCostPoint,
+  RailwayBillingView,
 } from "@stockcontrol/contracts";
 import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from "react";
 
 import { useApi } from "../api/ApiContext";
-import { ErrorState, PageHeader, StatTile } from "../components/DataStates";
+import { ErrorState, PageHeader, StatTile, StatTileGrid } from "../components/DataStates";
+import { DailyColumns, Legend, MonthStackChart, SERIES } from "../features/billing/BillingCharts";
+import { formatCount, formatDay, formatUsd } from "../features/billing/format";
 import {
-  DailyColumns,
-  ForecastChart,
-  Legend,
-  RankedBar,
-  SegmentedBar,
-  SERIES,
-} from "../features/billing/BillingCharts";
+  HISTORY_DAYS,
+  MIN_HISTORY_DAYS,
+  SIMULATIONS,
+  mergeDaily,
+  projectMonth,
+  type DayCost,
+  type MonthProjection,
+} from "../features/billing/projection";
 import { useBillingSection } from "../features/billing/useBillingSection";
-import {
-  featureLabel,
-  formatCount,
-  formatDay,
-  formatPercent,
-  formatUsd,
-} from "../features/billing/format";
 
-const RESOURCE_LABELS: Readonly<Record<RailwayResource, string>> = {
-  cpu: "CPU",
-  memory: "Memory",
-  network: "Network traffic",
-  volume: "Volume storage",
-};
+const DAY_MS = 86_400_000;
 
-const RESOURCE_COLOURS: Readonly<Record<RailwayResource, string>> = {
-  cpu: SERIES.blue,
-  memory: SERIES.orange,
-  network: SERIES.aqua,
-  volume: SERIES.yellow,
-};
-
-const RESOURCE_ORDER: readonly RailwayResource[] = ["cpu", "memory", "network", "volume"];
-
-function Section({
+function Panel({
   title,
-  description,
+  caption,
   status,
   busy = false,
   children,
 }: {
   readonly title: string;
-  readonly description?: string;
+  readonly caption?: ReactNode;
   /** When these figures are from, and whether newer ones are on the way. */
   readonly status?: ReactNode;
   readonly busy?: boolean;
   readonly children: ReactNode;
 }): ReactElement {
   return (
-    <Box component="section" aria-label={title} aria-busy={busy} sx={{ mt: 4 }}>
+    <Paper
+      component="section"
+      variant="outlined"
+      aria-label={title}
+      aria-busy={busy}
+      sx={{ p: { xs: 2, sm: 3 } }}
+    >
       <Stack direction="row" spacing={1.5} alignItems="center" useFlexGap flexWrap="wrap">
-        <Typography component="h2" variant="h3">
+        <Typography component="h2" variant="h4">
           {title}
         </Typography>
         {status}
       </Stack>
-      {description !== undefined && (
-        <Typography color="text.secondary" sx={{ mt: 0.5, mb: 2, maxWidth: 720 }}>
-          {description}
-        </Typography>
-      )}
-      <Stack spacing={2.5} sx={{ mt: description === undefined ? 2 : 0 }}>
-        {children}
-      </Stack>
-    </Box>
-  );
-}
-
-function Panel({
-  title,
-  caption,
-  children,
-}: {
-  readonly title: string;
-  readonly caption?: string;
-  readonly children: ReactNode;
-}): ReactElement {
-  return (
-    <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
-      <Typography component="h3" variant="h4">
-        {title}
-      </Typography>
       {caption !== undefined && (
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+        <Typography color="text.secondary" sx={{ mt: 0.5, mb: 1.5 }}>
           {caption}
         </Typography>
       )}
@@ -133,7 +87,7 @@ function Panel({
 }
 
 /** Every chart has a table of the same figures, for screen readers and for exact values. */
-function WithTable({
+function WithDetails({
   label,
   table,
   children,
@@ -161,31 +115,25 @@ function WithTable({
   );
 }
 
-function DailyTable({
-  points,
-  caption,
-}: {
-  readonly points: readonly DailyCostPoint[];
-  readonly caption: string;
-}): ReactElement {
+function DailyTable({ days }: { readonly days: readonly DayCost[] }): ReactElement {
   return (
     <TableContainer sx={{ maxHeight: 320 }}>
       <Table size="small" stickyHeader>
-        <caption style={{ position: "absolute", left: -9999 }}>{caption}</caption>
+        <caption style={{ position: "absolute", left: -9999 }}>Hosting and AI cost per day</caption>
         <TableHead>
           <TableRow>
             <TableCell>Day</TableCell>
-            <TableCell align="right">Cost</TableCell>
+            <TableCell align="right">Hosting + AI</TableCell>
           </TableRow>
         </TableHead>
         <TableBody>
-          {[...points].reverse().map((point) => (
-            <TableRow key={point.date}>
+          {[...days].reverse().map((day) => (
+            <TableRow key={day.date}>
               <TableCell>
-                {formatDay(point.date)}
-                {point.partial ? " (today, so far)" : ""}
+                {formatDay(day.date)}
+                {day.partial ? " (today, so far)" : ""}
               </TableCell>
-              <TableCell align="right">{formatUsd(point.costUsd)}</TableCell>
+              <TableCell align="right">{formatUsd(day.hostingUsd + day.aiUsd)}</TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -194,455 +142,88 @@ function DailyTable({
   );
 }
 
-const confidenceText: Readonly<Record<CostForecast["confidence"], string>> = {
-  low: "Low confidence: there is very little history yet.",
-  medium: "Medium confidence: usage varies from day to day.",
-  high: "Fairly steady recent usage.",
-};
-
-function ForecastSummary({ forecast }: { readonly forecast: CostForecast }): ReactElement {
+function MonthTable({ projection }: { readonly projection: MonthProjection }): ReactElement {
+  const { days, todayIndex, forecast } = projection;
   return (
-    <Stack spacing={0.5} sx={{ mb: 1 }}>
-      <Typography>
-        Expected to finish {formatDay(forecast.periodEnd)} at about{" "}
-        <strong>{formatUsd(forecast.expectedUsd)}</strong>, most likely between{" "}
-        {formatUsd(forecast.lowUsd)} and {formatUsd(forecast.highUsd)}.
-      </Typography>
-      <Typography variant="body2" color="text.secondary">
-        {forecast.basis} {confidenceText[forecast.confidence]}
-      </Typography>
-    </Stack>
-  );
-}
-
-const severityMeta = {
-  saving: { label: "Saves money", colour: "success", icon: <SavingsOutlined fontSize="small" /> },
-  watch: {
-    label: "Worth checking",
-    colour: "warning",
-    icon: <WarningAmberRounded fontSize="small" />,
-  },
-  info: { label: "Good to know", colour: "default", icon: <InfoOutlined fontSize="small" /> },
-} as const;
-
-function AdviceList({ advice }: { readonly advice: readonly BillingAdvice[] }): ReactElement {
-  if (advice.length === 0) {
-    return (
-      <Alert severity="success" icon={<CheckCircleOutlineRounded />}>
-        Nothing stands out. Spend looks steady and there is no obvious saving to make right now.
-      </Alert>
-    );
-  }
-  return (
-    <Stack spacing={1.5} component="ul" sx={{ m: 0, p: 0, listStyle: "none" }}>
-      {advice.map((item) => {
-        const meta = severityMeta[item.severity];
-        return (
-          <Paper key={item.id} component="li" variant="outlined" sx={{ p: 2 }}>
-            <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
-              <Chip
-                size="small"
-                icon={meta.icon}
-                label={meta.label}
-                color={meta.colour}
-                variant="outlined"
-              />
-              <Chip
-                size="small"
-                variant="outlined"
-                label={item.area === "railway" ? "Hosting" : "AI"}
-              />
-              {item.estimatedMonthlySavingUsd !== null && (
-                <Chip
-                  size="small"
-                  color="success"
-                  label={`Up to ${formatUsd(item.estimatedMonthlySavingUsd)} a month`}
-                />
-              )}
-            </Stack>
-            <Typography component="h4" variant="h4" sx={{ mt: 1 }}>
-              {item.title}
-            </Typography>
-            <Typography color="text.secondary" sx={{ mt: 0.5 }}>
-              {item.detail}
-            </Typography>
-          </Paper>
-        );
-      })}
-    </Stack>
-  );
-}
-
-function RailwaySection({ railway }: { readonly railway: RailwayBillingView }): ReactElement {
-  if (railway.state === "not-configured") {
-    return (
-      <Alert severity="info" icon={<InfoOutlined />}>
-        <AlertTitle>Connect Railway to see hosting costs</AlertTitle>
-        <Typography component="ol" sx={{ m: 0, pl: 2.5 }}>
-          {railway.steps.map((step) => (
-            <li key={step.title}>
-              <strong>{step.title}.</strong> {step.detail}
-            </li>
-          ))}
-        </Typography>
-      </Alert>
-    );
-  }
-  if (railway.state === "unavailable") {
-    return (
-      <Alert severity="warning">
-        <AlertTitle>Hosting costs are not available right now</AlertTitle>
-        {railway.reason}
-      </Alert>
-    );
-  }
-  return <RailwayReady railway={railway} />;
-}
-
-function RailwayReady({ railway }: { readonly railway: RailwayBillingReady }): ReactElement {
-  const highest = Math.max(0, ...railway.byService.map((service) => service.costUsd));
-  const legend = RESOURCE_ORDER.map((resource) => ({
-    label: RESOURCE_LABELS[resource],
-    colour: RESOURCE_COLOURS[resource],
-  }));
-
-  return (
-    <>
-      <Panel title="Where the month is heading" caption={`Project: ${railway.projectName}`}>
-        <ForecastSummary forecast={railway.forecast} />
-        <ForecastChart
-          daily={railway.daily}
-          forecast={railway.forecast}
-          colour={SERIES.blue}
-          name="Hosting spend this billing period"
-        />
-        <Legend
-          items={[
-            { label: "Spent so far", colour: SERIES.blue },
-            { label: "Expected (dashed) and likely range (shaded)", colour: "#9DC8F7" },
-          ]}
-        />
-        {railway.railwayEstimateUsd !== null && (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-            Railway's own end-of-period estimate is {formatUsd(railway.railwayEstimateUsd)}.
-          </Typography>
-        )}
-        {railway.reconciliation !== null && (
-          <Alert
-            severity={railway.reconciliation.agrees ? "success" : "warning"}
-            sx={{ mt: 1.5 }}
-            icon={
-              railway.reconciliation.agrees ? (
-                <CheckCircleOutlineRounded />
-              ) : (
-                <WarningAmberRounded />
-              )
+    <TableContainer sx={{ maxHeight: 320 }}>
+      <Table
+        size="small"
+        stickyHeader
+        // Four columns must fit a phone without the Total running off the edge.
+        sx={{ "& th, & td": { px: { xs: 0.75, sm: 2 } } }}
+      >
+        <caption style={{ position: "absolute", left: -9999 }}>
+          Hosting and AI cost added up across the month
+        </caption>
+        <TableHead>
+          <TableRow>
+            <TableCell>Day</TableCell>
+            <TableCell align="right">Hosting</TableCell>
+            <TableCell align="right">AI</TableCell>
+            <TableCell align="right">Total</TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {days.map((day, index) => {
+            const past = index <= todayIndex;
+            const step = index - todayIndex - 1;
+            if (!past && forecast === null) {
+              return null;
             }
-          >
-            Railway reports {formatUsd(railway.reconciliation.reportedUsd)} for this period; the
-            usage here works out to {formatUsd(railway.reconciliation.calculatedUsd)}.{" "}
-            {railway.reconciliation.agrees
-              ? "They agree, so the split below can be trusted."
-              : "They differ, so treat the split below as proportions rather than exact dollars."}
-          </Alert>
-        )}
-        {railway.usageLimits !== null &&
-          (railway.usageLimits.softLimitUsd !== null ||
-            railway.usageLimits.hardLimitUsd !== null) && (
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-              Spending limits on Railway:{" "}
-              {railway.usageLimits.softLimitUsd === null
-                ? ""
-                : `alert at ${formatUsd(railway.usageLimits.softLimitUsd)}`}
-              {railway.usageLimits.softLimitUsd !== null &&
-              railway.usageLimits.hardLimitUsd !== null
-                ? ", "
-                : ""}
-              {railway.usageLimits.hardLimitUsd === null
-                ? ""
-                : `services stop at ${formatUsd(railway.usageLimits.hardLimitUsd)}`}
-              .
-            </Typography>
-          )}
-      </Panel>
-
-      <Panel title="Day by day" caption="What hosting cost on each of the last 31 days.">
-        <WithTable
-          label="hosting costs"
-          table={<DailyTable points={railway.daily} caption="Hosting cost per day" />}
-        >
-          <DailyColumns points={railway.daily} colour={SERIES.blue} name="Hosting" />
-        </WithTable>
-      </Panel>
-
-      <Panel title="What it is spent on" caption="The same total, split by the kind of resource.">
-        <Legend items={legend} />
-        <Box sx={{ my: 1.5 }}>
-          <SegmentedBar
-            name="Hosting by resource"
-            scale={railway.totalUsd}
-            segments={RESOURCE_ORDER.map((resource) => ({
-              label: RESOURCE_LABELS[resource],
-              value: railway.byResource.find((entry) => entry.resource === resource)?.costUsd ?? 0,
-              colour: RESOURCE_COLOURS[resource],
-            }))}
-          />
-        </Box>
-        <TableContainer>
-          <Table size="small">
-            <caption style={{ position: "absolute", left: -9999 }}>
-              Hosting cost by resource
-            </caption>
-            <TableHead>
-              <TableRow>
-                <TableCell>Resource</TableCell>
-                <TableCell align="right">Used</TableCell>
-                <TableCell align="right">Cost</TableCell>
-                <TableCell align="right">Share</TableCell>
+            const hosting = past
+              ? (projection.actualHostingUsd[index] ?? 0)
+              : (forecast?.expectedHostingUsd[step] ?? 0);
+            const ai = past
+              ? (projection.actualAiUsd[index] ?? 0)
+              : (forecast?.expectedAiUsd[step] ?? 0);
+            return (
+              <TableRow key={day} sx={past ? undefined : { color: "text.secondary" }}>
+                <TableCell>
+                  {formatDay(day)}
+                  {index === todayIndex ? " (today)" : past ? "" : " (expected)"}
+                </TableCell>
+                <TableCell align="right">{formatUsd(hosting)}</TableCell>
+                <TableCell align="right">{formatUsd(ai)}</TableCell>
+                <TableCell align="right">{formatUsd(hosting + ai)}</TableCell>
               </TableRow>
-            </TableHead>
-            <TableBody>
-              {RESOURCE_ORDER.map((resource) => {
-                const entry = railway.byResource.find(
-                  (candidate) => candidate.resource === resource,
-                );
-                return (
-                  <TableRow key={resource}>
-                    <TableCell>{RESOURCE_LABELS[resource]}</TableCell>
-                    <TableCell align="right">
-                      {entry === undefined ? "–" : `${formatCount(entry.quantity)} ${entry.unit}`}
-                    </TableCell>
-                    <TableCell align="right">{formatUsd(entry?.costUsd ?? 0)}</TableCell>
-                    <TableCell align="right">
-                      {formatPercent(
-                        railway.totalUsd === 0 ? 0 : (entry?.costUsd ?? 0) / railway.totalUsd,
-                      )}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </Panel>
-
-      <Panel title="Service by service" caption="Which part of StockControl the cost belongs to.">
-        <Legend items={legend} />
-        <TableContainer sx={{ mt: 1 }}>
-          <Table size="small">
-            <caption style={{ position: "absolute", left: -9999 }}>Hosting cost by service</caption>
-            <TableHead>
-              <TableRow>
-                <TableCell>Service</TableCell>
-                <TableCell sx={{ minWidth: 140 }}>Split</TableCell>
-                <TableCell align="right">Average memory</TableCell>
-                <TableCell align="right">Cost</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {railway.byService.map((service) => (
-                <TableRow key={service.serviceId}>
-                  <TableCell>{service.name}</TableCell>
-                  <TableCell>
-                    <SegmentedBar
-                      name={service.name}
-                      scale={highest}
-                      segments={RESOURCE_ORDER.map((resource) => ({
-                        label: RESOURCE_LABELS[resource],
-                        value:
-                          service.byResource.find((entry) => entry.resource === resource)
-                            ?.costUsd ?? 0,
-                        colour: RESOURCE_COLOURS[resource],
-                      }))}
-                    />
-                  </TableCell>
-                  <TableCell align="right">{service.averageMemoryGb.toFixed(2)} GB</TableCell>
-                  <TableCell align="right">{formatUsd(service.costUsd)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </Panel>
-    </>
+            );
+          })}
+        </TableBody>
+      </Table>
+    </TableContainer>
   );
 }
 
-function BudgetMeter({
-  ai,
-}: {
-  readonly ai: { readonly budget: AiBillingReady["budget"] };
-}): ReactElement | null {
-  if (ai.budget === null) {
-    return null;
-  }
-  const used = Math.min(100, ai.budget.fractionUsed * 100);
+function HowItWorks({ historyDays }: { readonly historyDays: number }): ReactElement {
+  const [open, setOpen] = useState(false);
   return (
-    <Box sx={{ mb: 2 }}>
-      <Typography variant="body2">
-        {formatUsd(ai.budget.monthToDateUsd)} of this month's{" "}
-        {formatUsd(ai.budget.monthlyBudgetUsd)} AI budget used (
-        {formatPercent(ai.budget.fractionUsed)})
-      </Typography>
-      <LinearProgress
-        variant="determinate"
-        value={used}
-        color={
-          ai.budget.fractionUsed >= 1
-            ? "error"
-            : ai.budget.fractionUsed >= 0.8
-              ? "warning"
-              : "primary"
-        }
-        aria-label="AI budget used this month"
-        sx={{ mt: 0.5, height: 8, borderRadius: 4 }}
-      />
+    <Box sx={{ mt: 1 }}>
+      <Button size="small" onClick={() => setOpen((current) => !current)} aria-expanded={open}>
+        How the forecast works
+      </Button>
+      <Collapse in={open} unmountOnExit>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, maxWidth: 720 }}>
+          It looks at the last {formatCount(HISTORY_DAYS)} finished days of real hosting and AI cost
+          {historyDays < HISTORY_DAYS ? ` (only ${formatCount(historyDays)} so far)` : ""}, then
+          plays the rest of the month out {formatCount(SIMULATIONS)} times. Each time, every day
+          still to come is a randomly picked past day, with that day's hosting and AI kept together.
+          The dashed line is the average of those months, and the shaded band is where 8 in 10 of
+          them finished. AI use is uneven, because it only costs when someone presses a button, so
+          the band is wider when it has been. It does not try to spot growth or a weekly pattern.
+          With fewer than {formatCount(MIN_HISTORY_DAYS)} finished days it says there is too little
+          to go on instead of drawing a band.
+        </Typography>
+      </Collapse>
     </Box>
   );
 }
 
-function AiSection({ ai }: { readonly ai: AiBillingView }): ReactElement {
-  if (ai.state === "unavailable") {
-    return (
-      <Alert severity="warning">
-        <AlertTitle>AI costs are not available right now</AlertTitle>
-        {ai.reason}
-      </Alert>
-    );
-  }
-  if (ai.state === "idle") {
-    return (
-      <Panel title="No AI use in the last month">
-        <BudgetMeter ai={ai} />
-        <Typography color="text.secondary">
-          Nobody has used an AI feature, so nothing has been spent. AI is only ever used when
-          someone presses its button; opening this page never calls it.
-        </Typography>
-      </Panel>
-    );
-  }
-  const topFeature = Math.max(0, ...ai.byFeature.map((feature) => feature.costUsd));
-  const topModel = Math.max(0, ...ai.byModel.map((model) => model.costUsd));
-
-  return (
-    <>
-      <Panel title="Where the month is heading" caption="AI is billed by the calendar month.">
-        <BudgetMeter ai={ai} />
-        <ForecastSummary forecast={ai.forecast} />
-        <ForecastChart
-          daily={ai.daily}
-          forecast={ai.forecast}
-          colour={SERIES.orange}
-          name="AI spend this month"
-          budgetUsd={ai.budget?.monthlyBudgetUsd}
-        />
-        <Legend
-          items={[
-            { label: "Spent so far", colour: SERIES.orange },
-            { label: "Expected (dashed) and likely range (shaded)", colour: "#FAC7A8" },
-          ]}
-        />
-      </Panel>
-
-      <Panel title="Day by day" caption="What AI requests cost on each of the last 31 days.">
-        <WithTable
-          label="AI costs"
-          table={<DailyTable points={ai.daily} caption="AI cost per day" />}
-        >
-          <DailyColumns points={ai.daily} colour={SERIES.orange} name="AI" />
-        </WithTable>
-      </Panel>
-
-      <Panel
-        title="Which features cost the most"
-        caption={`${formatCount(ai.calls)} requests, ${formatCount(ai.inputTokens)} tokens in, ${formatCount(ai.outputTokens)} out${
-          ai.cachedInputTokens > 0
-            ? `, ${formatCount(ai.cachedInputTokens)} read from the provider's cache`
-            : ""
-        }.`}
-      >
-        <TableContainer>
-          <Table size="small">
-            <caption style={{ position: "absolute", left: -9999 }}>AI cost by feature</caption>
-            <TableHead>
-              <TableRow>
-                <TableCell>Feature</TableCell>
-                <TableCell sx={{ minWidth: 120 }}>Share</TableCell>
-                <TableCell align="right">Requests</TableCell>
-                <TableCell align="right">Failed</TableCell>
-                <TableCell align="right">Cost</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {ai.byFeature.map((feature) => (
-                <TableRow key={feature.feature}>
-                  <TableCell>{featureLabel(feature.feature)}</TableCell>
-                  <TableCell>
-                    <RankedBar
-                      value={feature.costUsd}
-                      maximum={topFeature}
-                      colour={SERIES.orange}
-                      name={featureLabel(feature.feature)}
-                    />
-                  </TableCell>
-                  <TableCell align="right">{formatCount(feature.calls)}</TableCell>
-                  <TableCell align="right">{formatCount(feature.failedCalls)}</TableCell>
-                  <TableCell align="right">{formatUsd(feature.costUsd)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </Panel>
-
-      <Panel title="Which models were used">
-        <TableContainer>
-          <Table size="small">
-            <caption style={{ position: "absolute", left: -9999 }}>AI cost by model</caption>
-            <TableHead>
-              <TableRow>
-                <TableCell>Model</TableCell>
-                <TableCell sx={{ minWidth: 120 }}>Share</TableCell>
-                <TableCell align="right">Requests</TableCell>
-                <TableCell align="right">Cost</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {ai.byModel.map((model) => (
-                <TableRow key={model.model}>
-                  <TableCell>{model.model}</TableCell>
-                  <TableCell>
-                    <RankedBar
-                      value={model.costUsd}
-                      maximum={topModel}
-                      colour={SERIES.orange}
-                      name={model.model}
-                    />
-                  </TableCell>
-                  <TableCell align="right">{formatCount(model.calls)}</TableCell>
-                  <TableCell align="right">{formatUsd(model.costUsd)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
-        {ai.unpricedCalls > 0 && (
-          <Alert severity="warning" sx={{ mt: 1.5 }}>
-            {formatCount(ai.unpricedCalls)} requests used a model with no known price, so the
-            figures above are lower than the true cost.
-          </Alert>
-        )}
-      </Panel>
-    </>
-  );
-}
-
-function PanelSkeleton({ chart = true }: { readonly chart?: boolean }): ReactElement {
+function PanelSkeleton(): ReactElement {
   return (
     <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
       <Skeleton variant="text" width={220} height={32} />
       <Skeleton variant="text" width="70%" />
-      {chart && <Skeleton variant="rounded" height={200} sx={{ mt: 1.5 }} />}
+      <Skeleton variant="rounded" height={200} sx={{ mt: 1.5 }} />
     </Paper>
   );
 }
@@ -666,40 +247,22 @@ function useElapsedSeconds(): number {
  * what is being waited for, and says more as it goes on, rather than leaving a
  * spinner that could mean anything.
  */
-function RailwayWaiting(): ReactElement {
+function ChartsWaiting(): ReactElement {
   const seconds = useElapsedSeconds();
   const message =
     seconds < 5
       ? "Asking Railway for this month's usage…"
       : seconds < 30
         ? "Still waiting on Railway. This can take up to 30 seconds."
-        : "Railway is taking longer than usual. The AI costs on this page are already up to date.";
+        : "Railway is taking longer than usual. Nothing is wrong with the page; it is still waiting.";
   return (
-    <Stack spacing={2.5} role="status" aria-live="polite" aria-label="Loading hosting costs">
+    <Stack spacing={2.5} role="status" aria-live="polite" aria-label="Loading costs">
       <Stack direction="row" spacing={1.5} alignItems="center">
         <CircularProgress size={18} aria-hidden />
         <Typography color="text.secondary">{message}</Typography>
       </Stack>
       <PanelSkeleton />
-      <PanelSkeleton chart={false} />
-    </Stack>
-  );
-}
-
-function AiWaiting(): ReactElement {
-  return (
-    <Stack spacing={2.5} role="status" aria-live="polite" aria-label="Loading AI costs">
       <PanelSkeleton />
-      <PanelSkeleton chart={false} />
-    </Stack>
-  );
-}
-
-function AdviceWaiting(): ReactElement {
-  return (
-    <Stack spacing={1.5} role="status" aria-live="polite" aria-label="Working out where to save">
-      <Skeleton variant="rounded" height={88} />
-      <Skeleton variant="rounded" height={88} />
     </Stack>
   );
 }
@@ -731,60 +294,59 @@ function Freshness({
   );
 }
 
-/** What each half knows about its own total, or null when it cannot say. */
-const aiTotalOf = (ai: AiBillingView | undefined): number | null =>
-  ai === undefined || ai.state === "unavailable" ? null : ai.state === "idle" ? 0 : ai.totalUsd;
-const aiForecastOf = (ai: AiBillingView | undefined): number | null =>
-  ai === undefined || ai.state === "unavailable"
-    ? null
-    : ai.state === "idle"
-      ? 0
-      : ai.forecast.expectedUsd;
-const railwayTotalOf = (railway: RailwayBillingView | undefined): number | null =>
-  railway?.state === "ready" ? railway.totalUsd : null;
-const railwayForecastOf = (railway: RailwayBillingView | undefined): number | null =>
-  railway?.state === "ready" ? railway.forecast.expectedUsd : null;
-
-const sumKnown = (...parts: readonly (number | null)[]): number | null =>
-  parts.some((part) => part === null)
-    ? null
-    : parts.reduce<number>((sum, part) => sum + (part ?? 0), 0);
-
 const money = (value: number | null): string => (value === null ? "Not known" : formatUsd(value));
 
-function AdviceSection({
-  advice,
-  waiting,
-  missing,
+const aiPointsOf = (ai: AiBillingView | undefined): readonly DailyCostPoint[] | null =>
+  ai === undefined || ai.state === "unavailable" ? null : ai.state === "idle" ? [] : ai.daily;
+const hostingPointsOf = (
+  railway: RailwayBillingView | undefined,
+): readonly DailyCostPoint[] | null => (railway?.state === "ready" ? railway.daily : null);
+
+/** What a series spent this calendar month, up to and including today. */
+const monthToDate = (points: readonly DailyCostPoint[] | null, today: string): number | null =>
+  points === null
+    ? null
+    : points
+        .filter((point) => point.date.slice(0, 7) === today.slice(0, 7) && point.date <= today)
+        .reduce((sum, point) => sum + point.costUsd, 0);
+
+/** The part of the UTC day that has gone by when the figures were read. */
+function fractionOfDay(iso: string): number {
+  const read = new Date(iso).getTime();
+  return Math.min(1, Math.max(0, (read % DAY_MS) / DAY_MS));
+}
+
+function RailwayProblem({
+  railway,
+  onRetry,
 }: {
-  readonly advice: readonly BillingAdvice[];
-  readonly waiting: boolean;
-  /** Which half could not be read, so "nothing stands out" is not claimed on half the evidence. */
-  readonly missing: string | null;
+  readonly railway: Exclude<RailwayBillingView, { state: "ready" }>;
+  readonly onRetry: () => void;
 }): ReactElement {
-  if (waiting && advice.length === 0) {
-    return <AdviceWaiting />;
+  if (railway.state === "not-configured") {
+    return (
+      <Alert severity="info" icon={<InfoOutlined />}>
+        <AlertTitle>Connect Railway to see hosting costs</AlertTitle>
+        <Typography component="ol" sx={{ m: 0, pl: 2.5 }}>
+          {railway.steps.map((step) => (
+            <li key={step.title}>
+              <strong>{step.title}.</strong> {step.detail}
+            </li>
+          ))}
+        </Typography>
+      </Alert>
+    );
   }
   return (
-    <>
-      {advice.length === 0 && missing !== null ? (
-        <Alert severity="info" icon={<InfoOutlined />}>
-          Nothing to suggest from the figures that could be read. {missing}
-        </Alert>
-      ) : (
-        <AdviceList advice={advice} />
-      )}
-      {waiting && (
-        <Typography variant="body2" color="text.secondary" role="status">
-          Still working out suggestions about hosting…
-        </Typography>
-      )}
-      {!waiting && missing !== null && advice.length > 0 && (
-        <Typography variant="body2" color="text.secondary">
-          {missing}
-        </Typography>
-      )}
-    </>
+    <Stack spacing={1.5} alignItems="flex-start">
+      <Alert severity="warning" sx={{ alignSelf: "stretch" }}>
+        <AlertTitle>Hosting costs are not available right now</AlertTitle>
+        {railway.reason}
+      </Alert>
+      <Button size="small" variant="outlined" onClick={onRetry}>
+        Try again
+      </Button>
+    </Stack>
   );
 }
 
@@ -811,24 +373,43 @@ export function BillingPage(): ReactElement {
   const aiView = ai.data?.ai;
   const railwayView = railway.data?.railway;
   const window: BillingWindow | undefined = ai.data?.window ?? railway.data?.window;
+  const today = window?.to;
 
-  const advice = [...(ai.data?.advice ?? []), ...(railway.data?.advice ?? [])].sort(compareAdvice);
-  const missing =
-    railwayPending || railwayView?.state === "ready"
+  const hostingPoints = hostingPointsOf(railwayView);
+  const aiPoints = aiPointsOf(aiView);
+  const hostingMonth = today === undefined ? null : monthToDate(hostingPoints, today);
+  const aiMonth = today === undefined ? null : monthToDate(aiPoints, today);
+
+  // The compiler memoises these; the simulation only reruns when the figures change.
+  const daily =
+    hostingPoints === null || aiPoints === null ? null : mergeDaily(hostingPoints, aiPoints);
+  const projection =
+    daily === null || today === undefined || ai.data === undefined
       ? null
-      : "Suggestions about hosting need Railway's figures.";
+      : projectMonth({
+          daily,
+          today,
+          fractionOfTodayElapsed: fractionOfDay(ai.data.generatedAt),
+        });
 
   const refreshAll = (): void => {
     ai.refresh();
     railway.refresh();
   };
 
+  const forecast = projection?.forecast ?? null;
+  const monthEnd = projection?.days.at(-1);
+  const unpricedCalls = aiView?.state === "ready" ? aiView.unpricedCalls : 0;
+  const reconciliation = railwayView?.state === "ready" ? railwayView.reconciliation : null;
+
+  const chartsPending = aiPending || railwayPending;
+
   return (
     <Box>
       <PageHeader
         eyebrow="Admin"
         title="Costs"
-        description="What hosting and AI cost over the last month, where it went, where it is heading, and how to spend less."
+        description="What hosting and AI have cost this month, and where the month is likely to end up."
         actions={
           <Button
             variant="outlined"
@@ -847,75 +428,58 @@ export function BillingPage(): ReactElement {
         request.
       </Alert>
 
-      <Box
-        sx={{
-          display: "grid",
-          gap: 1.5,
-          gridTemplateColumns: { xs: "1fr 1fr", md: "repeat(4, 1fr)" },
-        }}
-      >
+      <StatTileGrid>
         <StatTile
-          label="Last 31 days, all"
-          loading={aiPending || railwayPending}
-          value={money(sumKnown(aiTotalOf(aiView), railwayTotalOf(railwayView)))}
+          label="This month so far"
+          loading={chartsPending}
+          value={money(hostingMonth === null || aiMonth === null ? null : hostingMonth + aiMonth)}
           caption="Hosting plus AI"
           tone="primary"
+          featured
         />
         <StatTile
-          label="Hosting, last 31 days"
+          label="Hosting, this month"
           loading={railwayPending}
-          value={money(railwayTotalOf(railwayView))}
+          value={money(hostingMonth)}
           caption={
-            railwayView?.state === "ready"
-              ? railwayView.projectName
-              : railwayView?.state === "not-configured"
-                ? "Railway is not connected"
-                : railwayPending
-                  ? "Asking Railway"
-                  : "Railway could not be read"
+            railwayView?.state === "not-configured"
+              ? "Railway is not connected"
+              : railwayPending
+                ? "Asking Railway"
+                : railwayView?.state === "unavailable"
+                  ? "Railway could not be read"
+                  : "Railway"
           }
         />
         <StatTile
-          label="AI, last 31 days"
+          label="AI, this month"
           loading={aiPending}
-          value={money(aiTotalOf(aiView))}
-          caption={
-            aiView?.state === "ready" ? `${formatCount(aiView.calls)} requests` : "Pay per use"
-          }
+          value={money(aiMonth)}
+          caption={aiView?.state === "unavailable" ? "Could not be read" : "Pay per use"}
         />
         <StatTile
-          label="Forecast, this period"
-          loading={aiPending || railwayPending}
-          value={money(sumKnown(aiForecastOf(aiView), railwayForecastOf(railwayView)))}
-          caption="Hosting plus AI, end of period"
+          featured
+          label={`Expected by ${monthEnd === undefined ? "month end" : formatDay(monthEnd)}`}
+          loading={chartsPending}
+          value={forecast === null ? "Not known" : `about ${formatUsd(forecast.expectedEndUsd)}`}
+          caption={
+            forecast !== null
+              ? `Likely ${formatUsd(forecast.lowEndUsd)} to ${formatUsd(forecast.highEndUsd)}`
+              : projection === null
+                ? "Needs hosting and AI figures"
+                : `Needs ${String(MIN_HISTORY_DAYS)} finished days of history`
+          }
         />
-      </Box>
+      </StatTileGrid>
 
-      <Section
-        title="How to spend less"
-        description="Specific to your own figures. A saving is only quoted where it can be worked out from recorded usage."
-        busy={aiPending || railwayPending}
-      >
-        <AdviceSection advice={advice} waiting={aiPending || railwayPending} missing={missing} />
-      </Section>
+      <Stack spacing={2.5} sx={{ mt: 3 }}>
+        {chartsPending && <ChartsWaiting />}
 
-      <Section
-        title="Hosting on Railway"
-        description="Memory, processor, network traffic and storage for every service, converted to dollars at Railway's published prices."
-        busy={railway.fetching}
-        status={
-          railway.data !== undefined &&
-          railway.data.railway.state === "ready" && (
-            <Freshness
-              at={railway.data.generatedAt}
-              updating={railway.fetching || railway.data.refreshing}
-            />
-          )
-        }
-      >
-        {railwayPending && <RailwayWaiting />}
         {railway.error !== undefined && railway.data === undefined && (
           <ErrorState error={railway.error} onRetry={railway.retry} />
+        )}
+        {ai.error !== undefined && ai.data === undefined && (
+          <ErrorState error={ai.error} onRetry={ai.retry} />
         )}
         {railway.error !== undefined && railway.data !== undefined && (
           <Alert severity="warning">
@@ -935,30 +499,113 @@ export function BillingPage(): ReactElement {
             date.
           </Alert>
         )}
-        {railway.data !== undefined && <RailwaySection railway={railway.data.railway} />}
-        {railway.data?.railway.state === "unavailable" && (
-          <Box>
-            <Button size="small" variant="outlined" onClick={railway.retry}>
-              Try again
-            </Button>
-          </Box>
+        {railwayView !== undefined && railwayView.state !== "ready" && (
+          <RailwayProblem railway={railwayView} onRetry={railway.retry} />
         )}
-      </Section>
+        {aiView?.state === "unavailable" && (
+          <Alert severity="warning">
+            <AlertTitle>AI costs are not available right now</AlertTitle>
+            {aiView.reason}
+          </Alert>
+        )}
 
-      <Section
-        title="AI requests"
-        description="Every AI request is recorded when someone presses an AI button, so this is a count of real spend, priced from a built-in rate card."
-        busy={ai.fetching}
-        status={
-          ai.data !== undefined && <Freshness at={ai.data.generatedAt} updating={ai.fetching} />
-        }
-      >
-        {aiPending && <AiWaiting />}
-        {ai.error !== undefined && ai.data === undefined && (
-          <ErrorState error={ai.error} onRetry={ai.retry} />
+        {projection !== null && daily !== null && (
+          <>
+            <Panel
+              title="This month, and where it is heading"
+              busy={railway.fetching}
+              status={
+                railway.data !== undefined && (
+                  <Freshness
+                    at={railway.data.generatedAt}
+                    updating={railway.fetching || railway.data.refreshing}
+                  />
+                )
+              }
+              caption={
+                forecast === null ? (
+                  <>
+                    Not enough history to forecast the rest of the month yet: there{" "}
+                    {projection.historyDays === 1 ? "is" : "are"}{" "}
+                    {formatCount(projection.historyDays)} finished{" "}
+                    {projection.historyDays === 1 ? "day" : "days"} to go on and at least{" "}
+                    {formatCount(MIN_HISTORY_DAYS)} are needed.
+                  </>
+                ) : (
+                  <>
+                    Expected to finish {formatDay(monthEnd ?? "")} at about{" "}
+                    <strong>{formatUsd(forecast.expectedEndUsd)}</strong>, most likely between{" "}
+                    {formatUsd(forecast.lowEndUsd)} and {formatUsd(forecast.highEndUsd)}.
+                  </>
+                )
+              }
+            >
+              <WithDetails label="monthly costs" table={<MonthTable projection={projection} />}>
+                <MonthStackChart projection={projection} />
+                <Box sx={{ mt: 1 }}>
+                  <Legend
+                    items={[
+                      { label: "Hosting", colour: SERIES.hosting },
+                      { label: "AI", colour: SERIES.ai },
+                      { label: "Total (top of the stack)", colour: SERIES.total, line: true },
+                      ...(forecast === null
+                        ? []
+                        : [
+                            { label: "Likely range for month end", colour: SERIES.band },
+                            {
+                              label: "Forecast",
+                              colour: SERIES.total,
+                              line: true,
+                              faint: true,
+                            },
+                          ]),
+                    ]}
+                  />
+                </Box>
+              </WithDetails>
+              <HowItWorks historyDays={projection.historyDays} />
+            </Panel>
+
+            <Panel
+              title="Day by day"
+              caption="What hosting and AI cost together on each of the last 31 days."
+              busy={ai.fetching}
+            >
+              <WithDetails label="daily costs" table={<DailyTable days={daily} />}>
+                <DailyColumns days={daily} />
+                <Box sx={{ mt: 1 }}>
+                  <Legend
+                    items={[
+                      { label: "Hosting + AI", colour: SERIES.bars },
+                      { label: "Today, still counting", colour: SERIES.bars, faint: true },
+                    ]}
+                  />
+                </Box>
+              </WithDetails>
+            </Panel>
+          </>
         )}
-        {ai.data !== undefined && <AiSection ai={ai.data.ai} />}
-      </Section>
+
+        {unpricedCalls > 0 && (
+          <Alert severity="warning">
+            {formatCount(unpricedCalls)} AI requests used a model with no known price, so the AI
+            figures are lower than the true cost.
+          </Alert>
+        )}
+        {reconciliation !== null && !reconciliation.agrees && (
+          <Alert severity="warning" icon={<WarningAmberRounded />}>
+            Railway reports {formatUsd(reconciliation.reportedUsd)} for its billing period; the
+            usage here works out to {formatUsd(reconciliation.calculatedUsd)}. Treat the hosting
+            figures as a guide rather than exact dollars.
+          </Alert>
+        )}
+        {reconciliation?.agrees === true && (
+          <Typography variant="caption" color="text.secondary">
+            <CheckCircleOutlineRounded fontSize="inherit" sx={{ verticalAlign: "-2px", mr: 0.5 }} />
+            Hosting figures agree with Railway's own total.
+          </Typography>
+        )}
+      </Stack>
 
       {window !== undefined && (
         <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 3 }}>

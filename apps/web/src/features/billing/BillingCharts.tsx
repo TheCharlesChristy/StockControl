@@ -1,23 +1,24 @@
-import { Box, Stack, Typography } from "@mui/material";
-import type { CostForecast, DailyCostPoint } from "@stockcontrol/contracts";
+import { Box, Stack, Typography, useMediaQuery, useTheme } from "@mui/material";
 import { useState, type ReactElement } from "react";
 
 import { formatDay, formatUsd } from "./format";
+import type { DayCost, MonthProjection } from "./projection";
 
 /*
  * Plain SVG and HTML rather than a charting library: the product promises the
  * browser reaches no third party, which rules out anything loaded from a CDN,
- * and a library would add a large dependency for three simple shapes.
+ * and a library would add a large dependency for two simple shapes.
  *
- * Colours are the validated categorical slots 1 to 4 in fixed order. Orange,
- * aqua and yellow sit under 3:1 on white, so every chart here has a visible
- * legend and a table beside it, and no colour carries meaning alone.
+ * Hosting and AI are the validated categorical slots 1 and 2. Orange sits under
+ * 3:1 on white, so both charts have a visible legend and a table of the same
+ * figures, and no colour carries meaning alone: the total is a dark line.
  */
 export const SERIES = {
-  blue: "#257de0",
-  orange: "#f47230",
-  aqua: "#00b894",
-  yellow: "#f2a600",
+  hosting: "#257de0",
+  ai: "#f47230",
+  total: "#172033",
+  bars: "#3F4F73",
+  band: "#9DA7BD",
 } as const;
 
 const GRID = "#E4E8EE";
@@ -31,13 +32,17 @@ export function niceMaximum(value: number): number {
   const exponent = Math.floor(Math.log10(value));
   const base = 10 ** exponent;
   const fraction = value / base;
-  const step = fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 5 ? 5 : 10;
+  const step =
+    fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 2.5 ? 2.5 : fraction <= 5 ? 5 : 10;
   return step * base;
 }
 
 interface LegendItem {
   readonly label: string;
   readonly colour: string;
+  /** A line in the key rather than a square, for a series drawn as a line. */
+  readonly line?: boolean;
+  readonly faint?: boolean;
 }
 
 export function Legend({ items }: { readonly items: readonly LegendItem[] }): ReactElement {
@@ -54,7 +59,13 @@ export function Legend({ items }: { readonly items: readonly LegendItem[] }): Re
         <Stack key={item.label} component="li" direction="row" spacing={0.75} alignItems="center">
           <Box
             aria-hidden
-            sx={{ width: 10, height: 10, borderRadius: "3px", bgcolor: item.colour }}
+            sx={{
+              width: 10,
+              height: item.line === true ? 3 : 10,
+              borderRadius: "3px",
+              bgcolor: item.colour,
+              opacity: item.faint === true ? 0.4 : 1,
+            }}
           />
           <Typography variant="caption" color="text.secondary">
             {item.label}
@@ -65,206 +76,51 @@ export function Legend({ items }: { readonly items: readonly LegendItem[] }): Re
   );
 }
 
-interface DailyColumnsProps {
-  readonly points: readonly DailyCostPoint[];
-  readonly colour: string;
-  readonly name: string;
-}
-
-const WIDTH = 720;
-const HEIGHT = 220;
-const MARGIN = { top: 12, right: 8, bottom: 26, left: 52 };
-
-/** One column per day. Today is drawn lighter because it is still accumulating. */
-export function DailyColumns({ points, colour, name }: DailyColumnsProps): ReactElement {
-  const [hovered, setHovered] = useState<number | null>(null);
-  const maximum = niceMaximum(Math.max(0, ...points.map((point) => point.costUsd)));
-  const innerWidth = WIDTH - MARGIN.left - MARGIN.right;
-  const innerHeight = HEIGHT - MARGIN.top - MARGIN.bottom;
-  const slot = innerWidth / Math.max(1, points.length);
-  const barWidth = Math.min(24, slot - 2);
-  const y = (value: number): number => MARGIN.top + innerHeight - (value / maximum) * innerHeight;
-  const ticks = [0, maximum / 2, maximum];
-  const total = points.reduce((sum, point) => sum + point.costUsd, 0);
-  const peak = points.reduce<DailyCostPoint | null>(
-    (best, point) => (best === null || point.costUsd > best.costUsd ? point : best),
-    null,
-  );
-
-  const active = hovered === null ? null : (points[hovered] ?? null);
-
-  return (
-    <Box sx={{ position: "relative" }}>
-      <svg
-        viewBox={`0 0 ${String(WIDTH)} ${String(HEIGHT)}`}
-        role="img"
-        aria-label={`${name}, daily cost over ${String(points.length)} days, ${formatUsd(total)} in total${
-          peak === null ? "" : `, highest on ${formatDay(peak.date)} at ${formatUsd(peak.costUsd)}`
-        }. The same figures are in the table below.`}
-        style={{ width: "100%", height: "auto", display: "block" }}
-      >
-        {ticks.map((tick) => (
-          <g key={tick}>
-            <line
-              x1={MARGIN.left}
-              x2={WIDTH - MARGIN.right}
-              y1={y(tick)}
-              y2={y(tick)}
-              stroke={GRID}
-              strokeWidth={1}
-            />
-            <text
-              x={MARGIN.left - 8}
-              y={y(tick) + 4}
-              textAnchor="end"
-              fontSize={11}
-              fill={AXIS_TEXT}
-            >
-              {formatUsd(tick)}
-            </text>
-          </g>
-        ))}
-        {points.map((point, index) => {
-          const x = MARGIN.left + index * slot + (slot - barWidth) / 2;
-          const top = y(point.costUsd);
-          const height = Math.max(point.costUsd > 0 ? 2 : 0, MARGIN.top + innerHeight - top);
-          const radius = Math.min(4, barWidth / 2, height);
-          return (
-            <g key={point.date}>
-              {/* A column with a flat baseline and a 4px rounded top. */}
-              <path
-                d={`M${String(x)},${String(MARGIN.top + innerHeight)} v${String(-(height - radius))} a${String(radius)},${String(radius)} 0 0 1 ${String(radius)},${String(-radius)} h${String(barWidth - 2 * radius)} a${String(radius)},${String(radius)} 0 0 1 ${String(radius)},${String(radius)} v${String(height - radius)} z`}
-                fill={colour}
-                opacity={point.partial ? 0.45 : hovered === null || hovered === index ? 1 : 0.55}
-              />
-              {/* A wider invisible target than the column, so a thin one is still easy to hit. */}
-              <rect
-                x={MARGIN.left + index * slot}
-                y={MARGIN.top}
-                width={slot}
-                height={innerHeight}
-                fill="transparent"
-                onMouseEnter={() => setHovered(index)}
-                onMouseLeave={() => setHovered(null)}
-              />
-              {(index === 0 || index === points.length - 1 || index % 7 === 0) && (
-                <text
-                  x={x + barWidth / 2}
-                  y={HEIGHT - 8}
-                  textAnchor="middle"
-                  fontSize={11}
-                  fill={AXIS_TEXT}
-                >
-                  {formatDay(point.date)}
-                </text>
-              )}
-            </g>
-          );
-        })}
-      </svg>
-      {active !== null && (
-        <Box
-          role="status"
-          sx={{
-            position: "absolute",
-            top: 0,
-            left: `${String(((MARGIN.left + (hovered ?? 0) * slot + slot / 2) / WIDTH) * 100)}%`,
-            transform: "translateX(-50%)",
-            px: 1.25,
-            py: 0.5,
-            borderRadius: 1.5,
-            bgcolor: "text.primary",
-            color: "background.paper",
-            fontSize: 12,
-            pointerEvents: "none",
-            whiteSpace: "nowrap",
-          }}
-        >
-          {formatDay(active.date)}: {formatUsd(active.costUsd)}
-          {active.partial ? " so far today" : ""}
-        </Box>
-      )}
-    </Box>
-  );
-}
-
-interface ForecastChartProps {
-  readonly daily: readonly DailyCostPoint[];
-  readonly forecast: CostForecast;
-  readonly colour: string;
-  readonly name: string;
-  readonly budgetUsd?: number | undefined;
-}
-
-const addDays = (day: string, count: number): string =>
-  new Date(Date.parse(`${day}T00:00:00.000Z`) + count * 86_400_000).toISOString().slice(0, 10);
-
 /**
- * Spend piling up across the period: a solid line for what has happened, a
- * dashed one for the expectation, and a pale band for the range it might land
- * in. Cumulative, because the question it answers is "where will the total end up".
+ * On a phone the charts are drawn on a narrower canvas rather than scaled
+ * down, so the axis labels stay the size of the text around them.
  */
-export function ForecastChart({
-  daily,
-  forecast,
-  colour,
-  name,
-  budgetUsd,
-}: ForecastChartProps): ReactElement {
-  const days: string[] = [];
-  for (
-    let day = forecast.periodStart;
-    day < forecast.periodEnd && days.length < 62;
-    day = addDays(day, 1)
-  ) {
-    days.push(day);
-  }
-  const lastActualIndex = days.reduce(
-    (found, day, index) => (daily.some((point) => point.date === day) ? index : found),
-    -1,
-  );
+function useCanvas(): {
+  readonly width: number;
+  readonly height: number;
+  readonly compact: boolean;
+} {
+  const theme = useTheme();
+  const compact = useMediaQuery(theme.breakpoints.down("sm"));
+  return compact ? { width: 360, height: 240, compact } : { width: 720, height: 260, compact };
+}
 
-  const actual: number[] = [];
-  let running = 0;
-  for (const [index, day] of days.entries()) {
-    if (index > lastActualIndex) {
-      break;
-    }
-    running += daily.find((point) => point.date === day)?.costUsd ?? 0;
-    actual.push(running);
-  }
-  const last = actual.at(-1) ?? 0;
-  const remainingDays = Math.max(1, days.length - 1 - lastActualIndex);
+const MARGIN = { top: 14, right: 12, bottom: 26, left: 48 };
 
-  const ceiling = niceMaximum(Math.max(forecast.highUsd, budgetUsd ?? 0, last, 0.01));
-  const innerWidth = WIDTH - MARGIN.left - MARGIN.right;
-  const innerHeight = HEIGHT - MARGIN.top - MARGIN.bottom;
-  const x = (index: number): number =>
-    MARGIN.left + (index / Math.max(1, days.length - 1)) * innerWidth;
-  const y = (value: number): number =>
-    MARGIN.top + innerHeight - (Math.min(value, ceiling) / ceiling) * innerHeight;
+const tooltipSx = {
+  position: "absolute",
+  top: 0,
+  px: 1.25,
+  py: 0.5,
+  borderRadius: 1.5,
+  bgcolor: "text.primary",
+  color: "background.paper",
+  fontSize: 12,
+  pointerEvents: "none",
+  whiteSpace: "nowrap",
+} as const;
 
-  const actualPath = actual
-    .map((value, index) => `${index === 0 ? "M" : "L"}${String(x(index))},${String(y(value))}`)
-    .join(" ");
-  const endIndex = days.length - 1;
-  const pathTo = (end: number): string =>
-    `M${String(x(Math.max(0, lastActualIndex)))},${String(y(last))} L${String(x(endIndex))},${String(y(end))}`;
-  const band = `M${String(x(Math.max(0, lastActualIndex)))},${String(y(last))} L${String(x(endIndex))},${String(y(forecast.highUsd))} L${String(x(endIndex))},${String(y(forecast.lowUsd))} Z`;
-  const ticks = [0, ceiling / 2, ceiling];
-
+function Gridlines({
+  ticks,
+  y,
+  width,
+}: {
+  readonly ticks: readonly number[];
+  readonly y: (value: number) => number;
+  readonly width: number;
+}): ReactElement {
   return (
-    <svg
-      viewBox={`0 0 ${String(WIDTH)} ${String(HEIGHT)}`}
-      role="img"
-      aria-label={`${name}: ${formatUsd(forecast.spentSoFarUsd)} spent so far this period, forecast to end near ${formatUsd(forecast.expectedUsd)}, most likely between ${formatUsd(forecast.lowUsd)} and ${formatUsd(forecast.highUsd)}, with ${String(remainingDays)} days to go.`}
-      style={{ width: "100%", height: "auto", display: "block" }}
-    >
+    <>
       {ticks.map((tick) => (
         <g key={tick}>
           <line
             x1={MARGIN.left}
-            x2={WIDTH - MARGIN.right}
+            x2={width - MARGIN.right}
             y1={y(tick)}
             y2={y(tick)}
             stroke={GRID}
@@ -275,181 +131,330 @@ export function ForecastChart({
           </text>
         </g>
       ))}
-      {budgetUsd !== undefined && budgetUsd > 0 && (
-        <g>
-          <line
-            x1={MARGIN.left}
-            x2={WIDTH - MARGIN.right}
-            y1={y(budgetUsd)}
-            y2={y(budgetUsd)}
-            stroke="#B42318"
-            strokeWidth={1.5}
-          />
-          <text
-            x={WIDTH - MARGIN.right}
-            y={y(budgetUsd) - 5}
-            textAnchor="end"
-            fontSize={11}
-            fill="#B42318"
-          >
-            Budget {formatUsd(budgetUsd)}
-          </text>
-        </g>
-      )}
-      <path d={band} fill={colour} opacity={0.12} />
-      <path
-        d={pathTo(forecast.expectedUsd)}
-        stroke={colour}
-        strokeWidth={2}
-        strokeDasharray="5 4"
-        fill="none"
-        strokeLinecap="round"
-      />
-      <path
-        d={actualPath}
-        stroke={colour}
-        strokeWidth={2}
-        fill="none"
-        strokeLinejoin="round"
-        strokeLinecap="round"
-      />
-      {actual.length > 0 && (
-        <>
-          <circle
-            cx={x(lastActualIndex)}
-            cy={y(last)}
-            r={5}
-            fill={colour}
-            stroke="#fff"
-            strokeWidth={2}
-          />
-          <text
-            x={x(lastActualIndex)}
-            y={y(last) - 10}
-            textAnchor="middle"
-            fontSize={11}
-            fill="#172033"
-          >
-            {formatUsd(forecast.spentSoFarUsd)} so far
-          </text>
-        </>
-      )}
-      <circle
-        cx={x(endIndex)}
-        cy={y(forecast.expectedUsd)}
-        r={5}
-        fill="#fff"
-        stroke={colour}
-        strokeWidth={2}
-      />
-      <text
-        x={x(endIndex) - 8}
-        y={y(forecast.expectedUsd) - 10}
-        textAnchor="end"
-        fontSize={11}
-        fill="#172033"
-      >
-        {formatUsd(forecast.expectedUsd)} expected
-      </text>
-      <text x={MARGIN.left} y={HEIGHT - 8} fontSize={11} fill={AXIS_TEXT}>
-        {formatDay(days[0] ?? forecast.periodStart)}
-      </text>
-      <text x={WIDTH - MARGIN.right} y={HEIGHT - 8} textAnchor="end" fontSize={11} fill={AXIS_TEXT}>
-        {formatDay(days.at(-1) ?? forecast.periodEnd)}
-      </text>
-    </svg>
+    </>
   );
 }
 
-interface Segment {
-  readonly label: string;
-  readonly value: number;
-  readonly colour: string;
-}
+/** One column per day for hosting and AI together. Today is paler: it is still counting. */
+export function DailyColumns({ days }: { readonly days: readonly DayCost[] }): ReactElement {
+  const { width, height } = useCanvas();
+  const [active, setActive] = useState<number | null>(null);
+  const totals = days.map((day) => day.hostingUsd + day.aiUsd);
+  const maximum = niceMaximum(Math.max(0, ...totals));
+  const innerWidth = width - MARGIN.left - MARGIN.right;
+  const innerHeight = height - MARGIN.top - MARGIN.bottom;
+  const slot = innerWidth / Math.max(1, days.length);
+  const barWidth = Math.max(2, Math.min(24, slot - 2));
+  const y = (value: number): number => MARGIN.top + innerHeight - (value / maximum) * innerHeight;
+  const total = totals.reduce((sum, value) => sum + value, 0);
+  const peakIndex = totals.reduce(
+    (best, value, index) => (value > (totals[best] ?? 0) ? index : best),
+    0,
+  );
+  const peak = days[peakIndex];
+  const shown = active === null ? null : (days[active] ?? null);
 
-/**
- * One row's cost split into its parts. Thin, no text on it: the figures sit
- * beside it in the table, and the part names are in the legend.
- */
-export function SegmentedBar({
-  segments,
-  scale,
-  name,
-}: {
-  readonly segments: readonly Segment[];
-  /** What a full-width bar stands for, so rows are comparable with each other. */
-  readonly scale: number;
-  readonly name: string;
-}): ReactElement {
-  const total = segments.reduce((sum, segment) => sum + segment.value, 0);
   return (
-    <Box
-      role="img"
-      aria-label={`${name}: ${
-        segments
-          .filter((segment) => segment.value > 0)
-          .map((segment) => `${segment.label} ${formatUsd(segment.value)}`)
-          .join(", ") || "no cost"
-      }`}
-      sx={{
-        display: "flex",
-        gap: "2px",
-        height: 8,
-        width: "100%",
-        bgcolor: "action.hover",
-        borderRadius: 4,
-        overflow: "hidden",
-      }}
-    >
-      {segments
-        .filter((segment) => segment.value > 0)
-        .map((segment) => (
-          <Box
-            key={segment.label}
-            title={`${segment.label}: ${formatUsd(segment.value)}`}
-            sx={{
-              width: `${String((segment.value / Math.max(scale, total, 1e-9)) * 100)}%`,
-              bgcolor: segment.colour,
-              borderRadius: 4,
-            }}
-          />
-        ))}
+    <Box sx={{ position: "relative" }}>
+      <svg
+        viewBox={`0 0 ${String(width)} ${String(height)}`}
+        role="img"
+        aria-label={`Hosting and AI cost per day over ${String(days.length)} days, ${formatUsd(total)} in total${
+          peak === undefined
+            ? ""
+            : `, highest on ${formatDay(peak.date)} at ${formatUsd(totals[peakIndex] ?? 0)}`
+        }. The same figures are in the table below.`}
+        style={{ width: "100%", height: "auto", display: "block" }}
+      >
+        <Gridlines ticks={[0, maximum / 2, maximum]} y={y} width={width} />
+        {days.map((day, index) => {
+          const value = totals[index] ?? 0;
+          const x = MARGIN.left + index * slot + (slot - barWidth) / 2;
+          const barHeight = Math.max(value > 0 ? 2 : 0, MARGIN.top + innerHeight - y(value));
+          // Weekly labels counted back from today, so today's is always there
+          // and no two labels ever sit on top of each other.
+          const labelled = (days.length - 1 - index) % 7 === 0;
+          return (
+            <g key={day.date}>
+              <rect
+                x={x}
+                y={MARGIN.top + innerHeight - barHeight}
+                width={barWidth}
+                height={barHeight}
+                rx={Math.min(3, barWidth / 2)}
+                fill={SERIES.bars}
+                opacity={day.partial ? 0.4 : active === null || active === index ? 1 : 0.55}
+              />
+              {/* A wider invisible target than the column, so a thin one is still easy to hit or tap. */}
+              <rect
+                x={MARGIN.left + index * slot}
+                y={MARGIN.top}
+                width={slot}
+                height={innerHeight}
+                fill="transparent"
+                onMouseEnter={() => setActive(index)}
+                onMouseLeave={() => setActive(null)}
+                onClick={() => setActive(index)}
+              />
+              {labelled && (
+                <text
+                  x={x + barWidth / 2}
+                  y={height - 8}
+                  textAnchor="middle"
+                  fontSize={11}
+                  fill={AXIS_TEXT}
+                >
+                  {formatDay(day.date)}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+      {shown !== null && active !== null && (
+        <Box
+          role="status"
+          sx={{
+            ...tooltipSx,
+            left: `${String(Math.min(78, Math.max(22, ((MARGIN.left + active * slot + slot / 2) / width) * 100)))}%`,
+            transform: "translateX(-50%)",
+          }}
+        >
+          {formatDay(shown.date)}: {formatUsd(shown.hostingUsd + shown.aiUsd)}
+          {shown.partial ? " so far today" : ""}
+        </Box>
+      )}
     </Box>
   );
 }
 
-/** A single-hue bar for ranked rows, with its value as the table beside it. */
-export function RankedBar({
-  value,
-  maximum,
-  colour,
-  name,
+/**
+ * Spend piling up across the month. Up to today it is a stack of hosting and
+ * AI whose top edge is the total; after today the same stack continues paler,
+ * with a dashed total line and a shaded band for where the month most likely
+ * ends. Cumulative, because the question it answers is "where will the total
+ * end up".
+ */
+export function MonthStackChart({
+  projection,
 }: {
-  readonly value: number;
-  readonly maximum: number;
-  readonly colour: string;
-  readonly name: string;
+  readonly projection: MonthProjection;
 }): ReactElement {
+  const { width, height } = useCanvas();
+  const [active, setActive] = useState<number | null>(null);
+  const { days, todayIndex, forecast } = projection;
+  const last = days.length - 1;
+  const hosting = projection.actualHostingUsd;
+  const totals = projection.actualHostingUsd.map(
+    (value, index) => value + (projection.actualAiUsd[index] ?? 0),
+  );
+
+  const innerWidth = width - MARGIN.left - MARGIN.right;
+  const innerHeight = height - MARGIN.top - MARGIN.bottom;
+  const ceiling = niceMaximum(Math.max(forecast?.highEndUsd ?? 0, projection.spentSoFarUsd, 0.01));
+  const x = (index: number): number => MARGIN.left + (index / Math.max(1, last)) * innerWidth;
+  const y = (value: number): number =>
+    MARGIN.top + innerHeight - (Math.min(value, ceiling) / ceiling) * innerHeight;
+
+  const line = (values: readonly number[], from: number): string =>
+    values
+      .map(
+        (value, index) =>
+          `${index === 0 ? "M" : "L"}${String(x(from + index))},${String(y(value))}`,
+      )
+      .join(" ");
+  const area = (upper: readonly number[], lower: readonly number[], from: number): string =>
+    `${line(upper, from)} ${lower
+      .map((value, index) => `L${String(x(from + index))},${String(y(value))}`)
+      .reverse()
+      .join(" ")} Z`;
+
+  // The future starts from today's point, so the paler stack joins the solid one.
+  const futureHosting =
+    forecast === null ? [] : [hosting[todayIndex] ?? 0, ...forecast.expectedHostingUsd];
+  const futureTotal =
+    forecast === null
+      ? []
+      : [
+          totals[todayIndex] ?? 0,
+          ...forecast.expectedHostingUsd.map(
+            (value, index) => value + (forecast.expectedAiUsd[index] ?? 0),
+          ),
+        ];
+  const bandLow = forecast === null ? [] : [totals[todayIndex] ?? 0, ...forecast.lowUsd];
+  const bandHigh = forecast === null ? [] : [totals[todayIndex] ?? 0, ...forecast.highUsd];
+  // The last day of the month has no days after it to draw, only a better guess at its own end.
+  const futureStart = todayIndex;
+  const drawsFuture = forecast !== null && todayIndex < last;
+
+  const monthName = (index: number): string => formatDay(days[index] ?? "");
+  const shownIndex = active;
+  const shownText = ((): string | null => {
+    if (shownIndex === null) {
+      return null;
+    }
+    if (shownIndex <= todayIndex) {
+      return `${monthName(shownIndex)}: ${formatUsd(totals[shownIndex] ?? 0)} so far (hosting ${formatUsd(hosting[shownIndex] ?? 0)}, AI ${formatUsd(projection.actualAiUsd[shownIndex] ?? 0)})`;
+    }
+    if (forecast === null) {
+      return null;
+    }
+    const step = shownIndex - todayIndex - 1;
+    const expected = (forecast.expectedHostingUsd[step] ?? 0) + (forecast.expectedAiUsd[step] ?? 0);
+    return `${monthName(shownIndex)}: about ${formatUsd(expected)} expected (${formatUsd(forecast.lowUsd[step] ?? 0)} to ${formatUsd(forecast.highUsd[step] ?? 0)})`;
+  })();
+
+  const summary =
+    forecast === null
+      ? `${formatUsd(projection.spentSoFarUsd)} spent so far this month; there is too little history to forecast the rest.`
+      : `${formatUsd(projection.spentSoFarUsd)} spent so far this month, expected to end near ${formatUsd(forecast.expectedEndUsd)}, most likely between ${formatUsd(forecast.lowEndUsd)} and ${formatUsd(forecast.highEndUsd)}.`;
+
   return (
-    <Box
-      role="img"
-      aria-label={`${name}: ${formatUsd(value)}`}
-      sx={{
-        height: 8,
-        width: "100%",
-        bgcolor: "action.hover",
-        borderRadius: 4,
-        overflow: "hidden",
-      }}
-    >
-      <Box
-        sx={{
-          height: "100%",
-          width: `${String(maximum <= 0 ? 0 : (value / maximum) * 100)}%`,
-          bgcolor: colour,
-          borderRadius: 4,
-        }}
-      />
+    <Box sx={{ position: "relative" }}>
+      <svg
+        viewBox={`0 0 ${String(width)} ${String(height)}`}
+        role="img"
+        aria-label={`Hosting and AI cost added up across the month, hosting and AI stacked with the total as the top of the stack. ${summary} The same figures are in the table below.`}
+        style={{ width: "100%", height: "auto", display: "block", touchAction: "pan-y" }}
+      >
+        <Gridlines ticks={[0, ceiling / 2, ceiling]} y={y} width={width} />
+        {drawsFuture && (
+          <>
+            <path d={area(bandHigh, bandLow, futureStart)} fill={SERIES.band} opacity={0.35} />
+            <path
+              d={area(
+                futureHosting,
+                futureHosting.map(() => 0),
+                futureStart,
+              )}
+              fill={SERIES.hosting}
+              opacity={0.28}
+            />
+            <path
+              d={area(futureTotal, futureHosting, futureStart)}
+              fill={SERIES.ai}
+              opacity={0.28}
+            />
+          </>
+        )}
+        <path
+          d={area(
+            hosting,
+            hosting.map(() => 0),
+            0,
+          )}
+          fill={SERIES.hosting}
+          opacity={0.92}
+        />
+        <path d={area(totals, hosting, 0)} fill={SERIES.ai} opacity={0.92} />
+        <path
+          d={line(totals, 0)}
+          fill="none"
+          stroke={SERIES.total}
+          strokeWidth={2}
+          strokeLinejoin="round"
+        />
+        {drawsFuture && (
+          <path
+            d={line(futureTotal, futureStart)}
+            fill="none"
+            stroke={SERIES.total}
+            strokeWidth={2}
+            strokeDasharray="5 4"
+            strokeLinecap="round"
+          />
+        )}
+        {drawsFuture && (
+          <line
+            x1={x(todayIndex)}
+            x2={x(todayIndex)}
+            y1={MARGIN.top}
+            y2={MARGIN.top + innerHeight}
+            stroke={SERIES.total}
+            strokeDasharray="2 3"
+            opacity={0.4}
+          />
+        )}
+        <circle
+          cx={x(todayIndex)}
+          cy={y(totals[todayIndex] ?? 0)}
+          r={5}
+          fill={SERIES.total}
+          stroke="#fff"
+          strokeWidth={2}
+        />
+        <text
+          x={x(todayIndex) - 8}
+          y={y(totals[todayIndex] ?? 0) - 12}
+          textAnchor={todayIndex < 4 ? "start" : "end"}
+          fontSize={11}
+          fill={SERIES.total}
+        >
+          {formatUsd(projection.spentSoFarUsd)} so far
+        </text>
+        {forecast !== null && (
+          <>
+            <circle
+              cx={x(last)}
+              cy={y(forecast.expectedEndUsd)}
+              r={5}
+              fill="#fff"
+              stroke={SERIES.total}
+              strokeWidth={2}
+            />
+            <text
+              x={x(last) - 8}
+              y={y(forecast.highEndUsd) - 8}
+              textAnchor="end"
+              fontSize={11}
+              fill={SERIES.total}
+            >
+              about {formatUsd(forecast.expectedEndUsd)} expected
+            </text>
+          </>
+        )}
+        <text x={MARGIN.left} y={height - 8} fontSize={11} fill={AXIS_TEXT}>
+          {monthName(0)}
+        </text>
+        <text
+          x={width - MARGIN.right}
+          y={height - 8}
+          textAnchor="end"
+          fontSize={11}
+          fill={AXIS_TEXT}
+        >
+          {monthName(last)}
+        </text>
+        {days.map((day, index) => (
+          // One slim, invisible target per day for the hover or tap readout.
+          <rect
+            key={day}
+            x={x(index) - innerWidth / Math.max(1, last) / 2}
+            y={MARGIN.top}
+            width={innerWidth / Math.max(1, last)}
+            height={innerHeight}
+            fill="transparent"
+            onMouseEnter={() => setActive(index)}
+            onMouseLeave={() => setActive(null)}
+            onClick={() => setActive(index)}
+          />
+        ))}
+      </svg>
+      {shownText !== null && (
+        <Box
+          role="status"
+          sx={{
+            ...tooltipSx,
+            left: "50%",
+            transform: "translateX(-50%)",
+            maxWidth: "100%",
+            whiteSpace: "normal",
+            textAlign: "center",
+          }}
+        >
+          {shownText}
+        </Box>
+      )}
     </Box>
   );
 }
