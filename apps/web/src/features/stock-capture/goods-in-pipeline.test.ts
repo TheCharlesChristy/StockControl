@@ -207,7 +207,7 @@ describe("what is committed", () => {
     });
   });
 
-  it("trims a typed name and unit, and marks a first count only when asked", () => {
+  it("trims a typed name and unit", () => {
     const typed = newLine({
       id: "b",
       sessionKey: "k",
@@ -221,11 +221,9 @@ describe("what is committed", () => {
         partNumber: null,
       },
     });
-    expect(commitCommand(typed, "s", "loc", true)).toMatchObject({
+    expect(commitCommand(typed, "s", "loc")).toMatchObject({
       selection: { kind: "NewItem", name: "Brass tee", unit: "each", barcode: "123" },
-      openingCount: true,
     });
-    expect(commitCommand(typed, "s", "loc", false)).not.toHaveProperty("openingCount");
   });
 
   it("has nothing to commit for a line with no choice", () => {

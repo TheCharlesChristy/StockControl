@@ -742,7 +742,6 @@ describe("Goods in", () => {
       await user.click(screen.getByRole("switch", { name: "Use AI to read photos" }));
 
       expect(screen.queryByRole("button", { name: /with AI/u })).not.toBeInTheDocument();
-      expect(screen.getByText(/never sent/iu)).toBeInTheDocument();
       expect(screen.getByText(/Type what it is\./u)).toBeInTheDocument();
       expect(
         JSON.parse(window.localStorage.getItem("stockcontrol.capture.progress") ?? "{}"),
@@ -802,23 +801,6 @@ describe("Goods in", () => {
       expect(await screen.findByRole("combobox", { name: /receiving into/iu })).toHaveTextContent(
         "Workshop",
       );
-    });
-
-    it("counts a first count when asked, and says what that means", async () => {
-      const user = userEvent.setup();
-      const { api, calls } = createServer();
-      renderPage(
-        api,
-        decoder(() => KNOWN_CODE),
-      );
-
-      await user.click(await screen.findByRole("switch", { name: /already on the shelf/iu }));
-      expect(screen.getByText(/refused, so it cannot be counted twice/iu)).toBeInTheDocument();
-      await choosePhotos(user, "bolt");
-      await user.click(await screen.findByRole("button", { name: /^add 1 item to van 2$/iu }));
-
-      await screen.findByText(/added to Van 2/iu);
-      expect(entries(calls)[0]).toMatchObject({ openingCount: true });
     });
 
     it("sends the quantity that was typed", async () => {
