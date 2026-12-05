@@ -360,7 +360,17 @@ export function LegalPage({
   return (
     <Stack spacing={2.5}>
       <Breadcrumbs aria-label="Breadcrumb">
-        <MuiLink component={RouterLink} to={LEGAL_PATH} underline="hover" color="inherit">
+        <MuiLink
+          component={RouterLink}
+          to={LEGAL_PATH}
+          underline="hover"
+          color="inherit"
+          sx={{
+            display: "inline-flex",
+            alignItems: "center",
+            "@media (pointer: coarse)": { minHeight: 44 },
+          }}
+        >
           Privacy and legal
         </MuiLink>
         <Typography color="text.primary" aria-current="page">

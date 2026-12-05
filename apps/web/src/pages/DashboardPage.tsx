@@ -34,11 +34,13 @@ import {
   LoadingRows,
   PageHeader,
   StatTile,
+  StatTileGrid,
   transactionKindLabels,
 } from "../components/DataStates";
 import { InventoryTable } from "../components/InventoryTable";
 import { ItemAvatar } from "../components/ItemAvatar";
 import { StockRequestList } from "../components/StockRequestList";
+import { touchLinkSx } from "../components/touch";
 
 interface PanelProps {
   readonly title: string;
@@ -99,7 +101,12 @@ function ReservationList({
                   photoUrl={reservation.itemPhotoUrl}
                   size={32}
                 />
-                <Link component={RouterLink} to={`/jobs/${reservation.jobId}`} underline="hover">
+                <Link
+                  component={RouterLink}
+                  to={`/jobs/${reservation.jobId}`}
+                  underline="hover"
+                  sx={touchLinkSx}
+                >
                   {reservation.itemReference} — {reservation.itemName}
                 </Link>
               </Stack>
@@ -166,7 +173,12 @@ function EngineerDashboard({
             <List disablePadding>
               {data.myJobs.map((job) => (
                 <ListItem key={job.id} divider sx={{ display: "block", py: 2 }}>
-                  <Link component={RouterLink} to={`/jobs/${job.id}`} underline="hover">
+                  <Link
+                    component={RouterLink}
+                    to={`/jobs/${job.id}`}
+                    underline="hover"
+                    sx={touchLinkSx}
+                  >
                     <Typography component="span" sx={{ fontWeight: 700 }}>
                       {job.number} — {job.name}
                     </Typography>
@@ -253,7 +265,7 @@ function OfficeDashboard({
 
   return (
     <Stack spacing={3}>
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={2} data-help-target="dashboard-stats">
+      <StatTileGrid helpTarget="dashboard-stats">
         <StatTile label="Items in catalogue" value={String(data.counts.items)} tone="primary" />
         <StatTile label="Open jobs" value={String(data.counts.openJobs)} />
         <StatTile label="Open commitments" value={String(data.counts.openReservations)} />
@@ -262,13 +274,20 @@ function OfficeDashboard({
           value={String(data.counts.pendingRequests)}
           tone={data.counts.pendingRequests > 0 ? "warning" : "neutral"}
         />
-      </Stack>
+      </StatTileGrid>
 
       {data.counts.pendingRequests > 0 && (
         <Alert
           severity="warning"
+          sx={{ alignItems: "center" }}
           action={
-            <Button component={RouterLink} to="/requests" color="inherit" size="small">
+            <Button
+              component={RouterLink}
+              to="/requests"
+              color="inherit"
+              size="small"
+              sx={{ minHeight: 44 }}
+            >
               Review requests
             </Button>
           }
@@ -297,7 +316,12 @@ function OfficeDashboard({
                   primary={
                     <Stack direction="row" spacing={1} alignItems="center">
                       <ItemAvatar name={item.name} photoUrl={item.coverPhotoUrl} size={32} />
-                      <Link component={RouterLink} to={`/inventory/${item.id}`} underline="hover">
+                      <Link
+                        component={RouterLink}
+                        to={`/inventory/${item.id}`}
+                        underline="hover"
+                        sx={touchLinkSx}
+                      >
                         {item.reference} — {item.name}
                       </Link>
                     </Stack>
@@ -350,7 +374,12 @@ function OfficeDashboard({
               <ListItem key={job.id} divider>
                 <ListItemText
                   primary={
-                    <Link component={RouterLink} to={`/jobs/${job.id}`} underline="hover">
+                    <Link
+                      component={RouterLink}
+                      to={`/jobs/${job.id}`}
+                      underline="hover"
+                      sx={touchLinkSx}
+                    >
                       {job.number} — {job.name}
                     </Link>
                   }
@@ -427,6 +456,7 @@ function OfficeDashboard({
                         size={28}
                       />
                       <Link
+                        sx={touchLinkSx}
                         component={RouterLink}
                         to={`/inventory/${transaction.itemId}`}
                         underline="hover"

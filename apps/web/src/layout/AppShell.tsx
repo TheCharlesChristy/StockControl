@@ -41,14 +41,31 @@ import { LEGAL_PATH } from "../app/paths";
 import { navigationForUser, navigationItems } from "../navigation";
 
 const drawerWidth = 272;
+const drawerBackground = "#071B3A";
+const drawerBackgroundClear = "rgba(7, 27, 58, 0)";
 const QUEUE_COUNT_REFRESH_MS = 30_000;
+
+/*
+ * Pages that are not a menu section but still deserve to be named in the top
+ * bar. Without this the bar fell back to the product name, which told a phone
+ * user nothing about where they were.
+ */
+const OTHER_PAGE_TITLES: Readonly<Record<string, string>> = {
+  "/profile": "Profile",
+  "/change-password": "Change password",
+};
 
 /*
  * Shared by the workspace sections and the privacy entry beneath them, so the
  * two cannot drift into looking like different kinds of control.
  */
 const navigationButtonSx = {
-  mb: 0.5,
+  mb: 0.25,
+  /*
+   * Rows no taller than a thumb needs (44px), so an Admin's sections fit a
+   * typical phone without scrolling the list far.
+   */
+  minHeight: 44,
   color: "rgba(255,255,255,0.72)",
   "& .MuiListItemIcon-root": {
     color: "inherit",
@@ -171,7 +188,7 @@ export function AppShell(): ReactElement | null {
   const onLegalPage = isLegalPath(location.pathname, LEGAL_PATH);
   const pageTitle = onLegalPage
     ? "Privacy and legal"
-    : (currentNavigationItem?.label ?? "StockControl");
+    : (currentNavigationItem?.label ?? OTHER_PAGE_TITLES[location.pathname] ?? "StockControl");
 
   const renderNavigation = (items: typeof roleNavigation): ReactElement[] =>
     items.map((item) => {
@@ -220,7 +237,7 @@ export function AppShell(): ReactElement | null {
 
   const drawerContent = (
     <Stack sx={{ height: "100%" }} aria-label="Primary navigation">
-      <Box sx={{ px: 2.5, pt: 2.75, pb: 2.25 }}>
+      <Box sx={{ px: 2.5, pt: 2.25, pb: 1.75 }}>
         <Brand inverse />
       </Box>
       <Divider sx={{ borderColor: "rgba(255,255,255,0.1)" }} />
@@ -230,8 +247,18 @@ export function AppShell(): ReactElement | null {
         sx={{
           flex: 1,
           px: 1.5,
-          py: 2,
+          py: 1,
           overflowY: "auto",
+          /*
+           * A shadow appears at whichever end has more to scroll to. Without
+           * it nothing says the list goes on, and on a short phone the last
+           * sections simply were not there.
+           */
+          background: `linear-gradient(${drawerBackground} 30%, ${drawerBackgroundClear}) 0 0 / 100% 40px no-repeat local,
+            linear-gradient(${drawerBackgroundClear}, ${drawerBackground} 70%) 0 100% / 100% 40px no-repeat local,
+            radial-gradient(farthest-side at 50% 0, rgba(0,0,0,0.5), rgba(0,0,0,0)) 0 0 / 100% 14px no-repeat scroll,
+            radial-gradient(farthest-side at 50% 100%, rgba(0,0,0,0.5), rgba(0,0,0,0)) 0 100% / 100% 14px no-repeat scroll,
+            ${drawerBackground}`,
         }}
       >
         {renderNavigation(primaryNavigation)}
@@ -241,8 +268,8 @@ export function AppShell(): ReactElement | null {
               component="div"
               sx={{
                 px: 1.5,
-                pt: 2,
-                pb: 0.75,
+                pt: 1.25,
+                pb: 0.5,
                 color: "rgba(255,255,255,0.5)",
                 bgcolor: "transparent",
                 fontSize: "0.7rem",
@@ -256,12 +283,12 @@ export function AppShell(): ReactElement | null {
             {renderNavigation(secondaryNavigation)}
           </>
         )}
-      </List>
-      <Box sx={{ px: 1.5, pt: 1 }}>
-        <Divider sx={{ borderColor: "rgba(255,255,255,0.1)", mb: 1.5 }} />
+        <Divider sx={{ borderColor: "rgba(255,255,255,0.1)", my: 1 }} />
         {/*
           Always in the menu, for every role: the notice is of no use if the
-          only way to find it is a small link at the foot of a long page.
+          only way to find it is a small link at the foot of a long page. It
+          lives inside the scrolling list, not pinned beneath it, so on a short
+          phone it cannot squeeze the sections above it out of sight.
         */}
         <ListItemButton
           component={RouterLink}
@@ -278,7 +305,7 @@ export function AppShell(): ReactElement | null {
             slotProps={{ primary: { fontSize: "0.9rem", fontWeight: 700 } }}
           />
         </ListItemButton>
-      </Box>
+      </List>
       <Box sx={{ p: 1.5 }}>
         <Stack
           direction="row"
@@ -333,7 +360,7 @@ export function AppShell(): ReactElement | null {
   );
 
   return (
-    <Box sx={{ minHeight: "100vh", bgcolor: "background.default" }}>
+    <Box sx={{ minHeight: "100dvh", bgcolor: "background.default" }}>
       <Box
         component="a"
         href="#main-content"
@@ -410,9 +437,15 @@ export function AppShell(): ReactElement | null {
                 startIcon={<BugReportRounded fontSize="small" />}
                 onClick={() => setReportIssueOpen(true)}
                 sx={{
-                  minWidth: { xs: 40, sm: 0 },
-                  minHeight: 40,
+                  minWidth: { xs: 44, sm: 0 },
+                  minHeight: 44,
                   px: { xs: 1, sm: 1.5 },
+                  /*
+                   * Beside the plain help icon the outline made this one look
+                   * switched on. The words come back at sm and up, and so does
+                   * the outline that frames them.
+                   */
+                  [theme.breakpoints.down("sm")]: { border: 0 },
                   "& .MuiButton-startIcon": { mr: { xs: 0, sm: 0.75 } },
                 }}
               >
@@ -443,7 +476,7 @@ export function AppShell(): ReactElement | null {
               width: drawerWidth,
               color: "#FFFFFF",
               borderRight: 0,
-              bgcolor: "#071B3A",
+              bgcolor: drawerBackground,
             },
           },
         }}
@@ -456,7 +489,7 @@ export function AppShell(): ReactElement | null {
         id="main-content"
         tabIndex={-1}
         sx={{
-          minHeight: "100vh",
+          minHeight: "100dvh",
           height: isLocationWorkspace ? "100dvh" : undefined,
           ml: { md: `${drawerWidth}px` },
           pt: { xs: "64px", sm: "70px" },

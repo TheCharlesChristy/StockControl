@@ -44,6 +44,7 @@ import {
   LoadingRows,
   PageHeader,
   StatTile,
+  StatTileGrid,
   transactionKindLabels,
 } from "../components/DataStates";
 import { ItemQrCode } from "../components/ItemQrCode";
@@ -54,6 +55,8 @@ import { readImageFile } from "../components/photo-files";
 import { ReserveDialog } from "../components/ReserveDialog";
 import { StockOperationDialog, type StockOperation } from "../components/StockOperationDialog";
 import { StockRequestDialog } from "../components/StockRequestDialog";
+import { PhoneList, PhoneListItem } from "../components/PhoneList";
+import { usePhone } from "../components/usePhone";
 import { ItemLocationButton, ItemLocationDialog } from "./ItemLocationDialog";
 
 function ItemPhotoGallery({
@@ -223,6 +226,7 @@ export function ItemDetailPage(): ReactElement {
   const { user } = useAuth();
   const { itemId = "" } = useParams<{ itemId: string }>();
   const canManageStock = useCapability("manageStock");
+  const phone = usePhone();
   const canManageCatalogue = useCapability("manageCatalogue");
   const canReserve = useCapability("reserve");
   const [params, setParams] = useSearchParams();
@@ -469,7 +473,7 @@ export function ItemDetailPage(): ReactElement {
              * the first tile reads "677 ea" and the rest read "677" invites you
              * to read them as different things.
              */}
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={2} useFlexGap flexWrap="wrap">
+            <StatTileGrid>
               <StatTile
                 label="Total in stock"
                 value={`${formatQuantity(data.onHand)} ${data.unit}`}
@@ -491,6 +495,7 @@ export function ItemDetailPage(): ReactElement {
                 caption="Reserved for a job, not yet moved"
               />
               <StatTile
+                featured
                 label="Ready to use"
                 value={`${formatQuantity(data.available)} ${data.unit}`}
                 tone={data.belowThreshold ? "warning" : "primary"}
@@ -500,7 +505,7 @@ export function ItemDetailPage(): ReactElement {
                     : `Free to take · minimum ${formatQuantity(data.lowStockThreshold)}`
                 }
               />
-            </Stack>
+            </StatTileGrid>
 
             <Stack direction={{ xs: "column", md: "row" }} spacing={3} alignItems="flex-start">
               <Paper
@@ -519,6 +524,53 @@ export function ItemDetailPage(): ReactElement {
                       No stock is held anywhere for this item yet.
                     </Typography>
                   </Box>
+                ) : phone ? (
+                  <PhoneList label="Stock by location">
+                    {data.balances.map((balance) => (
+                      <PhoneListItem key={balance.locationId}>
+                        <Box sx={{ px: 2, py: 1.5 }}>
+                          <Stack direction="row" spacing={1.5} alignItems="center">
+                            <Box sx={{ flex: 1, minWidth: 0 }}>
+                              <Stack direction="row" spacing={1} alignItems="center">
+                                <Typography sx={{ fontWeight: 700 }}>
+                                  {balance.locationCode}
+                                </Typography>
+                                <Chip
+                                  label={balance.kind === "Store" ? "Store" : "Job site"}
+                                  size="small"
+                                  variant="outlined"
+                                  color={balance.kind === "Store" ? "default" : "secondary"}
+                                />
+                              </Stack>
+                              <Typography variant="body2" color="text.secondary">
+                                {balance.locationName}
+                              </Typography>
+                            </Box>
+                            <Typography sx={{ fontSize: "1.1rem", fontWeight: 750 }}>
+                              {formatQuantity(balance.quantity)} {data.unit}
+                            </Typography>
+                          </Stack>
+                          {canManageStock &&
+                            data.isActive &&
+                            balance.kind === "Store" &&
+                            Number(balance.quantity) > 0 && (
+                              <Button
+                                variant="outlined"
+                                fullWidth
+                                aria-label={`Correct count at ${balance.locationCode}`}
+                                onClick={() => {
+                                  setOperationLocation(balance.locationId);
+                                  setOperation("adjust");
+                                }}
+                                sx={{ mt: 1 }}
+                              >
+                                Correct count
+                              </Button>
+                            )}
+                        </Box>
+                      </PhoneListItem>
+                    ))}
+                  </PhoneList>
                 ) : (
                   <TableContainer>
                     <Table size="small" aria-label="Stock by location">

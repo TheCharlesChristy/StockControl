@@ -37,10 +37,12 @@ import {
   LoadingRows,
   PageHeader,
   StatTile,
+  StatTileGrid,
   transactionKindLabels,
 } from "../components/DataStates";
 import { ReserveDialog } from "../components/ReserveDialog";
 import { ItemAvatar } from "../components/ItemAvatar";
+import { decimalInputSlotProps } from "../components/decimal-input";
 
 function asApiError(caught: unknown): ApiError {
   return caught instanceof ApiError
@@ -145,7 +147,7 @@ function CollectDialog({
               value={quantity}
               onChange={(event) => setQuantity(event.target.value)}
               disabled={submitting}
-              inputMode="decimal"
+              slotProps={decimalInputSlotProps}
               error={error?.fieldError("quantity") !== undefined}
               helperText={
                 error?.fieldError("quantity") ??
@@ -469,11 +471,7 @@ export function JobDetailPage(): ReactElement {
               </Alert>
             )}
 
-            <Stack
-              direction={{ xs: "column", sm: "row" }}
-              spacing={2}
-              data-help-target="job-summary"
-            >
+            <StatTileGrid helpTarget="job-summary">
               <StatTile
                 label="Status"
                 value={data.status}
@@ -482,7 +480,7 @@ export function JobDetailPage(): ReactElement {
               />
               <StatTile label="Open commitments" value={String(openReservations.length)} />
               <StatTile label="Items at site" value={String(data.jobSiteStock.length)} />
-            </Stack>
+            </StatTileGrid>
 
             <AssigneesPanel job={data} canManage={canManageJobs} onChanged={job.reload} />
 

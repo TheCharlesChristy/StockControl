@@ -339,7 +339,7 @@ test("a scanned item opens after signing in, on a phone", async ({ page, context
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page, OFFICE);
   await page.goto("/inventory");
-  await page.getByRole("table", { name: "Inventory" }).getByRole("link").first().click();
+  await page.getByRole("list", { name: "Inventory" }).getByRole("link").first().click();
   await page.waitForURL(/\/inventory\/[0-9a-f-]+$/);
 
   const itemUrl = page.url();
@@ -506,14 +506,17 @@ async function noSidewaysScroll(page: Page): Promise<boolean> {
   );
 }
 
-test("the inventory table stays usable on a phone", async ({ page }) => {
+test("the inventory list stays usable on a phone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page, OFFICE);
   await page.goto("/inventory");
-  await expect(page.getByRole("table", { name: "Inventory" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Inventory" })).toBeVisible();
 
   expect(await noSidewaysScroll(page), "the page itself must not scroll sideways").toBe(false);
-  await expect(page.getByRole("columnheader", { name: "Ready to use" })).toBeVisible();
+  /* Cards, not a table: the figure someone came for sits beside each name. */
+  await expect(
+    page.getByRole("list", { name: "Inventory" }).getByText("ready to use").first(),
+  ).toBeVisible();
 });
 
 /*
@@ -528,13 +531,13 @@ test("item detail and job detail stay usable on a phone", async ({ page }) => {
   await signIn(page, OFFICE);
 
   await page.goto("/inventory");
-  await page.getByRole("table", { name: "Inventory" }).getByRole("link").first().click();
+  await page.getByRole("list", { name: "Inventory" }).getByRole("link").first().click();
   await page.waitForURL(/\/inventory\/[0-9a-f-]+$/);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   expect(await noSidewaysScroll(page), "item detail must not scroll sideways").toBe(false);
 
   await page.goto("/jobs");
-  await page.getByRole("table", { name: "Jobs" }).getByRole("link").first().click();
+  await page.getByRole("list", { name: "Jobs" }).getByRole("link").first().click();
   await page.waitForURL(/\/jobs\/[0-9a-f-]+$/);
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
   expect(await noSidewaysScroll(page), "job detail must not scroll sideways").toBe(false);

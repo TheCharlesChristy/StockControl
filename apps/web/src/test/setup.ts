@@ -19,6 +19,17 @@ export function setDesktopViewport(isDesktop: boolean): void {
   window.matchMedia = vi.fn((query: string) => createMediaQueryList(query, isDesktop));
 }
 
+/**
+ * A phone-width screen: only the max-width queries match, so anything written
+ * as "below the sm breakpoint" is true and anything "from md up" is not.
+ */
+export function setPhoneViewport(): void {
+  window.matchMedia = vi.fn((query: string) => ({
+    ...createMediaQueryList(query, false),
+    matches: query.includes("max-width"),
+  }));
+}
+
 Object.defineProperty(window, "matchMedia", {
   writable: true,
   value: vi.fn((query: string) => createMediaQueryList(query, true)),
