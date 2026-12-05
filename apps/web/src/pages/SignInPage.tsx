@@ -159,7 +159,7 @@ export function SignInPage(): ReactElement {
       id="main-content"
       tabIndex={-1}
       sx={{
-        minHeight: "100vh",
+        minHeight: "100dvh",
         display: "grid",
         gridTemplateColumns: { xs: "1fr", md: "minmax(280px, 0.72fr) minmax(420px, 1.28fr)" },
         bgcolor: "background.default",
@@ -184,7 +184,7 @@ export function SignInPage(): ReactElement {
       <Box
         sx={{
           display: { xs: "none", md: "flex" },
-          minHeight: "100vh",
+          minHeight: "100dvh",
           alignItems: "center",
           bgcolor: "#071B3A",
           color: "#FFFFFF",
