@@ -112,6 +112,10 @@ async function renderMap(
   );
 
   const canvas = await screen.findByRole("application", { name: /Main warehouse map/u });
+  /* Framing happens in an effect; tests that read the transform need it settled. */
+  await waitFor(() => {
+    expect(scaleFromTransform(worldTransform())).toBeGreaterThan(1);
+  });
   return { requests, canvas: canvas as unknown as SVGSVGElement };
 }
 
@@ -250,6 +254,12 @@ describe("looking at the map", () => {
   it("zooms with the buttons and returns to everything", async () => {
     await renderMap();
 
+    /*
+     * The map frames itself in an effect after the canvas first appears, so on a
+     * slow machine the transform can still be the unframed one when the canvas is
+     * found. Asking for everything first makes "home" a settled value.
+     */
+    await userEvent.click(screen.getByRole("button", { name: "Show everything" }));
     const home = scaleFromTransform(worldTransform());
     await userEvent.click(screen.getByRole("button", { name: "Zoom in" }));
     const closer = scaleFromTransform(worldTransform());
