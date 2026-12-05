@@ -137,7 +137,7 @@ export interface RecognitionSessionSummaryView {
 }
 
 /**
- * What the review queue needs to tell one waiting item from another. Only the
+ * What the Goods in list needs to tell one waiting item from another. Only the
  * batch listing carries it: everywhere else a session is addressed by id and
  * these would be work done for a screen that never shows them.
  */

@@ -1,7 +1,7 @@
 import AddAPhotoRounded from "@mui/icons-material/AddAPhotoRounded";
-import AutoAwesomeRounded from "@mui/icons-material/AutoAwesomeRounded";
 import LockOutlined from "@mui/icons-material/LockOutlined";
 import PhotoLibraryRounded from "@mui/icons-material/PhotoLibraryRounded";
+import PlaylistAddRounded from "@mui/icons-material/PlaylistAddRounded";
 import ReplayRounded from "@mui/icons-material/ReplayRounded";
 import { Box, Button, Stack, Typography } from "@mui/material";
 import type { ChangeEvent, ReactElement } from "react";
@@ -25,12 +25,10 @@ interface UnidentifiedPanelProps {
   readonly code: string | null;
   readonly photos: readonly CapturedPhoto[];
   readonly onDiscardPhoto: (ordinal: number) => void;
-  /** Whether this person may send photos for identification: Office and Admin,
-   *  where the installation has assisted capture switched on. */
+  /** Whether this person may receive stock into the Goods in list: anyone who
+   *  can manage stock, where the installation has assisted capture switched on. */
   readonly canAddItem: boolean;
   readonly addPhoto: AddPhotoAction;
-  readonly countingShelf?: boolean;
-  readonly onManual?: (() => void) | undefined;
   readonly onAddItem: () => void;
   readonly onRetake: () => void;
 }
@@ -59,8 +57,6 @@ export function UnidentifiedPanel({
   canAddItem,
   addPhoto,
   onAddItem,
-  onManual,
-  countingShelf = false,
   onRetake,
 }: UnidentifiedPanelProps): ReactElement {
   const photoCount = photos.length;
@@ -95,7 +91,7 @@ export function UnidentifiedPanel({
     <Stack spacing={1.75}>
       <Box>
         <Typography variant="h4" component="p">
-          {onManual === undefined ? "Not recognised" : "Add this item to stock"}
+          Not recognised
         </Typography>
         <Typography variant="body2" color="text.secondary">
           {code === null
@@ -110,10 +106,10 @@ export function UnidentifiedPanel({
         <>
           <Typography variant="body2">
             {hasPhotos
-              ? "Is it something new? An AI service can look at your photo and suggest what it is. You can still match it to an item already in the catalogue before anything changes in stock."
+              ? "Is it something new? Add it to your Goods in list and it can be identified there, together with anything else that has arrived."
               : addPhoto.kind === "camera"
-                ? "Take a photo of it and an AI service can suggest what it is."
-                : "Add a photo of it and an AI service can suggest what it is."}
+                ? "Take a photo of it and add it to your Goods in list."
+                : "Add a photo of it to your Goods in list."}
           </Typography>
 
           {hasPhotos && (
@@ -121,8 +117,8 @@ export function UnidentifiedPanel({
               <LockOutlined fontSize="small" color="action" sx={{ mt: 0.25 }} />
               <Typography variant="caption" color="text.secondary">
                 {one
-                  ? "Nothing has left this device. Pressing the button sends the photo to the AI provider, which may use AI credit."
-                  : `Nothing has left this device. Pressing the button sends all ${String(photoCount)} photos to the AI provider, which may use AI credit.`}
+                  ? "Nothing has left this device. The photo is only sent if you press Identify on the list."
+                  : `Nothing has left this device. The ${String(photoCount)} photos are only sent if you press Identify on the list.`}
               </Typography>
             </Stack>
           )}
@@ -133,16 +129,11 @@ export function UnidentifiedPanel({
                 <Button
                   variant="contained"
                   size="large"
-                  startIcon={<AutoAwesomeRounded />}
+                  startIcon={<PlaylistAddRounded />}
                   onClick={onAddItem}
                 >
-                  {countingShelf ? "Count, then identify with AI" : "Identify with AI"}
+                  Add to Goods in
                 </Button>
-                {onManual !== undefined && (
-                  <Button variant="outlined" onClick={onManual}>
-                    Enter details manually
-                  </Button>
-                )}
                 <Stack direction="row" spacing={1}>
                   {/* Extra angles are the one thing that reliably improves a
                    *  recognition result, and the moment to offer them is

@@ -27,9 +27,9 @@ Please keep customer names and addresses out of anything you type.
   **Confirm**. Confirming is free, runs as you, and is recorded under your name like any other change.
   A proposal expires after 15 minutes. **Cancel** drops it. If the change can no longer be made
   (say the stock has moved since), the card says why and nothing is half done.
-- **Photos**: attach up to three photos of a delivery note or a part. **Start photo receipt** passes the live attachments and suggested details to **Intake**. Attachments are not saved in chat history.
+- **Photos**: attach up to three photos of a delivery note or a part. **Start photo receipt** passes the live attachments and suggested details to **Goods in**. Attachments are not saved in chat history.
 - **Catalogue results**: select **Open item** on a verified catalogue lookup to view its record.
-- **Photo receipts**: Ask “Go through my review queue and fill in the product details.” Confirm the suggestions, then open [Intake](add-stock.md) and choose **Use AI suggestion** on a receipt. You still choose the quantity and receiving location and confirm each stock receipt.
+- **Photo receipts**: Ask “What is waiting in Goods in?” The Assistant reads your own list and links to it. Suggestions it saves show on [Goods in](add-stock.md) as **Suggested by the Assistant**, and you still say **Yes, that's it**, set the quantity and press **Add**.
 - **ChatGPT connection**: Stock managers can use the same review tools when assisted stock capture and plugin read tools are enabled. Saving suggestions also requires stock write access and enabled plugin write tools.
 
 Changes to users, deleting locations or photos, and map editing are not something the Assistant can do.

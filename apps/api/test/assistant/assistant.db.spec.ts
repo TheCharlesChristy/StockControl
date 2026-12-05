@@ -483,7 +483,7 @@ describe.sequential("the assistant", () => {
         );
 
         expect(done.message.steps).toEqual([
-          expect.objectContaining({ label: "Intake", status: "done" }),
+          expect.objectContaining({ label: "Goods in", status: "done" }),
         ]);
         expect(done.message.text).toContain('{"ready":2,"working":1,"stuck":1}');
 

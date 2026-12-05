@@ -7,7 +7,7 @@ import type { AiClient, AiContentPart } from "@stockcontrol/platform-ai";
  * and it is the only place in the worker that spends money.
  *
  * It runs only inside a Recognize job, and that job exists only because a
- * person pressed "Identify with AI" on a capture they had already taken. The
+ * person pressed "Identify" on the Goods in list for photographs they had already taken. The
  * call is made once per press: the client never retries, and the job is queued
  * with a single attempt, so a crash after the answer arrived costs the person
  * another press, never a second charge they did not ask for.
