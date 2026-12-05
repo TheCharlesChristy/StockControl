@@ -18,6 +18,7 @@ import { ApiError } from "../api/ApiClient";
 import { useApi, useResource } from "../api/ApiContext";
 import { formatQuantity } from "./DataStates";
 import { ItemAvatar } from "./ItemAvatar";
+import { decimalInputSlotProps } from "./decimal-input";
 
 /** Each dialog is mounted only while open, so no field ever needs resetting. */
 export function ReserveDialog({
@@ -160,7 +161,7 @@ export function ReserveDialog({
               value={quantity}
               onChange={(event) => setQuantity(event.target.value)}
               disabled={submitting}
-              inputMode="decimal"
+              slotProps={decimalInputSlotProps}
               error={error?.fieldError("quantity") !== undefined}
               helperText={
                 error?.fieldError("quantity") ??
