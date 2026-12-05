@@ -717,12 +717,6 @@ export function GoodsInPage({
                 }
                 label="Use AI to read photos"
               />
-              {!useAi && !aiOff && (
-                <Typography variant="body2" color="text.secondary">
-                  Photos stay on this device and are never sent. Type what each one is. This is
-                  remembered on this browser.
-                </Typography>
-              )}
               <FormControlLabel
                 control={
                   <Switch
@@ -732,12 +726,6 @@ export function GoodsInPage({
                 }
                 label="These are already on the shelf (first count)"
               />
-              {openingCount && (
-                <Typography variant="body2" color="text.secondary">
-                  Sets the starting count for each item in this store. An item that already has
-                  stock here is refused, so it cannot be counted twice.
-                </Typography>
-              )}
 
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
                 <Button
