@@ -367,34 +367,32 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
   if (path === "/locations") {
     return content(
       "Locations",
-      "Use the list and map together to find a storage location or edit the layout if you are an Admin.",
+      role === "Admin"
+        ? "Find where things are on the map, and change the layout when the stockroom changes."
+        : "Find where things are on the map.",
       [
         guidedStep(
-          "Find a location",
-          "Type at least part of a code, name, or alias into Search locations. Select a result or a shape on the map to inspect it.",
+          "Find a place or an item",
+          "Type part of a name or code to fly to a place. Type an item's name and choose it to see which places hold it and how many each has.",
           '[data-help-target="locations-search"]',
-          "Search locations",
+          "Search",
         ),
         guidedStep(
-          "Select the right map tool",
-          role === "Admin"
-            ? "Select the rectangle or polygon drawing tool, draw the location on the map, then open its details to set its name and code."
-            : "Use the map to inspect locations. The View only indicator means your role cannot draw, move, or save map changes.",
-          role === "Admin"
-            ? '[data-help-target="locations-drawing-tools"]'
-            : '[data-help-target="locations-map"]',
-          role === "Admin" ? "Drawing tools" : "Map canvas",
+          "Look around the map",
+          "Drag to move around, pinch or scroll to zoom, and tap a place to see what is in it. Green has stock, amber is running low and grey is empty.",
+          '[data-help-target="locations-map"]',
+          "Map",
         ),
-        guidedStep(
-          role === "Admin" ? "Save or revert the layout" : "Use the location details",
-          role === "Admin"
-            ? "After drawing or moving locations, check for rule violations. Select Save to publish the map, or Revert to discard unsaved changes."
-            : "Select a location in the list or map, then open its details to see its code, stock status, and position in the map hierarchy.",
-          role === "Admin"
-            ? '[data-help-target="locations-save"]'
-            : '[data-help-target="locations-map"]',
-          role === "Admin" ? "Save map" : "Map and location list",
-        ),
+        ...(role === "Admin"
+          ? [
+              guidedStep(
+                "Change the map",
+                "Press the pencil to edit. Add a place by name, or draw one on the map, then use the card that opens to rename or archive it. Moving or drawing shapes waits for Save, and Revert puts everything back.",
+                '[data-help-target="locations-edit"]',
+                "Edit button",
+              ),
+            ]
+          : []),
       ],
     );
   }

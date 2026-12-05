@@ -3,18 +3,33 @@ import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } fro
 import type { Point } from "./geometry";
 import { useLatestRef } from "./use-latest-ref";
 import {
+  FIT_PADDING,
   ZOOM_STEP,
+  blendViewports,
   clampScale,
   clampViewport,
   fitScaleFor,
-  fitViewport,
+  frameRegion,
   identityViewport,
+  noInsets,
   panBy,
+  wholeMapRegion,
   zoomAt,
   zoomPercent,
+  type Insets,
+  type MapRegion,
   type Size,
   type Viewport,
 } from "./viewport";
+
+/*
+ * Frames, not milliseconds: the animation steps once per paint, so it needs no
+ * clock and a test that runs frames synchronously finishes it immediately. At
+ * 60 Hz this is about a third of a second.
+ */
+const FLY_FRAMES = 18;
+/* Flying to one shelf should not zoom in further than this many times the fit. */
+const FLY_MAX_FIT_FACTOR = 6;
 
 export interface MapViewportController {
   readonly viewport: Viewport;
@@ -35,6 +50,15 @@ export interface MapViewportController {
   readonly zoomByStep: (steps: number) => void;
   readonly zoomToPoint: (anchor: Point, nextScale: number) => void;
   readonly fit: () => void;
+  /**
+   * Sets what "everything" means — the area the locations actually cover — and
+   * frames it. Until the user pans or zooms, a resize keeps it framed.
+   */
+  readonly frame: (region: MapRegion | null, insets?: Insets) => void;
+  /** Glides to a region, keeping it clear of the panels floating over the map. */
+  readonly flyTo: (region: MapRegion, insets: Insets) => void;
+  /** Pans only if the region is hidden behind a panel; never changes the zoom. */
+  readonly reveal: (region: MapRegion, insets: Insets) => void;
   /** Returns true when the key was a viewport shortcut and has been handled. */
   readonly handleKey: (event: React.KeyboardEvent) => boolean;
 }
@@ -68,6 +92,10 @@ export function useMapViewport(): MapViewportController {
   const [spaceHeld, setSpaceHeld] = useState(false);
   /* Until the user pans or zooms, a resize refits rather than stranding the map. */
   const adjustedRef = useRef(false);
+  const homeRef = useRef<MapRegion>(wholeMapRegion);
+  /* What "everything" must stay clear of, such as the search box floating over the map. */
+  const homeInsetsRef = useRef<Insets>(noInsets);
+  const animationRef = useRef<number | null>(null);
   const sizeRef = useLatestRef(size);
   const viewportRef = useLatestRef(viewport);
 
@@ -92,18 +120,100 @@ export function useMapViewport(): MapViewportController {
     return { width: rect.width, height: rect.height };
   }, [sizeRef]);
 
+  const stopAnimation = useCallback((): void => {
+    if (animationRef.current !== null) cancelAnimationFrame(animationRef.current);
+    animationRef.current = null;
+  }, []);
+
+  /* Anything the user does takes over from a glide that is still running. */
   const applyViewport = useCallback(
     (next: Viewport): void => {
+      stopAnimation();
       adjustedRef.current = true;
       setViewport(clampViewport(next, currentSize()));
     },
-    [currentSize],
+    [currentSize, stopAnimation],
+  );
+
+  const animateTo = useCallback(
+    (target: Viewport): void => {
+      stopAnimation();
+      adjustedRef.current = true;
+      const clamped = clampViewport(target, currentSize());
+      /* Someone who asked their system for less motion gets the destination at once. */
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        setViewport(clamped);
+        return;
+      }
+      const from = viewportRef.current;
+      let frame = 0;
+      const step = (): void => {
+        frame += 1;
+        const progress = Math.min(frame / FLY_FRAMES, 1);
+        setViewport(clampViewport(blendViewports(from, clamped, progress), currentSize()));
+        animationRef.current = progress < 1 ? requestAnimationFrame(step) : null;
+      };
+      animationRef.current = requestAnimationFrame(step);
+    },
+    [currentSize, stopAnimation, viewportRef],
+  );
+
+  const homeViewport = useCallback(
+    (size: Size): Viewport =>
+      frameRegion(size, homeRef.current, homeInsetsRef.current, FIT_PADDING * 2),
+    [],
   );
 
   const fit = useCallback((): void => {
+    animateTo(homeViewport(currentSize()));
+    /* Back to "everything": a resize should keep it framed again. */
     adjustedRef.current = false;
-    setViewport(fitViewport(currentSize()));
-  }, [currentSize]);
+  }, [animateTo, currentSize, homeViewport]);
+
+  const frame = useCallback(
+    (region: MapRegion | null, insets: Insets = noInsets): void => {
+      stopAnimation();
+      homeRef.current = region ?? wholeMapRegion;
+      homeInsetsRef.current = insets;
+      adjustedRef.current = false;
+      const size = currentSize();
+      if (size.width > 0 && size.height > 0) setViewport(homeViewport(size));
+    },
+    [currentSize, homeViewport, stopAnimation],
+  );
+
+  const flyTo = useCallback(
+    (region: MapRegion, insets: Insets): void => {
+      const size = currentSize();
+      animateTo(
+        frameRegion(size, region, insets, FIT_PADDING * 3, fitScaleFor(size) * FLY_MAX_FIT_FACTOR),
+      );
+    },
+    [animateTo, currentSize],
+  );
+
+  const reveal = useCallback(
+    (region: MapRegion, insets: Insets): void => {
+      const size = currentSize();
+      const current = viewportRef.current;
+      const centreX = ((region.minX + region.maxX) / 2) * current.scale + current.offsetX;
+      const centreY = ((region.minY + region.maxY) / 2) * current.scale + current.offsetY;
+      const visible =
+        centreX >= insets.left &&
+        centreX <= size.width - insets.right &&
+        centreY >= insets.top &&
+        centreY <= size.height - insets.bottom;
+      if (visible) return;
+      animateTo(
+        panBy(
+          current,
+          insets.left + (size.width - insets.left - insets.right) / 2 - centreX,
+          insets.top + (size.height - insets.top - insets.bottom) / 2 - centreY,
+        ),
+      );
+    },
+    [animateTo, currentSize, viewportRef],
+  );
 
   const zoomToPoint = useCallback(
     (anchor: Point, nextScale: number): void => {
@@ -138,7 +248,7 @@ export function useMapViewport(): MapViewportController {
         current.width === next.width && current.height === next.height ? current : next,
       );
       setViewport((current) =>
-        adjustedRef.current ? clampViewport(current, next) : fitViewport(next),
+        adjustedRef.current ? clampViewport(current, next) : homeViewport(next),
       );
     };
 
@@ -149,7 +259,9 @@ export function useMapViewport(): MapViewportController {
     return (): void => {
       observer.disconnect();
     };
-  }, [container]);
+  }, [container, homeViewport]);
+
+  useEffect(() => stopAnimation, [stopAnimation]);
 
   /*
    * React registers wheel listeners passively, so preventDefault() from an
@@ -163,21 +275,21 @@ export function useMapViewport(): MapViewportController {
     const onWheel = (event: WheelEvent): void => {
       event.preventDefault();
       const rect = rectRef.current.width === 0 ? refreshRect() : rectRef.current;
-      if (event.ctrlKey || event.metaKey) {
-        const anchor = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-        zoomToPoint(anchor, viewportRef.current.scale * Math.exp(-event.deltaY / 100));
-        return;
-      }
-      const horizontal = event.shiftKey ? event.deltaY : event.deltaX;
-      const vertical = event.shiftKey ? event.deltaX : event.deltaY;
-      applyViewport(panBy(viewportRef.current, -horizontal, -vertical));
+      const anchor = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+      /*
+       * The wheel zooms, as it does on every other map. A trackpad pinch arrives
+       * as a wheel event with ctrlKey set and much smaller deltas, so it gets a
+       * steeper curve to feel the same.
+       */
+      const sensitivity = event.ctrlKey || event.metaKey ? 100 : 400;
+      zoomToPoint(anchor, viewportRef.current.scale * Math.exp(-event.deltaY / sensitivity));
     };
 
     element.addEventListener("wheel", onWheel, { passive: false });
     return (): void => {
       element.removeEventListener("wheel", onWheel);
     };
-  }, [applyViewport, container, refreshRect, viewportRef, zoomToPoint]);
+  }, [container, refreshRect, viewportRef, zoomToPoint]);
 
   /* A blur while space is held would otherwise leave the canvas stuck in pan mode. */
   useEffect(() => {
@@ -228,6 +340,9 @@ export function useMapViewport(): MapViewportController {
     zoomByStep,
     zoomToPoint,
     fit,
+    frame,
+    flyTo,
+    reveal,
     handleKey,
   };
 }

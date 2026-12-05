@@ -574,28 +574,39 @@ test("an admin nests a location by drawing it inside another, with no parent to 
   await page.goto("/locations");
 
   /* Maps are listed by code, so name the one this test knows the layout of. */
-  await page.getByRole("combobox", { name: "Map" }).click();
-  await page.getByRole("option", { name: /Main Store/u }).click();
+  await page.getByRole("button", { name: /^(Bulk|Main) Store$/u }).click();
+  await page.getByRole("menuitem", { name: /Main Store/u }).click();
 
   const canvas = page.getByRole("application", { name: /Main Store map/u });
   await expect(canvas).toBeVisible();
+
+  /* The map is for looking at until the pencil is pressed. */
+  await expect(page.getByRole("button", { name: "Draw rectangle" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Edit the map" }).click();
 
   /* The whole point: nothing on this screen offers a parent to choose. */
   await expect(page.getByLabel("Visual parent")).toHaveCount(0);
   await expect(page.getByLabel("Location assignment")).toHaveCount(0);
 
   /*
-   * Bay A1 is seeded at 0.07,0.08 → 0.19,0.28, inside Aisle A. A rectangle drawn
-   * within the bay should read three levels deep, none of it ever stated.
+   * The map is framed to the shapes on it, so where a point lands on screen is
+   * read from the live transform. Bay A1 is seeded at 0.07,0.08 → 0.19,0.28,
+   * inside Aisle A. A rectangle drawn within the bay should read three levels
+   * deep, none of it ever stated.
    */
+  const transform = (await canvas.locator("g").first().getAttribute("transform")) ?? "";
+  const match = /translate\(([-\d.]+) ([-\d.]+)\) scale\(([-\d.]+)\)/u.exec(transform);
+  if (match === null) throw new Error(`unexpected map transform: ${transform}`);
+  const [offsetX, offsetY, scale] = [match[1], match[2], match[3]].map(Number) as [
+    number,
+    number,
+    number,
+  ];
   const box = await canvas.boundingBox();
   if (box === null) throw new Error("map canvas has no box");
-  const side = Math.min(box.width, box.height) - 16;
-  const left = box.x + (box.width - side) / 2;
-  const top = box.y + (box.height - side) / 2;
   const at = (x: number, y: number): { x: number; y: number } => ({
-    x: left + x * side,
-    y: top + y * side,
+    x: box.x + offsetX + x * 100 * scale,
+    y: box.y + offsetY + y * 100 * scale,
   });
 
   await page.getByRole("button", { name: "Draw rectangle" }).click();
@@ -606,19 +617,17 @@ test("an admin nests a location by drawing it inside another, with no parent to 
   await page.mouse.move(to.x, to.y, { steps: 8 });
   await page.mouse.up();
 
-  const locationList = page.getByLabel("Locations on this map");
-  const newLocation = locationList.getByRole("button", { name: /New location/u });
-  await expect(newLocation).toBeVisible();
-  await newLocation.dblclick();
+  /* A drawn shape asks for its name at once. */
+  const card = page.getByRole("region", { name: "New location details" });
+  await expect(card.getByLabel("Name")).toBeFocused();
+  await card.getByLabel("Name").fill("E2E nested bay");
+  await card.getByRole("button", { name: "Save name" }).click();
+  await expect(page.getByText("Name saved")).toBeVisible();
 
-  const inspector = page.getByRole("dialog");
-  await inspector.getByLabel("Location name").fill("E2E nested bay");
-  await expect(inspector.getByTestId("breadcrumb")).toHaveText(
-    "Aisle A › Main store, aisle A, bay 1 › E2E nested bay",
+  /* The card says where it sits, worked out by the server from the geometry. */
+  await expect(page.getByRole("region", { name: "E2E nested bay details" })).toContainText(
+    "inside Aisle A › Main store, aisle A, bay 1",
   );
-
-  await inspector.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByText("Map saved")).toBeVisible();
 
   /*
    * What the server actually stored, not what the draft believed. The parent was
@@ -629,39 +638,47 @@ test("an admin nests a location by drawing it inside another, with no parent to 
     readonly code: string;
   }[];
   const mainMapId = maps.find((map) => map.code === "MAP-MAIN")?.id ?? "";
-  const stored = (await (await page.request.get(`/api/v1/maps/${mainMapId}`)).json()) as {
-    readonly locations: readonly {
-      readonly id: string;
-      readonly name: string;
-      readonly path: string;
-      readonly depth: number;
-    }[];
+  const readBack = async (): Promise<{
+    readonly id: string;
+    readonly name: string;
+    readonly path: string;
+    readonly depth: number;
+  }> => {
+    const stored = (await (await page.request.get(`/api/v1/maps/${mainMapId}`)).json()) as {
+      readonly locations: readonly {
+        readonly id: string;
+        readonly name: string;
+        readonly path: string;
+        readonly depth: number;
+      }[];
+    };
+    const found = stored.locations.find((location) => location.name === "E2E nested bay");
+    if (found === undefined) throw new Error("the new location was not stored");
+    return found;
   };
-  const persisted = stored.locations.find((location) => location.name === "E2E nested bay");
-  expect(persisted?.path).toBe("Aisle A › Main store, aisle A, bay 1 › E2E nested bay");
-  expect(persisted?.depth).toBe(2);
-
-  await inspector.getByRole("button", { name: "Close location details" }).click();
-  await expect(inspector).toBeHidden();
+  const persisted = await readBack();
+  expect(persisted.path).toBe("Aisle A › Main store, aisle A, bay 1 › E2E nested bay");
+  expect(persisted.depth).toBe(2);
 
   /*
    * Move it out of the bay and it stops being inside anything, with nothing
    * asked and nothing set. Nudging moves whatever is selected, so this does not
-   * depend on hitting a small shape that sits on top of a larger one.
+   * depend on hitting a small shape that sits on top of a larger one. The move
+   * is left unsaved: it ends straddling Aisle A's edge, which the rules would
+   * refuse, and what matters here is that the card stops naming a parent.
    *
-   * Six large steps is 0.12, taking the shape from y 0.12-0.20 to y 0.24-0.32 —
-   * past the bottom of Aisle A at 0.31, and short of Aisle B at 0.35.
+   * Six large steps is 0.12, taking the shape from y 0.12-0.20 to y 0.24-0.32.
    */
   await canvas.focus();
   for (let step = 0; step < 6; step += 1) {
     await page.keyboard.press("Shift+ArrowDown");
   }
-
-  await locationList.getByRole("button", { name: /E2E nested bay/u }).dblclick();
-  const movedInspector = page.getByRole("dialog");
-  await expect(movedInspector.getByTestId("breadcrumb")).toHaveText("E2E nested bay");
+  await expect(page.getByText("Unsaved changes")).toBeVisible();
+  const movedCard = page.getByRole("region", { name: "E2E nested bay details" });
+  await expect(movedCard).toBeVisible();
+  await expect(movedCard).not.toContainText("inside");
 
   /* Leave the seeded map as it was found. */
-  const removed = await page.request.delete(`/api/v1/locations/${persisted?.id ?? ""}`);
+  const removed = await page.request.delete(`/api/v1/locations/${persisted.id}`);
   expect(removed.ok()).toBe(true);
 });
