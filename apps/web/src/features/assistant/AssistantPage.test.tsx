@@ -16,6 +16,7 @@ import { ApiProvider } from "../../api/ApiContext";
 import { AuthProvider } from "../../auth/AuthContext";
 import { createStubAuthClient } from "../../test/auth";
 import { stockControlTheme } from "../../theme";
+import { setPhoneViewport } from "../../test/setup";
 import { discardOfferedPhotos, takeCaptureHandoff } from "../stock-capture/handoff";
 import { AssistantPage } from "./AssistantPage";
 
@@ -214,6 +215,28 @@ describe("the assistant page", () => {
 
   // The owner's hard rule: a paid call only ever follows a press. Loading the
   // page, and choosing a suggestion, must never reach the provider.
+  // Charles could not tell how to reach earlier chats or start another on a
+  // phone: the only control was an unlabelled icon.
+  it("on a phone, shows New chat and a labelled Chats bar that opens the list", async () => {
+    setPhoneViewport();
+    renderPage({
+      conversations: [{ id: "c-9", title: "Old chat", updatedAt: "2026-12-01T10:00:00.000Z" }],
+    });
+
+    // The wide-screen sidebar has one too; CSS hides it, which jsdom cannot see.
+    expect((await screen.findAllByRole("button", { name: "New chat" })).length).toBeGreaterThan(1);
+    const bar = screen.getByRole("button", { name: /Chat.*Chats \(1\)/u });
+    await userEvent.click(bar);
+
+    const sheet = await screen.findByRole("presentation");
+    expect(within(sheet).getByText("Your chats")).toBeInTheDocument();
+    expect(within(sheet).getByText("Earlier")).toBeInTheDocument();
+    await userEvent.click(within(sheet).getByRole("button", { name: /^Old chat/u }));
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Chat.*Old chat/u })).toBeInTheDocument();
+    });
+  });
+
   it("sends nothing when it opens, and a suggestion only fills in the message box", async () => {
     const calls = renderPage();
 

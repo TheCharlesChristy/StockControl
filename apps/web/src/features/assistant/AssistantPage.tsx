@@ -3,7 +3,6 @@ import AddPhotoAlternateRounded from "@mui/icons-material/AddPhotoAlternateRound
 import AutoAwesomeRounded from "@mui/icons-material/AutoAwesomeRounded";
 import CloseRounded from "@mui/icons-material/CloseRounded";
 import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded";
-import ForumRounded from "@mui/icons-material/ForumRounded";
 import SendRounded from "@mui/icons-material/SendRounded";
 import StopRounded from "@mui/icons-material/StopRounded";
 import {
@@ -11,17 +10,19 @@ import {
   Box,
   Button,
   Chip,
-  Drawer,
   IconButton,
   List,
   ListItemButton,
   ListItemText,
+  ListSubheader,
   Paper,
   Skeleton,
   Stack,
   TextField,
   Tooltip,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import {
   MAX_AI_IMAGES,
@@ -30,6 +31,7 @@ import {
   type AiStatusResponse,
 } from "@stockcontrol/contracts";
 import {
+  Fragment,
   useCallback,
   useEffect,
   useRef,
@@ -46,6 +48,7 @@ import { useCapability } from "../../auth/useCapability";
 import { offerCaptureHandoff } from "../stock-capture/handoff";
 import { useApi, useResource } from "../../api/ApiContext";
 import { prepareAiImage } from "../../components/ai/ai-images";
+import { SwitcherBar, SwitcherSheet } from "../../components/SwitcherBar";
 import { ActionCard } from "./ActionCard";
 import { costText, formatUsd } from "./cost";
 import { Markdown } from "./Markdown";
@@ -242,59 +245,74 @@ function HistoryList({
             Your chats will appear here. They are private to you and removed after 90 days.
           </Typography>
         )}
-        {chat.conversations.map((conversation) => (
-          <ListItemButton
-            key={conversation.id}
-            selected={conversation.id === chat.conversationId}
-            onClick={() => {
-              chat.open(conversation.id);
-              onPicked?.();
-            }}
-            sx={{ borderRadius: 1.5, pr: 0.5 }}
-          >
-            <ListItemText
-              primary={conversation.title}
-              slotProps={{ primary: { noWrap: true } }}
-              secondary={new Date(conversation.updatedAt).toLocaleDateString("en-GB", {
-                day: "numeric",
-                month: "short",
-              })}
-            />
-            {confirming === conversation.id ? (
-              <Button
-                size="small"
-                color="error"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setConfirming(undefined);
-                  void chat.remove(conversation.id);
-                }}
-                onBlur={() => {
-                  setConfirming(undefined);
-                }}
+        {chat.conversations.map((conversation, index) => (
+          <Fragment key={conversation.id}>
+            {(index === 0 ||
+              isToday(conversation.updatedAt) !==
+                isToday(chat.conversations[index - 1]?.updatedAt ?? conversation.updatedAt)) && (
+              <ListSubheader
+                component="li"
+                disableSticky
+                sx={{ lineHeight: 2.4, bgcolor: "transparent" }}
               >
-                Delete?
-              </Button>
-            ) : (
-              <Tooltip title="Delete this chat">
-                <IconButton
+                {isToday(conversation.updatedAt) ? "Today" : "Earlier"}
+              </ListSubheader>
+            )}
+            <ListItemButton
+              selected={conversation.id === chat.conversationId}
+              onClick={() => {
+                chat.open(conversation.id);
+                onPicked?.();
+              }}
+              sx={{ borderRadius: 1.5, pr: 0.5 }}
+            >
+              <ListItemText
+                primary={conversation.title}
+                slotProps={{ primary: { noWrap: true } }}
+                secondary={new Date(conversation.updatedAt).toLocaleDateString("en-GB", {
+                  day: "numeric",
+                  month: "short",
+                })}
+              />
+              {confirming === conversation.id ? (
+                <Button
                   size="small"
-                  aria-label={`Delete chat: ${conversation.title}`}
+                  color="error"
                   onClick={(event) => {
                     event.stopPropagation();
-                    setConfirming(conversation.id);
+                    setConfirming(undefined);
+                    void chat.remove(conversation.id);
+                  }}
+                  onBlur={() => {
+                    setConfirming(undefined);
                   }}
                 >
-                  <DeleteOutlineRounded fontSize="small" />
-                </IconButton>
-              </Tooltip>
-            )}
-          </ListItemButton>
+                  Delete?
+                </Button>
+              ) : (
+                <Tooltip title="Delete this chat">
+                  <IconButton
+                    size="small"
+                    aria-label={`Delete chat: ${conversation.title}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setConfirming(conversation.id);
+                    }}
+                  >
+                    <DeleteOutlineRounded fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              )}
+            </ListItemButton>
+          </Fragment>
         ))}
       </List>
     </Stack>
   );
 }
+
+const isToday = (iso: string): boolean =>
+  new Date(iso).toDateString() === new Date().toDateString();
 
 export function AssistantPage(): ReactElement {
   const api = useApi();
@@ -361,6 +379,11 @@ export function AssistantPage(): ReactElement {
 
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const theme = useTheme();
+  const phone = useMediaQuery(theme.breakpoints.down("md"));
+  const currentChat = chat.conversations.find(
+    (conversation) => conversation.id === chat.conversationId,
+  );
   const bottom = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
@@ -433,32 +456,8 @@ export function AssistantPage(): ReactElement {
       >
         <HistoryList chat={chat} />
       </Paper>
-      <Drawer
-        open={historyOpen}
-        onClose={() => {
-          setHistoryOpen(false);
-        }}
-        slotProps={{ paper: { sx: { width: 300 } } }}
-      >
-        <HistoryList
-          chat={chat}
-          onPicked={() => {
-            setHistoryOpen(false);
-          }}
-        />
-      </Drawer>
-
       <Stack sx={{ flex: 1, minWidth: 0, minHeight: 0 }} spacing={1.5}>
-        <Stack direction="row" alignItems="center" spacing={1.5}>
-          <IconButton
-            aria-label="Your chats"
-            onClick={() => {
-              setHistoryOpen(true);
-            }}
-            sx={{ display: { md: "none" } }}
-          >
-            <ForumRounded />
-          </IconButton>
+        <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1.5}>
           <Box sx={{ minWidth: 0 }}>
             <Typography component="h1" variant="h2">
               Assistant
@@ -469,7 +468,43 @@ export function AssistantPage(): ReactElement {
               <StatusLine status={info} />
             ) : null}
           </Box>
+          {phone && (
+            <Button
+              variant="contained"
+              startIcon={<AddRounded />}
+              onClick={chat.startNew}
+              sx={{ minHeight: 44, flex: "none" }}
+            >
+              New chat
+            </Button>
+          )}
         </Stack>
+        {phone && (
+          <>
+            <SwitcherBar
+              kind="Chat"
+              title={currentChat?.title ?? "New chat"}
+              count={`Chats (${String(chat.conversations.length)})`}
+              onOpen={() => {
+                setHistoryOpen(true);
+              }}
+            />
+            <SwitcherSheet
+              open={historyOpen}
+              title="Your chats"
+              onClose={() => {
+                setHistoryOpen(false);
+              }}
+            >
+              <HistoryList
+                chat={chat}
+                onPicked={() => {
+                  setHistoryOpen(false);
+                }}
+              />
+            </SwitcherSheet>
+          </>
+        )}
 
         {unavailable === "off" && (
           <Alert severity="info">

@@ -2,12 +2,10 @@ import AddRounded from "@mui/icons-material/AddRounded";
 import ExpandLessRounded from "@mui/icons-material/ExpandLessRounded";
 import ExpandMoreRounded from "@mui/icons-material/ExpandMoreRounded";
 import {
-  Alert,
   Box,
   Button,
   CircularProgress,
   Collapse,
-  Drawer,
   List,
   ListItemButton,
   Stack,
@@ -16,6 +14,7 @@ import {
 import { useState } from "react";
 import type { ReactElement } from "react";
 
+import { SwitcherBar, SwitcherSheet } from "../../components/SwitcherBar";
 import type { IntakeTone } from "./intakes";
 
 /** One line of the list. Everything on it is already worded for a person. */
@@ -35,6 +34,8 @@ interface RowsProps {
   readonly selectedId: string;
   readonly onSelect: (id: string) => void;
   readonly onNew: () => void;
+  /** In the phone's sheet the title and Close sit above, and New is full width. */
+  readonly inSheet?: boolean;
 }
 
 const dotColour = (tone: IntakeTone): string => {
@@ -120,27 +121,47 @@ function Row({
   );
 }
 
-function Rows({ active, history, selectedId, onSelect, onNew }: RowsProps): ReactElement {
+function Rows({
+  active,
+  history,
+  selectedId,
+  onSelect,
+  onNew,
+  inSheet = false,
+}: RowsProps): ReactElement {
   const [historyOpen, setHistoryOpen] = useState(true);
 
   return (
     <Stack spacing={0.5}>
-      <Stack
-        direction="row"
-        alignItems="center"
-        justifyContent="space-between"
-        sx={{ px: 0.5, pb: 0.5 }}
-      >
-        <Typography component="h2" variant="h4">
-          Intakes
-        </Typography>
-        <Button size="small" variant="contained" startIcon={<AddRounded />} onClick={onNew}>
+      {inSheet ? (
+        <Button
+          variant="contained"
+          size="large"
+          fullWidth
+          startIcon={<AddRounded />}
+          onClick={onNew}
+          sx={{ minHeight: 48 }}
+        >
           New intake
         </Button>
-      </Stack>
+      ) : (
+        <Stack
+          direction="row"
+          alignItems="center"
+          justifyContent="space-between"
+          sx={{ px: 0.5, pb: 0.5 }}
+        >
+          <Typography component="h2" variant="h4">
+            Intakes
+          </Typography>
+          <Button size="small" variant="contained" startIcon={<AddRounded />} onClick={onNew}>
+            New intake
+          </Button>
+        </Stack>
+      )}
 
       <Typography variant="overline" color="text.secondary" sx={{ px: 0.5 }}>
-        Active
+        {`Open (${String(active.length)})`}
       </Typography>
       <List disablePadding aria-label="Active intakes" sx={{ display: "grid", gap: 0.5 }}>
         {active.map((row) => (
@@ -192,49 +213,19 @@ export function IntakeSwitcher(props: RowsProps): ReactElement {
   const waiting = props.active.filter((row) => row.id !== props.selectedId && row.needsYou > 0);
 
   return (
-    <Stack spacing={1}>
-      <Button
-        variant="outlined"
-        color="inherit"
-        onClick={() => setOpen(true)}
-        sx={{ justifyContent: "space-between", textAlign: "left", py: 1.25, textTransform: "none" }}
-        aria-haspopup="dialog"
-      >
-        <Box sx={{ minWidth: 0 }}>
-          <Typography variant="subtitle1" component="span" sx={{ display: "block" }} noWrap>
-            {current?.name ?? "Intakes"}
-          </Typography>
-          <Typography
-            variant="body2"
-            color="text.secondary"
-            component="span"
-            sx={{ display: "block" }}
-            noWrap
-          >
-            {current === undefined ? "" : `${current.where} · ${current.status}`}
-          </Typography>
-        </Box>
-        <Typography variant="button" color="primary" component="span" sx={{ ml: 1, flex: "none" }}>
-          {`${String(props.active.length)} ${props.active.length === 1 ? "intake" : "intakes"}`}
-        </Typography>
-      </Button>
-
-      {waiting.map((row) => (
-        <Alert key={row.id} severity="warning" sx={{ py: 0 }}>
-          {row.name}: {row.status}
-        </Alert>
-      ))}
-
-      <Drawer
-        anchor="bottom"
-        open={open}
-        onClose={() => setOpen(false)}
-        PaperProps={{
-          sx: { borderTopLeftRadius: 16, borderTopRightRadius: 16, maxHeight: "75vh", p: 2 },
-        }}
-      >
+    <>
+      <SwitcherBar
+        kind="Intake"
+        title={current?.name ?? "Intakes"}
+        detail={current === undefined ? undefined : `${current.where} · ${current.status}`}
+        count={String(all.length)}
+        pill={waiting.length === 0 ? undefined : `${String(waiting.length)} needs you`}
+        onOpen={() => setOpen(true)}
+      />
+      <SwitcherSheet open={open} title="Your intakes" onClose={() => setOpen(false)}>
         <Rows
           {...props}
+          inSheet
           onSelect={(id) => {
             props.onSelect(id);
             setOpen(false);
@@ -244,10 +235,10 @@ export function IntakeSwitcher(props: RowsProps): ReactElement {
             setOpen(false);
           }}
         />
-        <Button onClick={() => setOpen(false)} sx={{ mt: 1 }}>
-          Close
-        </Button>
-      </Drawer>
-    </Stack>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+          Other intakes keep reading while you look at this one.
+        </Typography>
+      </SwitcherSheet>
+    </>
   );
 }
