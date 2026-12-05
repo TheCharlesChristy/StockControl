@@ -108,7 +108,7 @@ export const stockControlTheme = createTheme({
           color: body,
         },
         "#root": {
-          minHeight: "100vh",
+          minHeight: "100dvh",
         },
         "::selection": {
           color: "#FFFFFF",
@@ -141,10 +141,57 @@ export const stockControlTheme = createTheme({
         },
       },
     },
+    /*
+     * Thumb-sized targets, on touch screens only, so a desktop keeps its
+     * density. A small icon button measured 30px and a page number 26px, which
+     * is a coin toss with a thumb; 44px is what phone guidelines ask for.
+     */
+    MuiIconButton: {
+      styleOverrides: {
+        root: {
+          "@media (pointer: coarse)": {
+            minWidth: 44,
+            minHeight: 44,
+          },
+        },
+      },
+    },
+    MuiToggleButton: {
+      styleOverrides: {
+        root: {
+          "@media (pointer: coarse)": { minHeight: 44 },
+        },
+      },
+    },
+    MuiPaginationItem: {
+      styleOverrides: {
+        root: {
+          "@media (pointer: coarse)": {
+            minWidth: 44,
+            height: 44,
+            borderRadius: 22,
+          },
+        },
+      },
+    },
     MuiChip: {
       styleOverrides: {
         root: {
           fontWeight: 700,
+        },
+        /*
+         * A tappable chip keeps its small look but gains a taller hit area, so
+         * the chip next to it is not hit by mistake and neither looks bloated.
+         */
+        clickable: {
+          "@media (pointer: coarse)": {
+            position: "relative",
+            "&::after": {
+              content: '""',
+              position: "absolute",
+              inset: "-6px 0",
+            },
+          },
         },
       },
     },
@@ -165,6 +212,7 @@ export const stockControlTheme = createTheme({
       styleOverrides: {
         root: {
           borderRadius: 9,
+          "@media (pointer: coarse)": { minHeight: 44 },
         },
       },
     },

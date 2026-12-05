@@ -66,7 +66,7 @@ function ErrorPanel({
       id="main-content"
       tabIndex={-1}
       sx={{
-        minHeight: "100vh",
+        minHeight: "100dvh",
         display: "grid",
         placeItems: "center",
         p: 3,
