@@ -759,6 +759,44 @@ describe("on a phone", () => {
     expect(within(line as HTMLElement).getByText("MAIN-A1")).toBeInTheDocument();
   });
 
+  it("folds the activity filters away, keeping a count and a chip for each one in use", async () => {
+    const user = userEvent.setup();
+    renderScreen(<TransactionsPage />, { path: "/activity", route: "/activity?kind=Receive" });
+
+    await screen.findByRole("list", { name: "Transaction log" });
+    const toggle = screen.getByRole("button", { name: "Filters (1)" });
+
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByText("Receive", { selector: ".MuiChip-labelMedium" })).toBeInTheDocument();
+
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByLabelText("From date")).toBeVisible();
+  });
+
+  it("folds a long page description to two lines until asked for the rest", async () => {
+    const user = userEvent.setup();
+    renderScreen(<InventoryPage />);
+
+    const more = await screen.findByRole("button", { name: "More" });
+    expect(more).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(more);
+    expect(screen.getByRole("button", { name: "Less" })).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("keeps the item figures together in one grid so the phone can pair them up", async () => {
+    renderScreen(<ItemDetailPage />, {
+      path: "/inventory/:itemId",
+      route: `/inventory/${testItemDetail.id}`,
+    });
+
+    const ready = await screen.findByRole("group", { name: "Ready to use" });
+    const grid = ready.parentElement as HTMLElement;
+
+    expect(within(grid).getAllByRole("group")).toHaveLength(5);
+  });
+
   it("lists jobs as cards that open the job", async () => {
     renderScreen(<JobsPage />);
 

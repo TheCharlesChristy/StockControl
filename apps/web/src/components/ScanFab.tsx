@@ -1,6 +1,6 @@
 import QrCodeScannerRounded from "@mui/icons-material/QrCodeScannerRounded";
 import { Fab, Tooltip } from "@mui/material";
-import { lazy, Suspense, useState, type ReactElement } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactElement } from "react";
 
 /*
  * The decoder is a large dependency and most sessions never open it, so it
@@ -13,6 +13,37 @@ const ScanSheet = lazy(async () => {
 });
 
 /**
+ * True while the person is reading down the page. The button then slides out
+ * of the way instead of sitting over the row they are about to read, and comes
+ * back the moment they scroll up, which is when they are looking for it.
+ */
+function useHiddenWhileScrollingDown(): boolean {
+  const [hidden, setHidden] = useState(false);
+
+  useEffect(() => {
+    let last = window.scrollY;
+    const onScroll = (): void => {
+      const current = window.scrollY;
+      const delta = current - last;
+
+      // Small jitters (momentum, address bar resizing) must not flicker it.
+      if (Math.abs(delta) < 8) {
+        return;
+      }
+      setHidden(delta > 0 && current > 80);
+      last = current;
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, []);
+
+  return hidden;
+}
+
+/**
  * Always within thumb reach, on every screen and for every role. Pointing a
  * phone at an item is the fastest way into it when you are stood in front of
  * it — to read the record, to put stock in, or to ask what the thing even is.
@@ -20,6 +51,7 @@ const ScanSheet = lazy(async () => {
  */
 export function ScanFab(): ReactElement {
   const [open, setOpen] = useState(false);
+  const hidden = useHiddenWhileScrollingDown();
 
   return (
     <>
@@ -35,6 +67,9 @@ export function ScanFab(): ReactElement {
             right: { xs: 16, sm: 24 },
             bottom: { xs: 16, sm: 24 },
             zIndex: (theme) => theme.zIndex.appBar,
+            transition: "transform 180ms ease, opacity 180ms ease",
+            "@media (prefers-reduced-motion: reduce)": { transition: "none" },
+            ...(hidden ? { transform: "translateY(96px)", opacity: 0, pointerEvents: "none" } : {}),
           }}
         >
           <QrCodeScannerRounded />

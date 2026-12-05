@@ -3,9 +3,10 @@ import InboxRounded from "@mui/icons-material/InboxRounded";
 import LockOutlined from "@mui/icons-material/LockOutlined";
 import { Alert, AlertTitle, Box, Button, Paper, Skeleton, Stack, Typography } from "@mui/material";
 import type { TransactionKind } from "@stockcontrol/contracts";
-import type { ReactElement, ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 
 import type { ApiError } from "../api/ApiClient";
+import { usePhone } from "./usePhone";
 
 /**
  * What each kind of movement is called on screen. The stored kind is `Issue`,
@@ -138,6 +139,12 @@ export function PageHeader({
   leading,
   actions,
 }: PageHeaderProps): ReactElement {
+  const phone = usePhone();
+  const [expanded, setExpanded] = useState(false);
+  // A paragraph of explanation pushes the real content below the first screen
+  // on a phone, so it is folded to two lines with a way to read the rest.
+  const foldable = phone && description !== undefined && description.length > 90;
+  const folded = foldable && !expanded;
   return (
     <Stack
       direction={{ xs: "column", sm: "row" }}
@@ -158,9 +165,35 @@ export function PageHeader({
             {title}
           </Typography>
           {description !== undefined && (
-            <Typography color="text.secondary" sx={{ mt: 0.75, maxWidth: 680 }}>
+            <Typography
+              color="text.secondary"
+              sx={{
+                mt: 0.75,
+                maxWidth: 680,
+                ...(folded
+                  ? {
+                      display: "-webkit-box",
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: "vertical",
+                      overflow: "hidden",
+                    }
+                  : {}),
+              }}
+            >
               {description}
             </Typography>
+          )}
+          {foldable && (
+            <Button
+              size="small"
+              onClick={() => {
+                setExpanded((value) => !value);
+              }}
+              aria-expanded={expanded}
+              sx={{ mt: 0.25, ml: -1, minHeight: 44 }}
+            >
+              {expanded ? "Less" : "More"}
+            </Button>
           )}
         </Box>
       </Stack>
@@ -185,6 +218,37 @@ interface StatTileProps {
   readonly tone?: "neutral" | "primary" | "warning" | undefined;
   /** Holds the tile's place, at its final size, while its figure is still being worked out. */
   readonly loading?: boolean | undefined;
+  /**
+   * On a phone: the figure that matters most, shown first and across the full
+   * width instead of as one of a grid of equals.
+   */
+  readonly featured?: boolean | undefined;
+}
+
+/**
+ * A row of figures. On a phone they sit two to a row rather than one to a row:
+ * four stacked tiles took nearly a whole screen before any real content.
+ */
+export function StatTileGrid({
+  children,
+  helpTarget,
+}: {
+  readonly children: ReactNode;
+  readonly helpTarget?: string | undefined;
+}): ReactElement {
+  return (
+    <Box
+      data-help-target={helpTarget}
+      sx={{
+        display: { xs: "grid", sm: "flex" },
+        gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+        flexWrap: "wrap",
+        gap: { xs: 1.25, sm: 2 },
+      }}
+    >
+      {children}
+    </Box>
+  );
 }
 
 const tones = {
@@ -199,6 +263,7 @@ export function StatTile({
   caption,
   tone = "neutral",
   loading = false,
+  featured = false,
 }: StatTileProps): ReactElement {
   const palette = tones[tone];
 
@@ -212,7 +277,14 @@ export function StatTile({
       role="group"
       aria-label={label}
       aria-busy={loading}
-      sx={{ p: 2, flex: 1, minWidth: 140, bgcolor: palette.background, borderColor: "divider" }}
+      sx={{
+        p: { xs: 1.5, sm: 2 },
+        flex: 1,
+        minWidth: { xs: 0, sm: 140 },
+        bgcolor: palette.background,
+        borderColor: "divider",
+        ...(featured ? { gridColumn: { xs: "1 / -1" }, order: { xs: -1, sm: 0 } } : {}),
+      }}
     >
       <Typography variant="caption" sx={{ fontWeight: 750, color: palette.foreground }}>
         {label}

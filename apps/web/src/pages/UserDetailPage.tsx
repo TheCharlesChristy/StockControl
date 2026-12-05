@@ -43,6 +43,7 @@ import {
   LoadingRows,
   PageHeader,
   StatTile,
+  StatTileGrid,
 } from "../components/DataStates";
 import { ItemAvatar } from "../components/ItemAvatar";
 import { ImagePreview } from "../components/ImagePreview";
@@ -438,7 +439,7 @@ export function UserDetailPage(): ReactElement {
           )}
 
           <Stack spacing={3}>
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
+            <StatTileGrid>
               <StatTile
                 label="Status"
                 value={data.user.isActive ? "Active" : "Disabled"}
@@ -447,7 +448,7 @@ export function UserDetailPage(): ReactElement {
               <StatTile label="Stock movements" value={String(data.counts.transactions)} />
               <StatTile label="Open reservations" value={String(data.counts.openReservations)} />
               <StatTile label="Requests waiting" value={String(data.counts.pendingRequests)} />
-            </Stack>
+            </StatTileGrid>
 
             {/*
              * Keyed by the person, so navigating from one to another builds a

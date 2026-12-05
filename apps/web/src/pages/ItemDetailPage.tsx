@@ -44,6 +44,7 @@ import {
   LoadingRows,
   PageHeader,
   StatTile,
+  StatTileGrid,
   transactionKindLabels,
 } from "../components/DataStates";
 import { ItemQrCode } from "../components/ItemQrCode";
@@ -472,7 +473,7 @@ export function ItemDetailPage(): ReactElement {
              * the first tile reads "677 ea" and the rest read "677" invites you
              * to read them as different things.
              */}
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={2} useFlexGap flexWrap="wrap">
+            <StatTileGrid>
               <StatTile
                 label="Total in stock"
                 value={`${formatQuantity(data.onHand)} ${data.unit}`}
@@ -494,6 +495,7 @@ export function ItemDetailPage(): ReactElement {
                 caption="Reserved for a job, not yet moved"
               />
               <StatTile
+                featured
                 label="Ready to use"
                 value={`${formatQuantity(data.available)} ${data.unit}`}
                 tone={data.belowThreshold ? "warning" : "primary"}
@@ -503,7 +505,7 @@ export function ItemDetailPage(): ReactElement {
                     : `Free to take · minimum ${formatQuantity(data.lowStockThreshold)}`
                 }
               />
-            </Stack>
+            </StatTileGrid>
 
             <Stack direction={{ xs: "column", md: "row" }} spacing={3} alignItems="flex-start">
               <Paper

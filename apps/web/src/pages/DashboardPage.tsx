@@ -34,6 +34,7 @@ import {
   LoadingRows,
   PageHeader,
   StatTile,
+  StatTileGrid,
   transactionKindLabels,
 } from "../components/DataStates";
 import { InventoryTable } from "../components/InventoryTable";
@@ -264,7 +265,7 @@ function OfficeDashboard({
 
   return (
     <Stack spacing={3}>
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={2} data-help-target="dashboard-stats">
+      <StatTileGrid helpTarget="dashboard-stats">
         <StatTile label="Items in catalogue" value={String(data.counts.items)} tone="primary" />
         <StatTile label="Open jobs" value={String(data.counts.openJobs)} />
         <StatTile label="Open commitments" value={String(data.counts.openReservations)} />
@@ -273,13 +274,20 @@ function OfficeDashboard({
           value={String(data.counts.pendingRequests)}
           tone={data.counts.pendingRequests > 0 ? "warning" : "neutral"}
         />
-      </Stack>
+      </StatTileGrid>
 
       {data.counts.pendingRequests > 0 && (
         <Alert
           severity="warning"
+          sx={{ alignItems: "center" }}
           action={
-            <Button component={RouterLink} to="/requests" color="inherit" size="small">
+            <Button
+              component={RouterLink}
+              to="/requests"
+              color="inherit"
+              size="small"
+              sx={{ minHeight: 44 }}
+            >
               Review requests
             </Button>
           }
