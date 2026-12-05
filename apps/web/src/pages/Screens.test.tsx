@@ -489,7 +489,11 @@ describe("stock requests", () => {
     const collect = await screen.findByRole("button", { name: "Collect to site" });
     const row = collect.closest("tr");
     expect(row).toHaveAttribute("id", `reservation-${id}`);
-    expect(row).toHaveFocus();
+    // Focus moves in an effect after the row renders, so a loaded CI runner
+    // can reach this line first; it failed there once with the focus still pending.
+    await waitFor(() => {
+      expect(row).toHaveFocus();
+    });
   });
 
   it("lets Office decide a request and shows who asked for what", async () => {
