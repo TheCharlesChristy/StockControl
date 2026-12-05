@@ -69,7 +69,7 @@ import { GoodsInLine } from "./GoodsInLine";
 import { takeCaptureHandoff, type CaptureHandoff } from "./handoff";
 import { createIdempotencyKeeper, type IdempotencyKeeper } from "./idempotency";
 import { QUEUE_CHANGED_EVENT } from "./queue-events";
-import { selectionName, type ReceiptSelection } from "./selection";
+import { selectionForItem, selectionName } from "./selection";
 
 const POLL_INITIAL_MS = 2_000;
 const POLL_MAX_MS = 8_000;
@@ -88,22 +88,6 @@ export interface GoodsInPageProps {
   readonly barcodeProvider?: BarcodeProvider;
   readonly imagePipeline?: CaptureImagePipeline;
 }
-
-const existingSelection = (item: {
-  readonly id: string;
-  readonly name: string;
-  readonly reference: string;
-  readonly unit: string;
-  readonly onHand: string;
-}): ReceiptSelection => ({
-  kind: "ExistingItem",
-  itemId: item.id,
-  candidateId: null,
-  label: item.name,
-  reference: item.reference,
-  unit: item.unit,
-  onHand: item.onHand,
-});
 
 const plural = (count: number, one: string, many: string): string => (count === 1 ? one : many);
 
@@ -198,7 +182,7 @@ export function GoodsInPage({
       // The Assistant already matched it to the catalogue, so the photographs
       // have nothing left to say.
       revokePreviews(offer.photos);
-      return [newLine({ id: newId(), sessionKey: newId(), choice: existingSelection(offer.item) })];
+      return [newLine({ id: newId(), sessionKey: newId(), choice: selectionForItem(offer.item) })];
     }
 
     if (offer.photos.length === 0) return [];
@@ -378,7 +362,7 @@ export function GoodsInPage({
         });
         return;
       }
-      addLines([newLine({ id: newId(), sessionKey: newId(), choice: existingSelection(item) })]);
+      addLines([newLine({ id: newId(), sessionKey: newId(), choice: selectionForItem(item) })]);
     },
     [addLines],
   );
@@ -777,7 +761,7 @@ export function GoodsInPage({
                         dispatch({
                           type: "Chosen",
                           id: line.id,
-                          selection: existingSelection({
+                          selection: selectionForItem({
                             id: line.duplicateOf.itemId,
                             name: line.duplicateOf.name,
                             reference: line.duplicateOf.reference,

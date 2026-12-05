@@ -32,7 +32,11 @@ could not settle. Then you add everything to stock with one press.
    Choose **Yes, that's it**, tap an alternative, or choose **Type the name** to say what it is
    yourself. When several lines are waiting for a yes, **Yes, these N look right** accepts them
    all at once.
-8. Choose **Add N items to the store**. Lines that are added are marked as such. A line that
+8. If a line is about to create a new item, **Already in your catalogue?** lists up to three
+   items you already hold that look like it, as you type and for what the AI read. Choose one
+   to add to that item instead, so the same part is not created twice. This search is free and
+   sends nothing anywhere.
+9. Choose **Add N items to the store**. Lines that are added are marked as such. A line that
    cannot be added stays on the list with the reason, and the rest still go in.
 
 **The first time you stock a shelf:** switch on **These are already on the shelf (first count)**

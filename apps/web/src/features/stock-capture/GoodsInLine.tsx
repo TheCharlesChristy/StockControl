@@ -24,11 +24,13 @@ import type { ChangeEvent, ReactElement } from "react";
 
 import { CAPTURE_MAX_PHOTOS } from "@stockcontrol/contracts";
 
+import { useCatalogueMatches } from "./catalogue-matches";
 import { isQuantity, type GoodsLine } from "./goods-in";
 import {
   alternativesFor,
   draftFor,
   MAX_ALTERNATIVES,
+  selectionForItem,
   selectionName,
   type ReceiptSelection,
 } from "./selection";
@@ -169,6 +171,11 @@ export function GoodsInLine({
   const fileInput = useRef<HTMLInputElement>(null);
   const { choice } = line;
   const name = choice === null ? "" : selectionName(choice);
+  // Only a line about to create something new can be a duplicate of something old.
+  const catalogueMatches = useCatalogueMatches(
+    name,
+    choice?.kind === "NewItem" && line.phase === "Reviewed",
+  );
   const busy = line.phase === "Sending" || line.phase === "Reading" || line.phase === "Adding";
   const added = line.phase === "Added";
   const photoCount = line.photos.length + (line.session?.photos.length ?? 0);
@@ -414,6 +421,43 @@ export function GoodsInLine({
 
           {editing && choice?.kind === "NewItem" && !added && (
             <NewItemFields selection={choice} onChoose={onChoose} />
+          )}
+
+          {catalogueMatches.length > 0 && (
+            <Stack spacing={0.5}>
+              <Typography variant="caption" color="text.secondary">
+                Already in your catalogue?
+              </Typography>
+              {/* Buttons, not chips: three parts can share a name, and the
+                  reference and stock count are what tell them apart, which a
+                  chip would cut off on a phone. */}
+              {catalogueMatches.map((item) => (
+                <Button
+                  key={item.id}
+                  variant="outlined"
+                  size="small"
+                  aria-label={`${item.name}, ${item.reference}, ${item.onHand} ${item.unit} in stock`}
+                  sx={{
+                    justifyContent: "flex-start",
+                    textAlign: "left",
+                    textTransform: "none",
+                    flexDirection: "column",
+                    alignItems: "flex-start",
+                  }}
+                  onClick={() => {
+                    setEditing(false);
+                    onChoose(selectionForItem(item));
+                  }}
+                >
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                    {item.name}
+                  </Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {item.reference} · {item.onHand} {item.unit} in stock
+                  </Typography>
+                </Button>
+              ))}
+            </Stack>
           )}
         </Stack>
 

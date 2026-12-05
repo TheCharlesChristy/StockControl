@@ -36,6 +36,23 @@ export type ReceiptSelection =
  *  can change is better than a field they must fill before anything moves. */
 export const DEFAULT_UNIT = "each";
 
+/** An item the catalogue already holds, as a line will show and commit it. */
+export const selectionForItem = (item: {
+  readonly id: string;
+  readonly name: string;
+  readonly reference: string;
+  readonly unit: string;
+  readonly onHand: string;
+}): ReceiptSelection => ({
+  kind: "ExistingItem",
+  itemId: item.id,
+  candidateId: null,
+  label: item.name,
+  reference: item.reference,
+  unit: item.unit,
+  onHand: item.onHand,
+});
+
 export const selectionName = (selection: ReceiptSelection): string =>
   selection.kind === "ExistingItem" ? selection.label : selection.name;
 

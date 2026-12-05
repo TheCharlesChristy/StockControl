@@ -4,6 +4,7 @@ import type {
   AiStatusResponse,
   CommitCaptureEntryRequest,
   ItemDetailView,
+  ItemSummaryView,
   RecognitionQueueRowView,
   RecognitionSessionStatus,
   RecognitionSessionView,
@@ -16,7 +17,7 @@ import { ApiClient } from "../../api/ApiClient";
 import { ApiProvider } from "../../api/ApiContext";
 import { AuthProvider } from "../../auth/AuthContext";
 import { createStubAuthClient } from "../../test/auth";
-import { testItemDetail } from "../../test/fake-api";
+import { testItem, testItemDetail } from "../../test/fake-api";
 import type { BarcodeProvider } from "../scan/barcode/provider";
 import { saveQuantity, saveReceivingStore } from "./capture-storage";
 import { GoodsInPage } from "./GoodsInPage";
@@ -86,6 +87,8 @@ interface ServerOptions {
   readonly failUploads?: boolean;
   /** What the catalogue returns for the known barcode. */
   readonly knownItem?: ItemDetailView;
+  /** What the catalogue search has to offer. `false` makes the search fail. */
+  readonly catalogue?: readonly ItemSummaryView[] | false;
 }
 
 interface Recorded {
@@ -201,6 +204,19 @@ const createServer = (
           ...options.ai,
         }),
       );
+    }
+    if (path === "/items" && method === "GET") {
+      if (options.catalogue === false) {
+        return Promise.resolve(json({ detail: "Search is down.", code: "x" }, 500));
+      }
+      const words = (new URL(url, "http://x").searchParams.get("search") ?? "")
+        .toLowerCase()
+        .split(/\s+/u)
+        .filter((word) => word !== "");
+      const rows = (options.catalogue ?? []).filter((item) =>
+        words.every((word) => item.name.toLowerCase().includes(word)),
+      );
+      return Promise.resolve(json({ rows, total: rows.length, limit: 9, offset: 0 }));
     }
     if (path === "/locations") return Promise.resolve(json(locations(options.stores ?? ["Van 2"])));
     if (path === "/items/lookup") {
@@ -478,6 +494,83 @@ describe("Goods in", () => {
       expect(calls.some(({ body }) => body.manual === true)).toBe(false);
       expect(entries(calls)[0]).toMatchObject({
         selection: { kind: "NewItem", name: "Brass tee", candidateId: null },
+      });
+    });
+
+    /*
+     * Why this exists: the server only compares part numbers, so a name that is
+     * a few words away from an existing item used to create a second copy of it.
+     * The search is free, so it runs as a person types and on what the AI read.
+     */
+    describe("offers the catalogue before a new item is created", () => {
+      const elbow: ItemSummaryView = {
+        ...testItem,
+        id: "item-elbow",
+        reference: "ITM-0042",
+        name: "Elbow 22mm copper",
+        unit: "each",
+        onHand: "12",
+      };
+      const archived: ItemSummaryView = { ...elbow, id: "item-old", isActive: false };
+
+      it("switches a recognised new item to the one already held, and adds to that", async () => {
+        const user = userEvent.setup();
+        const { api, calls } = createServer({
+          readings: [{ name: "Elbow 22mm" }],
+          catalogue: [archived, elbow],
+        });
+        renderPage(api);
+
+        await choosePhotos(user, "elbow");
+        await user.click(await screen.findByRole("button", { name: "Identify 1 with AI" }));
+        await user.click(await screen.findByText("Yes, that's it"));
+
+        const match = await screen.findByRole("button", {
+          name: "Elbow 22mm copper, ITM-0042, 12 each in stock",
+        });
+        // Archived items cannot receive stock, so they are never offered.
+        expect(screen.getAllByText(/ITM-0042/u)).toHaveLength(1);
+        await user.click(match);
+        await user.click(await screen.findByRole("button", { name: /^add 1 item to van 2$/iu }));
+
+        await screen.findByText(/of Hex bolt added to Van 2/iu);
+        expect(entries(calls)[0]).toMatchObject({
+          selection: { kind: "ExistingItem", itemId: "item-elbow", candidateId: null },
+        });
+        expect(screen.queryByText("Already in your catalogue?")).not.toBeInTheDocument();
+      });
+
+      it("searches as a name is typed, but not for a couple of letters", async () => {
+        const user = userEvent.setup();
+        const { api, calls } = createServer({ readings: [{ name: null }], catalogue: [elbow] });
+        renderPage(api);
+
+        await choosePhotos(user, "blur");
+        await user.click(await screen.findByRole("button", { name: "Identify 1 with AI" }));
+        await user.click(await screen.findByText("Type the name"));
+        await user.type(screen.getByLabelText("Name"), "El");
+        await new Promise((resolve) => setTimeout(resolve, 600));
+        expect(calls.some(({ path }) => path === "/items")).toBe(false);
+
+        await user.type(screen.getByLabelText("Name"), "bow");
+        expect(await screen.findByText("Already in your catalogue?")).toBeInTheDocument();
+        expect(screen.getByText(/Elbow 22mm copper/u)).toBeInTheDocument();
+      });
+
+      it("says nothing, and still lets the item be added, when the search fails", async () => {
+        const user = userEvent.setup();
+        const { api, calls } = createServer({ readings: [{ name: null }], catalogue: false });
+        renderPage(api);
+
+        await choosePhotos(user, "blur");
+        await user.click(await screen.findByRole("button", { name: "Identify 1 with AI" }));
+        await user.click(await screen.findByText("Type the name"));
+        await user.type(screen.getByLabelText("Name"), "Brass tee");
+        await waitFor(() => expect(calls.some(({ path }) => path === "/items")).toBe(true));
+        await user.click(await screen.findByRole("button", { name: /^add 1 item to van 2$/iu }));
+
+        await screen.findByText(/of Brass tee added to Van 2/iu);
+        expect(screen.queryByText("Already in your catalogue?")).not.toBeInTheDocument();
       });
     });
 
