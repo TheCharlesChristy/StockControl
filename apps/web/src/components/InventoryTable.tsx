@@ -35,6 +35,8 @@ import { useApi, useResource } from "../api/ApiContext";
 import { downloadCsv, fetchAllRows, toCsv } from "../csv";
 import { EmptyState, ErrorState, formatQuantity, LoadingRows } from "./DataStates";
 import { ItemAvatar } from "./ItemAvatar";
+import { PhoneList, PhoneListItem } from "./PhoneList";
+import { usePhone } from "./usePhone";
 
 const PAGE_SIZE = 25;
 
@@ -58,6 +60,140 @@ interface ItemRowProps {
   readonly item: ItemSummaryView;
   readonly showReservedForYou: boolean;
   readonly columnCount: number;
+}
+
+/**
+ * One item on a phone. The name leads and the figure the person came for sits
+ * beside it; everything else the table showed is behind the arrow or one tap
+ * away on the item's own page.
+ */
+function ItemCard({
+  item,
+  showReservedForYou,
+}: Pick<ItemRowProps, "item" | "showReservedForYou">): ReactElement {
+  const [expanded, setExpanded] = useState(false);
+  const api = useApi();
+  const load = useCallback(
+    (signal: AbortSignal) => (expanded ? api.getItem(item.id, signal) : Promise.resolve(undefined)),
+    [api, item.id, expanded],
+  );
+  const detail = useResource(load);
+
+  return (
+    <PhoneListItem>
+      <Stack direction="row" alignItems="stretch">
+        <IconButton
+          onClick={() => setExpanded((open) => !open)}
+          aria-expanded={expanded}
+          aria-label={
+            expanded
+              ? `Hide locations for ${item.reference}`
+              : `Show locations for ${item.reference}`
+          }
+          sx={{ alignSelf: "center", ml: 0.5 }}
+        >
+          {expanded ? <KeyboardArrowDownRounded /> : <KeyboardArrowRightRounded />}
+        </IconButton>
+        <Link
+          component={RouterLink}
+          to={`/inventory/${item.id}`}
+          underline="none"
+          color="inherit"
+          sx={{
+            flex: 1,
+            minWidth: 0,
+            display: "flex",
+            gap: 1.5,
+            alignItems: "center",
+            py: 1.5,
+            pr: 1.5,
+          }}
+        >
+          <Box sx={{ flex: 1, minWidth: 0 }}>
+            <Typography
+              sx={{
+                fontWeight: 600,
+                lineHeight: 1.3,
+                display: "-webkit-box",
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: "vertical",
+                overflow: "hidden",
+              }}
+            >
+              {item.name}
+            </Typography>
+            <Typography variant="body2" color="text.secondary">
+              {item.reference}
+              {showReservedForYou &&
+                Number(item.reservedForYou) > 0 &&
+                ` · ${formatQuantity(item.reservedForYou)} committed for you`}
+            </Typography>
+            {(item.belowThreshold || !item.isActive) && (
+              <Stack direction="row" spacing={0.75} sx={{ mt: 0.5 }}>
+                {!item.isActive && <Chip label="Archived" size="small" variant="outlined" />}
+                {item.belowThreshold && (
+                  <Chip label="Low" size="small" color="warning" variant="outlined" />
+                )}
+              </Stack>
+            )}
+          </Box>
+          <Box sx={{ textAlign: "right", flexShrink: 0 }}>
+            <Typography sx={{ fontSize: "1.25rem", fontWeight: 750, lineHeight: 1.1 }}>
+              {formatQuantity(item.available)}
+              <Typography component="span" variant="body2" color="text.secondary">
+                {" "}
+                {item.unit}
+              </Typography>
+            </Typography>
+            <Typography variant="caption" color="text.secondary">
+              ready to use
+            </Typography>
+          </Box>
+        </Link>
+      </Stack>
+      <Collapse in={expanded} unmountOnExit>
+        <Box sx={{ pb: 1.5, pl: 7, pr: 2 }}>
+          {detail.status === "loading" && <LoadingRows rows={2} label="Loading locations" />}
+          {detail.data !== undefined && detail.data.balances.length === 0 && (
+            <Typography variant="body2" color="text.secondary">
+              No stock is held anywhere for this item.
+            </Typography>
+          )}
+          {detail.data !== undefined && detail.data.balances.length > 0 && (
+            <Stack
+              component="ul"
+              aria-label={`Locations holding ${item.reference}`}
+              spacing={0.75}
+              sx={{ listStyle: "none", m: 0, p: 0 }}
+            >
+              {detail.data.balances.map((balance) => (
+                <Stack
+                  component="li"
+                  key={balance.locationId}
+                  direction="row"
+                  spacing={1}
+                  alignItems="center"
+                >
+                  <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }}>
+                    {balance.locationCode} — {balance.locationName}
+                  </Typography>
+                  <Chip
+                    label={balance.kind === "Store" ? "Store" : "Job site"}
+                    size="small"
+                    variant="outlined"
+                    color={balance.kind === "Store" ? "default" : "secondary"}
+                  />
+                  <Typography variant="body2" sx={{ fontWeight: 700, whiteSpace: "nowrap" }}>
+                    {formatQuantity(balance.quantity)} {item.unit}
+                  </Typography>
+                </Stack>
+              ))}
+            </Stack>
+          )}
+        </Box>
+      </Collapse>
+    </PhoneListItem>
+  );
 }
 
 function ItemRow({ item, showReservedForYou, columnCount }: ItemRowProps): ReactElement {
@@ -187,6 +323,7 @@ export function InventoryTable({
   handleRef,
 }: InventoryTableProps): ReactElement {
   const api = useApi();
+  const phone = usePhone();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const deferredSearch = useDeferredValue(search);
@@ -290,49 +427,56 @@ export function InventoryTable({
 
       {data !== undefined && data.rows.length > 0 && (
         <Paper variant="outlined">
-          <TableContainer>
-            {/* Tightened on a phone so the available figure stays on screen. */}
-            <Table
-              aria-label="Inventory"
-              data-help-target="inventory-results"
-              sx={{
-                "& .MuiTableCell-root": {
-                  px: { xs: 1, sm: 2 },
-                },
-              }}
-            >
-              <TableHead>
-                <TableRow>
-                  <TableCell padding="checkbox" />
-                  <TableCell sx={{ whiteSpace: "nowrap" }}>Item code</TableCell>
-                  <TableCell>Name</TableCell>
-                  <TableCell align="right" sx={{ display: { xs: "none", sm: "table-cell" } }}>
-                    Total in stock
-                  </TableCell>
-                  <TableCell align="right" sx={{ display: { xs: "none", sm: "table-cell" } }}>
-                    Committed to jobs
-                  </TableCell>
-                  {showReservedForYou && (
-                    <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-                      Committed for you
+          {phone ? (
+            <PhoneList label="Inventory">
+              {data.rows.map((item) => (
+                <ItemCard key={item.id} item={item} showReservedForYou={showReservedForYou} />
+              ))}
+            </PhoneList>
+          ) : (
+            <TableContainer>
+              <Table
+                aria-label="Inventory"
+                data-help-target="inventory-results"
+                sx={{
+                  "& .MuiTableCell-root": {
+                    px: { xs: 1, sm: 2 },
+                  },
+                }}
+              >
+                <TableHead>
+                  <TableRow>
+                    <TableCell padding="checkbox" />
+                    <TableCell sx={{ whiteSpace: "nowrap" }}>Item code</TableCell>
+                    <TableCell>Name</TableCell>
+                    <TableCell align="right" sx={{ display: { xs: "none", sm: "table-cell" } }}>
+                      Total in stock
                     </TableCell>
-                  )}
-                  <TableCell align="right">Ready to use</TableCell>
-                  <TableCell sx={{ display: { xs: "none", sm: "table-cell" } }}>Unit</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {data.rows.map((item) => (
-                  <ItemRow
-                    key={item.id}
-                    item={item}
-                    showReservedForYou={showReservedForYou}
-                    columnCount={columnCount}
-                  />
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+                    <TableCell align="right" sx={{ display: { xs: "none", sm: "table-cell" } }}>
+                      Committed to jobs
+                    </TableCell>
+                    {showReservedForYou && (
+                      <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+                        Committed for you
+                      </TableCell>
+                    )}
+                    <TableCell align="right">Ready to use</TableCell>
+                    <TableCell sx={{ display: { xs: "none", sm: "table-cell" } }}>Unit</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {data.rows.map((item) => (
+                    <ItemRow
+                      key={item.id}
+                      item={item}
+                      showReservedForYou={showReservedForYou}
+                      columnCount={columnCount}
+                    />
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
           <Stack
             direction={{ xs: "column", sm: "row" }}
             spacing={1.5}

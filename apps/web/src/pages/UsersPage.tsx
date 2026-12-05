@@ -42,6 +42,8 @@ import {
   PageHeader,
 } from "../components/DataStates";
 import { ImagePreview } from "../components/ImagePreview";
+import { PhoneList, PhoneListItem } from "../components/PhoneList";
+import { usePhone } from "../components/usePhone";
 
 function asApiError(caught: unknown): ApiError {
   return caught instanceof ApiError
@@ -197,6 +199,7 @@ type PendingChange =
 export function UsersPage(): ReactElement {
   const api = useApi();
   const { user: signedInUser } = useAuth();
+  const phone = usePhone();
   const [creating, setCreating] = useState(false);
   const [search, setSearch] = useState("");
   const [actionError, setActionError] = useState<ApiError | undefined>(undefined);
@@ -328,54 +331,51 @@ export function UsersPage(): ReactElement {
             their active sessions immediately. You cannot change your own role or disable yourself.
           </Typography>
           <Divider />
-          <TableContainer>
-            <Table aria-label="Users">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Name</TableCell>
-                  <TableCell>Username</TableCell>
-                  <TableCell>Email</TableCell>
-                  <TableCell>Role</TableCell>
-                  <TableCell>Created</TableCell>
-                  <TableCell align="right">Active</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {rows.map((row) => {
-                  const isSelf = row.id === signedInUser?.id;
+          {phone ? (
+            <PhoneList label="Users">
+              {rows.map((row) => {
+                const isSelf = row.id === signedInUser?.id;
 
-                  return (
-                    <TableRow key={row.id} hover>
-                      <TableCell>
-                        <Stack direction="row" spacing={1} alignItems="center">
-                          <ImagePreview
-                            src={row.profilePhotoUrl}
+                return (
+                  <PhoneListItem key={row.id}>
+                    <Box sx={{ px: 2, py: 1.5 }}>
+                      <Stack direction="row" spacing={1.5} alignItems="center">
+                        <ImagePreview
+                          src={row.profilePhotoUrl}
+                          alt={`${row.displayName} profile photo`}
+                        >
+                          <Avatar
+                            src={row.profilePhotoUrl ?? undefined}
                             alt={`${row.displayName} profile photo`}
+                            sx={{ width: 44, height: 44, fontSize: "0.9rem" }}
                           >
-                            <Avatar
-                              src={row.profilePhotoUrl ?? undefined}
-                              alt={`${row.displayName} profile photo`}
-                              sx={{ width: 32, height: 32, fontSize: "0.72rem" }}
+                            {initials(row.displayName)}
+                          </Avatar>
+                        </ImagePreview>
+                        <Box sx={{ minWidth: 0, flex: 1 }}>
+                          <Stack direction="row" spacing={1} alignItems="center">
+                            <Link
+                              component={RouterLink}
+                              to={`/team/${row.id}`}
+                              underline="hover"
+                              sx={{
+                                fontWeight: 700,
+                                minHeight: 44,
+                                display: "inline-flex",
+                                alignItems: "center",
+                              }}
                             >
-                              {initials(row.displayName)}
-                            </Avatar>
-                          </ImagePreview>
-                          <Link
-                            component={RouterLink}
-                            to={`/team/${row.id}`}
-                            underline="hover"
-                            sx={{ fontWeight: 600 }}
-                          >
-                            {row.displayName}
-                          </Link>
-                          {isSelf && (
-                            <Chip label="You" size="small" variant="outlined" sx={{ ml: 1 }} />
-                          )}
-                        </Stack>
-                      </TableCell>
-                      <TableCell>{row.username}</TableCell>
-                      <TableCell>{row.email ?? "—"}</TableCell>
-                      <TableCell>
+                              {row.displayName}
+                            </Link>
+                            {isSelf && <Chip label="You" size="small" variant="outlined" />}
+                          </Stack>
+                          <Typography variant="body2" color="text.secondary" noWrap>
+                            {row.username}
+                            {row.email === null ? "" : ` · ${row.email}`}
+                          </Typography>
+                        </Box>
+                      </Stack>
+                      <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mt: 1 }}>
                         <TextField
                           select
                           size="small"
@@ -389,7 +389,7 @@ export function UsersPage(): ReactElement {
                           }
                           disabled={isSelf || busyId === row.id}
                           aria-label={`Role for ${row.displayName}`}
-                          sx={{ minWidth: 130 }}
+                          sx={{ flex: 1 }}
                         >
                           {userRoles.map((option) => (
                             <MenuItem key={option} value={option}>
@@ -397,30 +397,124 @@ export function UsersPage(): ReactElement {
                             </MenuItem>
                           ))}
                         </TextField>
-                      </TableCell>
-                      <TableCell sx={{ whiteSpace: "nowrap" }}>
-                        {formatDate(row.createdAt)}
-                      </TableCell>
-                      <TableCell align="right">
-                        <Switch
-                          checked={row.isActive}
-                          onChange={(event) =>
-                            setPending({
-                              kind: "active",
-                              user: row,
-                              isActive: event.target.checked,
-                            })
-                          }
-                          disabled={isSelf || busyId === row.id}
-                          slotProps={{ input: { "aria-label": `Active: ${row.displayName}` } }}
-                        />
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </TableContainer>
+                        <Stack direction="row" alignItems="center">
+                          <Typography variant="body2" component="span" aria-hidden>
+                            Active
+                          </Typography>
+                          <Switch
+                            checked={row.isActive}
+                            onChange={(event) =>
+                              setPending({
+                                kind: "active",
+                                user: row,
+                                isActive: event.target.checked,
+                              })
+                            }
+                            disabled={isSelf || busyId === row.id}
+                            slotProps={{ input: { "aria-label": `Active: ${row.displayName}` } }}
+                          />
+                        </Stack>
+                      </Stack>
+                    </Box>
+                  </PhoneListItem>
+                );
+              })}
+            </PhoneList>
+          ) : (
+            <TableContainer>
+              <Table aria-label="Users">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Name</TableCell>
+                    <TableCell>Username</TableCell>
+                    <TableCell>Email</TableCell>
+                    <TableCell>Role</TableCell>
+                    <TableCell>Created</TableCell>
+                    <TableCell align="right">Active</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {rows.map((row) => {
+                    const isSelf = row.id === signedInUser?.id;
+
+                    return (
+                      <TableRow key={row.id} hover>
+                        <TableCell>
+                          <Stack direction="row" spacing={1} alignItems="center">
+                            <ImagePreview
+                              src={row.profilePhotoUrl}
+                              alt={`${row.displayName} profile photo`}
+                            >
+                              <Avatar
+                                src={row.profilePhotoUrl ?? undefined}
+                                alt={`${row.displayName} profile photo`}
+                                sx={{ width: 32, height: 32, fontSize: "0.72rem" }}
+                              >
+                                {initials(row.displayName)}
+                              </Avatar>
+                            </ImagePreview>
+                            <Link
+                              component={RouterLink}
+                              to={`/team/${row.id}`}
+                              underline="hover"
+                              sx={{ fontWeight: 600 }}
+                            >
+                              {row.displayName}
+                            </Link>
+                            {isSelf && (
+                              <Chip label="You" size="small" variant="outlined" sx={{ ml: 1 }} />
+                            )}
+                          </Stack>
+                        </TableCell>
+                        <TableCell>{row.username}</TableCell>
+                        <TableCell>{row.email ?? "—"}</TableCell>
+                        <TableCell>
+                          <TextField
+                            select
+                            size="small"
+                            value={row.role}
+                            onChange={(event) =>
+                              setPending({
+                                kind: "role",
+                                user: row,
+                                role: event.target.value as UserRole,
+                              })
+                            }
+                            disabled={isSelf || busyId === row.id}
+                            aria-label={`Role for ${row.displayName}`}
+                            sx={{ minWidth: 130 }}
+                          >
+                            {userRoles.map((option) => (
+                              <MenuItem key={option} value={option}>
+                                {option}
+                              </MenuItem>
+                            ))}
+                          </TextField>
+                        </TableCell>
+                        <TableCell sx={{ whiteSpace: "nowrap" }}>
+                          {formatDate(row.createdAt)}
+                        </TableCell>
+                        <TableCell align="right">
+                          <Switch
+                            checked={row.isActive}
+                            onChange={(event) =>
+                              setPending({
+                                kind: "active",
+                                user: row,
+                                isActive: event.target.checked,
+                              })
+                            }
+                            disabled={isSelf || busyId === row.id}
+                            slotProps={{ input: { "aria-label": `Active: ${row.displayName}` } }}
+                          />
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
         </Paper>
       )}
 

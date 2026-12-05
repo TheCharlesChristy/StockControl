@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AuthenticatedSession, UserRole } from "@stockcontrol/contracts";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiClient } from "../api/ApiClient";
 import { StockControlProviders } from "../app/App";
@@ -18,9 +18,11 @@ import {
   officeDashboard,
 } from "../test/fake-api";
 import { DashboardPage } from "./DashboardPage";
+import { setPhoneViewport } from "../test/setup";
 import { InventoryPage } from "./InventoryPage";
 import { ItemDetailPage } from "./ItemDetailPage";
 import { JobDetailPage } from "./JobDetailPage";
+import { JobsPage } from "./JobsPage";
 import { RequestsPage } from "./RequestsPage";
 import { TransactionsPage } from "./TransactionsPage";
 import { ProfilePage } from "./ProfilePage";
@@ -687,5 +689,106 @@ describe("profile", () => {
     expect(
       await screen.findByText("Your copy could not be prepared. Please try again."),
     ).toBeInTheDocument();
+  });
+});
+
+/*
+ * On a phone these lists are cards, not tables. The audit that led to this
+ * found the opposite: a table inside a 360px screen either scrolled sideways
+ * with nothing to say so (an Engineer could not see "Ready to use" without a
+ * hidden swipe, the activity log showed only "When" and "Action") or squeezed
+ * the name into five lines. What a person came for has to be in view without
+ * scrolling across, and what they could do in the table has to survive.
+ */
+describe("on a phone", () => {
+  beforeEach(() => {
+    setPhoneViewport();
+  });
+
+  it("lists stock as cards with the ready-to-use figure beside each name", async () => {
+    renderScreen(<InventoryPage />);
+
+    const list = await screen.findByRole("list", { name: "Inventory" });
+
+    expect(screen.queryByRole("table", { name: "Inventory" })).not.toBeInTheDocument();
+    const card = within(list).getByText("M6 × 30 mm zinc-plated hex bolt").closest("li");
+    expect(within(card as HTMLElement).getByText("350")).toBeInTheDocument();
+    expect(within(card as HTMLElement).getByText("ready to use")).toBeInTheDocument();
+    expect(within(card as HTMLElement).getByRole("link")).toHaveAttribute(
+      "href",
+      expect.stringMatching(/^\/inventory\//u),
+    );
+  });
+
+  it("still tells an Engineer how much is committed for them", async () => {
+    renderScreen(<DashboardPage />, {
+      role: "Engineer",
+      api: createFakeApiClient({ "/dashboard": engineerDashboard }),
+    });
+
+    const list = await screen.findByRole("list", { name: "Inventory" });
+    const card = within(list).getByText("M6 × 30 mm zinc-plated hex bolt").closest("li");
+
+    expect(within(card as HTMLElement).getByText(/30 committed for you/u)).toBeInTheDocument();
+  });
+
+  it("opens a card to show where the stock is", async () => {
+    const user = userEvent.setup();
+    renderScreen(<InventoryPage />);
+
+    await screen.findByRole("list", { name: "Inventory" });
+    await user.click(screen.getByRole("button", { name: /Show locations for ITM-0001/u }));
+
+    const breakdown = await screen.findByRole("list", { name: /Locations holding ITM-0001/u });
+    expect(within(breakdown).getByText(/MAIN-A1/u)).toBeInTheDocument();
+    expect(within(breakdown).getByText("Job site")).toBeInTheDocument();
+  });
+
+  it("shows what moved, how much and who on each activity line, with the rest one tap away", async () => {
+    const user = userEvent.setup();
+    renderScreen(<TransactionsPage />);
+
+    const list = await screen.findByRole("list", { name: "Transaction log" });
+    const [line] = within(list).getAllByRole("listitem");
+
+    expect(within(line as HTMLElement).getByText("Receive")).toBeInTheDocument();
+    expect(within(line as HTMLElement).getByText(/Olivia Desk/u)).toBeInTheDocument();
+    expect(within(line as HTMLElement).queryByText("MAIN-A1")).not.toBeInTheDocument();
+
+    await user.click(within(line as HTMLElement).getByRole("button"));
+    expect(within(line as HTMLElement).getByText("MAIN-A1")).toBeInTheDocument();
+  });
+
+  it("lists jobs as cards that open the job", async () => {
+    renderScreen(<JobsPage />);
+
+    const list = await screen.findByRole("list", { name: "Jobs" });
+    const link = within(list).getByRole("link", { name: /J-1001/u });
+
+    expect(link).toHaveAttribute("href", `/jobs/${testJob.id}`);
+    expect(link).toHaveTextContent("Retail unit fit-out");
+    expect(link).toHaveTextContent("Northgate Retail");
+  });
+
+  it("keeps the role and the on/off switch on each team card", async () => {
+    renderScreen(<UsersPage />, { role: "Admin" });
+
+    const list = await screen.findByRole("list", { name: "Users" });
+
+    expect(within(list).getByRole("checkbox", { name: "Active: Admin User" })).toBeChecked();
+    expect(within(list).getAllByRole("combobox").length).toBeGreaterThan(0);
+  });
+
+  it("lists an item's stock by location with a correct-count button for each store", async () => {
+    renderScreen(<ItemDetailPage />, {
+      path: "/inventory/:itemId",
+      route: `/inventory/${testItemDetail.id}`,
+    });
+
+    const list = await screen.findByRole("list", { name: "Stock by location" });
+
+    expect(screen.queryByRole("table", { name: "Stock by location" })).not.toBeInTheDocument();
+    expect(within(list).getByText("MAIN-A1")).toBeInTheDocument();
+    expect(within(list).getByRole("button", { name: /Correct count at MAIN-A1/u })).toBeVisible();
   });
 });
