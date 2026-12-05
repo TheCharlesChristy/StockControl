@@ -43,6 +43,18 @@ could not settle. Then you add everything to stock with one press.
 before adding. The quantities then set the opening balance for those items in that store. If an
 item already has stock history there, use **Correct count** on the inventory item instead.
 
+## Typing instead of using AI
+
+AI is optional. Nothing is ever sent unless you press **Identify**, and you can keep a photograph
+out of it:
+
+- **Type it myself** on a line takes that photograph out of the next **Identify** press. Type the
+  name (the catalogue matches still appear as you type) and add it as usual. The photograph never
+  leaves your device. **Read again** in the line's menu puts it back for AI if you change your mind.
+- **Use AI to read photos** at the top of the page switches AI off for you on this browser. The
+  Identify button disappears, every photographed item waits for you to type what it is, and the
+  setting is remembered until you switch it back on.
+
 ## The menu on each line
 
 The **⋮** menu on a line offers:

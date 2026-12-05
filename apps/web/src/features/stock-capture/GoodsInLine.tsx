@@ -43,6 +43,8 @@ export interface GoodsLineActions {
   readonly onAccept: () => void;
   readonly onAttachPhotos: (files: readonly File[]) => void;
   readonly onReadAgain: () => void;
+  /** The person types what this is instead of sending its photographs to the AI. */
+  readonly onTypeInstead: (selection: ReceiptSelection) => void;
   /** Sends this line's photographs again after a failure. */
   readonly onRetry: () => void;
   readonly onUseExisting: () => void;
@@ -168,6 +170,7 @@ export function GoodsInLine({
   onAttachPhotos,
   onReadAgain,
   onRetry,
+  onTypeInstead,
   retryDisabled,
   onUseExisting,
   onAddAnyway,
@@ -226,7 +229,7 @@ export function GoodsInLine({
               line.photos.some((photo) => photo.localCodes.length > 0)
                 ? ", with a barcode the catalogue does not know"
                 : ""
-            }.`
+            }.${canIdentify ? "" : " Type what it is."}`
           : line.code === null
             ? "Add a photo or type what it is."
             : `Nothing uses “${line.code}”. Add a photo or type what it is.`}
@@ -420,6 +423,28 @@ export function GoodsInLine({
                   }}
                 />
               )}
+            </Stack>
+          )}
+
+          {line.phase === "Held" && line.photos.length > 0 && (
+            <Stack direction="row" spacing={1}>
+              <Chip
+                clickable
+                variant="outlined"
+                label="Type it myself"
+                onClick={() => {
+                  setEditing(true);
+                  onTypeInstead({
+                    kind: "NewItem",
+                    candidateId: null,
+                    reference: null,
+                    name: "",
+                    unit: "each",
+                    barcode: line.photos.flatMap((photo) => photo.localCodes)[0]?.value ?? null,
+                    partNumber: null,
+                  });
+                }}
+              />
             </Stack>
           )}
 
