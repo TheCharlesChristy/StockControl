@@ -545,18 +545,27 @@ describe("the other legal pages", () => {
     });
   });
 
-  it("are all linked from the sign-in screen", async () => {
+  it("are linked from the sign-in screen, four to a footer", async () => {
     renderRoute("/sign-in");
 
     const legal = await screen.findByRole("navigation", { name: "Legal" });
-    for (const name of [
-      "How your information is used",
-      "Cookies",
-      "Terms of use",
-      "Who else handles your information",
-      "Accessibility",
-    ]) {
-      expect(within(legal).getByRole("link", { name })).toBeInTheDocument();
+    expect(
+      within(legal)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Privacy and legal", "How your information is used", "Cookies", "Terms of use"]);
+  });
+
+  // The footer dropped these two, so the overview is the only way left to
+  // them from a page that is not the privacy notice.
+  it("still offers the sub-processors and accessibility pages from the overview", async () => {
+    renderRoute("/legal");
+
+    await screen.findByRole("heading", { name: "Your information, in plain English", level: 1 });
+    for (const path of ["/subprocessors", "/accessibility"]) {
+      expect(screen.getAllByRole("link").some((link) => link.getAttribute("href") === path)).toBe(
+        true,
+      );
     }
   });
 });

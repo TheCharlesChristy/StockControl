@@ -3,16 +3,14 @@ import { Link as MuiLink, Stack, Typography } from "@mui/material";
 import type { ReactElement } from "react";
 import { Link as RouterLink } from "react-router-dom";
 
-import {
-  ACCESSIBILITY_PATH,
-  COOKIES_PATH,
-  LEGAL_PATH,
-  PRIVACY_PATH,
-  SUBPROCESSORS_PATH,
-  TERMS_PATH,
-} from "../app/paths";
+import { COOKIES_PATH, LEGAL_PATH, PRIVACY_PATH, TERMS_PATH } from "../app/paths";
 
 /*
+ * Four links and no more. The sub-processors and accessibility pages are still
+ * one step away on the Privacy and legal overview (and the privacy notice links
+ * to the sub-processors in the sentence that names them), so the footer does
+ * not need to carry every page to keep them findable.
+ *
  * The privacy link keeps the wording it has always had: it is what people have
  * been told to look for, and tests and user guides name it.
  */
@@ -20,13 +18,10 @@ const LINKS: readonly (readonly [path: string, label: string])[] = [
   [PRIVACY_PATH, "How your information is used"],
   [COOKIES_PATH, "Cookies"],
   [TERMS_PATH, "Terms of use"],
-  [SUBPROCESSORS_PATH, "Who else handles your information"],
-  [ACCESSIBILITY_PATH, "Accessibility"],
 ];
 
 /*
- * These are lines of small print, 15px tall, and on a phone they sit in a row
- * of five. A taller box around each is what makes the right one the one that
+ * These are lines of small print, 15px tall, and on a phone they sit in a row. A taller box around each is what makes the right one the one that
  * gets hit.
  */
 const touchTarget = { "@media (pointer: coarse)": { minHeight: 44 } } as const;
