@@ -53,8 +53,10 @@ export default defineConfig({
         "src/recognition/capture-expiry-sweeper.ts",
         "src/recognition/catalogue-retrieval.ts",
         "src/recognition/image-storage.ts",
+        "src/recognition/item-photo-enrolment.ts",
         "src/recognition/recognition-dispatcher.ts",
         "src/recognition/recognition-handler.ts",
+        "src/recognition/visual-index-store.ts",
         "src/worker.module.ts",
       ],
       /* Ratchet floors, not targets — see apps/api/vitest.config.ts. */

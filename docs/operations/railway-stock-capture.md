@@ -168,14 +168,37 @@ How the cost is kept in check:
 
 ## Retiring `recognition-core` and `recognition-fusion`
 
-The worker no longer calls either service and ignores the old `RECOGNITION_CORE_*`,
-`RECOGNITION_FUSION_*`, `VISUAL_INDEX_*` and `RECOGNITION_SERVICE_WAKE_MS`
-variables. Once the AI provider is working on your installation they can be
+The worker no longer calls `recognition-fusion` and ignores the old
+`RECOGNITION_FUSION_*` and `VISUAL_INDEX_*` variables. It calls `recognition-core`
+only for the own-photo match described below, and only when `RECOGNITION_CORE_URL`
+is set. Once the AI provider is working on your installation they can be
 stopped, and then removed, in Railway; nothing in the application depends on
 them, and stopping them stops their memory billing. Do that deliberately and
 only after confirming one successful identification through the provider,
 because deleting a Railway service cannot be undone. The previously indexed
 visual examples stay in the database untouched.
+
+## Own-photo match (shadow mode)
+
+With `RECOGNITION_CORE_URL` set on the worker, two things happen and neither is
+visible to anyone using the app yet:
+
+- Each photograph sent from Goods in is also turned into a comparison by
+  `recognition-core` and checked against photographs already attached to items.
+  The answer (one item, a short list, or "cannot tell" with the reason and the
+  similarities) is written to the worker log as `recognition.visual_shadow` and
+  stored with the session's analysis details. Nothing reads it to decide
+  anything. It costs nothing per press, but it wakes `recognition-core`
+  (`RECOGNITION_SERVICE_WAKE_MS`, default 30 s; `RECOGNITION_CORE_TIMEOUT_MS`,
+  default 20 s) and a failure never fails the job.
+- Every minute, up to five item photographs not yet enrolled are fetched and
+  embedded, so the reference set builds itself from existing item photos
+  (`recognition.enrolment` in the log). A photograph that is deleted retires its
+  reference. With nothing to enrol, the core is not woken.
+
+The similarity thresholds are uncalibrated. They are meant to be tuned from the
+logged similarities before a person is ever asked "is it this item?". Unset
+`RECOGNITION_CORE_URL` to switch both off.
 
 ## Turning it off
 
