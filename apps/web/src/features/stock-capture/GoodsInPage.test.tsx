@@ -8,6 +8,7 @@ import type {
   RecognitionQueueRowView,
   RecognitionSessionStatus,
   RecognitionSessionView,
+  StockCaptureBatchStatus,
   StockCaptureBatchView,
 } from "@stockcontrol/contracts";
 import { MemoryRouter } from "react-router-dom";
@@ -22,6 +23,7 @@ import type { BarcodeProvider } from "../scan/barcode/provider";
 import { saveQuantity, saveReceivingStore } from "./capture-storage";
 import { GoodsInPage } from "./GoodsInPage";
 import type { CaptureImagePipeline } from "./goods-in-pipeline";
+import { setDesktopViewport } from "../../test/setup";
 import { discardOfferedPhotos, offerCaptureHandoff } from "./handoff";
 import { QUEUE_CHANGED_EVENT } from "./queue-events";
 
@@ -85,6 +87,8 @@ interface ServerOptions {
   /** What each photographed item turns out to be, in the order they are sent. */
   readonly readings?: readonly Reading[];
   readonly existingSessions?: readonly RecognitionQueueRowView[];
+  /** Other intakes the person already has, open or finished. */
+  readonly otherIntakes?: readonly OtherIntake[];
   readonly onEntry?: (body: CommitCaptureEntryRequest) => Response | null;
   readonly failUploads?: boolean;
   /** Only the first upload request fails, as a dropped connection would. */
@@ -93,6 +97,31 @@ interface ServerOptions {
   readonly knownItem?: ItemDetailView;
   /** What the catalogue search has to offer. `false` makes the search fail. */
   readonly catalogue?: readonly ItemSummaryView[] | false;
+}
+
+interface OtherIntake {
+  readonly id: string;
+  readonly status?: StockCaptureBatchStatus;
+  readonly label?: string | null;
+  readonly defaultLocationId?: string | null;
+  readonly createdAt?: string;
+  readonly closedAt?: string | null;
+  readonly sessions?: readonly RecognitionQueueRowView[];
+  readonly entries?: readonly {
+    readonly name: string;
+    readonly quantity: string;
+    readonly unit: string;
+  }[];
+}
+
+interface FakeBatch {
+  readonly id: string;
+  status: StockCaptureBatchStatus;
+  label: string | null;
+  defaultLocationId: string | null;
+  readonly createdAt: string;
+  closedAt: string | null;
+  entries: { name: string; quantity: string; unit: string; itemId: string; createdItem: boolean }[];
 }
 
 interface Recorded {
@@ -112,12 +141,61 @@ const createServer = (
   const calls: Recorded[] = [];
   const sessions = new Map<
     string,
-    { status: RecognitionSessionStatus; photoCount: number; reading: Reading | null }
+    {
+      status: RecognitionSessionStatus;
+      photoCount: number;
+      reading: Reading | null;
+      batchId: string;
+    }
   >();
+  const batches = new Map<string, FakeBatch>([
+    [
+      BATCH_ID,
+      {
+        id: BATCH_ID,
+        status: "Open",
+        label: null,
+        defaultLocationId: null,
+        createdAt: "2026-12-05T10:00:00Z",
+        closedAt: null,
+        entries: [],
+      },
+    ],
+  ]);
+  for (const other of options.otherIntakes ?? []) {
+    batches.set(other.id, {
+      id: other.id,
+      status: other.status ?? "Open",
+      label: other.label ?? null,
+      defaultLocationId: other.defaultLocationId ?? null,
+      createdAt: other.createdAt ?? "2026-12-05T09:00:00Z",
+      closedAt: other.closedAt ?? null,
+      entries: (other.entries ?? []).map((entry, index) => ({
+        ...entry,
+        itemId: `item-other-${String(index)}`,
+        createdItem: false,
+      })),
+    });
+  }
   let sent = 0;
   let failedOnce = false;
   for (const row of options.existingSessions ?? []) {
-    sessions.set(row.id, { status: row.status, photoCount: row.photoCount, reading: null });
+    sessions.set(row.id, {
+      status: row.status,
+      photoCount: row.photoCount,
+      reading: null,
+      batchId: BATCH_ID,
+    });
+  }
+  for (const other of options.otherIntakes ?? []) {
+    for (const row of other.sessions ?? []) {
+      sessions.set(row.id, {
+        status: row.status,
+        photoCount: row.photoCount,
+        reading: null,
+        batchId: other.id,
+      });
+    }
   }
   const json = (payload: unknown, status = 200): Response =>
     new Response(JSON.stringify(payload), {
@@ -146,7 +224,7 @@ const createServer = (
     const reading = session.reading;
     return {
       ...summary(id),
-      batchId: BATCH_ID,
+      batchId: session.batchId,
       photos: [],
       detectedBarcodes: [],
       candidates:
@@ -187,15 +265,30 @@ const createServer = (
     };
   };
 
-  const batch = (): StockCaptureBatchView => ({
-    id: BATCH_ID,
-    status: "Open",
-    defaultLocationId: null,
-    createdAt: "2026-12-05T10:00:00Z",
-    closedAt: null,
-    sessions: [...sessions.keys()].map(summary),
-    committedEntryCount: 0,
-  });
+  const batch = (id: string = BATCH_ID): StockCaptureBatchView => {
+    const held = batches.get(id)!;
+    return {
+      id,
+      status: held.status,
+      label: held.label,
+      defaultLocationId: held.defaultLocationId,
+      createdAt: held.createdAt,
+      closedAt: held.closedAt,
+      sessions: [...sessions.entries()]
+        .filter(([, session]) => session.batchId === id)
+        .map(([sessionId]) => summary(sessionId)),
+      committedEntryCount: held.entries.length,
+      entries: held.entries.map((entry) => ({
+        itemId: entry.itemId,
+        reference: "ITM-0001",
+        name: entry.name,
+        unit: entry.unit,
+        quantity: `${entry.quantity}.000`,
+        createdItem: entry.createdItem,
+        committedAt: "2026-12-05T10:30:00Z",
+      })),
+    };
+  };
 
   const api = new ApiClient((input, init) => {
     const url = typeof input === "string" ? input : String((input as URL).href);
@@ -243,8 +336,61 @@ const createServer = (
       );
     }
     if (path === "/stock-capture/batches/open") return Promise.resolve(json({ batch: batch() }));
-    if (path === `/stock-capture/batches/${BATCH_ID}` && method === "GET") {
-      return Promise.resolve(json({ batch: batch() }));
+    if (path === "/stock-capture/intakes") {
+      return Promise.resolve(
+        json({
+          intakes: [...batches.values()].map((held) => ({
+            id: held.id,
+            status: held.status,
+            label: held.label,
+            defaultLocationId: held.defaultLocationId,
+            createdAt: held.createdAt,
+            closedAt: held.closedAt,
+            addedCount: held.entries.length,
+          })),
+        }),
+      );
+    }
+    if (path === "/stock-capture/batches" && method === "POST") {
+      const id = body.clientBatchId as string;
+      batches.set(id, {
+        id,
+        status: "Open",
+        label: (body.label as string | undefined) ?? null,
+        defaultLocationId: body.defaultLocationId as string | null,
+        createdAt: new Date().toISOString(),
+        closedAt: null,
+        entries: [],
+      });
+      return Promise.resolve(json({ batch: batch(id) }, 201));
+    }
+    const batchMatch = /^\/stock-capture\/batches\/([^/]+)(\/.*)?$/u.exec(path);
+    if (batchMatch !== null && batches.has(batchMatch[1]!)) {
+      const id = batchMatch[1]!;
+      const held = batches.get(id)!;
+      const rest = batchMatch[2] ?? "";
+      if (rest === "" && method === "GET") return Promise.resolve(json({ batch: batch(id) }));
+      if (rest === "" && method === "PATCH") {
+        if ("label" in body) held.label = body.label as string | null;
+        if ("defaultLocationId" in body)
+          held.defaultLocationId = body.defaultLocationId as string | null;
+        return Promise.resolve(json({ batch: batch(id) }));
+      }
+      if (rest === "/complete" && method === "POST") {
+        const unfinished = [...sessions.values()].some(
+          (session) =>
+            session.batchId === id &&
+            session.status !== "Committed" &&
+            session.status !== "Cancelled" &&
+            session.status !== "Expired",
+        );
+        if (unfinished) {
+          return Promise.resolve(json({ detail: "Not everything is finished.", code: "x" }, 409));
+        }
+        held.status = "Completed";
+        held.closedAt = new Date().toISOString();
+        return Promise.resolve(json({ batch: batch(id) }));
+      }
     }
     if (path === "/stock-capture/sessions" && method === "POST") {
       const id = body.clientSessionId as string;
@@ -253,6 +399,7 @@ const createServer = (
         status: manual ? "ReviewReady" : "AwaitingUpload",
         photoCount: body.photoCount as number,
         reading: null,
+        batchId: body.batchId as string,
       });
       return Promise.resolve(json({ session: summary(id), exactItemId: null }));
     }
@@ -296,19 +443,32 @@ const createServer = (
         return Promise.resolve(json({ session: summary(id) }));
       }
     }
-    if (path === `/stock-capture/batches/${BATCH_ID}/entries` && method === "POST") {
+    const entryMatch = /^\/stock-capture\/batches\/([^/]+)\/entries$/u.exec(path);
+    if (entryMatch !== null && method === "POST") {
+      const id = entryMatch[1]!;
       const refused = options.onEntry?.(body as unknown as CommitCaptureEntryRequest) ?? null;
       if (refused !== null) return Promise.resolve(refused);
-      const selection = (body as unknown as CommitCaptureEntryRequest).selection;
+      const request = body as unknown as CommitCaptureEntryRequest;
+      const selection = request.selection;
+      const item =
+        selection.kind === "ExistingItem"
+          ? known
+          : { ...known, id: "item-new", name: selection.name, unit: selection.unit };
+      batches.get(id)!.entries.push({
+        name: item.name,
+        unit: item.unit,
+        quantity: request.quantity,
+        itemId: item.id,
+        createdItem: selection.kind === "NewItem",
+      });
+      const session = sessions.get(request.sessionId);
+      if (session !== undefined) session.status = "Committed";
       return Promise.resolve(
         json({
-          item:
-            selection.kind === "ExistingItem"
-              ? known
-              : { ...known, id: "item-new", name: selection.name, unit: selection.unit },
+          item,
           transactionId: "txn",
           createdItem: selection.kind === "NewItem",
-          batch: batch(),
+          batch: batch(id),
         }),
       );
     }
@@ -342,6 +502,15 @@ const choosePhotos = async (
     await screen.findByTestId("goods-photo-input"),
     names.map((name) => photoFile(name)),
   );
+};
+
+const visible = (node: HTMLElement): boolean => {
+  try {
+    expect(node).toBeVisible();
+    return true;
+  } catch {
+    return false;
+  }
 };
 
 const lines = (): HTMLElement[] => screen.queryAllByTestId("goods-line");
@@ -396,7 +565,10 @@ describe("Goods in", () => {
 
       await user.click(await screen.findByRole("button", { name: /^add 1 item to van 2$/iu }));
 
-      expect(await screen.findByText(/1 ea of Hex bolt added to Van 2/iu)).toBeInTheDocument();
+      // Everything on it went in, so the intake closes itself and shows what it did.
+      expect(await screen.findByText(/1 item added/iu)).toBeInTheDocument();
+      expect(screen.getByText("Hex bolt")).toBeInTheDocument();
+      expect(screen.getByText("1 ea")).toBeInTheDocument();
       expect(entries(calls)).toHaveLength(1);
       expect(entries(calls)[0]).toMatchObject({
         selection: { kind: "ExistingItem", itemId: "item-known", candidateId: null },
@@ -479,7 +651,7 @@ describe("Goods in", () => {
       await user.click(screen.getByRole("button", { name: "Yes, these 2 look right" }));
       await user.click(await screen.findByRole("button", { name: /^add 2 items to van 2$/iu }));
 
-      expect(await screen.findByText(/of Copper elbow 15mm added to Van 2/iu)).toBeInTheDocument();
+      expect(await screen.findByText("Copper elbow 15mm")).toBeInTheDocument();
       expect(entries(calls).map(({ selection }) => selection)).toMatchObject([
         { kind: "NewItem", name: "Copper elbow 15mm", unit: "each", partNumber: "CE15" },
         { kind: "NewItem", name: "Isolating valve 22mm", unit: "each" },
@@ -504,7 +676,7 @@ describe("Goods in", () => {
       await user.type(screen.getByLabelText("Name"), "Brass tee");
       await user.click(await screen.findByRole("button", { name: /^add 1 item to van 2$/iu }));
 
-      await screen.findByText(/of Brass tee added to Van 2/iu);
+      await screen.findByText(/1 item added/iu);
       // The reading finished, so the typed name rides on that session: no
       // second one is needed, and it is not a recogniser candidate.
       expect(calls.some(({ body }) => body.manual === true)).toBe(false);
@@ -549,7 +721,7 @@ describe("Goods in", () => {
         await user.click(match);
         await user.click(await screen.findByRole("button", { name: /^add 1 item to van 2$/iu }));
 
-        await screen.findByText(/of Hex bolt added to Van 2/iu);
+        await screen.findByText(/1 item added/iu);
         expect(entries(calls)[0]).toMatchObject({
           selection: { kind: "ExistingItem", itemId: "item-elbow", candidateId: null },
         });
@@ -585,7 +757,7 @@ describe("Goods in", () => {
         await waitFor(() => expect(calls.some(({ path }) => path === "/items")).toBe(true));
         await user.click(await screen.findByRole("button", { name: /^add 1 item to van 2$/iu }));
 
-        await screen.findByText(/of Brass tee added to Van 2/iu);
+        await screen.findByText(/1 item added/iu);
         expect(screen.queryByText("Already in your catalogue?")).not.toBeInTheDocument();
       });
     });
@@ -720,7 +892,7 @@ describe("Goods in", () => {
       await user.type(screen.getByLabelText("Name"), "Brass tee");
       await user.click(await screen.findByRole("button", { name: /^add 1 item to van 2$/iu }));
 
-      await screen.findByText(/of Brass tee added to Van 2/iu);
+      await screen.findByText(/1 item added/iu);
       // Only a photo-less session carries it: no uploads, so no AI reading.
       expect(calls.some(({ path }) => path.endsWith("/uploads"))).toBe(false);
       expect(
@@ -817,7 +989,7 @@ describe("Goods in", () => {
       await user.type(quantity, "12");
       await user.click(screen.getByRole("button", { name: /^add 1 item to van 2$/iu }));
 
-      await screen.findByText(/12 ea of Hex bolt/iu);
+      await screen.findByText("12 ea");
       expect(entries(calls)[0]).toMatchObject({ quantity: "12" });
     });
 
@@ -885,7 +1057,7 @@ describe("Goods in", () => {
       await user.click(screen.getByRole("button", { name: /add as a new item anyway/iu }));
       await user.click(await screen.findByRole("button", { name: /^add 1 item to van 2$/iu }));
 
-      await screen.findByText(/added to Van 2/iu);
+      await screen.findByText(/1 item added/iu);
       expect(entries(calls).at(-1)).toMatchObject({ acknowledgedDuplicatePartNumber: true });
     });
 
@@ -914,7 +1086,7 @@ describe("Goods in", () => {
       await user.click(await screen.findByRole("button", { name: /use itm-0001 hex bolt/iu }));
       await user.click(await screen.findByRole("button", { name: /^add 1 item to van 2$/iu }));
 
-      await screen.findByText(/of Hex bolt added to Van 2/iu);
+      await screen.findByText(/1 item added/iu);
       expect(entries(calls).at(-1)).toMatchObject({
         selection: { kind: "ExistingItem", itemId: "item-known" },
       });
@@ -1037,6 +1209,260 @@ describe("Goods in", () => {
       renderPage(api);
       expect(await screen.findByRole("alert")).toBeInTheDocument();
       expect(screen.queryByText(/nothing on the list yet/iu)).not.toBeInTheDocument();
+    });
+  });
+  describe("several intakes", () => {
+    const OTHER_ID = "22222222-2222-4222-8222-222222222222";
+    const DONE_ID = "33333333-3333-4333-8333-333333333333";
+    const waiting = (id: string): RecognitionQueueRowView => ({
+      id,
+      status: "ReviewReady",
+      photoCount: 1,
+      createdAt: "2026-12-05T10:00:00Z",
+      expiresAt: "2099-12-06T10:00:00Z",
+      committedItemId: null,
+      failureCode: null,
+      thumbnailUrl: null,
+      bestGuess: null,
+      problem: null,
+    });
+
+    it("shows no list while there is only one intake", async () => {
+      renderPage(createServer().api);
+      await screen.findByText(/nothing on the list yet/iu);
+      expect(screen.queryByRole("navigation", { name: "Intakes" })).not.toBeInTheDocument();
+      expect(screen.getByRole("textbox", { name: "Intake name" })).toHaveValue("");
+    });
+
+    it("saves the name a person gives an intake, and clears it when it is emptied", async () => {
+      const user = userEvent.setup();
+      const { api, calls } = createServer();
+      renderPage(api);
+
+      const name = await screen.findByRole("textbox", { name: "Intake name" });
+      await user.type(name, "Van 2 delivery{Enter}");
+      await waitFor(() =>
+        expect(calls.filter(({ method }) => method === "PATCH").map(({ body }) => body)).toEqual([
+          { label: "Van 2 delivery" },
+        ]),
+      );
+
+      await user.clear(name);
+      await user.tab();
+      await waitFor(() =>
+        expect(calls.filter(({ method }) => method === "PATCH").at(-1)?.body).toEqual({
+          label: null,
+        }),
+      );
+    });
+
+    it("remembers which store an intake is for, on the intake itself", async () => {
+      const user = userEvent.setup();
+      const { api, calls } = createServer({ stores: ["Van 2", "Workshop"] });
+      renderPage(api);
+
+      await user.click(await screen.findByRole("combobox", { name: /receiving into/iu }));
+      await user.click(await screen.findByRole("option", { name: "Workshop" }));
+
+      await waitFor(() =>
+        expect(
+          calls.some(
+            ({ method, body }) => method === "PATCH" && body.defaultLocationId === "loc-Workshop",
+          ),
+        ).toBe(true),
+      );
+    });
+
+    it("lists every open intake with what each is waiting for, and switches between them", async () => {
+      const user = userEvent.setup();
+      renderPage(
+        createServer({
+          otherIntakes: [
+            {
+              id: OTHER_ID,
+              label: "Workshop restock",
+              createdAt: "2026-12-05T09:00:00Z",
+              sessions: [waiting("sess-other")],
+            },
+          ],
+          existingSessions: [waiting("sess-main")],
+        }).api,
+      );
+
+      const list = await screen.findByRole("navigation", { name: "Intakes" });
+      expect(within(list).getByText("Workshop restock")).toBeInTheDocument();
+      // Both are waiting on a person, and the list says so without opening either.
+      expect(within(list).getAllByText("1 needs you")).toHaveLength(2);
+
+      // The newest is in front; the older one is there, just not shown.
+      expect(screen.getByRole("textbox", { name: "Intake name" })).toHaveValue("");
+      await user.click(within(list).getByRole("button", { name: /workshop restock/iu }));
+      expect(await screen.findByDisplayValue("Workshop restock")).toBeVisible();
+      expect(within(list).getByRole("button", { name: /workshop restock/iu })).toHaveAttribute(
+        "aria-current",
+        "true",
+      );
+    });
+
+    it("keeps reading one intake while another is on screen", async () => {
+      /*
+       * The reason for having several: press Identify, start the next delivery,
+       * and the first carries on by itself. Nothing here switches back to it.
+       */
+      const user = userEvent.setup();
+      const { api, calls } = createServer({ readings: [{ name: "Copper elbow" }] });
+      renderPage(api);
+
+      await choosePhotos(user, "elbow");
+      await user.click(await screen.findByRole("button", { name: "Identify 1 with AI" }));
+      await user.click(screen.getByRole("button", { name: /new intake/iu }));
+
+      const list = await screen.findByRole("navigation", { name: "Intakes" });
+      await waitFor(() => expect(within(list).getByText("1 needs you")).toBeInTheDocument());
+      expect(calls.some(({ path }) => path.endsWith("/uploads/complete"))).toBe(true);
+
+      // The one in front is the new, empty one.
+      expect(screen.getAllByRole("textbox", { name: "Intake name", hidden: true })).toHaveLength(2);
+      expect(lines()).toHaveLength(1);
+      expect(screen.getByText(/nothing on the list yet/iu)).toBeVisible();
+    });
+
+    it("does not open a second empty intake when the one in front is already empty", async () => {
+      const user = userEvent.setup();
+      const { api, calls } = createServer();
+      renderPage(api);
+
+      await user.click(await screen.findByRole("button", { name: /new intake/iu }));
+
+      expect(
+        calls.some(({ method, path }) => method === "POST" && path === "/stock-capture/batches"),
+      ).toBe(false);
+    });
+
+    it("moves an intake to History once everything on it is added, and starts the next from it", async () => {
+      const user = userEvent.setup();
+      const { api, calls } = createServer({
+        stores: ["Van 2"],
+        otherIntakes: [
+          {
+            id: DONE_ID,
+            status: "Completed",
+            label: "Monday delivery",
+            closedAt: "2026-12-04T16:40:00Z",
+            createdAt: "2026-12-04T15:00:00Z",
+            defaultLocationId: "loc-Van 2",
+            entries: [
+              { name: "Hex bolt", quantity: "4", unit: "ea" },
+              { name: "Brass tee", quantity: "100", unit: "ea" },
+            ],
+          },
+        ],
+      });
+      renderPage(api);
+
+      // History is reachable from the first moment, even though nothing else is open.
+      const list = await screen.findByRole("navigation", { name: "Intakes" });
+      await user.click(within(list).getByRole("button", { name: /monday delivery/iu }));
+
+      expect(await screen.findByText("Brass tee")).toBeInTheDocument();
+      expect(screen.getByText("100 ea")).toBeInTheDocument();
+      expect(screen.getAllByText(/2 items added/iu).length).toBeGreaterThan(0);
+      // A finished intake is for looking at: its stock is already in.
+      expect(screen.queryByRole("button", { name: /^add /iu })).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: /start a new intake from this/iu }));
+
+      await waitFor(() =>
+        expect(
+          calls.find(({ method, path }) => method === "POST" && path === "/stock-capture/batches")
+            ?.body,
+        ).toMatchObject({ label: "Monday delivery", defaultLocationId: "loc-Van 2" }),
+      );
+      expect(await screen.findByDisplayValue("Monday delivery")).toBeVisible();
+      // The earlier empty page is still there, hidden; the new one is in front.
+      expect(screen.getAllByText(/nothing on the list yet/iu).filter(visible)).toHaveLength(1);
+    });
+
+    it("closes an intake left with everything added but never closed", async () => {
+      /*
+       * A tab shut between the last Add and the close leaves a batch open with
+       * nothing in it to do. It should not sit in the list as an empty intake.
+       */
+      const { api, calls } = createServer({
+        otherIntakes: [
+          {
+            id: OTHER_ID,
+            createdAt: "2026-12-05T11:00:00Z",
+            entries: [{ name: "Hex bolt", quantity: "4", unit: "ea" }],
+          },
+        ],
+      });
+      renderPage(api);
+
+      await screen.findByText(/nothing on the list yet/iu);
+      await waitFor(() =>
+        expect(
+          calls.some(({ path }) => path === `/stock-capture/batches/${OTHER_ID}/complete`),
+        ).toBe(true),
+      );
+      const list = await screen.findByRole("navigation", { name: "Intakes" });
+      expect(within(list).getByText(/1 item added/iu)).toBeInTheDocument();
+    });
+
+    it("says so when a name could not be saved", async () => {
+      const user = userEvent.setup();
+      const { api } = createServer();
+      const send = vi.spyOn(api, "updateCaptureBatch").mockRejectedValue(new Error("offline"));
+      renderPage(api);
+
+      await user.type(await screen.findByRole("textbox", { name: "Intake name" }), "Pipe{Enter}");
+
+      expect(await screen.findByText(/that name could not be saved/iu)).toBeInTheDocument();
+      expect(send).toHaveBeenCalled();
+    });
+
+    describe("on a phone", () => {
+      beforeEach(() => {
+        window.matchMedia = vi.fn((query: string) => ({
+          matches: query.includes("max-width"),
+          media: query,
+          onchange: null,
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          dispatchEvent: vi.fn((): boolean => false),
+        }));
+      });
+      afterEach(() => {
+        setDesktopViewport(true);
+      });
+
+      it("puts the list behind one button, and warns when another intake is waiting for you", async () => {
+        const user = userEvent.setup();
+        renderPage(
+          createServer({
+            otherIntakes: [
+              {
+                id: OTHER_ID,
+                label: "Workshop restock",
+                createdAt: "2026-12-05T09:00:00Z",
+                sessions: [waiting("sess-other")],
+              },
+            ],
+            existingSessions: [waiting("sess-main")],
+          }).api,
+        );
+
+        const switcher = await screen.findByRole("button", { name: /2 intakes/iu });
+        expect(screen.queryByRole("navigation", { name: "Intakes" })).not.toBeInTheDocument();
+        expect(await screen.findByText(/workshop restock: 1 needs you/iu)).toBeInTheDocument();
+
+        await user.click(switcher);
+        await user.click(await screen.findByRole("button", { name: /workshop restock/iu }));
+
+        expect(await screen.findByDisplayValue("Workshop restock")).toBeVisible();
+      });
     });
   });
 });

@@ -198,7 +198,7 @@ describe("what is committed", () => {
   });
 
   it("sends the id of an existing item and nothing it was shown", () => {
-    expect(commitCommand(existing, "s", "loc", false)).toEqual({
+    expect(commitCommand(existing, "s", "loc")).toEqual({
       sessionId: "s",
       selection: { kind: "ExistingItem", itemId: "i1", candidateId: "c1" },
       quantity: "3",
@@ -227,9 +227,7 @@ describe("what is committed", () => {
   });
 
   it("has nothing to commit for a line with no choice", () => {
-    expect(
-      commitCommand(newLine({ id: "c", sessionKey: "k", code: "1" }), "s", "loc", false),
-    ).toBeNull();
+    expect(commitCommand(newLine({ id: "c", sessionKey: "k", code: "1" }), "s", "loc")).toBeNull();
   });
 });
 

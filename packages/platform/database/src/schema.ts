@@ -391,6 +391,8 @@ export interface StockCaptureBatchesTable {
   readonly id: ImmutableColumn<string>;
   readonly actor_user_id: ImmutableColumn<string>;
   readonly default_location_id: string | null;
+  /** The name a person gave this intake, if any. */
+  readonly label: string | null;
   readonly request_hash: ImmutableColumn<string>;
   readonly status: Generated<StockCaptureBatchStatus>;
   readonly created_at: GeneratedImmutableColumn<Date>;

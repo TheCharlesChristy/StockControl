@@ -33,6 +33,10 @@ import {
   receiptReviewSuggestionsMigration,
   receiptReviewSuggestionsMigrationIntegrity,
 } from "./0015-receipt-review-suggestions";
+import {
+  captureBatchLabelsMigration,
+  captureBatchLabelsMigrationIntegrity,
+} from "./0016-capture-batch-labels";
 import type { MigrationIntegrityDescriptor } from "./integrity";
 
 export const MIGRATION_NAMES = [
@@ -51,6 +55,7 @@ export const MIGRATION_NAMES = [
   "0013_ai_usage_events",
   "0014_assistant_chat",
   "0015_receipt_review_suggestions",
+  "0016_capture_batch_labels",
 ] as const;
 
 const migrations: Readonly<Record<(typeof MIGRATION_NAMES)[number], Migration>> = Object.freeze({
@@ -69,6 +74,7 @@ const migrations: Readonly<Record<(typeof MIGRATION_NAMES)[number], Migration>> 
   "0013_ai_usage_events": aiUsageEventsMigration,
   "0014_assistant_chat": assistantChatMigration,
   "0015_receipt_review_suggestions": receiptReviewSuggestionsMigration,
+  "0016_capture_batch_labels": captureBatchLabelsMigration,
 });
 
 export const MIGRATION_INTEGRITY_MANIFEST = Object.freeze({
@@ -87,6 +93,7 @@ export const MIGRATION_INTEGRITY_MANIFEST = Object.freeze({
   "0013_ai_usage_events": aiUsageEventsMigrationIntegrity,
   "0014_assistant_chat": assistantChatMigrationIntegrity,
   "0015_receipt_review_suggestions": receiptReviewSuggestionsMigrationIntegrity,
+  "0016_capture_batch_labels": captureBatchLabelsMigrationIntegrity,
 }) satisfies Readonly<Record<(typeof MIGRATION_NAMES)[number], MigrationIntegrityDescriptor>>;
 
 export class StockControlMigrationProvider implements MigrationProvider {
