@@ -1,9 +1,13 @@
 import FileDownloadRounded from "@mui/icons-material/FileDownloadRounded";
 import ClearRounded from "@mui/icons-material/ClearRounded";
+import KeyboardArrowDownRounded from "@mui/icons-material/KeyboardArrowDownRounded";
+import KeyboardArrowRightRounded from "@mui/icons-material/KeyboardArrowRightRounded";
 import {
   Box,
+  ButtonBase,
   Button,
   Chip,
+  Collapse,
   IconButton,
   InputAdornment,
   Link,
@@ -20,8 +24,12 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { transactionKinds, type TransactionKind } from "@stockcontrol/contracts";
-import { useCallback, useDeferredValue, type ReactElement } from "react";
+import {
+  transactionKinds,
+  type TransactionKind,
+  type TransactionView,
+} from "@stockcontrol/contracts";
+import { useCallback, useDeferredValue, useState, type ReactElement } from "react";
 import { Link as RouterLink, useSearchParams } from "react-router-dom";
 
 import { useApi, useResource } from "../api/ApiContext";
@@ -37,8 +45,108 @@ import {
   transactionKindLabels,
 } from "../components/DataStates";
 import { ItemAvatar } from "../components/ItemAvatar";
+import { PhoneList, PhoneListItem } from "../components/PhoneList";
+import { usePhone } from "../components/usePhone";
 
 const PAGE_SIZE = 50;
+
+/**
+ * One movement on a phone. The log has eight columns, which at 360px meant
+ * seeing only "When" and "Action" and not what moved, how much or who did it.
+ * Here the line that answers those questions is always visible, and the rest
+ * (from, to, job, reason) opens under it.
+ */
+function TransactionCard({
+  transaction,
+  seesEveryone,
+}: {
+  readonly transaction: TransactionView;
+  readonly seesEveryone: boolean;
+}): ReactElement {
+  const [expanded, setExpanded] = useState(false);
+  const details: readonly (readonly [label: string, value: string | null])[] = [
+    ["From", transaction.fromLocationCode],
+    ["To", transaction.toLocationCode],
+    ["Job", transaction.jobNumber],
+    ["Reason", transaction.reason],
+  ];
+
+  return (
+    <PhoneListItem>
+      <ButtonBase
+        onClick={() => setExpanded((open) => !open)}
+        aria-expanded={expanded}
+        sx={{
+          width: "100%",
+          textAlign: "left",
+          display: "flex",
+          alignItems: "center",
+          gap: 1,
+          px: 2,
+          py: 1.5,
+        }}
+      >
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
+            <Chip label={transactionKindLabels[transaction.kind]} size="small" variant="outlined" />
+            <Typography sx={{ fontWeight: 700 }}>{transaction.itemReference}</Typography>
+          </Stack>
+          <Typography variant="body2" sx={{ mt: 0.5 }}>
+            {transaction.itemName}
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            {seesEveryone ? `${transaction.actorName} · ` : ""}
+            {formatDateTime(transaction.occurredAt)}
+          </Typography>
+        </Box>
+        <Typography sx={{ fontSize: "1.1rem", fontWeight: 750, whiteSpace: "nowrap" }}>
+          {formatQuantity(transaction.quantity)} {transaction.unit}
+        </Typography>
+        {expanded ? <KeyboardArrowDownRounded /> : <KeyboardArrowRightRounded />}
+      </ButtonBase>
+      <Collapse in={expanded} unmountOnExit>
+        <Box sx={{ px: 2, pb: 1.5 }}>
+          <Box
+            component="dl"
+            sx={{
+              display: "grid",
+              gridTemplateColumns: "auto 1fr",
+              columnGap: 2,
+              rowGap: 0.5,
+              m: 0,
+              typography: "body2",
+            }}
+          >
+            {details.map(([label, value]) => (
+              <Box key={label} sx={{ display: "contents" }}>
+                <Box component="dt" sx={{ fontWeight: 700 }}>
+                  {label}
+                </Box>
+                <Box component="dd" sx={{ m: 0 }}>
+                  {value ?? "—"}
+                </Box>
+              </Box>
+            ))}
+          </Box>
+          <Link
+            component={RouterLink}
+            to={`/inventory/${transaction.itemId}`}
+            underline="hover"
+            sx={{
+              display: "inline-flex",
+              alignItems: "center",
+              mt: 0.5,
+              minHeight: 44,
+              fontWeight: 700,
+            }}
+          >
+            Open {transaction.itemReference}
+          </Link>
+        </Box>
+      </Collapse>
+    </PhoneListItem>
+  );
+}
 
 /** Converts the human-facing UK date into an unambiguous UTC timestamp. */
 function parseUkDate(value: string, endOfDay = false): string | undefined {
@@ -169,6 +277,7 @@ export function TransactionsPage(): ReactElement {
     [api, query, page],
   );
   const transactions = useResource(load);
+  const phone = usePhone();
   const data = transactions.data;
   const pageCount = data === undefined ? 1 : Math.max(1, Math.ceil(data.total / PAGE_SIZE));
 
@@ -376,68 +485,80 @@ export function TransactionsPage(): ReactElement {
 
       {data !== undefined && rows.length > 0 && (
         <Paper variant="outlined" data-help-target="transactions-results">
-          <TableContainer>
-            <Table aria-label="Transaction log">
-              <TableHead>
-                <TableRow>
-                  <TableCell>When</TableCell>
-                  <TableCell>Action</TableCell>
-                  <TableCell>Item</TableCell>
-                  <TableCell align="right">Quantity</TableCell>
-                  <TableCell>From</TableCell>
-                  <TableCell>To</TableCell>
-                  <TableCell>Job</TableCell>
-                  {seesEveryone && <TableCell>Who</TableCell>}
-                  <TableCell>Reason</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {rows.map((transaction) => (
-                  <TableRow key={transaction.id} hover>
-                    <TableCell sx={{ whiteSpace: "nowrap" }}>
-                      {formatDateTime(transaction.occurredAt)}
-                    </TableCell>
-                    <TableCell>
-                      <Chip
-                        label={transactionKindLabels[transaction.kind]}
-                        size="small"
-                        variant="outlined"
-                      />
-                    </TableCell>
-                    <TableCell sx={{ minWidth: 180 }}>
-                      <Stack direction="row" spacing={1} alignItems="center">
-                        <ItemAvatar
-                          name={transaction.itemName}
-                          photoUrl={transaction.itemPhotoUrl}
-                          size={32}
-                        />
-                        <Box>
-                          <Link
-                            component={RouterLink}
-                            to={`/inventory/${transaction.itemId}`}
-                            underline="hover"
-                          >
-                            {transaction.itemReference}
-                          </Link>
-                          <Typography variant="body2" color="text.secondary">
-                            {transaction.itemName}
-                          </Typography>
-                        </Box>
-                      </Stack>
-                    </TableCell>
-                    <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-                      {formatQuantity(transaction.quantity)} {transaction.unit}
-                    </TableCell>
-                    <TableCell>{transaction.fromLocationCode ?? "—"}</TableCell>
-                    <TableCell>{transaction.toLocationCode ?? "—"}</TableCell>
-                    <TableCell>{transaction.jobNumber ?? "—"}</TableCell>
-                    {seesEveryone && <TableCell>{transaction.actorName}</TableCell>}
-                    <TableCell sx={{ maxWidth: 220 }}>{transaction.reason ?? "—"}</TableCell>
+          {phone ? (
+            <PhoneList label="Transaction log">
+              {rows.map((transaction) => (
+                <TransactionCard
+                  key={transaction.id}
+                  transaction={transaction}
+                  seesEveryone={seesEveryone}
+                />
+              ))}
+            </PhoneList>
+          ) : (
+            <TableContainer>
+              <Table aria-label="Transaction log">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>When</TableCell>
+                    <TableCell>Action</TableCell>
+                    <TableCell>Item</TableCell>
+                    <TableCell align="right">Quantity</TableCell>
+                    <TableCell>From</TableCell>
+                    <TableCell>To</TableCell>
+                    <TableCell>Job</TableCell>
+                    {seesEveryone && <TableCell>Who</TableCell>}
+                    <TableCell>Reason</TableCell>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+                </TableHead>
+                <TableBody>
+                  {rows.map((transaction) => (
+                    <TableRow key={transaction.id} hover>
+                      <TableCell sx={{ whiteSpace: "nowrap" }}>
+                        {formatDateTime(transaction.occurredAt)}
+                      </TableCell>
+                      <TableCell>
+                        <Chip
+                          label={transactionKindLabels[transaction.kind]}
+                          size="small"
+                          variant="outlined"
+                        />
+                      </TableCell>
+                      <TableCell sx={{ minWidth: 180 }}>
+                        <Stack direction="row" spacing={1} alignItems="center">
+                          <ItemAvatar
+                            name={transaction.itemName}
+                            photoUrl={transaction.itemPhotoUrl}
+                            size={32}
+                          />
+                          <Box>
+                            <Link
+                              component={RouterLink}
+                              to={`/inventory/${transaction.itemId}`}
+                              underline="hover"
+                            >
+                              {transaction.itemReference}
+                            </Link>
+                            <Typography variant="body2" color="text.secondary">
+                              {transaction.itemName}
+                            </Typography>
+                          </Box>
+                        </Stack>
+                      </TableCell>
+                      <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
+                        {formatQuantity(transaction.quantity)} {transaction.unit}
+                      </TableCell>
+                      <TableCell>{transaction.fromLocationCode ?? "—"}</TableCell>
+                      <TableCell>{transaction.toLocationCode ?? "—"}</TableCell>
+                      <TableCell>{transaction.jobNumber ?? "—"}</TableCell>
+                      {seesEveryone && <TableCell>{transaction.actorName}</TableCell>}
+                      <TableCell sx={{ maxWidth: 220 }}>{transaction.reason ?? "—"}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
           <Stack
             direction={{ xs: "column", sm: "row" }}
             spacing={1.5}
