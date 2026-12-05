@@ -39,6 +39,24 @@ could not settle. Then you add everything to stock with one press.
 9. Choose **Add N items to the store**. Lines that are added are marked as such. A line that
    cannot be added stays on the list with the reason, and the rest still go in.
 
+## Several intakes at once
+
+Each delivery is an **intake**: one list, going into one store. You can have as many open as you
+like, for example one for the van while the workshop's is still being read.
+
+- **Intake name** at the top of the list is yours to set ("Van 2 delivery"). Left blank, it is
+  called after the store and the time it was started.
+- **New intake** starts another one. Reading and adding carry on in the background for the ones
+  you are not looking at.
+- Once there is more than one, a list shows each intake with what it is waiting for, such as
+  "Reading 3 of 5", "2 need you" or "4 ready to add". Choose one to switch to it. On a phone the
+  list is behind the button at the top, which also warns you when another intake needs you.
+- When everything on an intake has been added it moves to **History** by itself. Open it to see
+  what went into stock and when, and choose **Start a new intake from this** for the next
+  delivery to the same place, with the same name and store. History keeps the last 30 days.
+- Intakes are private to the person who started them. Photographs that have not been sent yet
+  live only on the device they were taken on, so they are not on an intake you open elsewhere.
+
 ## Typing instead of using AI
 
 AI is optional. Nothing is ever sent unless you press **Identify**, and you can keep a photograph
@@ -78,7 +96,7 @@ offers **Use** that item or **Add as a new item anyway**.
 
 The list is kept on the server, so you can close the page while photos are being read and come back
 to the same list, from any browser you sign in to. Quantities you typed and the store you chose are
-remembered on the browser where you entered them. **Stock movements** in **Activity** shows the
+remembered on the browser where you entered them; each intake keeps its own name and store on the server. **Stock movements** in **Activity** shows the
 additions. Recognition photographs are cleared after the item is added, removed or expires.
 
 ## Check the suggestion

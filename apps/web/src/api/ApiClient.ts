@@ -46,6 +46,9 @@ import type {
   RecognitionSessionView,
   RequestCaptureUploadsRequest,
   StartCaptureBatchRequest,
+  UpdateCaptureBatchRequest,
+  CaptureIntakeListResponse,
+  CaptureIntakeSummary,
   StartRecognitionSessionRequest,
   StockCaptureBatchView,
   StockCaptureQueueSummary,
@@ -669,6 +672,36 @@ export class ApiClient {
       "GET",
       `/stock-capture/batches/${batchId}`,
       { ...(signal === undefined ? {} : { signal }) },
+    );
+    return batch;
+  }
+
+  /** The person's open intakes and the ones they finished recently, newest first. */
+  public async listCaptureIntakes(signal?: AbortSignal): Promise<readonly CaptureIntakeSummary[]> {
+    const { intakes } = await this.send<CaptureIntakeListResponse>(
+      "GET",
+      "/stock-capture/intakes",
+      { ...(signal === undefined ? {} : { signal }) },
+    );
+    return intakes;
+  }
+
+  public async updateCaptureBatch(
+    batchId: string,
+    body: UpdateCaptureBatchRequest,
+  ): Promise<StockCaptureBatchView> {
+    const { batch } = await this.send<{ batch: StockCaptureBatchView }>(
+      "PATCH",
+      `/stock-capture/batches/${batchId}`,
+      { body },
+    );
+    return batch;
+  }
+
+  public async completeCaptureBatch(batchId: string): Promise<StockCaptureBatchView> {
+    const { batch } = await this.send<{ batch: StockCaptureBatchView }>(
+      "POST",
+      `/stock-capture/batches/${batchId}/complete`,
     );
     return batch;
   }

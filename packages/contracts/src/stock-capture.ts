@@ -105,16 +105,55 @@ export interface LocalBarcodeObservation {
 export interface StartCaptureBatchRequest {
   readonly clientBatchId: string;
   readonly defaultLocationId: string | null;
+  /** What the person calls this intake; blank or absent means unnamed. */
+  readonly label?: string | null;
 }
+
+/** Both fields are optional; one that is absent is left alone and null clears it. */
+export interface UpdateCaptureBatchRequest {
+  readonly label?: string | null;
+  readonly defaultLocationId?: string | null;
+}
+
+/** One item that an intake has put into stock. */
+export interface CaptureBatchEntryView {
+  readonly itemId: string;
+  readonly reference: string;
+  readonly name: string;
+  readonly unit: string;
+  readonly quantity: string;
+  readonly createdItem: boolean;
+  readonly committedAt: string;
+}
+
+export const CAPTURE_INTAKE_LABEL_MAX = 80;
 
 export interface StockCaptureBatchView {
   readonly id: string;
   readonly status: StockCaptureBatchStatus;
+  readonly label: string | null;
   readonly defaultLocationId: string | null;
   readonly createdAt: string;
   readonly closedAt: string | null;
   readonly sessions: readonly RecognitionQueueRowView[];
   readonly committedEntryCount: number;
+  /** What this intake has put into stock, newest first. */
+  readonly entries: readonly CaptureBatchEntryView[];
+}
+
+/** One row of the intakes list: enough to show a name and a status without opening it. */
+export interface CaptureIntakeSummary {
+  readonly id: string;
+  readonly status: StockCaptureBatchStatus;
+  readonly label: string | null;
+  readonly defaultLocationId: string | null;
+  readonly createdAt: string;
+  readonly closedAt: string | null;
+  readonly addedCount: number;
+}
+
+export interface CaptureIntakeListResponse {
+  readonly intakes: readonly CaptureIntakeSummary[];
 }
 
 export interface StartRecognitionSessionRequest {
