@@ -861,6 +861,7 @@ export async function jobSiteStock(
     .innerJoin("items", "items.id", "stock_levels.item_id")
     .select([
       "stock_levels.location_id as location_id",
+      "stock_levels.item_id as item_id",
       "stock_levels.quantity as quantity",
       "locations.code as code",
       "locations.kind as kind",
@@ -880,5 +881,6 @@ export async function jobSiteStock(
     kind: row.kind,
     quantity: row.quantity,
     unit: row.item_unit,
+    itemId: row.item_id,
   }));
 }

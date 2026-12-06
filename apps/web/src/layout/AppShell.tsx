@@ -30,6 +30,7 @@ import { useApi, useResource } from "../api/ApiContext";
 import { useAuth } from "../auth/AuthContext";
 import { Brand } from "../components/Brand";
 import { ConsoleErrorNotifications } from "../components/ConsoleErrorNotifications";
+import { GlobalSearch } from "../components/GlobalSearch";
 import { ImagePreview } from "../components/ImagePreview";
 import { PageHelp } from "../components/PageHelp";
 import { ReportIssueDialog } from "../components/ReportIssueDialog";
@@ -427,6 +428,7 @@ export function AppShell(): ReactElement | null {
             </Typography>
           </Box>
           <Stack direction="row" spacing={{ xs: 0.75, sm: 1.5 }} alignItems="center">
+            <GlobalSearch />
             <PageHelp path={location.pathname} role={user.role} />
             {issueReportingEnabled && (
               <Button

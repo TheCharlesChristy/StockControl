@@ -95,6 +95,7 @@ interface Harness {
 async function renderMap(
   overrides: Readonly<Record<string, unknown>> = {},
   role: "Admin" | "Engineer" = "Admin",
+  route = "/locations",
 ): Promise<Harness> {
   const requests: RecordedRequest[] = [];
   const api = createFakeApiClient(overrides, (request) => {
@@ -103,7 +104,7 @@ async function renderMap(
 
   render(
     <StockControlProviders authClient={new StubAuthClient(role)} apiClient={api}>
-      <MemoryRouter initialEntries={["/locations"]}>
+      <MemoryRouter initialEntries={[route]}>
         <Routes>
           <Route path="/locations" element={<LocationsPage />} />
         </Routes>
@@ -340,6 +341,21 @@ describe("finding things", () => {
     await userEvent.click(within(found).getByRole("button", { name: /Aisle A/u }));
 
     expect(await screen.findByRole("region", { name: "Aisle A details" })).toBeInTheDocument();
+  });
+
+  /*
+   * The header search sends people here with the place they picked, so the map
+   * opens already looking for it instead of leaving them to type it again.
+   */
+  it("opens already searching for the place named in the address", async () => {
+    await renderMap({}, "Admin", "/locations?find=Aisle");
+
+    expect(screen.getByRole("textbox", { name: "Search locations and items" })).toHaveValue(
+      "Aisle",
+    );
+    expect(
+      await screen.findByRole("list", { name: "Matching locations" }, { timeout: 3000 }),
+    ).toBeInTheDocument();
   });
 
   it("shows how many of an item each place holds and dims the rest", async () => {

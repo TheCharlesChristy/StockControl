@@ -23,7 +23,12 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import type { JobDetailView, ReservationView } from "@stockcontrol/contracts";
+import type {
+  ItemDetailView,
+  JobDetailView,
+  LocationView,
+  ReservationView,
+} from "@stockcontrol/contracts";
 import { useCallback, useEffect, useState, type FormEvent, type ReactElement } from "react";
 import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
 
@@ -41,6 +46,7 @@ import {
   transactionKindLabels,
 } from "../components/DataStates";
 import { ReserveDialog } from "../components/ReserveDialog";
+import { StockOperationDialog } from "../components/StockOperationDialog";
 import { ItemAvatar } from "../components/ItemAvatar";
 import { decimalInputSlotProps } from "../components/decimal-input";
 
@@ -371,6 +377,7 @@ export function JobDetailPage(): ReactElement {
   const canCollect = useCapability("collect");
   const canRelease = useCapability("releaseReservation");
   const canManageJobs = useCapability("manageJobs");
+  const canManageStock = useCapability("manageStock");
 
   const [reserving, setReserving] = useState(false);
   const [collecting, setCollecting] = useState<ReservationView | null>(null);
@@ -378,6 +385,24 @@ export function JobDetailPage(): ReactElement {
   const [closing, setClosing] = useState(false);
   const [confirmingClose, setConfirmingClose] = useState(false);
   const [closeError, setCloseError] = useState<ApiError | undefined>(undefined);
+  /*
+   * Stock left at a closed job's site goes back to a store through the same
+   * transfer the item page offers, started from the site so nobody has to
+   * remember which location it was in.
+   */
+  const [returning, setReturning] = useState<{
+    readonly item: ItemDetailView;
+    readonly locations: readonly LocationView[];
+    readonly siteLocationId: string;
+  } | null>(null);
+  const [returnError, setReturnError] = useState<string | null>(null);
+
+  const startReturn = (itemId: string, siteLocationId: string): void => {
+    setReturnError(null);
+    void Promise.all([api.getItem(itemId), api.listLocations()])
+      .then(([item, { locations }]) => setReturning({ item, locations, siteLocationId }))
+      .catch((caught: unknown) => setReturnError(asApiError(caught).message));
+  };
 
   const load = useCallback((signal: AbortSignal) => api.getJob(jobId, signal), [api, jobId]);
   const job = useResource(load);
@@ -607,6 +632,7 @@ export function JobDetailPage(): ReactElement {
                       <TableRow>
                         <TableCell>Item</TableCell>
                         <TableCell align="right">Quantity</TableCell>
+                        {data.status === "Closed" && canManageStock && <TableCell />}
                       </TableRow>
                     </TableHead>
                     <TableBody>
@@ -617,6 +643,21 @@ export function JobDetailPage(): ReactElement {
                             {formatQuantity(balance.quantity)}
                             {balance.unit === undefined ? "" : ` ${balance.unit}`}
                           </TableCell>
+                          {data.status === "Closed" && canManageStock && (
+                            <TableCell align="right">
+                              {balance.itemId !== undefined && (
+                                <Button
+                                  size="small"
+                                  sx={{ minHeight: 44 }}
+                                  onClick={() =>
+                                    startReturn(balance.itemId ?? "", balance.locationId)
+                                  }
+                                >
+                                  Return to a store
+                                </Button>
+                              )}
+                            </TableCell>
+                          )}
                         </TableRow>
                       ))}
                     </TableBody>
@@ -624,6 +665,12 @@ export function JobDetailPage(): ReactElement {
                 </TableContainer>
               )}
             </Paper>
+
+            {returnError !== null && (
+              <Alert severity="error" role="alert" onClose={() => setReturnError(null)}>
+                {returnError}
+              </Alert>
+            )}
 
             <Paper variant="outlined">
               <Typography variant="h3" component="h2" sx={{ px: 2.5, py: 2 }}>
@@ -702,6 +749,19 @@ export function JobDetailPage(): ReactElement {
                     { replace: true },
                   );
                 job.reload();
+              }}
+            />
+          )}
+          {returning !== null && (
+            <StockOperationDialog
+              operation="transfer"
+              initialLocationId={returning.siteLocationId}
+              item={returning.item}
+              locations={returning.locations}
+              onClose={() => setReturning(null)}
+              onCompleted={() => {
+                setReturning(null);
+                void job.reload();
               }}
             />
           )}

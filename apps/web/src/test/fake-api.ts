@@ -171,6 +171,7 @@ export const officeDashboard: OfficeDashboardResponse = {
   recentTransactions: [testTransaction],
   counts: { items: 235, openJobs: 3, openReservations: 18, pendingRequests: 1 },
   setup: { hasStore: true, hasItems: true, hasStock: true, hasTeammate: true },
+  closedJobsWithStock: [],
 };
 
 export const engineerDashboard: EngineerDashboardResponse = {

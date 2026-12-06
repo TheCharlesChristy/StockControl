@@ -39,6 +39,8 @@ export interface LocationBalanceView {
    * already has, so repeating it there would be noise.
    */
   readonly unit?: string;
+  /** Present on the rows of a job site, where each row is one item. */
+  readonly itemId?: string;
 }
 
 export interface ItemSummaryView {

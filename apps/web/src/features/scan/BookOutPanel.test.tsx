@@ -148,7 +148,7 @@ describe("booking stock from a scan", () => {
   it("says why when the server refuses, and keeps the form so it can be fixed", async () => {
     const refusing = new ApiClient((input) =>
       Promise.resolve(
-        String(input).includes("book-out")
+        (typeof input === "string" ? input : "").includes("book-out")
           ? new Response(
               JSON.stringify({ detail: "Only 3 ea are available.", code: "stock.insufficient" }),
               { status: 409, headers: { "content-type": "application/problem+json" } },

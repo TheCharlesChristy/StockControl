@@ -245,4 +245,37 @@ describe("booking stock to a job from where it sits", () => {
 
     expect(response.status).toBeGreaterThanOrEqual(400);
   });
+
+  /*
+   * Closing a job leaves its site stock where it is. These exist because that
+   * stock then belongs to nobody's list, so the office dashboard names it until
+   * somebody returns it.
+   */
+  it("names a closed job that still has stock at its site, until it is returned", async () => {
+    const dashboard = async (): Promise<{
+      readonly closedJobsWithStock: readonly { jobId: string; itemCount: number }[];
+    }> => {
+      const response = await app.inject({
+        method: "GET",
+        url: "/api/v1/dashboard",
+        headers: { cookie: office.cookie },
+      });
+      return JSON.parse(response.body) as never;
+    };
+
+    expect((await post(office, `/jobs/${jobId}/close`, {})).status).toBe(201);
+    expect((await dashboard()).closedJobsWithStock).toEqual([
+      expect.objectContaining({ jobId, itemCount: 1 }),
+    ]);
+
+    const returned = await post(office, "/stock/transfer", {
+      itemId,
+      fromLocationId: jobSiteId,
+      toLocationId: storeId,
+      quantity: "9",
+    });
+
+    expect(returned.status).toBe(201);
+    expect((await dashboard()).closedJobsWithStock).toEqual([]);
+  });
 });

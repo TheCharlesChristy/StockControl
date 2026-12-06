@@ -22,11 +22,12 @@ import {
   type ItemSummaryView,
   type JobSummaryView,
 } from "@stockcontrol/contracts";
-import { useCallback, useEffect, useState, type FormEvent, type ReactElement } from "react";
+import { useCallback, useState, type FormEvent, type ReactElement } from "react";
 
 import { ApiError } from "../api/ApiClient";
 import { useApi, useResource } from "../api/ApiContext";
 import { formatQuantity } from "./DataStates";
+import { useDebouncedValue } from "../hooks/use-debounced-value";
 import { ItemAvatar } from "./ItemAvatar";
 import { StockLevelChip } from "./StockLevelChip";
 import { decimalInputSlotProps } from "./decimal-input";
@@ -71,34 +72,27 @@ export function StockRequestDialog({
   const [submitting, setSubmitting] = useState(false);
   const [repeating, setRepeating] = useState(false);
   const [search, setSearch] = useState("");
-  const [matches, setMatches] = useState<readonly ItemSummaryView[]>([]);
-  const [searching, setSearching] = useState(false);
+  /*
+   * Typing is bursty, so a lookup waits for a pause rather than for every key.
+   */
+  const settledSearch = useDebouncedValue(search.trim(), 250);
+  const searchReady = settledSearch.length >= 2;
+  const loadMatches = useCallback(
+    async (signal: AbortSignal): Promise<readonly ItemSummaryView[]> =>
+      searchReady
+        ? (await api.listItems({ search: settledSearch, limit: 8 }, signal)).rows.filter(
+            (row) => row.isActive,
+          )
+        : [],
+    [api, settledSearch, searchReady],
+  );
+  const lookup = useResource(loadMatches);
+  const matches: readonly ItemSummaryView[] = search.trim().length >= 2 ? (lookup.data ?? []) : [];
+  const searching =
+    search.trim().length >= 2 && (search.trim() !== settledSearch || lookup.status === "loading");
 
   const openJobs: readonly JobSummaryView[] = jobs.data?.jobs ?? [];
   const taken = new Set(lines.map((line) => line.item.id));
-
-  useEffect(() => {
-    if (search.trim().length < 2) {
-      setMatches([]);
-      return undefined;
-    }
-
-    const controller = new AbortController();
-    setSearching(true);
-    /* Typing is bursty, so a lookup waits for a pause rather than for every key. */
-    const timer = window.setTimeout(() => {
-      api
-        .listItems({ search: search.trim(), limit: 8 }, controller.signal)
-        .then((result) => setMatches(result.rows.filter((row) => row.isActive)))
-        .catch(() => undefined)
-        .finally(() => setSearching(false));
-    }, 250);
-
-    return (): void => {
-      window.clearTimeout(timer);
-      controller.abort();
-    };
-  }, [api, search]);
 
   const asApiError = (cause: unknown): ApiError =>
     cause instanceof ApiError
@@ -292,7 +286,6 @@ export function StockRequestDialog({
                   if (picked !== null) {
                     setLines((current) => [...current, { item: picked, quantity: "1" }]);
                     setSearch("");
-                    setMatches([]);
                   }
                 }}
                 filterOptions={(options) => options}
