@@ -338,6 +338,8 @@ export interface StockRequestsTable {
   readonly decided_at: Date | null;
   readonly decision_note: string | null;
   readonly reservation_id: string | null;
+  /** Requests raised together in one basket share this; a lone request has none. */
+  readonly batch_id: ImmutableColumn<string | null>;
   readonly created_at: GeneratedImmutableColumn<Date>;
   readonly updated_at: Generated<Date>;
 }

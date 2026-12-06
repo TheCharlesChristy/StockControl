@@ -127,8 +127,8 @@ describe("booking stock to a job from where it sits", () => {
       "item_photos",
       "items",
       "job_assignments",
-      "jobs",
       "locations",
+      "jobs",
       "sessions",
       "users",
     ] as const) {

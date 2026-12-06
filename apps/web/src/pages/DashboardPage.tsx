@@ -40,6 +40,7 @@ import {
 import { InventoryTable } from "../components/InventoryTable";
 import { ItemAvatar } from "../components/ItemAvatar";
 import { SetupChecklist } from "../components/SetupChecklist";
+import { StockLevelChip } from "../components/StockLevelChip";
 import { StockRequestList } from "../components/StockRequestList";
 import { touchLinkSx } from "../components/touch";
 
@@ -334,9 +335,9 @@ function OfficeDashboard({
                 {/*
                  * A state, not an instruction. "Reorder" reads as a button that
                  * places an order, and nothing here does that — this is the same
-                 * condition the inventory table flags, so it wears the same word.
+                 * condition the inventory table flags, so it wears the same chip.
                  */}
-                <Chip label="Low" size="small" color="warning" variant="outlined" />
+                <StockLevelChip item={item} />
               </ListItem>
             ))}
           </List>

@@ -801,6 +801,7 @@ export async function listStockRequests(
       "stock_requests.requested_by_user_id as requested_by_user_id",
       "stock_requests.decision_note as decision_note",
       "stock_requests.reservation_id as reservation_id",
+      "stock_requests.batch_id as batch_id",
       "stock_requests.created_at as created_at",
       "stock_requests.decided_at as decided_at",
       "items.reference as item_reference",
@@ -815,6 +816,8 @@ export async function listStockRequests(
     /* Pending first: the queue is the point of the screen. */
     .orderBy(sql`case when stock_requests.status = 'Pending' then 0 else 1 end`)
     .orderBy("stock_requests.created_at", "desc")
+    /* Lines of one basket share a timestamp; keep them in the order they were typed. */
+    .orderBy("stock_requests.reference")
     .limit(query.limit)
     .offset(query.offset)
     .execute();
@@ -840,6 +843,7 @@ export async function listStockRequests(
       decidedByName: row.decided_by_name,
       decisionNote: row.decision_note,
       reservationId: row.reservation_id,
+      batchId: row.batch_id,
       createdAt: row.created_at.toISOString(),
       decidedAt: row.decided_at?.toISOString() ?? null,
     })),

@@ -35,6 +35,7 @@ import { useApi, useResource } from "../api/ApiContext";
 import { downloadCsv, fetchAllRows, toCsv } from "../csv";
 import { EmptyState, ErrorState, formatQuantity, LoadingRows } from "./DataStates";
 import { ItemAvatar } from "./ItemAvatar";
+import { StockLevelChip } from "./StockLevelChip";
 import { PhoneList, PhoneListItem } from "./PhoneList";
 import { usePhone } from "./usePhone";
 
@@ -131,9 +132,7 @@ function ItemCard({
             {(item.belowThreshold || !item.isActive) && (
               <Stack direction="row" spacing={0.75} sx={{ mt: 0.5 }}>
                 {!item.isActive && <Chip label="Archived" size="small" variant="outlined" />}
-                {item.belowThreshold && (
-                  <Chip label="Low" size="small" color="warning" variant="outlined" />
-                )}
+                <StockLevelChip item={item} />
               </Stack>
             )}
           </Box>
@@ -236,9 +235,7 @@ function ItemRow({ item, showReservedForYou, columnCount }: ItemRowProps): React
               {!item.isActive && (
                 <Chip label="Archived" size="small" variant="outlined" sx={{ ml: 1 }} />
               )}
-              {item.belowThreshold && (
-                <Chip label="Low" size="small" color="warning" variant="outlined" sx={{ ml: 1 }} />
-              )}
+              <StockLevelChip item={item} sx={{ ml: 1 }} />
             </Box>
           </Stack>
         </TableCell>

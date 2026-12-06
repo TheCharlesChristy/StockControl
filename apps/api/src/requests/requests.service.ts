@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { StockRequestListResponse, StockRequestView } from "@stockcontrol/contracts";
-import { resourceUnavailable, validationFailed } from "@stockcontrol/contracts";
+import { MAX_BASKET_LINES, resourceUnavailable, validationFailed } from "@stockcontrol/contracts";
 import { ApplicationFailureException } from "@stockcontrol/platform";
 import type { StockControlDatabase } from "@stockcontrol/platform-database";
 import { sql, type Kysely, type Transaction } from "kysely";
@@ -19,6 +19,15 @@ export interface NewStockRequest {
   readonly quantity: string;
   readonly jobId: string | null;
   readonly note: string | null;
+  /** Set only by a basket, so its lines can be shown together. */
+  readonly batchId?: string | undefined;
+}
+
+export interface NewStockRequestBasket {
+  readonly requestedByUserId: string;
+  readonly jobId: string | null;
+  readonly note: string | null;
+  readonly lines: readonly { readonly itemId: string; readonly quantity: string }[];
 }
 
 export interface Decision {
@@ -98,10 +107,59 @@ export class StockRequestsService {
         decided_at: null,
         decision_note: null,
         reservation_id: null,
+        batch_id: input.batchId ?? null,
       })
       .execute();
 
     return this.requireView(database, id);
+  }
+
+  /**
+   * Several parts asked for at once. Every line is an ordinary request, in one
+   * transaction, so a bad line (an archived item, say) refuses the whole basket
+   * rather than sending half of what somebody asked for.
+   */
+  public async createBasket(input: NewStockRequestBasket): Promise<readonly StockRequestView[]> {
+    if (input.lines.length === 0) {
+      throw new ApplicationFailureException(
+        validationFailed({ lines: ["Add at least one part to ask for."] }),
+      );
+    }
+
+    if (input.lines.length > MAX_BASKET_LINES) {
+      throw new ApplicationFailureException(
+        validationFailed({
+          lines: [`Ask for up to ${String(MAX_BASKET_LINES)} parts at a time.`],
+        }),
+      );
+    }
+
+    if (new Set(input.lines.map((line) => line.itemId)).size !== input.lines.length) {
+      throw new ApplicationFailureException(
+        validationFailed({ lines: ["Each part can only be on the request once."] }),
+      );
+    }
+
+    const batchId = randomUUID();
+
+    return this.database.transaction().execute(async (tx) => {
+      const created: StockRequestView[] = [];
+
+      for (const line of input.lines) {
+        created.push(
+          await this.createInTransaction(tx, {
+            requestedByUserId: input.requestedByUserId,
+            itemId: line.itemId,
+            quantity: line.quantity,
+            jobId: input.jobId,
+            note: input.note,
+            batchId,
+          }),
+        );
+      }
+
+      return created;
+    });
   }
 
   /**

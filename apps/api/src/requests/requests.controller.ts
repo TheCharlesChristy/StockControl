@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Inject, Param, Post, Query, Req } from "@nestjs/common";
 import type {
+  StockRequestBasketResponse,
   StockRequestListResponse,
   StockRequestResponse,
   StockRequestStatus,
@@ -63,6 +64,28 @@ export class StockRequestsController {
         quantity: requireText(body, "quantity", "a quantity"),
         jobId: optionalText(body, "jobId"),
         note: optionalText(body, "note"),
+      }),
+    };
+  }
+
+  @Post("stock-requests/basket")
+  public async createBasket(
+    @Req() request: FastifyRequest,
+    @Body() rawBody: unknown,
+  ): Promise<StockRequestBasketResponse> {
+    const user = requireCapability(request, "requestStock");
+    const body = bodyOf(rawBody);
+    const lines = Array.isArray(body.lines) ? (body.lines as readonly unknown[]) : [];
+
+    return {
+      requests: await this.requests.createBasket({
+        requestedByUserId: user.id,
+        jobId: optionalText(body, "jobId"),
+        note: optionalText(body, "note"),
+        lines: lines.map((line) => ({
+          itemId: requireText(bodyOf(line), "itemId", "an item"),
+          quantity: requireText(bodyOf(line), "quantity", "a quantity"),
+        })),
       }),
     };
   }

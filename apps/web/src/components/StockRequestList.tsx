@@ -137,6 +137,103 @@ export function StockRequestList({
       .finally(() => setBusy(false));
   };
 
+  /*
+   * Lines raised in one basket are shown as one ask. A group is kept where its
+   * first line sits in the list, so the queue's own order is untouched.
+   */
+  const groups: StockRequestView[][] = [];
+  const byBatch = new Map<string, StockRequestView[]>();
+
+  for (const request of requests) {
+    const existing = request.batchId === null ? undefined : byBatch.get(request.batchId);
+
+    if (existing !== undefined) {
+      existing.push(request);
+      continue;
+    }
+
+    const group = [request];
+    groups.push(group);
+    if (request.batchId !== null) byBatch.set(request.batchId, group);
+  }
+
+  const renderRow = (request: StockRequestView, inGroup: boolean): ReactElement => (
+    <ListItem
+      key={request.id}
+      divider={!inGroup}
+      sx={{ display: "block", py: inGroup ? 1.25 : 2, ...(inGroup ? { px: 0 } : {}) }}
+    >
+      <Stack
+        direction={{ xs: "column", sm: "row" }}
+        spacing={1}
+        justifyContent="space-between"
+        alignItems={{ xs: "flex-start", sm: "center" }}
+      >
+        <Box>
+          <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: "wrap" }}>
+            <Chip
+              label={STATUS_LABELS[request.status]}
+              size="small"
+              color={STATUS_COLOURS[request.status]}
+              variant="outlined"
+            />
+            <Stack direction="row" spacing={1} alignItems="center">
+              <ItemAvatar name={request.itemName} photoUrl={request.itemPhotoUrl} size={32} />
+              <Link component={RouterLink} to={`/inventory/${request.itemId}`} underline="hover">
+                {request.itemReference} — {request.itemName}
+              </Link>
+            </Stack>
+            <Typography component="span" sx={{ fontWeight: 700 }}>
+              {formatQuantity(request.quantity)} {request.unit}
+            </Typography>
+          </Stack>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            {request.reference}
+            {!inGroup && ` · ${request.requestedByName} · ${formatDateTime(request.createdAt)}`}
+            {!inGroup &&
+              request.jobNumber !== null &&
+              ` · for ${request.jobNumber} ${request.jobName}`}
+          </Typography>
+          {!inGroup && request.note !== null && (
+            <Typography variant="body2" sx={{ mt: 0.5 }}>
+              “{request.note}”
+            </Typography>
+          )}
+          {request.decisionNote !== null && (
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              {request.decidedByName}: {request.decisionNote}
+            </Typography>
+          )}
+        </Box>
+
+        {reservationPath(request) !== null && (
+          <Button component={RouterLink} to={reservationPath(request)!} size="small">
+            View reservation
+          </Button>
+        )}
+        {request.status === "Pending" && (
+          <Stack direction="row" spacing={1}>
+            {canReview && (
+              <>
+                <Button size="small" variant="contained" onClick={() => open(request, "approve")}>
+                  Approve
+                </Button>
+                <Button size="small" onClick={() => open(request, "reject")}>
+                  Reject
+                </Button>
+              </>
+            )}
+            {user?.id === request.requestedById && (
+              <Button size="small" disabled={busy} onClick={() => setWithdrawal(request)}>
+                Withdraw request
+              </Button>
+            )}
+          </Stack>
+        )}
+      </Stack>
+    </ListItem>
+  );
+
   return (
     <>
       {error !== null && dialog === null && (
@@ -156,84 +253,37 @@ export function StockRequestList({
         </Alert>
       )}
       <List disablePadding sx={requests.length === 0 ? { display: "none" } : undefined}>
-        {requests.map((request) => (
-          <ListItem key={request.id} divider sx={{ display: "block", py: 2 }}>
-            <Stack
-              direction={{ xs: "column", sm: "row" }}
-              spacing={1}
-              justifyContent="space-between"
-              alignItems={{ xs: "flex-start", sm: "center" }}
-            >
-              <Box>
-                <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: "wrap" }}>
-                  <Chip
-                    label={STATUS_LABELS[request.status]}
-                    size="small"
-                    color={STATUS_COLOURS[request.status]}
-                    variant="outlined"
-                  />
-                  <Stack direction="row" spacing={1} alignItems="center">
-                    <ItemAvatar name={request.itemName} photoUrl={request.itemPhotoUrl} size={32} />
-                    <Link
-                      component={RouterLink}
-                      to={`/inventory/${request.itemId}`}
-                      underline="hover"
-                    >
-                      {request.itemReference} — {request.itemName}
-                    </Link>
-                  </Stack>
-                  <Typography component="span" sx={{ fontWeight: 700 }}>
-                    {formatQuantity(request.quantity)} {request.unit}
-                  </Typography>
-                </Stack>
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                  {request.reference} · {request.requestedByName} ·{" "}
-                  {formatDateTime(request.createdAt)}
-                  {request.jobNumber !== null && ` · for ${request.jobNumber} ${request.jobName}`}
-                </Typography>
-                {request.note !== null && (
-                  <Typography variant="body2" sx={{ mt: 0.5 }}>
-                    “{request.note}”
-                  </Typography>
-                )}
-                {request.decisionNote !== null && (
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                    {request.decidedByName}: {request.decisionNote}
-                  </Typography>
-                )}
-              </Box>
+        {groups.map((group) => {
+          const [first] = group;
 
-              {reservationPath(request) !== null && (
-                <Button component={RouterLink} to={reservationPath(request)!} size="small">
-                  View reservation
-                </Button>
+          if (first === undefined) return null;
+          if (group.length === 1) return renderRow(first, false);
+
+          return (
+            <ListItem
+              key={first.batchId ?? first.id}
+              divider
+              sx={{ display: "block", py: 2 }}
+              data-testid="request-basket"
+            >
+              <Typography sx={{ fontWeight: 700 }}>
+                {first.requestedByName} asked for {group.length} parts
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                {formatDateTime(first.createdAt)}
+                {first.jobNumber !== null && ` · for ${first.jobNumber} ${first.jobName}`}
+              </Typography>
+              {first.note !== null && (
+                <Typography variant="body2" sx={{ mt: 0.5 }}>
+                  “{first.note}”
+                </Typography>
               )}
-              {request.status === "Pending" && (
-                <Stack direction="row" spacing={1}>
-                  {canReview && (
-                    <>
-                      <Button
-                        size="small"
-                        variant="contained"
-                        onClick={() => open(request, "approve")}
-                      >
-                        Approve
-                      </Button>
-                      <Button size="small" onClick={() => open(request, "reject")}>
-                        Reject
-                      </Button>
-                    </>
-                  )}
-                  {user?.id === request.requestedById && (
-                    <Button size="small" disabled={busy} onClick={() => setWithdrawal(request)}>
-                      Withdraw request
-                    </Button>
-                  )}
-                </Stack>
-              )}
-            </Stack>
-          </ListItem>
-        ))}
+              <List disablePadding sx={{ mt: 1, pl: 2, borderLeft: 3, borderColor: "divider" }}>
+                {group.map((request) => renderRow(request, true))}
+              </List>
+            </ListItem>
+          );
+        })}
       </List>
 
       <Dialog open={dialog !== null} onClose={close} fullWidth maxWidth="xs">

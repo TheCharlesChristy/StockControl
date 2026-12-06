@@ -30,6 +30,11 @@ export interface StockRequestView {
   readonly decisionNote: string | null;
   /** Set when approval committed the stock, so the reservation can be opened. */
   readonly reservationId: string | null;
+  /**
+   * Requests raised together in one basket share this, so the review queue can
+   * show them as one ask. Each still has its own status and decision.
+   */
+  readonly batchId: string | null;
   readonly createdAt: string;
   readonly decidedAt: string | null;
 }
@@ -45,6 +50,24 @@ export interface CreateStockRequestRequest {
   readonly quantity: string;
   readonly jobId?: string | null;
   readonly note?: string | null;
+}
+
+export interface StockRequestBasketLine {
+  readonly itemId: string;
+  readonly quantity: string;
+}
+
+export const MAX_BASKET_LINES = 25;
+
+/** Several parts asked for at once, for one job or for general stock. */
+export interface CreateStockRequestBasketRequest {
+  readonly lines: readonly StockRequestBasketLine[];
+  readonly jobId?: string | null;
+  readonly note?: string | null;
+}
+
+export interface StockRequestBasketResponse {
+  readonly requests: readonly StockRequestView[];
 }
 
 export interface ApproveStockRequestRequest {

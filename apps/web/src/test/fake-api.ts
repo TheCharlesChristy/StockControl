@@ -145,6 +145,7 @@ export const testStockRequest: StockRequestView = {
   decidedByName: null,
   decisionNote: null,
   reservationId: null,
+  batchId: null,
   createdAt: "2026-07-28T09:00:00.000Z",
   decidedAt: null,
 };

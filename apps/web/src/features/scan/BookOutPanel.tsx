@@ -20,6 +20,7 @@ import { useApi, useResource } from "../../api/ApiContext";
 import { useAuth } from "../../auth/AuthContext";
 import { formatQuantity } from "../../components/DataStates";
 import { ItemAvatar } from "../../components/ItemAvatar";
+import { StockLevelChip } from "../../components/StockLevelChip";
 import { decimalInputSlotProps } from "../../components/decimal-input";
 
 /** How many jobs get their own chip. The rest are one tap further, in a list. */
@@ -184,7 +185,7 @@ export function BookOutPanel({
               : ` · ${formatQuantity(source.quantity)} ${item.unit} in ${source.locationName}`}
           </Typography>
         </Stack>
-        {item.belowThreshold && <Chip size="small" color="warning" label="Running low" />}
+        <StockLevelChip item={item} />
       </Stack>
 
       {error !== null && (

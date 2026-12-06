@@ -10,6 +10,7 @@ import type {
   CreateItemRequest,
   CreateJobRequest,
   CreateMapRequest,
+  CreateStockRequestBasketRequest,
   CreateStockRequestRequest,
   CreateUserRequest,
   DashboardResponse,
@@ -24,6 +25,7 @@ import type {
   JobStatus,
   LocationListResponse,
   StockOperationResponse,
+  StockRequestBasketResponse,
   StockRequestListResponse,
   StockRequestStatus,
   StockRequestView,
@@ -535,6 +537,19 @@ export class ApiClient {
     });
 
     return request;
+  }
+
+  /** Several parts at once. Each becomes its own request, tied by a shared id. */
+  public async createStockRequestBasket(
+    body: CreateStockRequestBasketRequest,
+  ): Promise<readonly StockRequestView[]> {
+    const { requests } = await this.send<StockRequestBasketResponse>(
+      "POST",
+      "/stock-requests/basket",
+      { body },
+    );
+
+    return requests;
   }
 
   public reportIssue(body: ReportIssueRequest): Promise<ReportIssueResponse> {
