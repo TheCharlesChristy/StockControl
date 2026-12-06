@@ -133,6 +133,22 @@ const quoted = (value: unknown): string =>
  * clipped. The model is told when something was left out, so it can say so to
  * the person instead of presenting a partial list as the whole.
  */
+/*
+ * Who did something is staff monitoring data, and the AI notice promises that
+ * no username or display name goes to the provider. The model has no need of
+ * these to answer a stock question, so they are dropped from every result.
+ * list_users is the one deliberate exception, because assigning a person to a
+ * job needs a name to match: it returns `name`, which is not in this set.
+ */
+const PERSON_NAME_KEYS: ReadonlySet<string> = new Set([
+  "actorName",
+  "requestedByName",
+  "decidedByName",
+  "createdByName",
+  "displayName",
+  "username",
+]);
+
 export const trimForModel = (value: unknown, depth = 0): unknown => {
   if (typeof value === "string") return sanitise(value, MAX_STRING_TO_MODEL);
   if (Array.isArray(value)) {
@@ -151,7 +167,8 @@ export const trimForModel = (value: unknown, depth = 0): unknown => {
         /url$/iu.test(key) ||
         key === "photos" ||
         key === "email" ||
-        key === "recentTransactions"
+        key === "recentTransactions" ||
+        PERSON_NAME_KEYS.has(key)
       ) {
         continue;
       }
@@ -409,7 +426,7 @@ const readTools: readonly AssistantReadTool[] = [
       return {
         users: users.filter(isRecord).map((user) => ({
           id: user["id"],
-          displayName: user["displayName"],
+          name: user["displayName"],
           role: user["role"],
           isActive: user["isActive"],
         })),
