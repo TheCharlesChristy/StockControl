@@ -69,8 +69,8 @@ const configurationFrom = (environment: NodeJS.ProcessEnv): S3Configuration | un
   const hasConfiguration =
     values.some(([, value]) => value !== undefined) || urlStyle !== undefined;
   // Absent entirely is a valid runtime state — this stage reports
-  // Unavailable rather than the worker refusing to start (recognition-core
-  // takes the same stance on its own missing model weights).
+  // Unavailable rather than the worker refusing to start, so the rest of the
+  // worker keeps running on an installation that has not set up photo storage.
   if (!hasConfiguration) return undefined;
 
   const missing = values.filter(([, value]) => value === undefined).map(([name]) => name);

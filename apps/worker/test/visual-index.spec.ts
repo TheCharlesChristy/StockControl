@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  cosineSimilarity,
-  decodeFloat16Buffer,
-  encodeFloat16Buffer,
-  findNearestNeighbours,
-  type VisualExample,
-} from "../src/recognition/visual-index";
+import { decodeFloat16Buffer, encodeFloat16Buffer } from "../src/recognition/visual-index";
 
 const encodeVector = (values: readonly number[]): Buffer => encodeFloat16Buffer(values);
 
@@ -86,62 +80,5 @@ describe("encodeFloat16Buffer", () => {
     // range), which must roll over into the exponent rather than overflow it.
     const decoded = decodeFloat16Buffer(encodeFloat16Buffer([1.99999]));
     expect(decoded[0]).toBeCloseTo(2, 2);
-  });
-});
-
-describe("cosineSimilarity", () => {
-  it("is 1 for identical vectors", () => {
-    const vector = new Float32Array([1, 2, 3]);
-    expect(cosineSimilarity(vector, vector)).toBeCloseTo(1, 5);
-  });
-
-  it("is 0 for orthogonal vectors", () => {
-    expect(cosineSimilarity(new Float32Array([1, 0]), new Float32Array([0, 1]))).toBeCloseTo(0, 5);
-  });
-
-  it("is -1 for opposite vectors", () => {
-    expect(cosineSimilarity(new Float32Array([1, 0]), new Float32Array([-1, 0]))).toBeCloseTo(
-      -1,
-      5,
-    );
-  });
-
-  it("is 0 for a zero-magnitude vector rather than dividing by zero", () => {
-    const result = cosineSimilarity(new Float32Array([0, 0]), new Float32Array([1, 1]));
-    expect(Number.isNaN(result)).toBe(false);
-    expect(result).toBe(0);
-  });
-
-  it("is 0 for mismatched lengths rather than throwing", () => {
-    expect(cosineSimilarity(new Float32Array([1, 2]), new Float32Array([1, 2, 3]))).toBe(0);
-  });
-});
-
-describe("findNearestNeighbours", () => {
-  const example = (itemId: string, vector: readonly number[]): VisualExample => ({
-    itemId,
-    vector: new Float32Array(vector),
-  });
-
-  it("orders by similarity, highest first", () => {
-    const index = [
-      example("far", [0, 1]),
-      example("close", [0.99, 0.14]),
-      example("exact", [1, 0]),
-    ];
-
-    const neighbours = findNearestNeighbours(new Float32Array([1, 0]), index, 5);
-
-    expect(neighbours.map((neighbour) => neighbour.itemId)).toEqual(["exact", "close", "far"]);
-  });
-
-  it("caps the result at the requested limit", () => {
-    const index = [example("a", [1, 0]), example("b", [1, 0]), example("c", [1, 0])];
-
-    expect(findNearestNeighbours(new Float32Array([1, 0]), index, 2)).toHaveLength(2);
-  });
-
-  it("returns an empty list for an empty index", () => {
-    expect(findNearestNeighbours(new Float32Array([1, 0]), [], 5)).toEqual([]);
   });
 });

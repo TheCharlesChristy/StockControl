@@ -308,6 +308,13 @@ export const presentRecognitionSession = async (
     detectedBarcodes: detectedBarcodesFrom(typedSession.local_codes),
     candidates,
     suggestedDraft: suggestedDraftFromManifest(typedSession.model_manifest),
+    ...(session.review_suggestion === null
+      ? {}
+      : {
+          reviewSuggestion: session.review_suggestion as NonNullable<
+            RecognitionSessionView["reviewSuggestion"]
+          >,
+        }),
     stageReports: [
       ...barcodeStageReports(typedSession.local_codes),
       ...stageReportsFromManifest(typedSession.model_manifest),

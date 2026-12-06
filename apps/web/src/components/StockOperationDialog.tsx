@@ -17,6 +17,7 @@ import { ApiError } from "../api/ApiClient";
 import { useApi } from "../api/ApiContext";
 import { formatQuantity } from "./DataStates";
 import { ItemAvatar } from "./ItemAvatar";
+import { decimalInputSlotProps } from "./decimal-input";
 
 export type StockOperation = "receive" | "issue" | "transfer" | "adjust";
 
@@ -61,6 +62,7 @@ function LocationOption({
 
 interface StockOperationDialogProps {
   readonly operation: StockOperation;
+  readonly initialLocationId?: string;
   readonly item: ItemDetailView;
   readonly locations: readonly LocationView[];
   readonly onClose: () => void;
@@ -77,13 +79,14 @@ interface StockOperationDialogProps {
  */
 export function StockOperationDialog({
   operation,
+  initialLocationId = "",
   item,
   locations,
   onClose,
   onCompleted,
 }: StockOperationDialogProps): ReactElement {
   const api = useApi();
-  const [locationId, setLocationId] = useState("");
+  const [locationId, setLocationId] = useState(initialLocationId);
   const [destinationId, setDestinationId] = useState("");
   const [quantity, setQuantity] = useState("");
   const [reason, setReason] = useState("");
@@ -112,7 +115,12 @@ export function StockOperationDialog({
           path: pathById.get(balance.locationId) ?? "",
         }));
 
-  const selectedLocationId = locationId || sourceOptions[0]?.id || "";
+  const selectedLocationId =
+    locationId === ""
+      ? (sourceOptions[0]?.id ?? "")
+      : sourceOptions.some((option) => option.id === locationId)
+        ? locationId
+        : "";
   const firstDestination = stores.find((store) => store.id !== selectedLocationId);
   const selectedDestinationId = destinationId || firstDestination?.id || "";
   const currentAtLocation = item.balances.find(
@@ -240,7 +248,7 @@ export function StockOperationDialog({
               value={quantity}
               onChange={(event) => setQuantity(event.target.value)}
               disabled={submitting}
-              inputMode="decimal"
+              slotProps={decimalInputSlotProps}
               error={
                 error?.fieldError("quantity") !== undefined ||
                 error?.fieldError("countedQuantity") !== undefined
@@ -264,6 +272,19 @@ export function StockOperationDialog({
                     : `${formatQuantity(currentAtLocation)} ${item.unit} is available at this location.`)
               }
             />
+
+            {operation === "adjust" &&
+              currentAtLocation !== undefined &&
+              quantity.trim() !== "" && (
+                <Typography role="status" variant="body2">
+                  {
+                    item.balances.find((balance) => balance.locationId === selectedLocationId)
+                      ?.locationName
+                  }
+                  : recorded {formatQuantity(currentAtLocation)} {item.unit} → counted {quantity}{" "}
+                  {item.unit}
+                </Typography>
+              )}
 
             {operation === "adjust" && (
               <TextField

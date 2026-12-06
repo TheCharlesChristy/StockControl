@@ -20,6 +20,10 @@ export default defineConfig({
         import.meta.dirname,
         "../../packages/platform/core/src/index.ts",
       ),
+      "@stockcontrol/platform-ai": path.resolve(
+        import.meta.dirname,
+        "../../packages/platform/ai/src/index.ts",
+      ),
       "@stockcontrol/platform-database": path.resolve(
         import.meta.dirname,
         "../../packages/platform/database/src/index.ts",
@@ -48,8 +52,8 @@ export default defineConfig({
         "src/recognition/capture-cleanup-handler.ts",
         "src/recognition/capture-expiry-sweeper.ts",
         "src/recognition/catalogue-retrieval.ts",
-        "src/recognition/exemplar-handler.ts",
         "src/recognition/image-storage.ts",
+        "src/recognition/item-photo-enrolment.ts",
         "src/recognition/recognition-dispatcher.ts",
         "src/recognition/recognition-handler.ts",
         "src/recognition/visual-index-store.ts",

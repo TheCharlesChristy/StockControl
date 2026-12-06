@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "environmentId": "971cbd6c-f271-4498-a5fb-f75662593c67",
+  "environmentName": "staging",
+  "createdAt": "2026-12-04T17:25:38.253786854+00:00",
+  "services": [
+    {
+      "serviceId": "def4c915-1a94-4517-bff6-8ee94f41e9f1",
+      "serviceName": "api",
+      "railwayConfigFile": "/infra/railway/api.railway.json"
+    },
+    {
+      "serviceId": "12fb68b8-23e7-4ccf-8317-0b25e1287e05",
+      "serviceName": "migrate",
+      "railwayConfigFile": "/infra/railway/migrate.railway.json"
+    },
+    {
+      "serviceId": "98d88442-3812-4b0a-b936-c1c120a1b74e",
+      "serviceName": "recognition-core",
+      "railwayConfigFile": "/infra/railway/recognition-core.railway.json"
+    },
+    {
+      "serviceId": "63c081d8-2b0d-486d-bf5b-8b605c6956e2",
+      "serviceName": "recognition-fusion",
+      "railwayConfigFile": "/infra/railway/recognition-fusion.railway.json"
+    },
+    {
+      "serviceId": "d4bd4bc7-5af7-4910-981f-fccc6a828d24",
+      "serviceName": "web",
+      "railwayConfigFile": "/infra/railway/web.railway.json"
+    },
+    {
+      "serviceId": "7d56e0b4-1889-4a8c-bace-f9536aeae1df",
+      "serviceName": "worker",
+      "railwayConfigFile": "/infra/railway/worker.railway.json"
+    }
+  ]
+}

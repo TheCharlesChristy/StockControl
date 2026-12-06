@@ -14,29 +14,20 @@ identically to before: no new route is registered, no navigation entry
 appears, no new background work runs. Everything below is opt-in, and every
 step can be reverted by unsetting one variable (see **Turning it off**).
 
-## Two enablement paths
+## What it needs
 
-The feature has a hard dependency on exactly one new service, `worker`
-(the durable job queue and its handlers). Two further services,
-`recognition-core` and `recognition-fusion`, are optional model backends.
-Every stage they would provide — OCR, visual similarity, the vision-language
-model — degrades to reporting itself `Unavailable` when its service is not
-configured, per specification section 9.3's per-stage guarantee. A session
-still reaches `ReviewReady` on whatever evidence exists, even none, and a
-person can always type the item in by hand.
+Assisted stock capture needs exactly one new service, `worker` (the durable job
+queue and its handlers). Photographs are identified by an external AI provider
+that you configure with an API URL, an API key and a model name, so there are no
+model services to run. Without a provider the capture flow still works: a
+session reaches `ReviewReady` on barcode evidence alone, and a person can always
+type the item in by hand.
 
-**Path A — barcode and manual entry only** is available today with this
-commit. It needs `worker` and the database migration, nothing else.
+The same three provider settings switch on the Assistant chat in the API, which
+is independent of this flag. They are described in
+[AI provider](#ai-provider-and-what-it-costs) below.
 
-**Path B — the full recognition pipeline** additionally needs
-`recognition-core` and `recognition-fusion`, which now have a reproducible
-provisional model manifest. The specification's S0 benchmark (top-five recall,
-Strong-band precision, warm/cold latency, measured Railway cost — section 20)
-has not been run because no consented evaluation set was provided. Path B can
-verify the real runtime locally, but it must not be described as having passed
-the accuracy/resource promotion gates until that evidence exists.
-
-## Path A — deploy the worker and turn the flag on
+## Deploy the worker and turn the flag on
 
 ### 1. Deploy the migration
 
@@ -83,9 +74,11 @@ Every other worker variable —`WORKER_HEARTBEAT_MS`, `RECOGNITION_POLL_MS`,
 `RECOGNITION_BATCH_SIZE`, `RECOGNITION_LEASE_MS`,
 `RECOGNITION_LEASE_RENEWAL_MS`, `WORKER_DATABASE_POOL_MAX`,
 `STOCK_CAPTURE_SESSION_LIFETIME_SECONDS`,
-`STOCK_CAPTURE_UPLOAD_GRANT_SECONDS`, `STOCK_CAPTURE_MAX_ATTEMPTS`— has a
-default suitable for a small installation. Set one only if you have a
-specific, measured reason to.
+`STOCK_CAPTURE_UPLOAD_GRANT_SECONDS` — has a default suitable for a small
+installation. Set one only if you have a specific, measured reason to.
+`STOCK_CAPTURE_MAX_ATTEMPTS` no longer exists: an identification job is tried
+exactly once, because every attempt is a paid call and a retry would spend
+money nobody asked for.
 
 The capture queue retains unfinished photographs for 30 days. If
 `STOCK_CAPTURE_SESSION_LIFETIME_SECONDS` was set by an earlier deployment,
@@ -113,134 +106,109 @@ checks pass.
 
 ### 4. Smoke-check the capture path
 
-Sign in as an Office or Admin user. **Add stock** now appears in navigation.
+Sign in as an Office or Admin user. **Goods in** now appears in navigation.
 Photograph a seeded item's barcode: the photograph should upload, run through
 every recognition stage, and return the seeded item as the best match.
-Photograph an unlabelled item: it should reach `ReviewReady`
-recommending manual entry (no model services are configured in Path A), let
-you type the item in, and post one stock receipt. Confirm the item's balance
+Photograph an unlabelled item: with no AI provider configured it reaches
+`ReviewReady` recommending manual entry. Let it, type the item in, and post one
+stock receipt. With a provider configured, **Identify N with AI** on the Goods in
+list reads the photographs (see below). Confirm the item's balance
 and transaction log reflect it, and that resubmitting the same confirmation
 does not create a second one.
 
-Then confirm the janitor: after the commit above, and again after cancelling
-an in-progress session from **Add stock**, check the `worker` logs for
+Then confirm the janitor: after the commit above, and again after removing
+an in-progress line from **Goods in**, check the `worker` logs for
 `capture.cleanup.completed` — the photographs that session declared should
 no longer exist in the `media` Bucket under `stock-capture/<sessionId>/`.
 
-## Path B — add the recognition and fusion services
+## AI provider and what it costs
 
-Do this only with the reviewed manifest revision intended for the deployment.
-The current manifest includes recognition-core's OCR/embedding artefacts and
-recognition-fusion's Qwen3.5-0.8B model/projector. It remains provisional
-because the S0 accuracy and resource benchmark has not been run; deployment
-must retain the manual/partial-assist posture until those measurements are
-supplied.
-
-### 1. Create `recognition-core`
-
-Retained, private, no public domain. Config as Code path
-`/infra/railway/recognition-core.railway.json`.
+Set these on **both** `api` and `worker` (the API serves the Assistant, the worker
+runs photo identification):
 
 ```text
-RUNTIME_TARGET=recognition-core
-PORT=8000
+AI_API_URL=https://api.openai.com/v1
+AI_API_KEY=<a key created for this installation only>
+AI_MODEL=<the model name>
+AI_MONTHLY_BUDGET_USD=20
 ```
 
-The model weights are baked into the image at build time by
-`services/recognition-core/scripts/fetch_models.py`, driven by
-`models/manifest.lock.json` — there is no runtime variable that points this
-service at weights, and it makes no outbound request once running. Deploy
-and confirm `/health/ready` passes; a `503` there means the manifest entry
-did not resolve to files the service actually loaded, not a configuration
-problem this runbook can fix.
+`AI_API_URL` is the base of an endpoint that offers OpenAI's Responses API;
+`/responses` is added by the application. (Chat Completions is not used: it
+refuses function tools on OpenAI's reasoning models with a 400 on
+`reasoning_effort`, and OpenAI recommends Responses for new work.) Nothing is
+stored on the provider's side: requests are sent with `store: false`.
+`AI_REASONING_EFFORT` is optional (`none`, `minimal`, `low`, `medium`, `high`,
+`xhigh` or `max`); leave it unset unless the model is one that reasons and you
+want it to think less, because a model that does not reason refuses the field. All three of URL, key and model
+must be set together or none at all, and in production the URL must be HTTPS.
+Leaving all three unset switches every AI feature off and hides nothing else.
 
-### 2. Create `recognition-fusion`
+How the cost is kept in check:
 
-Retained, private, no public domain. Config as Code path
-`/infra/railway/recognition-fusion.railway.json`.
+- **Nothing calls the provider by itself.** Every AI call starts from a button or a Send
+  that a person presses. There is no timer, no page-load call and no
+  background retry; an identification job is attempted once and a failure is
+  shown, never repeated.
+- Each press records its model, token counts, estimated cost, time and who
+  pressed it in `ai_usage_events`, which the billing page reads. Each response
+  also shows the person what that press cost.
+- `AI_MONTHLY_BUDGET_USD` stops further presses for the rest of the calendar
+  month once the recorded estimate reaches it. If the ledger cannot be read the
+  call is refused rather than allowed.
+- Only Office and Admin can use AI (the `useAi` capability), one press at a
+  time per person, and at most ten a minute.
+- Costs are estimates from a built-in price card, not invoices. Check the
+  provider's own usage page for the real figure, and set the three
+  `AI_PRICE_*_PER_MILLION_USD` variables if the model you chose is not on the
+  card; otherwise its calls are recorded with a cost of zero and marked
+  unpriced.
+- No staff names or usernames are sent to the provider. Photographs and the
+  text the person typed are. The privacy notice names the provider's host.
 
-```text
-RUNTIME_TARGET=recognition-fusion
-PORT=8000
-RECOGNITION_FUSION_MODEL_PATH=/models/qwen3.5-0.8b-q8-0/Qwen3.5-0.8B-Q8_0.gguf
-RECOGNITION_FUSION_MMPROJ_PATH=/models/qwen3.5-0.8b-q8-0/mmproj-F16.gguf
-RECOGNITION_FUSION_API_KEY=<a fresh 64-hex-character secret>
-LLAMA_ARG_N_PARALLEL=2
-LLAMA_ARG_CTX_SIZE=8192
-```
+## Retiring `recognition-core` and `recognition-fusion`
 
-These paths changed with the move off LFM2.5-VL. The compatibility symlinks
-that let a stale variable keep resolving have been removed, so a service still
-carrying an old `lfm2.5-vl-*` path now fails at startup with a named missing
-file rather than quietly serving weights that do not match the variable. Update
-both variables in the same deploy as the image.
+The worker no longer calls `recognition-fusion` and ignores the old
+`RECOGNITION_FUSION_*` and `VISUAL_INDEX_*` variables. It calls `recognition-core`
+only for the own-photo match described below, and only when `RECOGNITION_CORE_URL`
+is set. Once the AI provider is working on your installation they can be
+stopped, and then removed, in Railway; nothing in the application depends on
+them, and stopping them stops their memory billing. Do that deliberately and
+only after confirming one successful identification through the provider,
+because deleting a Railway service cannot be undone. The previously indexed
+visual examples stay in the database untouched.
 
-Generate `RECOGNITION_FUSION_API_KEY` the same way the PostgreSQL role
-passwords in the base runbook are generated — 32 random bytes, hex-encoded,
-from a password manager or approved secret generator — and do not reuse a
-secret from anywhere else. The two `_PATH` variables must match exactly
-where the image build placed those files; wrong or missing paths fail the
-container at startup (`docker-entrypoint.sh`'s own check), not silently.
-Deploy and confirm `/health` passes.
+## Own-photo match (shadow mode)
 
-`RECOGNITION_FUSION_IMAGE_MAX_TOKENS` is optional and unset by default, which
-leaves llama.cpp using the model's own per-image token budget. It is the single
-most effective latency control this service has, because the projector's token
-output per photograph dominates CPU prefill and scales with whatever resolution
-the phone produced. Set it only against measured numbers; capping it too hard
-costs label legibility, which is the whole point of the photograph.
+With `RECOGNITION_CORE_URL` set on the worker, two things happen and neither is
+visible to anyone using the app yet:
 
-`LLAMA_ARG_CTX_SIZE` is the total llama.cpp KV context, not a per-request
-limit. Keep it at least `4096 * LLAMA_ARG_N_PARALLEL`; otherwise adding slots
-silently reduces the context available to each photograph. Keep
-`RECOGNITION_FUSION_CONCURRENCY` on the worker no higher than the server's
-parallel-slot count so requests do not begin their deadlines while queued.
+- Each photograph sent from Goods in is also turned into a comparison by
+  `recognition-core` and checked against photographs already attached to items.
+  The answer (one item, a short list, or "cannot tell" with the reason and the
+  similarities) is written to the worker log as `recognition.visual_shadow` and
+  stored with the session's analysis details. Nothing reads it to decide
+  anything. It costs nothing per press, but it wakes `recognition-core`
+  (`RECOGNITION_SERVICE_WAKE_MS`, default 30 s; `RECOGNITION_CORE_TIMEOUT_MS`,
+  default 20 s) and a failure never fails the job.
+- Every minute, up to five item photographs not yet enrolled are fetched and
+  embedded, so the reference set builds itself from existing item photos
+  (`recognition.enrolment` in the log). A photograph that is deleted retires its
+  reference. With nothing to enrol, the core is not woken.
 
-### 3. Point `worker` at both
-
-Add to `worker` and redeploy it:
-
-```text
-RECOGNITION_CORE_URL=http://${{recognition-core.RAILWAY_PRIVATE_DOMAIN}}:8000
-RECOGNITION_FUSION_URL=http://${{recognition-fusion.RAILWAY_PRIVATE_DOMAIN}}:8000
-RECOGNITION_FUSION_API_KEY=<the same secret set on recognition-fusion>
-RECOGNITION_FUSION_CONCURRENCY=2
-VISUAL_INDEX_EMBEDDING_MODEL=<the embedding model revision recognition-core reports>
-```
-
-`PORT=8000` is deliberate on both services. Railway injects `PORT` and the
-runtime images listen on it, while these private worker URLs use port 8000.
-Leaving the service port implicit can therefore make a healthy service listen
-on Railway's assigned port while the worker calls a different one.
-
-Optionally add `BRAVE_SEARCH_API_KEY` for the bounded web-evidence stage
-(specification section 7.4); leave it unset to skip that stage entirely.
-
-Every stage now has a service behind it. Re-run the smoke check in Path A
-step 4 against a photograph with no barcode: it should now return OCR,
-visual-similarity and VLM evidence rather than recommending manual entry
-outright, still ending at a person confirming identity, quantity and
-location before anything reaches stock.
-
-## Resource sizing
-
-Not measured. Section 20's cost and latency gates require a running Railway
-deployment to measure against, which is exactly what this runbook produces
-for the first time — there is no prior number to cite. Start every new
-service at Railway's smallest plan tier, watch actual CPU/RAM/latency after
-Path A (and again after Path B, which is materially heavier — `llama-server`
-holds a loaded vision-language model in memory for the lifetime of the
-service), and size up from what you observe rather than a guess recorded
-here going stale.
+The similarity thresholds are uncalibrated. They are meant to be tuned from the
+logged similarities before a person is ever asked "is it this item?". Unset
+`RECOGNITION_CORE_URL` to switch both off.
 
 ## Turning it off
 
 Unset `STOCK_CAPTURE_ENABLED` on `api` (or set it to anything other than
 `true`) and redeploy. The routes stop being registered, the navigation entry
-disappears, and no new capture work is enqueued. `worker`,
-`recognition-core` and `recognition-fusion` can be left running harmlessly
-idle or stopped independently — stopping them first is not required, since
-`api` alone gates whether anything ever reaches them. No data is lost:
+disappears, and no new capture work is enqueued. `worker` can be left running
+harmlessly idle or stopped independently — stopping it first is not required,
+since `api` alone gates whether anything is enqueued for it. The Assistant
+is controlled separately: unset `AI_API_URL`, `AI_API_KEY` and
+`AI_MODEL` to turn it off. No data is lost:
 existing batches, sessions and committed stock transactions are untouched by
 turning the flag off, and the capture janitor keeps deleting session
 photographs on the schedule it always has, flag or no flag.

@@ -1,4 +1,10 @@
 import type {
+  AiStatusResponse,
+  AssistantActionView,
+  AssistantConversationListResponse,
+  AssistantConversationView,
+  AssistantSendRequest,
+  AssistantStreamEvent,
   ChangePasswordRequest,
   ResetPasswordRequest,
   CreateItemRequest,
@@ -40,11 +46,17 @@ import type {
   RecognitionSessionView,
   RequestCaptureUploadsRequest,
   StartCaptureBatchRequest,
+  UpdateCaptureBatchRequest,
+  CaptureIntakeListResponse,
+  CaptureIntakeSummary,
   StartRecognitionSessionRequest,
   StockCaptureBatchView,
+  StockCaptureQueueSummary,
   McpActivityListResponse,
   McpActivityQuery,
   McpConnectionListResponse,
+  BillingAiResponse,
+  BillingRailwayResponse,
 } from "@stockcontrol/contracts";
 
 /**
@@ -619,6 +631,18 @@ export class ApiClient {
     });
   }
 
+  /** From our own ledger, so it answers quickly; hosting is a separate request. */
+  public getBillingAi(signal?: AbortSignal): Promise<BillingAiResponse> {
+    return this.send("GET", "/billing/ai", { ...(signal === undefined ? {} : { signal }) });
+  }
+
+  public getBillingRailway(refresh = false, signal?: AbortSignal): Promise<BillingRailwayResponse> {
+    return this.send("GET", "/billing/railway", {
+      ...(refresh ? { query: { refresh: "true" } } : {}),
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
+
   public listMcpConnections(signal?: AbortSignal): Promise<McpConnectionListResponse> {
     return this.send("GET", "/mcp-activity/connections", {
       ...(signal === undefined ? {} : { signal }),
@@ -652,11 +676,24 @@ export class ApiClient {
     return batch;
   }
 
-  public async getOpenCaptureBatch(signal?: AbortSignal): Promise<StockCaptureBatchView | null> {
-    const { batch } = await this.send<{ batch: StockCaptureBatchView | null }>(
+  /** The person's open intakes and the ones they finished recently, newest first. */
+  public async listCaptureIntakes(signal?: AbortSignal): Promise<readonly CaptureIntakeSummary[]> {
+    const { intakes } = await this.send<CaptureIntakeListResponse>(
       "GET",
-      "/stock-capture/batches/open",
+      "/stock-capture/intakes",
       { ...(signal === undefined ? {} : { signal }) },
+    );
+    return intakes;
+  }
+
+  public async updateCaptureBatch(
+    batchId: string,
+    body: UpdateCaptureBatchRequest,
+  ): Promise<StockCaptureBatchView> {
+    const { batch } = await this.send<{ batch: StockCaptureBatchView }>(
+      "PATCH",
+      `/stock-capture/batches/${batchId}`,
+      { body },
     );
     return batch;
   }
@@ -667,6 +704,24 @@ export class ApiClient {
       `/stock-capture/batches/${batchId}/complete`,
     );
     return batch;
+  }
+
+  public async getOpenCaptureBatch(signal?: AbortSignal): Promise<StockCaptureBatchView | null> {
+    const { batch } = await this.send<{ batch: StockCaptureBatchView | null }>(
+      "GET",
+      "/stock-capture/batches/open",
+      { ...(signal === undefined ? {} : { signal }) },
+    );
+    return batch;
+  }
+
+  public async getCaptureQueueSummary(signal?: AbortSignal): Promise<StockCaptureQueueSummary> {
+    const { queue } = await this.send<{ queue: StockCaptureQueueSummary }>(
+      "GET",
+      "/stock-capture/queue-summary",
+      { ...(signal === undefined ? {} : { signal }) },
+    );
+    return queue;
   }
 
   public startCaptureSession(body: StartRecognitionSessionRequest): Promise<{
@@ -720,5 +775,130 @@ export class ApiClient {
     body: CommitCaptureEntryRequest,
   ): Promise<CommitCaptureEntryResponse> {
     return this.send("POST", `/stock-capture/batches/${batchId}/entries`, { body });
+  }
+
+  // ---- AI assistant. The only paid call is sending a message, and only a press does that ----
+
+  /** Free: reads configuration and this month's recorded spend and calls nobody. */
+  public aiStatus(signal?: AbortSignal): Promise<AiStatusResponse> {
+    return this.send("GET", "/ai/status", { ...(signal === undefined ? {} : { signal }) });
+  }
+
+  public assistantConversations(signal?: AbortSignal): Promise<AssistantConversationListResponse> {
+    return this.send("GET", "/assistant/conversations", {
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
+
+  public assistantConversation(
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<AssistantConversationView> {
+    return this.send("GET", `/assistant/conversations/${encodeURIComponent(id)}`, {
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
+
+  public async assistantDeleteConversation(id: string): Promise<void> {
+    await this.sendForNothing("DELETE", `/assistant/conversations/${encodeURIComponent(id)}`);
+  }
+
+  /** Free: confirming or cancelling a proposed change makes no provider call. */
+  public assistantDecide(
+    actionId: string,
+    decision: "confirm" | "cancel",
+  ): Promise<AssistantActionView> {
+    return this.send("POST", `/assistant/actions/${encodeURIComponent(actionId)}/${decision}`);
+  }
+
+  /**
+   * Sends one message and hands every server-sent event to `onEvent` as it
+   * arrives. Resolves when the stream ends; rejects with an `ApiError` when the
+   * message was refused before a stream began. Aborting `signal` closes the
+   * connection, which is what stops the provider call on the server.
+   */
+  public async assistantSend(
+    body: AssistantSendRequest,
+    onEvent: (event: AssistantStreamEvent) => void,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const response = await this.fetchImplementation(`${this.baseUrl}/assistant/messages`, {
+      method: "POST",
+      credentials: "include",
+      headers: { Accept: "text/event-stream", "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    if (!response.ok) {
+      const text = await response.text();
+      let parsed: unknown;
+      try {
+        parsed = text.length > 0 ? JSON.parse(text) : undefined;
+      } catch {
+        throw new ApiError(
+          response.status,
+          `http.${String(response.status)}`,
+          "StockControl is not responding properly at the moment. Please try again.",
+        );
+      }
+      throw toApiError(response.status, parsed);
+    }
+
+    const reader = response.body?.getReader();
+    if (reader === undefined) {
+      throw new ApiError(
+        response.status,
+        "response.unreadable",
+        "StockControl sent a reply this app could not read. Please try again.",
+      );
+    }
+
+    const decoder = new TextDecoder();
+    let buffer = "";
+    const handle = (block: string): void => {
+      const data = block
+        .split(/\r?\n/u)
+        .filter((line) => line.startsWith("data:"))
+        .map((line) => line.slice(5).replace(/^ /u, ""))
+        .join("\n");
+      if (data.length === 0) return;
+      try {
+        onEvent(JSON.parse(data) as AssistantStreamEvent);
+      } catch {
+        // A piece that is not JSON is a proxy's doing, not the assistant's.
+      }
+    };
+
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (value !== undefined) buffer += decoder.decode(value, { stream: !done });
+      const blocks = buffer.split(/\r?\n\r?\n/u);
+      buffer = blocks.pop() ?? "";
+      blocks.forEach(handle);
+      if (done) break;
+    }
+    if (buffer.trim().length > 0) handle(buffer);
+  }
+
+  private async sendForNothing(method: "DELETE" | "POST", path: string): Promise<void> {
+    const response = await this.fetchImplementation(`${this.baseUrl}${path}`, {
+      method,
+      credentials: "include",
+      headers: { Accept: "application/json" },
+    });
+    if (response.ok) return;
+    const text = await response.text();
+    let parsed: unknown;
+    try {
+      parsed = text.length > 0 ? JSON.parse(text) : undefined;
+    } catch {
+      throw new ApiError(
+        response.status,
+        `http.${String(response.status)}`,
+        "StockControl is not responding properly at the moment. Please try again.",
+      );
+    }
+    throw toApiError(response.status, parsed);
   }
 }

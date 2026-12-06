@@ -36,7 +36,7 @@ job when present.
 3. Add an optional decision note.
 4. Select **Approve**.
 
-For a job-specific request, approval reserves the approved quantity against that job. For a general
+For a job-specific request, approval reserves the approved quantity against that job. Select **View reservation** from the confirmation or the approved request to find that reservation and collect stock to site. For a general
 stock request, approval records the decision without creating a reservation. Approval still must
 respect current available stock.
 

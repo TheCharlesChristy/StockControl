@@ -163,32 +163,20 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
   }
 
   if (path === "/stock-capture") {
-    return content(
-      "Review queue",
-      "Items you photographed that StockControl could not recognise on their own. Anything carrying a code it knows goes straight to the item and never appears here.",
-      [
-        guidedStep(
-          "Waiting for you",
-          "These have finished being read. Select Review to see what StockControl suggests, choose the right one, then enter the quantity and the store.",
-        ),
-        guidedStep(
-          "Still being read",
-          "These keep working whether or not this page is open, and move up on their own. There is no need to wait here.",
-        ),
-        guidedStep(
-          "Could not be read",
-          "Photograph these again, or select Remove to take them out of the queue. Remove is on every row, so nothing has to be opened first.",
-        ),
-        guidedStep(
-          "Photograph another item",
-          "This opens the same camera as the round button on every other screen. Nothing is sent until you answer yes to the question it asks.",
-        ),
-        guidedStep(
-          "Finish this delivery",
-          "Set where the delivery is going once and every item starts from that store. Finishing closes it and opens the next one, and is only available when nothing is queued.",
-        ),
-      ],
-    );
+    return content("Goods in", "Photograph or scan what has arrived, then add it all in one go.", [
+      guidedStep(
+        "Choose the store",
+        "Pick where this delivery is going once. It is remembered for next time.",
+      ),
+      guidedStep(
+        "Scan or photograph each item",
+        "Every item becomes a line. A barcode StockControl already knows is filled in at once. Anything else waits on your device until you press Identify, which reads all the waiting photos together and says where they go and that it uses AI credit.",
+      ),
+      guidedStep(
+        "Check only what it was unsure about",
+        "Tap Yes, that's it or pick another match. Change the quantity if it is not one. Then press Add to put every ready line into stock.",
+      ),
+    ]);
   }
 
   if (path.startsWith("/inventory/")) {
@@ -330,9 +318,26 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
     );
   }
 
-  if (path === "/transactions") {
+  if (path === "/activity/chatgpt") {
     return content(
-      "Transactions",
+      "ChatGPT activity",
+      "See what has been done in StockControl through ChatGPT, and who connected it.",
+      [
+        guidedStep(
+          "Narrow the calls",
+          "Filter by tool, outcome, kind of operation, person and dates. A call that did not finish stays visible so it can be reconciled.",
+        ),
+        guidedStep(
+          "Check the connections below",
+          "Each connected ChatGPT account is listed. Revoke one to cut its access straight away.",
+        ),
+      ],
+    );
+  }
+
+  if (path === "/activity") {
+    return content(
+      "Activity",
       "Filter the audit log to find a movement, then export the filtered results if needed.",
       [
         guidedStep(
@@ -362,33 +367,81 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
   if (path === "/locations") {
     return content(
       "Locations",
-      "Use the list and map together to find a storage location or edit the layout if you are an Admin.",
+      role === "Admin"
+        ? "Find where things are on the map, and change the layout when the stockroom changes."
+        : "Find where things are on the map.",
       [
         guidedStep(
-          "Find a location",
-          "Type at least part of a code, name, or alias into Search locations. Select a result or a shape on the map to inspect it.",
+          "Find a place or an item",
+          "Type part of a name or code to fly to a place. Type an item's name and choose it to see which places hold it and how many each has.",
           '[data-help-target="locations-search"]',
-          "Search locations",
+          "Search",
         ),
         guidedStep(
-          "Select the right map tool",
-          role === "Admin"
-            ? "Select the rectangle or polygon drawing tool, draw the location on the map, then open its details to set its name and code."
-            : "Use the map to inspect locations. The View only indicator means your role cannot draw, move, or save map changes.",
-          role === "Admin"
-            ? '[data-help-target="locations-drawing-tools"]'
-            : '[data-help-target="locations-map"]',
-          role === "Admin" ? "Drawing tools" : "Map canvas",
+          "Look around the map",
+          "Drag to move around, pinch or scroll to zoom, and tap a place to see what is in it. Green has stock, amber is running low and grey is empty.",
+          '[data-help-target="locations-map"]',
+          "Map",
+        ),
+        ...(role === "Admin"
+          ? [
+              guidedStep(
+                "Change the map",
+                "Press the pencil to edit. Add a place by name, or draw one on the map, then use the card that opens to rename or archive it. Moving or drawing shapes waits for Save, and Revert puts everything back.",
+                '[data-help-target="locations-edit"]',
+                "Edit button",
+              ),
+            ]
+          : []),
+      ],
+    );
+  }
+
+  if (path === "/assistant") {
+    return content(
+      "Assistant",
+      "Ask about your stock in your own words, and ask for changes that you then confirm.",
+      [
+        guidedStep(
+          "Ask like you would ask a colleague",
+          "Type a question such as “What are we running low on?”. Suggestions only fill in the message box. Nothing goes to the AI until you press Send, and the page says which provider it goes to.",
         ),
         guidedStep(
-          role === "Admin" ? "Save or revert the layout" : "Use the location details",
-          role === "Admin"
-            ? "After drawing or moving locations, check for rule violations. Select Save to publish the map, or Revert to discard unsaved changes."
-            : "Select a location in the list or map, then open its details to see its code, stock status, and position in the map hierarchy.",
-          role === "Admin"
-            ? '[data-help-target="locations-save"]'
-            : '[data-help-target="locations-map"]',
-          role === "Admin" ? "Save map" : "Map and location list",
+          "Check what it looked up",
+          "Under each answer you can see the lookups it made. Looking things up is free; the cost of the answer is shown beneath it.",
+        ),
+        guidedStep(
+          "Nothing changes until you confirm",
+          "If you ask for a change, it appears as a Proposed change card with real names and quantities. Press Confirm to make it, or Cancel. It lapses after 15 minutes.",
+        ),
+        guidedStep(
+          "Your chats are private",
+          "Old chats are listed on the left. Only you can see them, you can delete one at any time, and they are removed after 90 days.",
+        ),
+      ],
+    );
+  }
+
+  if (path === "/billing") {
+    return content(
+      "Costs",
+      "See what hosting and AI cost over the last month and where the money is going.",
+      [
+        guidedStep(
+          "Read the headline figures first",
+          "The four tiles at the top give the last month's total, hosting and AI separately, and where the current period is forecast to finish. Every figure is an estimate, not an invoice.",
+        ),
+        guidedStep(
+          "Start with “How to spend less”",
+          "The advice is worked out from your own figures. Only savings that can be calculated from recorded usage show an amount; the rest say what to check and why.",
+        ),
+        guidedStep(
+          "Use the tables for exact values",
+          "Each chart has a table of the same numbers. The service table shows which part of StockControl each dollar belongs to, split by memory, processor, network and storage.",
+        ),
+        guidedStep(
+          "Refresh when you have changed something",
+          "Figures are kept for ten minutes so the page stays quick. Refresh fetches them again, at most once a minute. Opening this page never makes an AI request.",
         ),
       ],
     );

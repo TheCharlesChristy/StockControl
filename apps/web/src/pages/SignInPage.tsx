@@ -8,7 +8,6 @@ import {
   Container,
   IconButton,
   InputAdornment,
-  Link as MuiLink,
   Paper,
   Stack,
   TextField,
@@ -16,9 +15,9 @@ import {
 } from "@mui/material";
 import { normaliseUsername, usernameFormatErrors } from "@stockcontrol/contracts";
 import { useState, type FormEvent, type ReactElement } from "react";
-import { Link as RouterLink, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
-import { PRIVACY_PATH } from "../app/paths";
+import { LegalLinks } from "../legal/LegalLinks";
 import { useAuth } from "../auth/AuthContext";
 import { Brand } from "../components/Brand";
 import { PageHelp } from "../components/PageHelp";
@@ -160,7 +159,7 @@ export function SignInPage(): ReactElement {
       id="main-content"
       tabIndex={-1}
       sx={{
-        minHeight: "100vh",
+        minHeight: "100dvh",
         display: "grid",
         gridTemplateColumns: { xs: "1fr", md: "minmax(280px, 0.72fr) minmax(420px, 1.28fr)" },
         bgcolor: "background.default",
@@ -185,7 +184,7 @@ export function SignInPage(): ReactElement {
       <Box
         sx={{
           display: { xs: "none", md: "flex" },
-          minHeight: "100vh",
+          minHeight: "100dvh",
           alignItems: "center",
           bgcolor: "#071B3A",
           color: "#FFFFFF",
@@ -368,12 +367,14 @@ export function SignInPage(): ReactElement {
                 borderRadius: "0 0 12px 12px",
               }}
             >
-              <Typography variant="caption" color="text.secondary">
-                Accounts are managed by your StockControl administrator.{" "}
-                <MuiLink component={RouterLink} to={PRIVACY_PATH} color="inherit">
-                  How your information is used
-                </MuiLink>
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ display: "block", mb: 0.75 }}
+              >
+                Accounts are managed by your StockControl administrator.
               </Typography>
+              <LegalLinks />
             </Box>
           </Paper>
         </Box>

@@ -107,7 +107,7 @@ export function PageHelp({ path, role }: PageHelpProps): ReactElement {
             setStepIndex(0);
             setOpen(true);
           }}
-          sx={{ minWidth: 40, minHeight: 40, color: "primary.main" }}
+          sx={{ minWidth: 44, minHeight: 44, color: "primary.main" }}
         >
           <HelpOutlineRounded fontSize="small" />
         </IconButton>
@@ -130,81 +130,95 @@ export function PageHelp({ path, role }: PageHelpProps): ReactElement {
               zIndex: (theme) => theme.zIndex.modal,
               width: { xs: "auto", sm: "min(560px, calc(100vw - 48px))" },
               height: "auto",
-              maxHeight: "70dvh",
               transform: { xs: "none", sm: "translateX(-50%)" },
-              overflowY: "auto",
             }}
           >
             <Paper
               elevation={12}
               sx={{
                 minHeight: 0,
+                /*
+                 * The steps scroll, the buttons do not. With the whole sheet
+                 * scrolling, Back and Next sat at the bottom of the content,
+                 * below the fold on a phone, so the guide could be opened but
+                 * not moved on.
+                 */
+                display: "flex",
+                flexDirection: "column",
+                maxHeight: "70dvh",
                 borderRadius: 2,
                 overflow: "hidden",
                 border: "1px solid",
                 borderColor: "primary.light",
               }}
             >
-              <Stack
-                direction="row"
-                alignItems="flex-start"
-                justifyContent="space-between"
-                sx={{ p: 2.5, pb: 1.5 }}
-              >
-                <Box sx={{ pr: 5 }}>
-                  <Typography component="h2" variant="h3" id="page-help-title">
-                    {help.title} Step {String(currentStepIndex + 1)} of {String(help.steps.length)}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                    Follow the highlighted control, then continue when you are ready.
-                  </Typography>
-                </Box>
-                <IconButton
-                  aria-label="Close page help"
-                  onClick={close}
-                  sx={{ mt: -0.75, mr: -0.75 }}
+              <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto" }}>
+                <Stack
+                  direction="row"
+                  alignItems="flex-start"
+                  justifyContent="space-between"
+                  sx={{ p: 2.5, pb: 1.5 }}
                 >
-                  <CloseRounded />
-                </IconButton>
-              </Stack>
-              <LinearProgress
-                variant="determinate"
-                value={((currentStepIndex + 1) / help.steps.length) * 100}
-                aria-label={`Page help progress: step ${String(currentStepIndex + 1)} of ${String(help.steps.length)}`}
-              />
-              <Box sx={{ p: 2.5 }}>
-                <Stack spacing={2}>
-                  {step.targetLabel !== undefined && (
-                    <Box
-                      sx={{
-                        p: 1.5,
-                        borderRadius: 1.5,
-                        bgcolor: "warning.50",
-                        border: "1px solid",
-                        borderColor: "warning.light",
-                      }}
-                    >
-                      <Typography variant="overline" color="warning.dark" sx={{ fontWeight: 800 }}>
-                        Look here
-                      </Typography>
-                      <Typography fontWeight={750}>{step.targetLabel}</Typography>
-                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                        Try this control on the page while the guide stays open.
-                      </Typography>
-                      {targetElement !== null && (
-                        <Button size="small" onClick={focusTarget} sx={{ mt: 0.5, px: 0 }}>
-                          {focusableTarget === null ? "Show on page" : "Focus this control"}
-                        </Button>
-                      )}
-                    </Box>
-                  )}
-                  <Box>
-                    <Typography component="h3" variant="h3" sx={{ mb: 1 }}>
-                      {step.title}
+                  <Box sx={{ pr: 5 }}>
+                    <Typography component="h2" variant="h3" id="page-help-title">
+                      {help.title} Step {String(currentStepIndex + 1)} of{" "}
+                      {String(help.steps.length)}
                     </Typography>
-                    <Typography id="page-help-step">{step.body}</Typography>
+                    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                      Follow the highlighted control, then continue when you are ready.
+                    </Typography>
                   </Box>
+                  <IconButton
+                    aria-label="Close page help"
+                    onClick={close}
+                    sx={{ mt: -0.75, mr: -0.75 }}
+                  >
+                    <CloseRounded />
+                  </IconButton>
                 </Stack>
+                <LinearProgress
+                  variant="determinate"
+                  value={((currentStepIndex + 1) / help.steps.length) * 100}
+                  aria-label={`Page help progress: step ${String(currentStepIndex + 1)} of ${String(help.steps.length)}`}
+                />
+                <Box sx={{ p: 2.5 }}>
+                  <Stack spacing={2}>
+                    {step.targetLabel !== undefined && (
+                      <Box
+                        sx={{
+                          p: 1.5,
+                          borderRadius: 1.5,
+                          bgcolor: "warning.50",
+                          border: "1px solid",
+                          borderColor: "warning.light",
+                        }}
+                      >
+                        <Typography
+                          variant="overline"
+                          color="warning.dark"
+                          sx={{ fontWeight: 800 }}
+                        >
+                          Look here
+                        </Typography>
+                        <Typography fontWeight={750}>{step.targetLabel}</Typography>
+                        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                          Try this control on the page while the guide stays open.
+                        </Typography>
+                        {targetElement !== null && (
+                          <Button size="small" onClick={focusTarget} sx={{ mt: 0.5, px: 0 }}>
+                            {focusableTarget === null ? "Show on page" : "Focus this control"}
+                          </Button>
+                        )}
+                      </Box>
+                    )}
+                    <Box>
+                      <Typography component="h3" variant="h3" sx={{ mb: 1 }}>
+                        {step.title}
+                      </Typography>
+                      <Typography id="page-help-step">{step.body}</Typography>
+                    </Box>
+                  </Stack>
+                </Box>
               </Box>
               <Stack
                 direction="row"

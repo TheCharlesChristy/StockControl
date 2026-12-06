@@ -7,8 +7,7 @@ import {
 } from "@stockcontrol/module-stock-capture";
 
 import type { CatalogueMatch } from "./catalogue-retrieval";
-import type { VlmProposal } from "./fusion-client";
-import type { VisualNeighbour } from "./visual-index";
+import type { VlmProposal } from "./ai-reader";
 import type { WebSearchResult } from "./web-evidence";
 
 /*
@@ -61,18 +60,6 @@ export const catalogueStageResult = (
   selectable: match.isActive,
 });
 
-export const visualStageResult = (
-  neighbour: VisualNeighbour,
-  imageOrdinal: number,
-  rank: number,
-): StageResult => ({
-  stage: "VisualExample",
-  imageOrdinal,
-  rank,
-  identity: { itemId: neighbour.itemId },
-  summary: `Looks similar to a confirmed item (${String(Math.round(neighbour.similarity * 100))}% visual match)`,
-});
-
 export const categoryStageResult = (
   label: string,
   imageOrdinal: number,
@@ -98,7 +85,7 @@ export const webStageResult = (result: WebSearchResult, rank: number): StageResu
 });
 
 /**
- * The VLM's own confidence is never read (fusion-client.ts already omits it
+ * The VLM's own confidence is never read (ai-reader.ts already omits it
  * from the parsed type); this only turns its identity claim into ordinary
  * evidence — the fusion weights decide how much that evidence is worth, not
  * this function and not the model.
@@ -114,7 +101,7 @@ export const vlmStageResult = (
 
   if (proposal.kind === "InternalCandidate") {
     const identity = candidateIdentities.get(proposal.candidateId);
-    // The allowlist in fusion-client.ts should make this unreachable; treated
+    // The numbered list in ai-reader.ts should make this unreachable; treated
     // as no evidence rather than trusted, because a network response is
     // still a network response.
     if (identity === undefined) return null;

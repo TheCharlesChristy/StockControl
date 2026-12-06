@@ -1,5 +1,6 @@
-import { Body, Controller, Get, Inject, Param, Post, Put, Req, Res } from "@nestjs/common";
+import { Body, Controller, Get, Inject, Param, Patch, Post, Put, Req, Res } from "@nestjs/common";
 import type {
+  CaptureIntakeListResponse,
   CaptureUploadGrantResponse,
   CaptureImageMediaType,
   CommitCaptureEntryRequest,
@@ -7,8 +8,10 @@ import type {
   RecognitionSessionSummaryView,
   RecognitionSessionView,
   StockCaptureBatchView,
+  StockCaptureQueueSummary,
 } from "@stockcontrol/contracts";
 import {
+  CAPTURE_INTAKE_LABEL_MAX,
   CAPTURE_MAX_PHOTOS,
   captureImageMediaTypes,
   validationFailed,
@@ -25,6 +28,7 @@ import {
   optionalUuid,
   readBoolean,
   readBoundedArray,
+  readClearableText,
   requireText,
   requireUuid,
   requireUuidParameter,
@@ -32,6 +36,18 @@ import {
 } from "../inventory/request-parsing";
 import { uploadInvalid } from "./capture-failures";
 import type { StockCaptureService } from "./stock-capture.service";
+
+/** Absent stays absent, blank clears, anything else must fit. */
+const intakeLabel = (value: string | null | undefined): string | null | undefined => {
+  if (value !== undefined && value !== null && value.length > CAPTURE_INTAKE_LABEL_MAX) {
+    throw new ApplicationFailureException(
+      validationFailed({
+        label: [`Keep the name to ${String(CAPTURE_INTAKE_LABEL_MAX)} characters or fewer.`],
+      }),
+    );
+  }
+  return value;
+};
 
 /**
  * The nine routes of specification section 10.
@@ -63,6 +79,35 @@ export class StockCaptureController {
         actorUserId: user.id,
         clientBatchId: requireUuid(body, "clientBatchId", "a batch id"),
         defaultLocationId: optionalUuid(body, "defaultLocationId", "a location"),
+        label: intakeLabel(readClearableText(body, "label")) ?? null,
+      }),
+    };
+  }
+
+  @Get("stock-capture/intakes")
+  public async listIntakes(@Req() request: FastifyRequest): Promise<CaptureIntakeListResponse> {
+    const user = requireCapability(request, "manageStock");
+    return { intakes: await this.capture.listIntakes(user.id) };
+  }
+
+  @Patch("stock-capture/batches/:batchId")
+  public async updateBatch(
+    @Req() request: FastifyRequest,
+    @Param("batchId") batchId: string,
+    @Body() rawBody: unknown,
+  ): Promise<{ readonly batch: StockCaptureBatchView }> {
+    const user = requireCapability(request, "manageStock");
+    const body = bodyOf(rawBody);
+    const label = intakeLabel(readClearableText(body, "label"));
+
+    return {
+      batch: await this.capture.updateBatch({
+        actorUserId: user.id,
+        batchId: requireUuidParameter(batchId, "batch"),
+        ...(label === undefined ? {} : { label }),
+        ...("defaultLocationId" in body
+          ? { defaultLocationId: optionalUuid(body, "defaultLocationId", "a location") }
+          : {}),
       }),
     };
   }
@@ -73,6 +118,14 @@ export class StockCaptureController {
   ): Promise<{ readonly batch: StockCaptureBatchView | null }> {
     const user = requireCapability(request, "manageStock");
     return { batch: await this.capture.getOpenBatch(user.id) };
+  }
+
+  @Get("stock-capture/queue-summary")
+  public async getQueueSummary(
+    @Req() request: FastifyRequest,
+  ): Promise<{ readonly queue: StockCaptureQueueSummary }> {
+    const user = requireCapability(request, "manageStock");
+    return { queue: await this.capture.getQueueSummary(user.id) };
   }
 
   @Get("stock-capture/batches/:batchId")
@@ -260,6 +313,7 @@ export class StockCaptureController {
         clientEntryId: requireUuid(body, "clientEntryId", "an entry id"),
         sessionId: requireUuid(body, "sessionId", "a session id"),
         selection,
+        ...(readBoolean(body, "openingCount") === true ? { openingCount: true } : {}),
         quantity: requireText(body, "quantity", "a quantity"),
         locationId: requireUuid(body, "locationId", "a location"),
         acknowledgedDuplicatePartNumber:
@@ -321,6 +375,10 @@ export const readUploadedImageIds = (body: ParsedBody): readonly string[] =>
 
 export const readPhotoCount = (body: ParsedBody): number => {
   const value = body.photoCount;
+  if (body.manual === true) {
+    if (value !== 0) throw uploadInvalid("Manual receipts cannot upload photographs.");
+    return 0;
+  }
   if (
     typeof value !== "number" ||
     !Number.isInteger(value) ||

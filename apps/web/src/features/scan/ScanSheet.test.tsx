@@ -12,7 +12,8 @@ import { createStubAuthClient } from "../../test/auth";
 import type { BarcodeProvider } from "./barcode/provider";
 import type { FrameGrabber } from "./frame-grabber";
 import type { CapturedPhoto } from "./photo-tray";
-import { ScanSheet } from "./ScanSheet";
+import { discardOfferedPhotos, takeCaptureHandoff } from "../stock-capture/handoff";
+import { ScanSheet, type ReceivingHandlers } from "./ScanSheet";
 
 const zxing = vi.hoisted(() => ({
   decodeFromConstraints: vi.fn(),
@@ -55,7 +56,7 @@ interface RenderOptions {
   readonly features?: SessionFeatures;
   readonly barcodeProvider?: BarcodeProvider;
   readonly frameGrabber?: FrameGrabber;
-  readonly onIdentifyPhotos?: (photos: readonly CapturedPhoto[]) => void;
+  readonly receiving?: ReceivingHandlers;
   readonly api?: ApiClient;
 }
 
@@ -64,7 +65,7 @@ function renderSheet({
   features = { stockCapture: true },
   barcodeProvider = decodesNothing,
   frameGrabber = shutterTakes(),
-  onIdentifyPhotos,
+  receiving,
   api = createFakeApiClient(),
 }: RenderOptions = {}): void {
   render(
@@ -80,7 +81,7 @@ function renderSheet({
                   onClose={vi.fn()}
                   barcodeProvider={barcodeProvider}
                   frameGrabber={frameGrabber}
-                  {...(onIdentifyPhotos === undefined ? {} : { onIdentifyPhotos })}
+                  {...(receiving === undefined ? {} : { receiving })}
                 />
               }
             />
@@ -196,30 +197,32 @@ describe("what a photo leads to", () => {
  */
 describe("offering to add it as a new item", () => {
   afterEach(() => {
+    discardOfferedPhotos();
     vi.restoreAllMocks();
     vi.clearAllMocks();
   });
 
-  it("sends nothing until the offer is accepted", async () => {
+  /*
+   * Reading a photograph with AI costs money, so the sheet must only ever move
+   * photographs to the Goods in list, on this device. The press that sends them
+   * is the list's, and says what it sends and where.
+   */
+  it("sends nothing, and takes the photographs to the Goods in list", async () => {
     const user = userEvent.setup();
     const requests: RecordedRequest[] = [];
-    const onIdentifyPhotos = vi.fn();
 
-    renderSheet({
-      onIdentifyPhotos,
-      api: createFakeApiClient({}, (request) => requests.push(request)),
-    });
+    renderSheet({ api: createFakeApiClient({}, (request) => requests.push(request)) });
 
     await pressShutter(user);
 
-    const add = await screen.findByRole("button", { name: /add this as a new item/iu });
-    expect(onIdentifyPhotos).not.toHaveBeenCalled();
+    const add = await screen.findByRole("button", { name: /add to goods in/iu });
     expect(requests.filter((request) => request.method !== "GET")).toHaveLength(0);
 
     await user.click(add);
 
-    expect(onIdentifyPhotos).toHaveBeenCalledTimes(1);
-    expect(onIdentifyPhotos.mock.calls[0]?.[0]).toHaveLength(1);
+    expect(await screen.findByText("The delivery queue")).toBeInTheDocument();
+    expect(takeCaptureHandoff()?.photos).toHaveLength(1);
+    expect(requests.filter((request) => request.method !== "GET")).toHaveLength(0);
   });
 
   /*
@@ -230,7 +233,7 @@ describe("offering to add it as a new item", () => {
   it("offers the file picker, not a camera, on a device without one", async () => {
     const user = userEvent.setup();
     zxing.decodeFromConstraints.mockRejectedValue(new Error("no camera"));
-    renderSheet({ onIdentifyPhotos: vi.fn() });
+    renderSheet();
 
     /* Wait for the camera to have given up: until it has, the input on screen
      * belongs to the viewfinder that is about to be replaced. */
@@ -246,13 +249,14 @@ describe("offering to add it as a new item", () => {
     expect(another.querySelector('input[type="file"]')).not.toBeNull();
   });
 
-  it("says what accepting will send", async () => {
+  it("says that the photo stays on the device until Identify is pressed", async () => {
     const user = userEvent.setup();
-    renderSheet({ onIdentifyPhotos: vi.fn() });
+    renderSheet();
 
     await pressShutter(user);
 
     expect(await screen.findByText(/nothing has left this device/iu)).toBeInTheDocument();
+    expect(screen.queryByText(/identify with ai/iu)).not.toBeInTheDocument();
   });
 
   /*
@@ -266,9 +270,7 @@ describe("offering to add it as a new item", () => {
     await pressShutter(user);
 
     expect(await screen.findByText(/not recognised/iu)).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /add this as a new item/iu }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /add to goods in/iu })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /try again/iu })).toBeEnabled();
   });
 
@@ -279,33 +281,31 @@ describe("offering to add it as a new item", () => {
     await pressShutter(user);
 
     expect(await screen.findByText(/not recognised/iu)).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /add this as a new item/iu }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /add to goods in/iu })).not.toBeInTheDocument();
   });
 
   /* Extra angles are the one thing that reliably improves a recognition
    * result, so the moment to offer them is before the photos are sent. */
   it("takes another angle without losing the first shot", async () => {
     const user = userEvent.setup();
-    const onIdentifyPhotos = vi.fn();
-    renderSheet({ onIdentifyPhotos });
+    renderSheet();
 
     await pressShutter(user);
     await user.click(await screen.findByRole("button", { name: /another angle/iu }));
     await user.click(screen.getByRole("button", { name: /take a photo/iu }));
 
-    await user.click(await screen.findByRole("button", { name: /add this as a new item/iu }));
+    await user.click(await screen.findByRole("button", { name: /add to goods in/iu }));
 
-    expect(onIdentifyPhotos.mock.calls[0]?.[0]).toHaveLength(2);
+    await screen.findByText("The delivery queue");
+    expect(takeCaptureHandoff()?.photos).toHaveLength(2);
   });
 
   /*
-   * The capture page shows these same photos while it uploads them, from the
-   * very object URLs created here. Revoking them on the way out — which the
-   * sheet does for photos nobody sent — blanked its thumbnails mid-upload.
+   * The Goods in page shows these same photos from the very object URLs
+   * created here. Revoking them on the way out — which the sheet does for
+   * photos nobody kept — would blank its thumbnails.
    */
-  it("leaves the previews alone once the photos belong to the delivery", async () => {
+  it("leaves the previews alone once the photos belong to the list", async () => {
     const user = userEvent.setup();
     const created: string[] = [];
     const revoked: string[] = [];
@@ -318,13 +318,105 @@ describe("offering to add it as a new item", () => {
       revoked.push(url);
     });
 
-    renderSheet({ onIdentifyPhotos: vi.fn() });
+    renderSheet();
 
     await pressShutter(user);
-    await user.click(await screen.findByRole("button", { name: /add this as a new item/iu }));
+    await user.click(await screen.findByRole("button", { name: /add to goods in/iu }));
 
     expect(created).toHaveLength(1);
     expect(revoked).not.toContain(created[0]);
+  });
+});
+
+/*
+ * On the Goods in page the camera is one step in a delivery of many items, so
+ * it must not close after each. These pin the three things it hands on and that
+ * it stays open to take the next.
+ */
+describe("the Goods in camera stays open", () => {
+  const handlers = (): {
+    readonly handlers: ReceivingHandlers;
+    readonly onMatch: ReturnType<typeof vi.fn>;
+    readonly onPhotos: ReturnType<typeof vi.fn>;
+    readonly onCode: ReturnType<typeof vi.fn>;
+  } => {
+    const onMatch = vi.fn();
+    const onPhotos = vi.fn();
+    const onCode = vi.fn();
+    return {
+      handlers: {
+        onMatch: (item) => onMatch(item),
+        onPhotos: (photos) => onPhotos(photos),
+        onCode: (code) => onCode(code),
+      },
+      onMatch,
+      onPhotos,
+      onCode,
+    };
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+  });
+
+  it("hands over a photograph that held no code, and says so, without leaving", async () => {
+    const user = userEvent.setup();
+    const receiving = handlers();
+    renderSheet({ receiving: receiving.handlers });
+
+    await pressShutter(user);
+
+    await waitFor(() => expect(receiving.onPhotos).toHaveBeenCalledTimes(1));
+    expect(receiving.onPhotos.mock.calls[0]?.[0]).toHaveLength(1);
+    expect(await screen.findByRole("status")).toHaveTextContent(/photo added/iu);
+    expect(screen.queryByText(/not recognised/iu)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /take a photo/iu })).toBeEnabled();
+  });
+
+  it("keeps a code the catalogue does not know with the photograph it was read from", async () => {
+    const user = userEvent.setup();
+    const receiving = handlers();
+    renderSheet({
+      receiving: receiving.handlers,
+      barcodeProvider: decodes("5012345678900"),
+      api: apiMatchingNothing(),
+    });
+
+    await pressShutter(user);
+
+    await waitFor(() => expect(receiving.onPhotos).toHaveBeenCalledTimes(1));
+    const photos = receiving.onPhotos.mock.calls[0]?.[0] as readonly CapturedPhoto[];
+    expect(photos[0]?.localCodes[0]?.value).toBe("5012345678900");
+    expect(receiving.onMatch).not.toHaveBeenCalled();
+  });
+
+  it("hands over an item the catalogue knows, and carries on", async () => {
+    const user = userEvent.setup();
+    const receiving = handlers();
+    renderSheet({ receiving: receiving.handlers, barcodeProvider: decodes("ITM-0001") });
+
+    await pressShutter(user);
+
+    await waitFor(() => expect(receiving.onMatch).toHaveBeenCalledTimes(1));
+    expect(receiving.onMatch.mock.calls[0]?.[0]).toMatchObject({ id: testItemDetail.id });
+    expect(screen.queryByText("The item page")).not.toBeInTheDocument();
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      new RegExp(testItemDetail.name, "iu"),
+    );
+  });
+
+  it("hands over a typed code that matched nothing, with no photograph", async () => {
+    const user = userEvent.setup();
+    zxing.decodeFromConstraints.mockRejectedValue(new Error("no camera"));
+    const receiving = handlers();
+    renderSheet({ receiving: receiving.handlers, api: apiMatchingNothing() });
+
+    await user.type(await screen.findByLabelText(/item code or barcode/iu), "NOPE-1");
+    await user.click(screen.getByRole("button", { name: /find item/iu }));
+
+    await waitFor(() => expect(receiving.onCode).toHaveBeenCalledWith("NOPE-1"));
+    expect(receiving.onPhotos).not.toHaveBeenCalled();
   });
 });
 

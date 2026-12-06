@@ -22,8 +22,17 @@ import {
   PostgresReadinessCheck,
   type StockControlDatabase,
 } from "@stockcontrol/platform-database";
+import {
+  AiClient,
+  createKyselyAiUsageLedger,
+  loadAiConfiguration,
+} from "@stockcontrol/platform-ai";
 import type { Kysely } from "kysely";
 
+import { AiController } from "./ai/ai.controller";
+import { AssistantController } from "./assistant/assistant.controller";
+import { AssistantService } from "./assistant/assistant.service";
+import { AiGateway } from "./ai/ai-gateway";
 import { API_TOKENS } from "./api.tokens";
 import { AuthController } from "./auth/auth.controller";
 import { AuthenticationGuard } from "./auth/auth.guard";
@@ -31,6 +40,10 @@ import { ExpiredSessionSweeper } from "./auth/expired-session-sweeper";
 import { loadPublicAppOrigin, RequestOriginGuard } from "./auth/request-origin.guard";
 import { SessionService } from "./auth/session-service";
 import { SignInRateLimiter } from "./auth/sign-in-rate-limiter";
+import { AiUsageReader } from "./billing/ai-usage-reader";
+import { loadBillingConfiguration } from "./billing/billing-configuration";
+import { BillingController } from "./billing/billing.controller";
+import { BillingService } from "./billing/billing.service";
 import { DashboardController } from "./dashboard/dashboard.controller";
 import { DashboardService } from "./dashboard/dashboard.service";
 import { DatabaseLifecycle } from "./database/database-lifecycle";
@@ -209,6 +222,73 @@ const providers: Provider[] = [
     inject: [SYSTEM_TOKENS.database],
   },
   {
+    provide: API_TOKENS.billingService,
+    useFactory: (database: Database, logger: StructuredLogger) =>
+      BillingService.forConfiguration(
+        loadBillingConfiguration(),
+        new AiUsageReader(database),
+        logger,
+      ),
+    inject: [SYSTEM_TOKENS.database, SYSTEM_TOKENS.logger],
+  },
+  {
+    /*
+     * Read once at startup so a half-set AI_API_URL / AI_API_KEY / AI_MODEL stops
+     * the process here, with a message naming what is missing, instead of
+     * leaving an installation whose AI buttons silently never appear. With none
+     * of the three set there is no client and every AI route says so.
+     */
+    provide: API_TOKENS.aiGateway,
+    useFactory: (database: Database, logger: StructuredLogger) => {
+      const configuration = loadAiConfiguration();
+      return new AiGateway(
+        configuration === undefined
+          ? undefined
+          : new AiClient(configuration, createKyselyAiUsageLedger(database), {
+              log: (entry) => {
+                logger.warn(entry);
+              },
+            }),
+      );
+    },
+    inject: [SYSTEM_TOKENS.database, SYSTEM_TOKENS.logger],
+  },
+  {
+    provide: API_TOKENS.assistantService,
+    useFactory: (
+      database: Database,
+      gateway: AiGateway,
+      dashboard: DashboardService,
+      catalogue: CatalogueService,
+      stock: StockService,
+      jobs: JobsService,
+      requests: StockRequestsService,
+      locations: LocationsService,
+      users: UsersService,
+    ) =>
+      new AssistantService(database, gateway, {
+        database,
+        dashboard,
+        catalogue,
+        stock,
+        jobs,
+        requests,
+        locations,
+        users,
+      }),
+    inject: [
+      SYSTEM_TOKENS.database,
+      API_TOKENS.aiGateway,
+      API_TOKENS.dashboardService,
+      API_TOKENS.catalogueService,
+      API_TOKENS.stockService,
+      API_TOKENS.jobsService,
+      API_TOKENS.stockRequestsService,
+      API_TOKENS.locationsService,
+      API_TOKENS.usersService,
+    ],
+  },
+  {
     /*
      * Run the browser-origin check before authentication. Sign-in and sign-out
      * are public routes, but they still mutate authentication state.
@@ -379,12 +459,15 @@ const mcpProviders: Provider[] = mcpEnabled
     SystemController,
     AuthController,
     DashboardController,
+    BillingController,
     InventoryController,
     JobsController,
     IssuesController,
     StockRequestsController,
     UsersController,
     LocationsController,
+    AiController,
+    AssistantController,
     ...(stockCaptureEnabled ? [StockCaptureController] : []),
     ...(mcpEnabled ? [OAuthController, McpController, McpActivityController] : []),
   ],

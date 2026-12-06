@@ -13,7 +13,36 @@ import type { CorrelationContext } from "../observability/correlation-context";
 import type { StructuredLogger } from "../observability/structured-logger";
 import { ApplicationFailureException } from "./application-failure-exception";
 
-const detailFromHttpException = (exception: HttpException): string => {
+interface HttpExceptionLike {
+  readonly message: string;
+  getStatus(): number;
+  getResponse(): string | object;
+}
+
+/*
+ * `instanceof HttpException` alone is not enough. The production image is
+ * assembled with `pnpm deploy --prod`, which can resolve @nestjs/core and this
+ * package to two different copies of @nestjs/common. Nest's own router then
+ * throws a NotFoundException this filter does not recognise, and every probe
+ * for a missing URL (bots trying /api/.env) answered 500 instead of 404.
+ */
+const asHttpException = (exception: unknown): HttpExceptionLike | null => {
+  if (exception instanceof HttpException) return exception;
+  if (!(exception instanceof Error)) return null;
+  const candidate = exception as Error & {
+    readonly getStatus?: unknown;
+    readonly getResponse?: unknown;
+  };
+  if (typeof candidate.getStatus !== "function" || typeof candidate.getResponse !== "function") {
+    return null;
+  }
+  const status: unknown = (candidate.getStatus as () => unknown).call(exception);
+  return typeof status === "number" && Number.isInteger(status) && status >= 400 && status <= 599
+    ? (candidate as HttpExceptionLike)
+    : null;
+};
+
+const detailFromHttpException = (exception: HttpExceptionLike): string => {
   const response = exception.getResponse();
 
   if (typeof response === "string") {
@@ -46,8 +75,8 @@ export class ProblemDetailsExceptionFilter implements ExceptionFilter {
     const http = host.switchToHttp();
     const request = http.getRequest<FastifyRequest>();
     const response = http.getResponse<FastifyReply>();
-    const isHttpException = exception instanceof HttpException;
-    const status = isHttpException ? exception.getStatus() : 500;
+    const httpException = asHttpException(exception);
+    const status = httpException === null ? 500 : httpException.getStatus();
     const headerCorrelationId = request.headers[CORRELATION_ID_HEADER];
     const correlationId =
       this.context.currentId() ??
@@ -55,9 +84,10 @@ export class ProblemDetailsExceptionFilter implements ExceptionFilter {
         Array.isArray(headerCorrelationId) ? headerCorrelationId[0] : headerCorrelationId,
       );
     const isApplicationFailure = exception instanceof ApplicationFailureException;
-    const detail = isHttpException
-      ? detailFromHttpException(exception)
-      : "An unexpected error occurred.";
+    const detail =
+      httpException === null
+        ? "An unexpected error occurred."
+        : detailFromHttpException(httpException);
     const title = STATUS_CODES[status] ?? "Request failed";
     const timestamp = new Date().toISOString();
     const problem: ProblemDetails = isApplicationFailure
@@ -90,11 +120,15 @@ export class ProblemDetailsExceptionFilter implements ExceptionFilter {
       ...(isApplicationFailure
         ? { failureKind: exception.failure.kind, failureCode: exception.failure.code }
         : {}),
+      /*
+       * An unexpected error is logged by name only. Its message and stack can
+       * carry a driver's connection string, password included.
+       */
       exception: isApplicationFailure
         ? exception.failure.detail
-        : isHttpException
-          ? exception.message
-          : exception,
+        : httpException !== null
+          ? httpException.message
+          : { name: exception instanceof Error ? exception.name : typeof exception },
     };
 
     if (status >= 500) {

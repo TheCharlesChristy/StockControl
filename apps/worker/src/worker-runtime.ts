@@ -38,6 +38,9 @@ export class WorkerRuntime implements OnApplicationShutdown {
     /** The capture janitor's backstop (capture-expiry-sweeper.ts). Optional so
      * a worker built without the stock-capture tables still starts cleanly. */
     private readonly sweepCaptureLifecycle?: () => Promise<void>,
+    /** Builds the own-photo match's reference set (item-photo-enrolment.ts).
+     * Absent when recognition-core is not configured. */
+    private readonly enrolItemPhotos?: () => Promise<void>,
   ) {}
 
   public async start(): Promise<void> {
@@ -73,6 +76,9 @@ export class WorkerRuntime implements OnApplicationShutdown {
         });
         void this.sweepCaptureLifecycle?.().catch(() => {
           this.logger.error({ event: "capture.lifecycle.sweep_failed" });
+        });
+        void this.enrolItemPhotos?.().catch(() => {
+          this.logger.error({ event: "recognition.enrolment_sweep_failed" });
         });
       });
     }, this.heartbeatMilliseconds);

@@ -6,7 +6,7 @@ import { Alert, Avatar, Box, Button, Divider, Paper, Stack, Typography } from "@
 import { useState, type ChangeEvent, type ReactElement } from "react";
 import { Link as RouterLink } from "react-router-dom";
 
-import { PRIVACY_PATH } from "../app/paths";
+import { LEGAL_PATH, PRIVACY_PATH } from "../app/paths";
 
 import { ApiError } from "../api/ApiClient";
 import { useApi } from "../api/ApiContext";
@@ -14,6 +14,8 @@ import { useAuth } from "../auth/AuthContext";
 import { CHANGE_PASSWORD_PATH } from "../auth/RouteGuards";
 import { PageHeader } from "../components/DataStates";
 import { ImagePreview } from "../components/ImagePreview";
+import { useScrollToHash } from "../legal/useScrollToHash";
+import { YourRights } from "../legal/YourRights";
 import { readImageFile } from "../components/photo-files";
 
 function initials(displayName: string): string {
@@ -26,6 +28,7 @@ function initials(displayName: string): string {
 }
 
 export function ProfilePage(): ReactElement {
+  useScrollToHash();
   const api = useApi();
   const { user, refresh } = useAuth();
   const [busy, setBusy] = useState(false);
@@ -202,14 +205,21 @@ export function ProfilePage(): ReactElement {
           </Button>
         </Stack>
         <Divider sx={{ my: 3 }} />
-        <Stack spacing={1} alignItems="flex-start">
+        <Stack
+          spacing={1}
+          alignItems="flex-start"
+          id="your-information"
+          sx={{ scrollMarginTop: 92 }}
+        >
           <Typography variant="h4" component="h3">
             Your information
           </Typography>
           <Typography variant="body2" color="text.secondary">
             You can take a copy of everything StockControl holds about you, at any time and without
             asking anyone. The <RouterLink to={PRIVACY_PATH}>privacy notice</RouterLink> explains
-            what is kept, why, and for how long.
+            what is kept, why, and for how long, and{" "}
+            <RouterLink to={LEGAL_PATH}>privacy and legal</RouterLink> has everything else in one
+            place.
           </Typography>
           <Button
             variant="outlined"
@@ -221,6 +231,8 @@ export function ProfilePage(): ReactElement {
             Download my information
           </Button>
         </Stack>
+        <Divider sx={{ my: 3 }} />
+        <YourRights username={user.username} />
       </Paper>
     </Box>
   );

@@ -24,6 +24,10 @@ export default defineConfig({
         import.meta.dirname,
         "../../packages/platform/core/src/index.ts",
       ),
+      "@stockcontrol/platform-ai": path.resolve(
+        import.meta.dirname,
+        "../../packages/platform/ai/src/index.ts",
+      ),
       "@stockcontrol/platform-database": path.resolve(
         import.meta.dirname,
         "../../packages/platform/database/src/index.ts",
@@ -76,10 +80,10 @@ export default defineConfig({
        * config. Raise a floor whenever a change lifts the measured value.
        */
       thresholds: {
-        branches: 39,
-        functions: 42,
-        lines: 45,
-        statements: 44,
+        branches: 41,
+        functions: 43,
+        lines: 49,
+        statements: 48,
       },
     },
   },

@@ -5,7 +5,9 @@ import { useAuth } from "../auth/AuthContext";
 import { CHANGE_PASSWORD_PATH, RequireAuthentication, SignedOutOnly } from "../auth/RouteGuards";
 import { AccessDeniedPage, ErrorPage, LoadingPage, NotFoundPage } from "../components/RouteStates";
 import { AppShell } from "../layout/AppShell";
+import { LegalFrame } from "../legal/LegalFrame";
 import { canAccessNavigationItem, navigationItems } from "../navigation";
+import { AssistantPage } from "../features/assistant/AssistantPage";
 import { DashboardPage } from "../pages/DashboardPage";
 import { InventoryPage } from "../pages/InventoryPage";
 import { ItemDetailPage } from "../pages/ItemDetailPage";
@@ -14,14 +16,27 @@ import { JobsPage } from "../pages/JobsPage";
 import { RequestsPage } from "../pages/RequestsPage";
 import { ChangePasswordPage } from "../pages/ChangePasswordPage";
 import { ProfilePage } from "../pages/ProfilePage";
+import { AccessibilityPage } from "../pages/AccessibilityPage";
+import { CookiePolicyPage } from "../pages/CookiePolicyPage";
+import { LegalHubPage } from "../pages/LegalHubPage";
 import { PrivacyNoticePage } from "../pages/PrivacyNoticePage";
+import { SubprocessorsPage } from "../pages/SubprocessorsPage";
+import { TermsPage } from "../pages/TermsPage";
 import { SignInPage } from "../pages/SignInPage";
 import { TransactionsPage } from "../pages/TransactionsPage";
+import { ActivityPage, ChatGptActivityOnly, RedirectKeepingQuery } from "../pages/ActivityPage";
 import { McpActivityPage } from "../pages/McpActivityPage";
 import { UserDetailPage } from "../pages/UserDetailPage";
 import { UsersPage } from "../pages/UsersPage";
 import { RouteErrorBoundary } from "./ErrorBoundaries";
-import { PRIVACY_PATH } from "./paths";
+import {
+  ACCESSIBILITY_PATH,
+  COOKIES_PATH,
+  LEGAL_PATH,
+  PRIVACY_PATH,
+  SUBPROCESSORS_PATH,
+  TERMS_PATH,
+} from "./paths";
 import { RouteTransitionManager } from "./RouteTransitionManager";
 
 /*
@@ -32,9 +47,14 @@ const LocationsPage = lazy(async () => ({
   default: (await import("../pages/LocationsPage")).LocationsPage,
 }));
 
+/* Admin-only and rarely opened, so it stays out of everyone else's first load. */
+const BillingPage = lazy(async () => ({
+  default: (await import("../pages/BillingPage")).BillingPage,
+}));
+
 /* No other screen needs the camera/barcode/upload machinery this pulls in. */
-const StockCapturePage = lazy(async () => ({
-  default: (await import("../features/stock-capture/StockCapturePage")).StockCapturePage,
+const GoodsInPage = lazy(async () => ({
+  default: (await import("../features/stock-capture/GoodsInPage")).GoodsInPage,
 }));
 
 interface GuardedProps {
@@ -79,9 +99,17 @@ export function AppRoutes(): ReactElement {
           Outside the authentication guard on purpose. Somebody who has just
           been given an account, or who is deciding whether to accept one,
           has to be able to read what will be recorded about them before they
-          are inside.
+          are inside. A signed-in person reads them inside the app, so the
+          frame decides which chrome to wear; the guard is not involved.
         */}
-        <Route path={PRIVACY_PATH} element={<PrivacyNoticePage />} />
+        <Route element={<LegalFrame />}>
+          <Route path={LEGAL_PATH} element={<LegalHubPage />} />
+          <Route path={PRIVACY_PATH} element={<PrivacyNoticePage />} />
+          <Route path={COOKIES_PATH} element={<CookiePolicyPage />} />
+          <Route path={TERMS_PATH} element={<TermsPage />} />
+          <Route path={SUBPROCESSORS_PATH} element={<SubprocessorsPage />} />
+          <Route path={ACCESSIBILITY_PATH} element={<AccessibilityPage />} />
+        </Route>
 
         <Route element={<RequireAuthentication />}>
           <Route element={<AppShell />}>
@@ -106,11 +134,20 @@ export function AppRoutes(): ReactElement {
               element={
                 <Guarded path="/stock-capture">
                   <Suspense fallback={<LoadingPage />}>
-                    <StockCapturePage />
+                    <GoodsInPage />
                   </Suspense>
                 </Guarded>
               }
             />
+            <Route
+              path="/assistant"
+              element={
+                <Guarded path="/assistant">
+                  <AssistantPage />
+                </Guarded>
+              }
+            />
+            <Route path="/ai" element={<Navigate to="/assistant" replace />} />
             <Route path="/jobs" element={<JobsPage />} />
             <Route path="/jobs/:jobId" element={<JobDetailPage />} />
             <Route
@@ -121,15 +158,19 @@ export function AppRoutes(): ReactElement {
                 </Guarded>
               }
             />
-            <Route path="/transactions" element={<TransactionsPage />} />
-            <Route
-              path="/mcp-activity"
-              element={
-                <Guarded path="/mcp-activity">
-                  <McpActivityPage />
-                </Guarded>
-              }
-            />
+            <Route path="/activity" element={<ActivityPage />}>
+              <Route index element={<TransactionsPage />} />
+              <Route
+                path="chatgpt"
+                element={
+                  <ChatGptActivityOnly>
+                    <McpActivityPage />
+                  </ChatGptActivityOnly>
+                }
+              />
+            </Route>
+            <Route path="/transactions" element={<RedirectKeepingQuery to="/activity" />} />
+            <Route path="/mcp-activity" element={<RedirectKeepingQuery to="/activity/chatgpt" />} />
             <Route path="/profile" element={<ProfilePage />} />
             <Route path={CHANGE_PASSWORD_PATH} element={<ChangePasswordPage />} />
             <Route
@@ -153,6 +194,16 @@ export function AppRoutes(): ReactElement {
               element={
                 <Guarded path="/team">
                   <UserDetailPage />
+                </Guarded>
+              }
+            />
+            <Route
+              path="/billing"
+              element={
+                <Guarded path="/billing">
+                  <Suspense fallback={<LoadingPage />}>
+                    <BillingPage />
+                  </Suspense>
                 </Guarded>
               }
             />

@@ -34,7 +34,6 @@ describe("assisted stock capture configuration", () => {
       enabled: false,
       uploadGrantSeconds: 600,
       sessionLifetimeSeconds: 30 * 24 * 60 * 60,
-      recognitionMaxAttempts: 3,
     });
   });
 
@@ -44,13 +43,11 @@ describe("assisted stock capture configuration", () => {
         STOCK_CAPTURE_ENABLED: "true",
         STOCK_CAPTURE_UPLOAD_GRANT_SECONDS: "120",
         STOCK_CAPTURE_SESSION_LIFETIME_SECONDS: "3600",
-        STOCK_CAPTURE_MAX_ATTEMPTS: "5",
       }),
     ).toEqual({
       enabled: true,
       uploadGrantSeconds: 120,
       sessionLifetimeSeconds: 3_600,
-      recognitionMaxAttempts: 5,
     });
   });
 
@@ -58,9 +55,6 @@ describe("assisted stock capture configuration", () => {
     expect(() =>
       loadStockCaptureConfiguration({ STOCK_CAPTURE_UPLOAD_GRANT_SECONDS: "soon" }),
     ).toThrow(/positive integer/u);
-    expect(() => loadStockCaptureConfiguration({ STOCK_CAPTURE_MAX_ATTEMPTS: "0" })).toThrow(
-      /positive integer/u,
-    );
   });
 
   /*

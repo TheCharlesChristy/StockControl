@@ -78,8 +78,12 @@ export function RequestsPage(): ReactElement {
         />
       )}
 
-      {data !== undefined && data.rows.length > 0 && (
-        <Paper variant="outlined" data-help-target="requests-list">
+      {data !== undefined && (
+        <Paper
+          variant={data.rows.length > 0 ? "outlined" : "elevation"}
+          elevation={0}
+          data-help-target="requests-list"
+        >
           <Stack>
             <StockRequestList requests={data.rows} canReview onChanged={requests.reload} />
           </Stack>

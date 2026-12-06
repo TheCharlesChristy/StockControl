@@ -1,7 +1,6 @@
 import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded";
 import {
   Alert,
-  Autocomplete,
   Box,
   Button,
   Chip,
@@ -24,9 +23,9 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import type { ItemSummaryView, JobDetailView, ReservationView } from "@stockcontrol/contracts";
+import type { JobDetailView, ReservationView } from "@stockcontrol/contracts";
 import { useCallback, useEffect, useState, type FormEvent, type ReactElement } from "react";
-import { Link as RouterLink, useParams } from "react-router-dom";
+import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
 
 import { ApiError } from "../api/ApiClient";
 import { useApi, useResource } from "../api/ApiContext";
@@ -38,137 +37,17 @@ import {
   LoadingRows,
   PageHeader,
   StatTile,
+  StatTileGrid,
   transactionKindLabels,
 } from "../components/DataStates";
+import { ReserveDialog } from "../components/ReserveDialog";
 import { ItemAvatar } from "../components/ItemAvatar";
+import { decimalInputSlotProps } from "../components/decimal-input";
 
 function asApiError(caught: unknown): ApiError {
   return caught instanceof ApiError
     ? caught
     : new ApiError(0, "network.unreachable", "Could not reach StockControl.");
-}
-
-/** Each dialog is mounted only while open, so no field ever needs resetting. */
-function ReserveDialog({
-  job,
-  onClose,
-  onDone,
-}: {
-  readonly job: JobDetailView;
-  readonly onClose: () => void;
-  readonly onDone: () => void;
-}): ReactElement {
-  const api = useApi();
-  const [search, setSearch] = useState("");
-  const [options, setOptions] = useState<readonly ItemSummaryView[]>([]);
-  const [selected, setSelected] = useState<ItemSummaryView | null>(null);
-  const [quantity, setQuantity] = useState("");
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<ApiError | undefined>(undefined);
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    void api
-      .listItems({ search, limit: 20 }, controller.signal)
-      .then((result) => setOptions(result.rows))
-      .catch(() => setOptions([]));
-
-    return (): void => {
-      controller.abort();
-    };
-  }, [api, search]);
-
-  const handleSubmit = (event: FormEvent<HTMLFormElement>): void => {
-    event.preventDefault();
-
-    if (selected === null) {
-      return;
-    }
-
-    setSubmitting(true);
-    setError(undefined);
-
-    void api
-      .reserve(job.id, { itemId: selected.id, quantity })
-      .then(() => {
-        onDone();
-        onClose();
-      })
-      .catch((caught: unknown) => setError(asApiError(caught)))
-      .finally(() => setSubmitting(false));
-  };
-
-  return (
-    <Dialog open onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>Reserve stock for job {job.number}</DialogTitle>
-      <form onSubmit={handleSubmit} noValidate>
-        <DialogContent dividers>
-          <Stack spacing={2.5}>
-            {error !== undefined && !error.hasFieldErrors && (
-              <Alert severity={error.isPermissionDenied ? "warning" : "error"} role="alert">
-                {error.message}
-              </Alert>
-            )}
-            <Autocomplete
-              options={[...options]}
-              value={selected}
-              onChange={(_, next) => setSelected(next)}
-              onInputChange={(_, next) => setSearch(next)}
-              getOptionLabel={(option) => `${option.reference} — ${option.name}`}
-              isOptionEqualToValue={(option, value) => option.id === value.id}
-              renderOption={(props, option) => (
-                <li {...props} key={option.id}>
-                  <Stack direction="row" spacing={1} alignItems="center">
-                    <ItemAvatar name={option.name} photoUrl={option.coverPhotoUrl} size={32} />
-                    <Box>
-                      <Typography component="span" sx={{ fontWeight: 700 }}>
-                        {option.reference}
-                      </Typography>{" "}
-                      {option.name}
-                      <Typography variant="body2" color="text.secondary">
-                        {formatQuantity(option.available)} {option.unit} available
-                      </Typography>
-                    </Box>
-                  </Stack>
-                </li>
-              )}
-              renderInput={(params) => (
-                <TextField {...params} required autoFocus label="Item" disabled={submitting} />
-              )}
-            />
-            <TextField
-              required
-              label="Quantity"
-              value={quantity}
-              onChange={(event) => setQuantity(event.target.value)}
-              disabled={submitting}
-              inputMode="decimal"
-              error={error?.fieldError("quantity") !== undefined}
-              helperText={
-                error?.fieldError("quantity") ??
-                (selected === null
-                  ? "This commits stock to the job without moving it yet."
-                  : `${formatQuantity(selected.available)} ${selected.unit} available`)
-              }
-            />
-          </Stack>
-        </DialogContent>
-        <DialogActions sx={{ px: 3, py: 2 }}>
-          <Button onClick={onClose} disabled={submitting}>
-            Cancel
-          </Button>
-          <Button
-            type="submit"
-            variant="contained"
-            disabled={submitting || selected === null || quantity.trim().length === 0}
-          >
-            {submitting ? "Reserving…" : "Reserve for job"}
-          </Button>
-        </DialogActions>
-      </form>
-    </Dialog>
-  );
 }
 
 function CollectDialog({
@@ -268,7 +147,7 @@ function CollectDialog({
               value={quantity}
               onChange={(event) => setQuantity(event.target.value)}
               disabled={submitting}
-              inputMode="decimal"
+              slotProps={decimalInputSlotProps}
               error={error?.fieldError("quantity") !== undefined}
               helperText={
                 error?.fieldError("quantity") ??
@@ -486,6 +365,8 @@ function AssigneesPanel({
 export function JobDetailPage(): ReactElement {
   const api = useApi();
   const { jobId = "" } = useParams<{ jobId: string }>();
+  const [params, setParams] = useSearchParams();
+  const reservationId = params.get("reservation");
   const canReserve = useCapability("reserve");
   const canCollect = useCapability("collect");
   const canRelease = useCapability("releaseReservation");
@@ -501,6 +382,17 @@ export function JobDetailPage(): ReactElement {
   const load = useCallback((signal: AbortSignal) => api.getJob(jobId, signal), [api, jobId]);
   const job = useResource(load);
   const data = job.data;
+  const focusedReservation = data?.reservations.find(
+    (reservation) => reservation.id === reservationId,
+  );
+  const focusId = focusedReservation?.id;
+
+  useEffect(() => {
+    if (focusId === undefined) return;
+    const row = document.getElementById(`reservation-${focusId}`);
+    row?.scrollIntoView({ block: "center" });
+    row?.focus({ preventScroll: true });
+  }, [focusId]);
 
   const handleClose = (): void => {
     setClosing(true);
@@ -579,11 +471,7 @@ export function JobDetailPage(): ReactElement {
               </Alert>
             )}
 
-            <Stack
-              direction={{ xs: "column", sm: "row" }}
-              spacing={2}
-              data-help-target="job-summary"
-            >
+            <StatTileGrid helpTarget="job-summary">
               <StatTile
                 label="Status"
                 value={data.status}
@@ -592,7 +480,7 @@ export function JobDetailPage(): ReactElement {
               />
               <StatTile label="Open commitments" value={String(openReservations.length)} />
               <StatTile label="Items at site" value={String(data.jobSiteStock.length)} />
-            </Stack>
+            </StatTileGrid>
 
             <AssigneesPanel job={data} canManage={canManageJobs} onChanged={job.reload} />
 
@@ -623,7 +511,12 @@ export function JobDetailPage(): ReactElement {
                     </TableHead>
                     <TableBody>
                       {data.reservations.map((reservation) => (
-                        <TableRow key={reservation.id}>
+                        <TableRow
+                          key={reservation.id}
+                          id={`reservation-${reservation.id}`}
+                          tabIndex={reservation.id === focusId ? -1 : undefined}
+                          selected={reservation.id === focusId}
+                        >
                           <TableCell>
                             <Stack direction="row" spacing={1} alignItems="center">
                               <ItemAvatar
@@ -795,7 +688,22 @@ export function JobDetailPage(): ReactElement {
           </Stack>
 
           {reserving && (
-            <ReserveDialog job={data} onClose={() => setReserving(false)} onDone={job.reload} />
+            <ReserveDialog
+              job={data}
+              onClose={() => setReserving(false)}
+              onDone={(_, id) => {
+                if (id !== null)
+                  setParams(
+                    (current) => {
+                      const next = new URLSearchParams(current);
+                      next.set("reservation", id);
+                      return next;
+                    },
+                    { replace: true },
+                  );
+                job.reload();
+              }}
+            />
           )}
           {collecting !== null && (
             <CollectDialog

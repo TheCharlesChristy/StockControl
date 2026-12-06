@@ -5,14 +5,17 @@ import {
   FIT_PADDING,
   MAX_SCALE_FACTOR,
   MIN_SCALE_FACTOR,
+  blendViewports,
   clampScale,
   clampViewport,
   clientToOffset,
   distanceBetween,
   fitScaleFor,
   fitViewport,
+  frameRegion,
   mapToScreen,
   midpointOf,
+  noInsets,
   panBy,
   pinchViewport,
   screenToMap,
@@ -186,5 +189,50 @@ describe("presentation", () => {
     const viewport = fitViewport(wide);
     expect(zoomPercent(viewport, fitScaleFor(wide))).toBe(100);
     expect(zoomPercent({ ...viewport, scale: viewport.scale * 2 }, fitScaleFor(wide))).toBe(200);
+  });
+});
+
+describe("frameRegion", () => {
+  const size = { width: 800, height: 600 };
+
+  it("centres the region in what the panels leave free", () => {
+    const framed = frameRegion(
+      size,
+      { minX: 40, minY: 40, maxX: 60, maxY: 60 },
+      { top: 100, right: 0, bottom: 0, left: 300 },
+      0,
+    );
+
+    /* The free area is 500 x 500 starting at (300, 100); its centre is (550, 350). */
+    expect(mapToScreen(framed, { x: 50, y: 50 }).x).toBeCloseTo(550, 6);
+    expect(mapToScreen(framed, { x: 50, y: 50 }).y).toBeCloseTo(350, 6);
+    expect(framed.scale).toBeCloseTo(25, 6);
+  });
+
+  it("never zooms past the cap, so one shelf does not fill the screen", () => {
+    const framed = frameRegion(size, { minX: 50, minY: 50, maxX: 51, maxY: 51 }, noInsets, 0, 6);
+
+    expect(framed.scale).toBe(6);
+  });
+
+  it("copes with a region of a single point", () => {
+    const framed = frameRegion(size, { minX: 10, minY: 10, maxX: 10, maxY: 10 }, noInsets, 0, 8);
+
+    expect(Number.isFinite(framed.scale)).toBe(true);
+    expect(framed.scale).toBe(8);
+  });
+});
+
+describe("blendViewports", () => {
+  const from = { scale: 2, offsetX: 0, offsetY: 0 };
+  const to = { scale: 4, offsetX: 100, offsetY: -50 };
+
+  it("starts where it was and ends where it was sent", () => {
+    expect(blendViewports(from, to, 0)).toEqual(from);
+    expect(blendViewports(from, to, 1)).toEqual(to);
+  });
+
+  it("eases out, covering most of the distance early", () => {
+    expect(blendViewports(from, to, 0.5).scale).toBeGreaterThan(3);
   });
 });

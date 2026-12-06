@@ -5,8 +5,9 @@ import ManageAccountsRounded from "@mui/icons-material/ManageAccountsRounded";
 import PlaylistAddCheckRounded from "@mui/icons-material/PlaylistAddCheckRounded";
 import ReceiptLongRounded from "@mui/icons-material/ReceiptLongRounded";
 import WorkOutlineRounded from "@mui/icons-material/WorkOutlineRounded";
+import PaymentsRounded from "@mui/icons-material/PaymentsRounded";
 import MapRounded from "@mui/icons-material/MapRounded";
-import ManageSearchRounded from "@mui/icons-material/ManageSearchRounded";
+import AutoAwesomeRounded from "@mui/icons-material/AutoAwesomeRounded";
 import type { SvgIconProps } from "@mui/material/SvgIcon";
 import type { ComponentType } from "react";
 
@@ -60,11 +61,19 @@ export const navigationItems: readonly NavigationItem[] = [
   },
   {
     path: "/stock-capture",
-    label: "Review queue",
-    description: "Check what StockControl made of the items you photographed.",
+    label: "Goods in",
+    description: "Photograph or scan what has arrived and add it to stock in one go.",
     roles: ["Office", "Admin"],
     icon: PlaylistAddCheckCircleRounded,
     requiresFeature: "stockCapture",
+  },
+  {
+    path: "/assistant",
+    label: "Assistant",
+    description:
+      "Chat with StockControl: ask about your stock, send a photo, or ask it to make a change.",
+    roles: ["Office", "Admin"],
+    icon: AutoAwesomeRounded,
   },
   {
     path: "/jobs",
@@ -81,19 +90,11 @@ export const navigationItems: readonly NavigationItem[] = [
     icon: PlaylistAddCheckRounded,
   },
   {
-    path: "/transactions",
-    label: "Transactions",
+    path: "/activity",
+    label: "Activity",
     description: "See the full history of stock changes.",
     roles: [],
     icon: ReceiptLongRounded,
-  },
-  {
-    path: "/mcp-activity",
-    label: "ChatGPT activity",
-    description: "Inspect the StockControl activity performed through ChatGPT.",
-    roles: [],
-    icon: ManageSearchRounded,
-    requiresFeature: "mcpActivity",
   },
   {
     path: "/locations",
@@ -108,6 +109,13 @@ export const navigationItems: readonly NavigationItem[] = [
     description: "Create users, set their role and review what they have done.",
     roles: ["Admin"],
     icon: ManageAccountsRounded,
+  },
+  {
+    path: "/billing",
+    label: "Costs",
+    description: "See what hosting and AI cost, where it is heading, and how to spend less.",
+    roles: ["Admin"],
+    icon: PaymentsRounded,
   },
 ] as const;
 
@@ -128,4 +136,15 @@ export function navigationForUser(
   features: SessionFeatures = noFeatures,
 ): readonly NavigationItem[] {
   return navigationItems.filter((item) => canAccessNavigationItem(user, item, features));
+}
+
+/**
+ * ChatGPT activity is an Office and Admin view, and only exists where ChatGPT
+ * access is switched on. It is a tab of Activity rather than a menu entry.
+ */
+export function canSeeChatGptActivity(
+  user: RoleHolder,
+  features: SessionFeatures = noFeatures,
+): boolean {
+  return features.mcpActivity === true && (user.role === "Office" || user.role === "Admin");
 }

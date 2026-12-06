@@ -10,6 +10,8 @@ import type {
   RecognitionSessionSummaryView,
   RecognitionSessionView,
   StockCaptureBatchView,
+  CaptureIntakeSummary,
+  StockCaptureQueueSummary,
 } from "@stockcontrol/contracts";
 import { resourceUnavailable, validationFailed } from "@stockcontrol/contracts";
 import {
@@ -46,6 +48,7 @@ import {
   sessionNotReady,
   uploadInvalid,
 } from "./capture-failures";
+import { countQueue, loadQueueExtras } from "./queue-rows";
 import { presentRecognitionSession } from "./recognition-presenter";
 
 const SCHEMA: typeof STOCKCONTROL_SCHEMA = "stockcontrol";
@@ -74,7 +77,18 @@ export interface StartBatchCommand {
   readonly actorUserId: string;
   readonly clientBatchId: string;
   readonly defaultLocationId: string | null;
+  readonly label?: string | null;
 }
+
+export interface UpdateBatchCommand {
+  readonly actorUserId: string;
+  readonly batchId: string;
+  readonly label?: string | null;
+  readonly defaultLocationId?: string | null;
+}
+
+/** How long a finished intake stays in the list; the stored record is kept as long as retention says. */
+const INTAKE_HISTORY_DAYS = 30;
 
 export interface StartSessionCommand {
   readonly actorUserId: string;
@@ -111,6 +125,7 @@ export interface CommitEntryCommand {
   readonly clientEntryId: string;
   readonly sessionId: string;
   readonly selection: CommitCaptureEntryRequest["selection"];
+  readonly openingCount?: true;
   readonly quantity: string;
   readonly locationId: string;
   readonly acknowledgedDuplicatePartNumber: boolean;
@@ -142,6 +157,8 @@ export class StockCaptureService {
       canonicalRequest("start-batch", {
         actorUserId: command.actorUserId,
         defaultLocationId: command.defaultLocationId,
+        // Only when named, so a batch started before names existed replays unchanged.
+        ...(command.label === undefined || command.label === null ? {} : { label: command.label }),
       }),
     );
 
@@ -152,6 +169,7 @@ export class StockCaptureService {
         id: command.clientBatchId,
         actor_user_id: command.actorUserId,
         default_location_id: command.defaultLocationId,
+        label: command.label ?? null,
         request_hash: requestHash,
       })
       .onConflict((conflict) => conflict.column("id").doNothing())
@@ -183,6 +201,84 @@ export class StockCaptureService {
     return batch === undefined ? null : this.presentBatch(batch.id, actorUserId);
   }
 
+  /**
+   * The person's open intakes and the ones they finished recently. A finished
+   * intake that added nothing is left out: it is the empty page somebody
+   * opened and closed, and listing it would only be noise.
+   */
+  public async listIntakes(actorUserId: string): Promise<readonly CaptureIntakeSummary[]> {
+    const since = new Date(this.now().getTime() - INTAKE_HISTORY_DAYS * 86_400_000);
+    const batches = await this.database
+      .withSchema(SCHEMA)
+      .selectFrom("stock_capture_batches")
+      .select(["id", "status", "label", "default_location_id", "created_at", "closed_at"])
+      .where("actor_user_id", "=", actorUserId)
+      .where((eb) =>
+        eb.or([
+          eb("status", "=", "Open"),
+          eb.and([eb("status", "=", "Completed"), eb("closed_at", ">=", since)]),
+        ]),
+      )
+      .orderBy("created_at", "desc")
+      .limit(100)
+      .execute();
+
+    const counts = new Map<string, number>();
+    if (batches.length > 0) {
+      const rows = await this.database
+        .withSchema(SCHEMA)
+        .selectFrom("stock_capture_entries")
+        .select(["batch_id", (eb) => eb.fn.countAll<string>().as("added")])
+        .where(
+          "batch_id",
+          "in",
+          batches.map(({ id }) => id),
+        )
+        .where("status", "=", "Committed")
+        .groupBy("batch_id")
+        .execute();
+      for (const row of rows) counts.set(row.batch_id, Number(row.added));
+    }
+
+    return batches
+      .map((batch) => ({
+        id: batch.id,
+        status: batch.status,
+        label: batch.label,
+        defaultLocationId: batch.default_location_id,
+        createdAt: batch.created_at.toISOString(),
+        closedAt: batch.closed_at?.toISOString() ?? null,
+        addedCount: counts.get(batch.id) ?? 0,
+      }))
+      .filter((intake) => intake.status === "Open" || intake.addedCount > 0);
+  }
+
+  /** Renames an intake or changes where it receives into. Only one still open can change. */
+  public async updateBatch(command: UpdateBatchCommand): Promise<StockCaptureBatchView> {
+    const batch = await this.loadOwnedBatch(command.batchId, command.actorUserId);
+    if (batch.status !== "Open") throw batchNotOpen();
+
+    await this.database
+      .withSchema(SCHEMA)
+      .updateTable("stock_capture_batches")
+      .set({
+        updated_at: this.now(),
+        ...(command.label === undefined ? {} : { label: command.label }),
+        ...(command.defaultLocationId === undefined
+          ? {}
+          : { default_location_id: command.defaultLocationId }),
+      })
+      .where("id", "=", command.batchId)
+      .where("actor_user_id", "=", command.actorUserId)
+      .execute();
+
+    return this.presentBatch(command.batchId, command.actorUserId);
+  }
+
+  public getQueueSummary(actorUserId: string): Promise<StockCaptureQueueSummary> {
+    return countQueue(this.database, actorUserId);
+  }
+
   public async completeBatch(batchId: string, actorUserId: string): Promise<StockCaptureBatchView> {
     const batch = await this.loadOwnedBatch(batchId, actorUserId);
 
@@ -209,7 +305,7 @@ export class StockCaptureService {
     return this.presentBatch(batchId, actorUserId);
   }
 
-  /** Creates a recognition session whose photographs always run through the full pipeline. */
+  /** A manual draft starts ready to review. Photographs always run through recognition. */
   public async startSession(command: StartSessionCommand): Promise<StartSessionResult> {
     const observations = readLocalCodes(command.localCodes);
     const requestHash = hashOf(
@@ -247,10 +343,12 @@ export class StockCaptureService {
           batch_id: command.batchId,
           actor_user_id: command.actorUserId,
           request_hash: requestHash,
-          status: "AwaitingUpload",
+          status: command.photoCount === 0 ? "ReviewReady" : "AwaitingUpload",
           photo_count: command.photoCount,
           local_codes: JSON.stringify(observations),
-          model_manifest: JSON.stringify({ pipeline: "full" }),
+          model_manifest: JSON.stringify({
+            pipeline: command.photoCount === 0 ? "manual" : "full",
+          }),
           expires_at: expiresAt,
         })
         .onConflict((conflict) => conflict.column("id").doNothing())
@@ -449,7 +547,13 @@ export class StockCaptureService {
         payloadVersion: 1,
         payload: { sessionId },
         deduplicationKey: `recognize:${sessionId}`,
-        maxAttempts: this.configuration.recognitionMaxAttempts,
+        /*
+         * One attempt, and not configurable. The job makes a paid call to the AI
+         * provider, and the person agreed to one press, not to however many
+         * retries a setting allowed. A job that is lost and cannot finish ends
+         * as a visible failure, and pressing again is their choice.
+         */
+        maxAttempts: 1,
       });
 
       return moved;
@@ -552,6 +656,22 @@ export class StockCaptureService {
         throw captureNotFound("That item");
       }
 
+      /*
+       * The batch is locked before the entry row is written, not after. The
+       * insert below takes a shared lock on the batch through its foreign key,
+       * and asking for the exclusive lock later is an upgrade of that one: two
+       * commits in the same batch each hold the shared lock and wait for the
+       * other's to clear, and Postgres resolves that by killing one of them
+       * with a 500. Adding a whole delivery at once is exactly that shape.
+       */
+      const batch = await tx
+        .withSchema(SCHEMA)
+        .selectFrom("stock_capture_batches")
+        .select(["status"])
+        .where("id", "=", sessionLink.batch_id)
+        .forUpdate()
+        .executeTakeFirstOrThrow();
+
       const requestHash = hashOf(
         canonicalRequest("commit-entry", {
           actorUserId: command.actorUserId,
@@ -559,6 +679,7 @@ export class StockCaptureService {
           selection: canonicalSelection(command.selection),
           quantity: formatQuantity(quantity),
           locationId: command.locationId,
+          ...(command.openingCount === true ? { openingCount: true } : {}),
         }),
       );
 
@@ -600,14 +721,6 @@ export class StockCaptureService {
         };
       }
 
-      const batch = await tx
-        .withSchema(SCHEMA)
-        .selectFrom("stock_capture_batches")
-        .select(["status"])
-        .where("id", "=", sessionLink.batch_id)
-        .forUpdate()
-        .executeTakeFirstOrThrow();
-
       if (batch.status !== "Open") throw batchNotOpen();
 
       const session = await tx
@@ -633,6 +746,7 @@ export class StockCaptureService {
           itemId,
           locationId: command.locationId,
           quantity,
+          ...(command.openingCount === true ? { openingCount: true } : {}),
         },
         this.now(),
       );
@@ -661,18 +775,7 @@ export class StockCaptureService {
 
       await this.recordFeedback(tx, command, itemId);
 
-      await enqueueJob(tx, {
-        id: randomUUID(),
-        sessionId: command.sessionId,
-        jobType: "BuildExemplars",
-        payloadVersion: 1,
-        payload: { sessionId: command.sessionId, itemId },
-        deduplicationKey: `build-exemplars:${command.sessionId}`,
-        maxAttempts: 3,
-      });
-
-      // The photographs have done their job — the item is committed and
-      // BuildExemplars has its own copy of whatever it needs from them.
+      // The photographs have done their job: the item is committed.
       await this.scheduleObjectDeletion(tx, command.sessionId);
 
       return {
@@ -908,20 +1011,48 @@ export class StockCaptureService {
       this.database
         .withSchema(SCHEMA)
         .selectFrom("stock_capture_entries")
-        .select("id")
-        .where("batch_id", "=", batchId)
-        .where("status", "=", "Committed")
+        .innerJoin("items", "items.id", "stock_capture_entries.item_id")
+        .innerJoin("transactions", "transactions.id", "stock_capture_entries.transaction_id")
+        .select([
+          "items.id as itemId",
+          "items.reference as reference",
+          "items.name as name",
+          "items.unit as unit",
+          "transactions.quantity as quantity",
+          "stock_capture_entries.created_item as createdItem",
+          "stock_capture_entries.committed_at as committedAt",
+        ])
+        .where("stock_capture_entries.batch_id", "=", batchId)
+        .where("stock_capture_entries.status", "=", "Committed")
+        .orderBy("stock_capture_entries.committed_at", "desc")
+        .limit(200)
         .execute(),
     ]);
+
+    const extras = await loadQueueExtras(this.database, sessions);
 
     return {
       id: batch.id,
       status: batch.status,
+      label: batch.label,
       defaultLocationId: batch.default_location_id,
       createdAt: batch.created_at.toISOString(),
       closedAt: batch.closed_at?.toISOString() ?? null,
-      sessions: sessions.map((session) => this.presentSession(session)),
+      sessions: sessions.map((session) => ({
+        ...this.presentSession(session),
+        ...(session.review_suggestion === null ? {} : { hasReviewSuggestion: true }),
+        ...(extras.get(session.id) ?? { thumbnailUrl: null, bestGuess: null, problem: null }),
+      })),
       committedEntryCount: entries.length,
+      entries: entries.map((entry) => ({
+        itemId: entry.itemId,
+        reference: entry.reference,
+        name: entry.name,
+        unit: entry.unit,
+        quantity: entry.quantity,
+        createdItem: entry.createdItem ?? false,
+        committedAt: (entry.committedAt ?? new Date(0)).toISOString(),
+      })),
     };
   }
 }
@@ -935,6 +1066,7 @@ interface SessionRow {
   readonly photo_count: number;
   readonly committed_item_id: string | null;
   readonly failure_code: string | null;
+  readonly model_manifest: unknown;
   readonly created_at: Date;
   readonly expires_at: Date;
 }

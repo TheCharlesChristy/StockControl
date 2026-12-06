@@ -95,6 +95,8 @@ describe.sequential("the personal data export", () => {
         return source.scope.columns;
       case "viaSession":
         return [source.scope.column];
+      case "viaConversation":
+        return [source.scope.column];
       case "mcpToolCallsActor":
         /* The column its coalesce resolution reads first. */
         return ["actor_user_id"];
@@ -368,6 +370,49 @@ describe.sequential("the personal data export", () => {
       .withSchema(SCHEMA)
       .deleteFrom("stock_capture_batches")
       .where("id", "=", batchId)
+      .execute();
+  });
+
+  /*
+   * A chat message has no user column of its own; it belongs to a person only
+   * through its conversation. A source that matched on a column the table does
+   * not have would make the export look complete while leaving chats out.
+   */
+  it("finds assistant chat messages that only point at the person through their conversation", async () => {
+    const conversationId = randomUUID();
+    const messageId = randomUUID();
+
+    await database
+      .withSchema(SCHEMA)
+      .insertInto("assistant_conversations")
+      .values({ id: conversationId, user_id: userId, title: "Export fixture" })
+      .execute();
+    await database
+      .withSchema(SCHEMA)
+      .insertInto("assistant_messages")
+      .values({
+        id: messageId,
+        conversation_id: conversationId,
+        seq: 1,
+        role: "user",
+        body: "What is in the inventory?",
+      })
+      .execute();
+
+    const exported = await exportPersonalData(database, userId);
+    const messages = exported?.sections.find((section) => section.table === "assistant_messages");
+
+    expect(messages?.rows.map((row) => row.id)).toContain(messageId);
+
+    await migrator
+      .withSchema(SCHEMA)
+      .deleteFrom("assistant_messages")
+      .where("id", "=", messageId)
+      .execute();
+    await migrator
+      .withSchema(SCHEMA)
+      .deleteFrom("assistant_conversations")
+      .where("id", "=", conversationId)
       .execute();
   });
 
