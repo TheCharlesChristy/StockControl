@@ -11,6 +11,7 @@ import {
 
 import { normaliseUsername } from "@stockcontrol/contracts";
 
+import { SESSION_EXPIRED_EVENT } from "../api/ApiClient";
 import { createDefaultAuthClient } from "./AuthClient";
 import type {
   AuthClient,
@@ -116,6 +117,35 @@ export function AuthProvider({
         : { status: "authenticated", session: outcome.session, features: outcome.features },
     );
   }, [client]);
+
+  /*
+   * The API answered 401 to something the app thought it was allowed to do:
+   * the session expired, or an Admin disabled the account. Ask the server what
+   * it now thinks; if there is no session the route guards send the person to
+   * sign in and bring them back to the page they were on.
+   */
+  useEffect(() => {
+    if (state.status !== "authenticated") return undefined;
+
+    let checking = false;
+    const onExpired = (): void => {
+      /* A page of failing requests raises this many times at once. */
+      if (checking) return;
+      checking = true;
+      void refresh()
+        .catch(() => {
+          /* Cannot tell (no signal): stay put rather than throw someone out. */
+        })
+        .finally(() => {
+          checking = false;
+        });
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, onExpired);
+
+    return (): void => {
+      window.removeEventListener(SESSION_EXPIRED_EVENT, onExpired);
+    };
+  }, [refresh, state.status]);
 
   const value = useMemo<AuthContextValue>(
     () => ({

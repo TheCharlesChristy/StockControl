@@ -19,6 +19,7 @@ export function InventoryPage(): ReactElement {
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<ItemDetailView | null>(null);
   const table = useRef<InventoryTableHandle>(null);
+  const [exportFailed, setExportFailed] = useState(false);
 
   if (user === null) {
     return <LoadingRows />;
@@ -53,7 +54,13 @@ export function InventoryPage(): ReactElement {
               data-help-target="inventory-export"
               aria-label="Export CSV"
               startIcon={<FileDownloadRounded />}
-              onClick={() => void table.current?.exportCsv()}
+              onClick={() => {
+                setExportFailed(false);
+                /* A button that does nothing is read as a button that worked. */
+                void table.current?.exportCsv().catch(() => {
+                  setExportFailed(true);
+                });
+              }}
               /*
                * Three labelled buttons wrap to a second row on a phone. The
                * export is the least used, so it shrinks to its icon there.
@@ -81,6 +88,12 @@ export function InventoryPage(): ReactElement {
           </Stack>
         }
       />
+
+      {exportFailed && (
+        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setExportFailed(false)}>
+          The export could not be made. Check your signal and try again.
+        </Alert>
+      )}
 
       {created !== null && (
         <Alert severity="success" sx={{ mb: 2 }} onClose={() => setCreated(null)}>

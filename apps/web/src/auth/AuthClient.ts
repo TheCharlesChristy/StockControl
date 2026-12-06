@@ -14,8 +14,19 @@ async function readJson(response: Response): Promise<unknown> {
   return response.json() as Promise<unknown>;
 }
 
+/** The server answered, and the status says why it refused. */
+export class AuthRequestError extends Error {
+  public constructor(
+    action: string,
+    public readonly status: number,
+  ) {
+    super(`${action} failed with status ${String(status)}.`);
+    this.name = "AuthRequestError";
+  }
+}
+
 function requestFailed(response: Response, action: string): Error {
-  return new Error(`${action} failed with status ${response.status}.`);
+  return new AuthRequestError(action, response.status);
 }
 
 function parseSessionPayload(value: unknown): SessionOutcome {

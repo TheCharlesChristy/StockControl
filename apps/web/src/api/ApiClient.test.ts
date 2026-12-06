@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import { ApiClient, ApiError } from "./ApiClient";
+import { ApiClient, ApiError, SESSION_EXPIRED_EVENT } from "./ApiClient";
 
 const clientReturning = (response: Response): ApiClient =>
   new ApiClient(() => Promise.resolve(response));
@@ -145,5 +145,43 @@ describe("ApiClient assistant stream", () => {
 
     expect(seen?.credentials).toBe("include");
     expect((seen?.headers as Record<string, string>).Accept).toBe("text/event-stream");
+  });
+});
+
+describe("ApiClient and an ended session", () => {
+  const problem = (status: number): Response =>
+    new Response(JSON.stringify({ detail: "Sign in to continue." }), { status });
+
+  it("tells the app when a request is refused because the session has ended", async () => {
+    const heard = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, heard);
+
+    await expect(clientReturning(problem(401)).dashboard()).rejects.toBeInstanceOf(ApiError);
+
+    window.removeEventListener(SESSION_EXPIRED_EVENT, heard);
+    expect(heard).toHaveBeenCalledOnce();
+  });
+
+  // A 401 from the auth endpoints is a wrong password, not an expired session.
+  it("does not treat a refused password change as an ended session", async () => {
+    const heard = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, heard);
+
+    await expect(
+      clientReturning(problem(401)).changePassword({ currentPassword: "a", newPassword: "b" }),
+    ).rejects.toBeInstanceOf(ApiError);
+
+    window.removeEventListener(SESSION_EXPIRED_EVENT, heard);
+    expect(heard).not.toHaveBeenCalled();
+  });
+
+  it("stays quiet for other failures", async () => {
+    const heard = vi.fn();
+    window.addEventListener(SESSION_EXPIRED_EVENT, heard);
+
+    await expect(clientReturning(problem(403)).dashboard()).rejects.toBeInstanceOf(ApiError);
+
+    window.removeEventListener(SESSION_EXPIRED_EVENT, heard);
+    expect(heard).not.toHaveBeenCalled();
   });
 });

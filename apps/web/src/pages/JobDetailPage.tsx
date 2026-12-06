@@ -42,7 +42,7 @@ import {
 } from "../components/DataStates";
 import { ReserveDialog } from "../components/ReserveDialog";
 import { ItemAvatar } from "../components/ItemAvatar";
-import { decimalInputSlotProps } from "../components/decimal-input";
+import { decimalInputSlotProps, decimalText } from "../components/decimal-input";
 
 function asApiError(caught: unknown): ApiError {
   return caught instanceof ApiError
@@ -115,6 +115,25 @@ function CollectDialog({
                 {error.message}
               </Alert>
             )}
+            {/*
+              Where the stores come from. A failed or slow load used to read as
+              "No store is holding this item", telling the person the stock
+              was not there when the request had simply not come back.
+            */}
+            {item.status === "error" && (
+              <Alert
+                severity="warning"
+                role="alert"
+                action={
+                  <Button color="inherit" size="small" onClick={item.reload}>
+                    Try again
+                  </Button>
+                }
+              >
+                The stores holding this item could not be loaded. This does not mean it is out of
+                stock.
+              </Alert>
+            )}
             <TextField
               select
               required
@@ -132,7 +151,11 @@ function CollectDialog({
             >
               {stores.length === 0 && (
                 <MenuItem value="" disabled>
-                  No store is holding this item
+                  {item.status === "ready"
+                    ? "No store is holding this item"
+                    : item.status === "loading"
+                      ? "Loading the stores…"
+                      : "The stores could not be loaded"}
                 </MenuItem>
               )}
               {stores.map((balance) => (
@@ -145,7 +168,7 @@ function CollectDialog({
               required
               label="Quantity"
               value={quantity}
-              onChange={(event) => setQuantity(event.target.value)}
+              onChange={(event) => setQuantity(decimalText(event.target.value))}
               disabled={submitting}
               slotProps={decimalInputSlotProps}
               error={error?.fieldError("quantity") !== undefined}
@@ -362,7 +385,19 @@ function AssigneesPanel({
   );
 }
 
+/*
+ * Keyed by the address so that going from one record to another starts a fresh
+ * page. The loader keeps what it last fetched on screen while it fetches, which
+ * is right for a refresh and wrong here: after scanning item B the page kept
+ * showing item A, with working buttons that posted stock against A.
+ */
 export function JobDetailPage(): ReactElement {
+  const { jobId = "" } = useParams<{ jobId: string }>();
+
+  return <JobDetailPageContent key={jobId} />;
+}
+
+function JobDetailPageContent(): ReactElement {
   const api = useApi();
   const { jobId = "" } = useParams<{ jobId: string }>();
   const [params, setParams] = useSearchParams();
