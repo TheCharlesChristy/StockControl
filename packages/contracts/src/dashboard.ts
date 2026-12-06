@@ -43,6 +43,17 @@ export interface OfficeDashboardResponse {
     readonly openReservations: number;
     readonly pendingRequests: number;
   };
+  /**
+   * Which first-day jobs are already done, so Overview can show a short
+   * checklist to a new installation and then stop. Derived from the data, so
+   * there is nothing to keep in step.
+   */
+  readonly setup: {
+    readonly hasStore: boolean;
+    readonly hasItems: boolean;
+    readonly hasStock: boolean;
+    readonly hasTeammate: boolean;
+  };
 }
 
 export type DashboardResponse = EngineerDashboardResponse | OfficeDashboardResponse;

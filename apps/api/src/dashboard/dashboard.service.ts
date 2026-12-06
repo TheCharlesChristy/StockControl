@@ -69,6 +69,7 @@ export class DashboardService {
       pendingRequests,
       recent,
       counts,
+      setup,
     ] = await Promise.all([
       this.lowStock(viewer.id),
       this.jobs.list({ status: "Open" }),
@@ -88,6 +89,7 @@ export class DashboardService {
       }),
       listTransactions(this.database, { limit: RECENT_LIMIT, offset: 0 }),
       this.counts(),
+      this.setupProgress(),
     ]);
 
     return {
@@ -99,6 +101,7 @@ export class DashboardService {
       pendingRequests: pendingRequests.rows,
       recentTransactions: recent.rows,
       counts: { ...counts, pendingRequests: pendingRequests.total },
+      setup,
     };
   }
 
@@ -139,6 +142,28 @@ export class DashboardService {
     });
 
     return rows.slice(0, LOW_STOCK_LIMIT);
+  }
+
+  private async setupProgress(): Promise<OfficeDashboardResponse["setup"]> {
+    const row = await sql<{
+      has_store: boolean;
+      has_items: boolean;
+      has_stock: boolean;
+      has_teammate: boolean;
+    }>`select
+        exists (select 1 from stockcontrol.locations where kind = 'Store' and is_active) as has_store,
+        exists (select 1 from stockcontrol.items where is_active) as has_items,
+        exists (select 1 from stockcontrol.stock_levels where quantity > 0) as has_stock,
+        (select count(*) from stockcontrol.users where is_active) > 1 as has_teammate`
+      .execute(this.database)
+      .then((result) => result.rows[0]);
+
+    return {
+      hasStore: row?.has_store === true,
+      hasItems: row?.has_items === true,
+      hasStock: row?.has_stock === true,
+      hasTeammate: row?.has_teammate === true,
+    };
   }
 
   private async counts(): Promise<Omit<OfficeDashboardResponse["counts"], "pendingRequests">> {

@@ -1,6 +1,7 @@
 import AddAPhotoRounded from "@mui/icons-material/AddAPhotoRounded";
 import AddRounded from "@mui/icons-material/AddRounded";
 import FileDownloadRounded from "@mui/icons-material/FileDownloadRounded";
+import UploadFileRounded from "@mui/icons-material/UploadFileRounded";
 import { Alert, Box, Button, Stack } from "@mui/material";
 import type { ItemDetailView } from "@stockcontrol/contracts";
 import { useRef, useState, type ReactElement } from "react";
@@ -68,6 +69,26 @@ export function InventoryPage(): ReactElement {
                 Export CSV
               </Box>
             </Button>
+            {canManageCatalogue && canManageStock && (
+              <Button
+                component={RouterLink}
+                to="/inventory/import"
+                variant="outlined"
+                data-help-target="inventory-import"
+                aria-label="Import items"
+                startIcon={<UploadFileRounded />}
+                /* Icon-only on a phone for the same reason as the export button. */
+                sx={{
+                  minWidth: 44,
+                  px: { xs: 1.25, sm: 2 },
+                  "& .MuiButton-startIcon": { mr: { xs: 0, sm: 1 }, ml: { xs: 0, sm: -0.5 } },
+                }}
+              >
+                <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
+                  Import
+                </Box>
+              </Button>
+            )}
             {canManageCatalogue && (
               <Button
                 variant="contained"

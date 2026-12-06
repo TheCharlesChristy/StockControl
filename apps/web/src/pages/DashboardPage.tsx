@@ -39,6 +39,7 @@ import {
 } from "../components/DataStates";
 import { InventoryTable } from "../components/InventoryTable";
 import { ItemAvatar } from "../components/ItemAvatar";
+import { SetupChecklist } from "../components/SetupChecklist";
 import { StockRequestList } from "../components/StockRequestList";
 import { touchLinkSx } from "../components/touch";
 
@@ -265,6 +266,8 @@ function OfficeDashboard({
 
   return (
     <Stack spacing={3}>
+      <SetupChecklist setup={data.setup} />
+
       <StatTileGrid helpTarget="dashboard-stats">
         <StatTile label="Items in catalogue" value={String(data.counts.items)} tone="primary" />
         <StatTile label="Open jobs" value={String(data.counts.openJobs)} />

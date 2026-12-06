@@ -7,6 +7,7 @@ export * from "./billing";
 export * from "./dashboard";
 export * from "./inventory";
 export * from "./issues";
+export * from "./item-import";
 export * from "./media";
 export * from "./mcp";
 export * from "./locations";

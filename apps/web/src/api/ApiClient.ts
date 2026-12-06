@@ -16,6 +16,8 @@ import type {
   ImageUploadRequest,
   IssueReportingConfigurationResponse,
   ItemDetailView,
+  ItemImportPreview,
+  ItemImportResult,
   ItemListResponse,
   JobDetailView,
   JobListResponse,
@@ -304,6 +306,15 @@ export class ApiClient {
     const { item } = await this.send<{ item: ItemDetailView }>("POST", "/items", { body });
 
     return item;
+  }
+
+  /** Reads the whole spreadsheet and says what importing it would do. Saves nothing. */
+  public previewItemImport(csv: string): Promise<ItemImportPreview> {
+    return this.send<ItemImportPreview>("POST", "/items/import/preview", { body: { csv } });
+  }
+
+  public importItems(csv: string): Promise<ItemImportResult> {
+    return this.send<ItemImportResult>("POST", "/items/import", { body: { csv } });
   }
 
   public async updateItem(id: string, body: UpdateItemRequest): Promise<ItemDetailView> {

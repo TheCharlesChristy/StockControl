@@ -9,6 +9,7 @@ import { LegalFrame } from "../legal/LegalFrame";
 import { canAccessNavigationItem, navigationItems } from "../navigation";
 import { AssistantPage } from "../features/assistant/AssistantPage";
 import { DashboardPage } from "../pages/DashboardPage";
+import { ImportItemsPage } from "../pages/ImportItemsPage";
 import { InventoryPage } from "../pages/InventoryPage";
 import { ItemDetailPage } from "../pages/ItemDetailPage";
 import { JobDetailPage } from "../pages/JobDetailPage";
@@ -125,6 +126,14 @@ export function AppRoutes(): ReactElement {
               element={
                 <Guarded path="/inventory">
                   <InventoryPage />
+                </Guarded>
+              }
+            />
+            <Route
+              path="/inventory/import"
+              element={
+                <Guarded path="/inventory">
+                  <ImportItemsPage />
                 </Guarded>
               }
             />
