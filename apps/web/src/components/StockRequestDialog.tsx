@@ -244,7 +244,17 @@ export function StockRequestDialog({
                     label={`Qty (${line.item.unit})`}
                     value={line.quantity}
                     onChange={(event) => setQuantity(line.item.id, event.target.value)}
-                    slotProps={decimalInputSlotProps}
+                    slotProps={{
+                      htmlInput: {
+                        ...decimalInputSlotProps.htmlInput,
+                        /*
+                         * The visible label is short to fit beside the name; the
+                         * spoken one says which part, which matters once a basket
+                         * holds several.
+                         */
+                        "aria-label": `Quantity of ${line.item.name}`,
+                      },
+                    }}
                     size="small"
                     autoFocus={index === 0}
                     required
