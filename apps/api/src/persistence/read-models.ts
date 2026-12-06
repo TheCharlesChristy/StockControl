@@ -242,8 +242,19 @@ export async function listItems(
     selection = selection.where("is_active", "=", true);
   }
 
-  if (search !== undefined && search.length > 0) {
-    const pattern = `%${search.toLowerCase()}%`;
+  /*
+   * Every word must match somewhere, not the whole phrase in one field. "22mm
+   * elbow" has to find an item called "Elbow 22mm", and a stockroom types
+   * words in whatever order they come to mind. `%` and `_` are escaped so a
+   * typed underscore in a part number is a character, not a wildcard.
+   */
+  const words = (search ?? "")
+    .toLowerCase()
+    .split(/\s+/u)
+    .filter((word) => word.length > 0)
+    .slice(0, 8);
+  for (const word of words) {
+    const pattern = `%${word.replace(/[\\%_]/gu, (character) => `\\${character}`)}%`;
     selection = selection.where((builder) =>
       builder.or([
         builder(sql<string>`lower(reference)`, "like", pattern),

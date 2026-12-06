@@ -105,19 +105,60 @@ export interface LocalBarcodeObservation {
 export interface StartCaptureBatchRequest {
   readonly clientBatchId: string;
   readonly defaultLocationId: string | null;
+  /** What the person calls this intake; blank or absent means unnamed. */
+  readonly label?: string | null;
 }
+
+/** Both fields are optional; one that is absent is left alone and null clears it. */
+export interface UpdateCaptureBatchRequest {
+  readonly label?: string | null;
+  readonly defaultLocationId?: string | null;
+}
+
+/** One item that an intake has put into stock. */
+export interface CaptureBatchEntryView {
+  readonly itemId: string;
+  readonly reference: string;
+  readonly name: string;
+  readonly unit: string;
+  readonly quantity: string;
+  readonly createdItem: boolean;
+  readonly committedAt: string;
+}
+
+export const CAPTURE_INTAKE_LABEL_MAX = 80;
 
 export interface StockCaptureBatchView {
   readonly id: string;
   readonly status: StockCaptureBatchStatus;
+  readonly label: string | null;
   readonly defaultLocationId: string | null;
   readonly createdAt: string;
   readonly closedAt: string | null;
-  readonly sessions: readonly RecognitionSessionSummaryView[];
+  readonly sessions: readonly RecognitionQueueRowView[];
   readonly committedEntryCount: number;
+  /** What this intake has put into stock, newest first. */
+  readonly entries: readonly CaptureBatchEntryView[];
+}
+
+/** One row of the intakes list: enough to show a name and a status without opening it. */
+export interface CaptureIntakeSummary {
+  readonly id: string;
+  readonly status: StockCaptureBatchStatus;
+  readonly label: string | null;
+  readonly defaultLocationId: string | null;
+  readonly createdAt: string;
+  readonly closedAt: string | null;
+  readonly addedCount: number;
+}
+
+export interface CaptureIntakeListResponse {
+  readonly intakes: readonly CaptureIntakeSummary[];
 }
 
 export interface StartRecognitionSessionRequest {
+  /** Starts a receipt draft without uploading photographs or running recognition. */
+  readonly manual?: true;
   readonly clientSessionId: string;
   readonly batchId: string;
   readonly photoCount: number;
@@ -132,6 +173,36 @@ export interface RecognitionSessionSummaryView {
   readonly expiresAt: string;
   readonly committedItemId: string | null;
   readonly failureCode: string | null;
+}
+
+/**
+ * What the Goods in list needs to tell one waiting item from another. Only the
+ * batch listing carries it: everywhere else a session is addressed by id and
+ * these would be work done for a screen that never shows them.
+ */
+export interface RecognitionQueueRowView extends RecognitionSessionSummaryView {
+  readonly hasReviewSuggestion?: boolean;
+  /** The first retained photograph, served through the authenticated API. */
+  readonly thumbnailUrl: string | null;
+  /** What the recogniser thinks it is, in the words a stockroom would use. */
+  readonly bestGuess: QueueBestGuess | null;
+  /** Why there is nothing to suggest, when the recogniser said so. */
+  readonly problem: string | null;
+}
+
+export interface QueueBestGuess {
+  readonly name: string;
+  /** Null when the guess is an editable draft rather than a ranked candidate. */
+  readonly confidence: ConfidenceBand | null;
+  /** True when it matched an item already in the catalogue. */
+  readonly inCatalogue: boolean;
+}
+
+/** How much is waiting, for the sidebar and the Assistant. No photographs, no names. */
+export interface StockCaptureQueueSummary {
+  readonly ready: number;
+  readonly working: number;
+  readonly stuck: number;
 }
 
 /** One row per photograph the browser must upload. */
@@ -220,6 +291,23 @@ export interface DetectedBarcodeView {
   readonly imageOrdinal: number;
 }
 
+/** A proposed catalogue identity. Quantity, location and stock confirmation are separate. */
+export type ReceiptReviewSuggestion =
+  | { readonly candidateId: string }
+  | {
+      readonly name?: string;
+      readonly unit?: string;
+      readonly barcode?: string;
+      readonly partNumber?: string;
+    };
+
+export interface ReceiptReviewSuggestionInput {
+  readonly sessionId: string;
+  readonly suggestion: ReceiptReviewSuggestion;
+}
+
+export const MAX_RECEIPT_REVIEW_SUGGESTIONS = 5;
+
 export interface RecognitionSessionView extends RecognitionSessionSummaryView {
   readonly batchId: string;
   readonly photos: readonly RecognitionPhotoView[];
@@ -227,6 +315,7 @@ export interface RecognitionSessionView extends RecognitionSessionSummaryView {
   readonly candidates: readonly RecognitionCandidateView[];
   /** Best editable product details recovered even when no catalogue candidate exists. */
   readonly suggestedDraft: RecognitionIdentityDraft | null;
+  readonly reviewSuggestion?: ReceiptReviewSuggestion;
   /** The "Analysis details" disclosure: every stage, for every photograph. */
   readonly stageReports: readonly RecognitionStageReportView[];
   /** True when every stage failed and the person should just type the item in. */
@@ -246,6 +335,8 @@ export interface StockCaptureBatchResponse {
  * quantity and location are theirs alone and are never proposed by a model.
  */
 export interface CommitCaptureEntryRequest {
+  /** Establishes the first balance for an item at this location. */
+  readonly openingCount?: true;
   readonly clientEntryId: string;
   readonly sessionId: string;
   readonly selection:

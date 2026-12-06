@@ -1,5 +1,5 @@
 import { migrateConfiguredDatabase } from "./migrations/service";
-import { DatabaseMigrationError } from "./migrations/runner";
+import { DatabaseMigrationError, MigrationIntegrityError } from "./migrations/runner";
 
 const migrate = async (): Promise<void> => {
   const result = await migrateConfiguredDatabase(process.env);
@@ -21,6 +21,7 @@ const main = async (): Promise<void> => {
     await migrate();
   } catch (error: unknown) {
     const migrationError = error instanceof DatabaseMigrationError ? error : undefined;
+    const integrityError = error instanceof MigrationIntegrityError ? error : undefined;
 
     /*
      * A failed migration must fail the release, so the exit code is set before
@@ -39,6 +40,19 @@ const main = async (): Promise<void> => {
          * whichever platform runs this migration step.
          */
         error: error instanceof Error ? error.name : "UnknownError",
+        /*
+         * Without these, "MigrationIntegrityError" says only that the recorded
+         * history disagrees with this release, not which migration or how, and
+         * a staging database sat unmigrated for days behind exactly that line.
+         * Both are fixed vocabularies: a code from a closed list and the name
+         * of a migration file, never driver text.
+         */
+        ...(integrityError === undefined
+          ? {}
+          : {
+              integrityCode: integrityError.code,
+              integrityMigration: integrityError.migrationName,
+            }),
         ...(migrationError?.sqlState === undefined ? {} : { sqlState: migrationError.sqlState }),
         ...(migrationError === undefined || migrationError.results.length === 0
           ? {}

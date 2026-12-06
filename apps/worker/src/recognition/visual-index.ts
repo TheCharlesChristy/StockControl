@@ -1,24 +1,12 @@
 /*
- * Stage 3, specification section 7.6: nearest-neighbour retrieval, not live
- * fine-tuning. Adding pgvector is deferred until either 50,000 active
- * exemplars or a measured p95 retrieval over 100ms — neither is justified for
- * the first release, so this is a bounded in-memory linear scan.
+ * How embeddings are stored: versioned half-precision (float16) `bytea`, which
+ * halves the bytes held for the whole index and costs nothing a cosine
+ * comparison would notice. The comparison itself, and the decision about what a
+ * similarity means, live in `matchVisual` (packages/modules/stock-capture).
  *
- * Loading the index itself lives in visual-index-store.ts, not here: that
- * half needs a real PostgreSQL to mean anything, and is proved by
- * test/visual-index.integration.spec.ts rather than by mocking a query
- * builder. Everything in this file is pure and unit-tested directly.
+ * Loading the index lives in visual-index-store.ts: that half needs a real
+ * PostgreSQL to mean anything and is proved against one rather than mocked.
  */
-
-export interface VisualExample {
-  readonly itemId: string;
-  readonly vector: Float32Array;
-}
-
-export interface VisualNeighbour {
-  readonly itemId: string;
-  readonly similarity: number;
-}
 
 /**
  * Half-precision (IEEE 754 binary16) decode. Embeddings are stored as
@@ -92,36 +80,3 @@ export const encodeFloat16Buffer = (vector: Float32Array | readonly number[]): B
   }
   return buffer;
 };
-
-export const cosineSimilarity = (left: Float32Array, right: Float32Array): number => {
-  if (left.length !== right.length || left.length === 0) return 0;
-
-  let dot = 0;
-  let leftNormSquared = 0;
-  let rightNormSquared = 0;
-  for (let index = 0; index < left.length; index += 1) {
-    // index < left.length === right.length here, so both reads are in bounds.
-    const leftValue = left[index]!;
-    const rightValue = right[index]!;
-    dot += leftValue * rightValue;
-    leftNormSquared += leftValue * leftValue;
-    rightNormSquared += rightValue * rightValue;
-  }
-
-  if (leftNormSquared === 0 || rightNormSquared === 0) return 0;
-  return dot / (Math.sqrt(leftNormSquared) * Math.sqrt(rightNormSquared));
-};
-
-/** Top-N neighbours by cosine similarity, highest first. Ties keep index order. */
-export const findNearestNeighbours = (
-  query: Float32Array,
-  index: readonly VisualExample[],
-  limit: number,
-): readonly VisualNeighbour[] =>
-  index
-    .map((example): VisualNeighbour => ({
-      itemId: example.itemId,
-      similarity: cosineSimilarity(query, example.vector),
-    }))
-    .sort((left, right) => right.similarity - left.similarity)
-    .slice(0, limit);

@@ -40,13 +40,14 @@ and [User details](user-details.md). Admins also manage accounts and edit the ma
 | [Jobs](jobs.md)                                     | Finding, filtering, and creating jobs                                         |
 | [Job details](job-details.md)                       | Assignments, reservations, collection, release, job-site stock, and closing   |
 | [Stock requests](stock-requests.md)                 | Asking for stock, reviewing requests, approving, rejecting, and withdrawing   |
-| [Transactions](transactions.md)                     | Filtering and exporting the append-only stock history                         |
+| [Activity](transactions.md)                         | Filtering and exporting stock history; ChatGPT activity for Office and Admin  |
 | [Locations](locations.md)                           | Finding locations and editing maps as an Admin                                |
 | [Team & access](team-and-access.md)                 | Creating users and changing role or account status                            |
 | [User details](user-details.md)                     | Editing one user and reviewing their activity                                 |
 | [Profile](profile.md)                               | Managing your profile photo                                                   |
 | [Scanning items](scan-an-item.md)                   | Camera, QR code, barcode, and handheld scanner workflows                      |
 | [Adding stock from photographs](add-stock.md)       | Assisted stock capture: photographing a delivery and confirming what arrived  |
+| [Assistant](assistant.md)                           | Chat about your stock, send photos, and confirm changes it proposes           |
 | [Reporting an issue](report-an-issue.md)            | Sending a problem report from any signed-in page                              |
 | [Troubleshooting](troubleshooting.md)               | Loading, error, access, not-found, validation, and stock-rule messages        |
 

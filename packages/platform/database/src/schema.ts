@@ -391,6 +391,8 @@ export interface StockCaptureBatchesTable {
   readonly id: ImmutableColumn<string>;
   readonly actor_user_id: ImmutableColumn<string>;
   readonly default_location_id: string | null;
+  /** The name a person gave this intake, if any. */
+  readonly label: string | null;
   readonly request_hash: ImmutableColumn<string>;
   readonly status: Generated<StockCaptureBatchStatus>;
   readonly created_at: GeneratedImmutableColumn<Date>;
@@ -408,6 +410,7 @@ export interface StockRecognitionSessionsTable {
   /** Validated observations, never trusted matches. */
   readonly local_codes: JsonArrayColumn;
   readonly model_manifest: JSONColumnType<JsonObject, string | undefined, string>;
+  readonly review_suggestion: JSONColumnType<JsonObject | null, string | undefined, string | null>;
   readonly selected_candidate_id: string | null;
   readonly committed_item_id: string | null;
   /** A stable code. Never a model, OCR or driver message. */
@@ -518,7 +521,75 @@ export interface RecognitionFeedbackTable {
   readonly created_at: GeneratedImmutableColumn<Date>;
 }
 
+export type AiUsageOutcome = "succeeded" | "failed";
+
+/**
+ * Millionths of a US dollar are held as bigint, which the driver returns as a
+ * string, so a sum read back needs `Number()` (safe far beyond any real bill).
+ */
+export interface AiUsageEventsTable {
+  readonly id: ImmutableColumn<string>;
+  readonly occurred_at: GeneratedImmutableColumn<Date>;
+  readonly feature: ImmutableColumn<string>;
+  readonly model: ImmutableColumn<string>;
+  readonly provider_host: ImmutableColumn<string>;
+  readonly input_tokens: ImmutableColumn<number>;
+  readonly cached_input_tokens: ImmutableColumn<number>;
+  readonly output_tokens: ImmutableColumn<number>;
+  readonly estimated_cost_micro_usd: ColumnType<string, number | string, never>;
+  readonly pricing_basis: ImmutableColumn<string | null>;
+  readonly outcome: ImmutableColumn<AiUsageOutcome>;
+  readonly latency_ms: ImmutableColumn<number>;
+  readonly request_id: ImmutableColumn<string | null>;
+  readonly actor_user_id: ImmutableColumn<string>;
+}
+
+export type AssistantActionStatus = "Pending" | "Confirmed" | "Cancelled" | "Expired" | "Failed";
+
+export interface AssistantConversationsTable {
+  readonly id: ImmutableColumn<string>;
+  readonly user_id: ImmutableColumn<string>;
+  readonly title: string;
+  readonly created_at: GeneratedImmutableColumn<Date>;
+  readonly updated_at: Generated<Date>;
+}
+
+export interface AssistantMessagesTable {
+  readonly id: ImmutableColumn<string>;
+  readonly conversation_id: ImmutableColumn<string>;
+  readonly seq: ImmutableColumn<number>;
+  readonly role: ImmutableColumn<"user" | "assistant">;
+  readonly body: ImmutableColumn<string>;
+  /** Serialised JSON: what the assistant looked up, shown under its answer. */
+  readonly steps: ColumnType<JsonValue, string | undefined, never>;
+  readonly image_count: GeneratedImmutableColumn<number>;
+  readonly cost_micro_usd: ColumnType<string, number | string | undefined, never>;
+  readonly model_calls: GeneratedImmutableColumn<number>;
+  readonly priced: GeneratedImmutableColumn<boolean>;
+  readonly created_at: GeneratedImmutableColumn<Date>;
+}
+
+export interface AssistantActionsTable {
+  readonly id: ImmutableColumn<string>;
+  readonly user_id: ImmutableColumn<string>;
+  readonly conversation_id: ImmutableColumn<string | null>;
+  readonly message_id: ImmutableColumn<string | null>;
+  readonly tool_name: ImmutableColumn<string>;
+  readonly arguments: JSONColumnType<JsonObject, string, never>;
+  readonly summary: ImmutableColumn<string>;
+  readonly status: AssistantActionStatus;
+  readonly result: JSONColumnType<JsonObject | null, string | null | undefined, string | null>;
+  readonly failure_code: string | null;
+  readonly created_at: GeneratedImmutableColumn<Date>;
+  readonly expires_at: ImmutableColumn<Date>;
+  readonly decided_at: Date | null;
+}
+
 export interface StockControlDatabase {
+  readonly ai_usage_events: AiUsageEventsTable;
+  readonly assistant_actions: AssistantActionsTable;
+  readonly assistant_conversations: AssistantConversationsTable;
+  readonly assistant_messages: AssistantMessagesTable;
   readonly item_visual_examples: ItemVisualExamplesTable;
   readonly items: ItemsTable;
   readonly job_assignments: JobAssignmentsTable;

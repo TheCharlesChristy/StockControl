@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import type { InjectOptions } from "fastify";
 import type {
+  CaptureIntakeSummary,
   CommitCaptureEntryResponse,
   RecognitionSessionSummaryView,
   StockCaptureBatchView,
@@ -49,6 +50,7 @@ const ACTIVE_ITEM_BARCODE = "5901234123457";
 let app: NestFastifyApplication;
 let migrator: Kysely<StockControlDatabase>;
 let office: Actor;
+let otherOffice: Actor;
 let activeItemId: string;
 let storeLocationId: string;
 let inactiveLocationId: string;
@@ -86,7 +88,7 @@ async function createUser(username: string, role: "Engineer" | "Office" | "Admin
 
 async function request(
   actor: Actor | null,
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "PATCH",
   url: string,
   payload?: unknown,
 ): Promise<{ readonly status: number; readonly body: unknown }> {
@@ -249,6 +251,7 @@ describe("assisted stock capture: commitEntry", () => {
     app = await createApiApplication();
 
     office = await createUser("commit.office", "Office");
+    otherOffice = await createUser("commit.other", "Office");
 
     activeItemId = await seedItem({ reference: "COMMIT-ACTIVE", barcode: ACTIVE_ITEM_BARCODE });
 
@@ -288,7 +291,7 @@ describe("assisted stock capture: commitEntry", () => {
   afterAll(async () => {
     await app.close();
 
-    const actorIds = [office.id];
+    const actorIds = [office.id, otherOffice.id];
     const capturedSessions = schema()
       .selectFrom("stock_recognition_sessions")
       .select("id")
@@ -330,6 +333,46 @@ describe("assisted stock capture: commitEntry", () => {
     await schema().deleteFrom("users").where("id", "in", actorIds).execute();
 
     await migrator.destroy();
+  });
+
+  it("books only one concurrent opening count for an item at the same shelf", async () => {
+    const itemId = await seedItem({ reference: "COMMIT-OPENING", barcode: null });
+    const firstBatch = await openBatch();
+    const secondBatch = await openBatch();
+    const start = async (batchId: string): Promise<string> => {
+      const response = await request(office, "POST", "/stock-capture/sessions", {
+        manual: true,
+        clientSessionId: randomUUID(),
+        batchId,
+        photoCount: 0,
+        localCodes: [],
+      });
+      expect(response.status).toBe(201);
+      return (response.body as { session: RecognitionSessionSummaryView }).session.id;
+    };
+    const [first, second] = await Promise.all([start(firstBatch), start(secondBatch)]);
+    const commit = (batchId: string, sessionId: string): ReturnType<typeof request> =>
+      request(office, "POST", `/stock-capture/batches/${batchId}/entries`, {
+        clientEntryId: sessionId,
+        sessionId,
+        openingCount: true,
+        quantity: "7",
+        locationId: storeLocationId,
+        selection: { kind: "ExistingItem", itemId, candidateId: null },
+      });
+    const results = await Promise.all([commit(firstBatch, first), commit(secondBatch, second)]);
+    expect(results.map(({ status }) => status).sort()).toEqual([201, 409]);
+    const saved =
+      results[0].status === 201
+        ? await commit(firstBatch, first)
+        : await commit(secondBatch, second);
+    expect(saved.status).toBe(201);
+    const balances = await schema()
+      .selectFrom("stock_levels")
+      .select("quantity")
+      .where("item_id", "=", itemId)
+      .execute();
+    expect(balances).toEqual([{ quantity: "7.000" }]);
   });
 
   it("receives stock against an existing item, writing exactly one entry and one transaction", async () => {
@@ -386,7 +429,7 @@ describe("assisted stock capture: commitEntry", () => {
     expect(feedback.final_item_id).toBe(activeItemId);
   });
 
-  it("creates item, balance, transaction, feedback and exemplar job atomically for a new item", async () => {
+  it("creates item, balance, transaction, and feedback atomically for a new item", async () => {
     const batchId = await openBatch();
     const sessionId = await reviewReadySessionWithoutCandidate(batchId);
     const clientEntryId = randomUUID();
@@ -421,13 +464,15 @@ describe("assisted stock capture: commitEntry", () => {
       .executeTakeFirstOrThrow();
     expect(Number(levels.quantity)).toBe(5);
 
-    const jobs = await schema()
+    // The similarity model that learned from committed photographs is retired,
+    // so nothing is queued for it any more.
+    const exemplarJobs = await schema()
       .selectFrom("stock_recognition_jobs")
-      .select(["job_type", "deduplication_key"])
+      .select("job_type")
       .where("session_id", "=", sessionId)
       .where("job_type", "=", "BuildExemplars")
       .execute();
-    expect(jobs).toHaveLength(1);
+    expect(exemplarJobs).toEqual([]);
 
     // A committed session no longer needs its photographs — the capture
     // janitor is queued in the same transaction as the receipt itself.
@@ -765,6 +810,38 @@ describe("assisted stock capture: commitEntry", () => {
     expect(new Set(references.map((row) => row.reference)).size).toBe(2);
   });
 
+  /*
+   * Goods in adds a whole delivery to one batch at once, which is a shape the
+   * tests above never had: each used a batch of its own. Two commits in the
+   * same batch used to deadlock, because the entry insert takes a shared lock
+   * on the batch row through its foreign key and the exclusive lock the commit
+   * asks for next is an upgrade of it. Postgres answers that by killing one of
+   * them, which reached the person as a 500 on one line of a delivery.
+   */
+  it("commits several entries into one batch at the same time without deadlocking", async () => {
+    const batch = await openBatch();
+    const sessions = await Promise.all(
+      Array.from({ length: 6 }, () => reviewReadySessionWithoutCandidate(batch)),
+    );
+
+    const responses = await Promise.all(
+      sessions.map((sessionId) =>
+        request(office, "POST", `/stock-capture/batches/${batch}/entries`, {
+          clientEntryId: randomUUID(),
+          sessionId,
+          selection: newItemSelection(),
+          quantity: "1",
+          locationId: storeLocationId,
+          acknowledgedDuplicatePartNumber: false,
+        }),
+      ),
+    );
+
+    expect(responses.map(({ status }) => status)).toEqual(sessions.map(() => 201));
+    const view = await request(office, "GET", `/stock-capture/batches/${batch}`);
+    expect((view.body as { batch: StockCaptureBatchView }).batch.committedEntryCount).toBe(6);
+  });
+
   it("serialises a batch close racing a concurrent commit rather than corrupting either", async () => {
     const batchId = await openBatch();
     const sessionId = await reviewReadySessionWithoutCandidate(batchId);
@@ -807,5 +884,142 @@ describe("assisted stock capture: commitEntry", () => {
       );
       expect(batch.status).toBe("Open");
     }
+  });
+  describe("intakes", () => {
+    const start = (
+      body: Record<string, unknown>,
+      actor: Actor = office,
+    ): ReturnType<typeof request> =>
+      request(actor, "POST", "/stock-capture/batches", { clientBatchId: randomUUID(), ...body });
+    const listed = async (actor: Actor = office): Promise<readonly CaptureIntakeSummary[]> =>
+      (
+        (await request(actor, "GET", "/stock-capture/intakes")).body as {
+          readonly intakes: readonly CaptureIntakeSummary[];
+        }
+      ).intakes;
+
+    it("names an intake, lists it, and lets the name and the store change while it is open", async () => {
+      const created = await start({
+        defaultLocationId: storeLocationId,
+        label: "  Wolseley delivery ",
+      });
+      expect(created.status).toBe(201);
+      const batch = (created.body as { readonly batch: StockCaptureBatchView }).batch;
+      expect(batch).toMatchObject({
+        label: "Wolseley delivery",
+        defaultLocationId: storeLocationId,
+        entries: [],
+      });
+      expect((await listed()).find(({ id }) => id === batch.id)).toMatchObject({
+        status: "Open",
+        label: "Wolseley delivery",
+        addedCount: 0,
+      });
+
+      const renamed = await request(office, "PATCH", `/stock-capture/batches/${batch.id}`, {
+        label: "Van restock",
+        defaultLocationId: null,
+      });
+      expect(renamed.status, JSON.stringify(renamed.body)).toBe(200);
+      expect((renamed.body as { readonly batch: StockCaptureBatchView }).batch).toMatchObject({
+        label: "Van restock",
+        defaultLocationId: null,
+      });
+
+      // Absent leaves a field alone; blank clears the name.
+      const untouched = await request(office, "PATCH", `/stock-capture/batches/${batch.id}`, {});
+      expect((untouched.body as { readonly batch: StockCaptureBatchView }).batch.label).toBe(
+        "Van restock",
+      );
+      const cleared = await request(office, "PATCH", `/stock-capture/batches/${batch.id}`, {
+        label: "   ",
+      });
+      expect((cleared.body as { readonly batch: StockCaptureBatchView }).batch.label).toBeNull();
+    });
+
+    it("refuses a name that is too long", async () => {
+      const tooLong = await start({ defaultLocationId: null, label: "x".repeat(81) });
+      expect(tooLong.status).toBe(422);
+    });
+
+    it("keeps one person's intakes from another", async () => {
+      const mine = (
+        (await start({ defaultLocationId: null, label: "Mine" })).body as {
+          readonly batch: StockCaptureBatchView;
+        }
+      ).batch;
+
+      expect((await listed(otherOffice)).some(({ id }) => id === mine.id)).toBe(false);
+      const stranger = await request(otherOffice, "PATCH", `/stock-capture/batches/${mine.id}`, {
+        label: "Not yours",
+      });
+      expect(stranger.status).toBe(404);
+    });
+
+    it("moves a finished intake to history with what it added, and drops one that added nothing", async () => {
+      const worked = await openBatch();
+      const { sessionId, candidateId } = await reviewReadySessionForActiveItem(worked);
+      const commit = await request(office, "POST", `/stock-capture/batches/${worked}/entries`, {
+        clientEntryId: sessionId,
+        sessionId,
+        selection: { kind: "ExistingItem", itemId: activeItemId, candidateId },
+        quantity: "4",
+        locationId: storeLocationId,
+      });
+      expect(commit.status, JSON.stringify(commit.body)).toBe(201);
+      const empty = await openBatch();
+
+      for (const id of [worked, empty]) {
+        expect(
+          (await request(office, "POST", `/stock-capture/batches/${id}/complete`)).status,
+        ).toBe(201);
+      }
+
+      const intakes = await listed();
+      expect(intakes.find(({ id }) => id === worked)).toMatchObject({
+        status: "Completed",
+        addedCount: 1,
+      });
+      expect(intakes.some(({ id }) => id === empty)).toBe(false);
+
+      const detail = (
+        (await request(office, "GET", `/stock-capture/batches/${worked}`)).body as {
+          readonly batch: StockCaptureBatchView;
+        }
+      ).batch;
+      expect(detail.entries).toEqual([
+        expect.objectContaining({
+          itemId: activeItemId,
+          reference: "COMMIT-ACTIVE",
+          quantity: "4.000",
+          createdItem: false,
+        }),
+      ]);
+
+      const rename = await request(office, "PATCH", `/stock-capture/batches/${worked}`, {
+        label: "Too late",
+      });
+      expect((rename.body as { readonly code: string }).code).toBe("capture.batch_not_open");
+    });
+
+    it("leaves a finished intake out of the list once it is older than the history window", async () => {
+      const old = await openBatch();
+      const { sessionId, candidateId } = await reviewReadySessionForActiveItem(old);
+      await request(office, "POST", `/stock-capture/batches/${old}/entries`, {
+        clientEntryId: sessionId,
+        sessionId,
+        selection: { kind: "ExistingItem", itemId: activeItemId, candidateId },
+        quantity: "1",
+        locationId: storeLocationId,
+      });
+      await request(office, "POST", `/stock-capture/batches/${old}/complete`);
+      await schema()
+        .updateTable("stock_capture_batches")
+        .set({ closed_at: new Date(Date.now() - 31 * 86_400_000) })
+        .where("id", "=", old)
+        .execute();
+
+      expect((await listed()).some(({ id }) => id === old)).toBe(false);
+    });
   });
 });

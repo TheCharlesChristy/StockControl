@@ -30,7 +30,7 @@ import {
 } from "@mui/material";
 import type { ItemDetailView, ItemPhotoView, LocationView } from "@stockcontrol/contracts";
 import { useCallback, useState, type ChangeEvent, type ReactElement } from "react";
-import { Link as RouterLink, useParams } from "react-router-dom";
+import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
 
 import { useApi, useResource } from "../api/ApiContext";
 import { useAuth } from "../auth/AuthContext";
@@ -44,6 +44,7 @@ import {
   LoadingRows,
   PageHeader,
   StatTile,
+  StatTileGrid,
   transactionKindLabels,
 } from "../components/DataStates";
 import { ItemQrCode } from "../components/ItemQrCode";
@@ -51,8 +52,11 @@ import { ItemAvatar } from "../components/ItemAvatar";
 import { ImagePreview } from "../components/ImagePreview";
 import { isValidEan13, ItemBarcode } from "../components/ItemBarcode";
 import { readImageFile } from "../components/photo-files";
+import { ReserveDialog } from "../components/ReserveDialog";
 import { StockOperationDialog, type StockOperation } from "../components/StockOperationDialog";
 import { StockRequestDialog } from "../components/StockRequestDialog";
+import { PhoneList, PhoneListItem } from "../components/PhoneList";
+import { usePhone } from "../components/usePhone";
 import { ItemLocationButton, ItemLocationDialog } from "./ItemLocationDialog";
 
 function ItemPhotoGallery({
@@ -222,7 +226,14 @@ export function ItemDetailPage(): ReactElement {
   const { user } = useAuth();
   const { itemId = "" } = useParams<{ itemId: string }>();
   const canManageStock = useCapability("manageStock");
+  const phone = usePhone();
   const canManageCatalogue = useCapability("manageCatalogue");
+  const canReserve = useCapability("reserve");
+  const [params, setParams] = useSearchParams();
+  const [reserving, setReserving] = useState(false);
+  const [reservedUrl, setReservedUrl] = useState<string | null>(null);
+  const [operationLocation, setOperationLocation] = useState("");
+  const receiveFromLink = params.get("receive") === "1";
   const canIssue = useCapability("issue");
   const canRequestStock = useCapability("requestStock");
   const seesEveryonesActivity = useCapability("viewAllActivity");
@@ -244,6 +255,19 @@ export function ItemDetailPage(): ReactElement {
   const locationList: readonly LocationView[] = locations.data?.locations ?? [];
   /* Engineers have no Inventory section, so their way back is the dashboard. */
   const backTo = user?.role === "Engineer" ? "/dashboard" : "/inventory";
+
+  const activeOperation =
+    operation ?? (canManageStock && data?.isActive === true && receiveFromLink ? "receive" : null);
+
+  const closeOperation = (): void => {
+    setOperation(null);
+    setOperationLocation("");
+    if (receiveFromLink) {
+      const next = new URLSearchParams(params);
+      next.delete("receive");
+      setParams(next, { replace: true });
+    }
+  };
 
   const handleCompleted = (updated: ItemDetailView): void => {
     void updated;
@@ -337,6 +361,11 @@ export function ItemDetailPage(): ReactElement {
                     Take from store
                   </Button>
                 )}
+                {canReserve && data.isActive && (
+                  <Button variant="outlined" onClick={() => setReserving(true)}>
+                    Reserve for a job
+                  </Button>
+                )}
                 {canRequestStock && (
                   <Button
                     variant={canManageStock ? "outlined" : "contained"}
@@ -415,6 +444,14 @@ export function ItemDetailPage(): ReactElement {
             }
           />
 
+          {reservedUrl !== null && (
+            <Alert severity="success" sx={{ mt: 2 }} onClose={() => setReservedUrl(null)}>
+              Stock reserved.{" "}
+              <Button component={RouterLink} to={reservedUrl}>
+                View reservation
+              </Button>
+            </Alert>
+          )}
           {!data.isActive && (
             <Alert severity="info" sx={{ mb: 2.5 }} className="no-print">
               This item is archived. Its history is kept, but it cannot be received, taken out or
@@ -436,7 +473,7 @@ export function ItemDetailPage(): ReactElement {
              * the first tile reads "677 ea" and the rest read "677" invites you
              * to read them as different things.
              */}
-            <Stack direction={{ xs: "column", sm: "row" }} spacing={2} useFlexGap flexWrap="wrap">
+            <StatTileGrid>
               <StatTile
                 label="Total in stock"
                 value={`${formatQuantity(data.onHand)} ${data.unit}`}
@@ -458,6 +495,7 @@ export function ItemDetailPage(): ReactElement {
                 caption="Reserved for a job, not yet moved"
               />
               <StatTile
+                featured
                 label="Ready to use"
                 value={`${formatQuantity(data.available)} ${data.unit}`}
                 tone={data.belowThreshold ? "warning" : "primary"}
@@ -467,7 +505,7 @@ export function ItemDetailPage(): ReactElement {
                     : `Free to take · minimum ${formatQuantity(data.lowStockThreshold)}`
                 }
               />
-            </Stack>
+            </StatTileGrid>
 
             <Stack direction={{ xs: "column", md: "row" }} spacing={3} alignItems="flex-start">
               <Paper
@@ -486,6 +524,53 @@ export function ItemDetailPage(): ReactElement {
                       No stock is held anywhere for this item yet.
                     </Typography>
                   </Box>
+                ) : phone ? (
+                  <PhoneList label="Stock by location">
+                    {data.balances.map((balance) => (
+                      <PhoneListItem key={balance.locationId}>
+                        <Box sx={{ px: 2, py: 1.5 }}>
+                          <Stack direction="row" spacing={1.5} alignItems="center">
+                            <Box sx={{ flex: 1, minWidth: 0 }}>
+                              <Stack direction="row" spacing={1} alignItems="center">
+                                <Typography sx={{ fontWeight: 700 }}>
+                                  {balance.locationCode}
+                                </Typography>
+                                <Chip
+                                  label={balance.kind === "Store" ? "Store" : "Job site"}
+                                  size="small"
+                                  variant="outlined"
+                                  color={balance.kind === "Store" ? "default" : "secondary"}
+                                />
+                              </Stack>
+                              <Typography variant="body2" color="text.secondary">
+                                {balance.locationName}
+                              </Typography>
+                            </Box>
+                            <Typography sx={{ fontSize: "1.1rem", fontWeight: 750 }}>
+                              {formatQuantity(balance.quantity)} {data.unit}
+                            </Typography>
+                          </Stack>
+                          {canManageStock &&
+                            data.isActive &&
+                            balance.kind === "Store" &&
+                            Number(balance.quantity) > 0 && (
+                              <Button
+                                variant="outlined"
+                                fullWidth
+                                aria-label={`Correct count at ${balance.locationCode}`}
+                                onClick={() => {
+                                  setOperationLocation(balance.locationId);
+                                  setOperation("adjust");
+                                }}
+                                sx={{ mt: 1 }}
+                              >
+                                Correct count
+                              </Button>
+                            )}
+                        </Box>
+                      </PhoneListItem>
+                    ))}
+                  </PhoneList>
                 ) : (
                   <TableContainer>
                     <Table size="small" aria-label="Stock by location">
@@ -494,6 +579,7 @@ export function ItemDetailPage(): ReactElement {
                           <TableCell>Location</TableCell>
                           <TableCell>Type</TableCell>
                           <TableCell align="right">Quantity</TableCell>
+                          {canManageStock && data.isActive && <TableCell>Actions</TableCell>}
                         </TableRow>
                       </TableHead>
                       <TableBody>
@@ -516,6 +602,21 @@ export function ItemDetailPage(): ReactElement {
                             <TableCell align="right">
                               {formatQuantity(balance.quantity)} {data.unit}
                             </TableCell>
+                            {canManageStock && data.isActive && (
+                              <TableCell>
+                                {balance.kind === "Store" && Number(balance.quantity) > 0 && (
+                                  <Button
+                                    size="small"
+                                    onClick={() => {
+                                      setOperationLocation(balance.locationId);
+                                      setOperation("adjust");
+                                    }}
+                                  >
+                                    Correct count
+                                  </Button>
+                                )}
+                              </TableCell>
+                            )}
                           </TableRow>
                         ))}
                       </TableBody>
@@ -600,7 +701,7 @@ export function ItemDetailPage(): ReactElement {
                 </Typography>
                 <Button
                   component={RouterLink}
-                  to={`/transactions?itemId=${encodeURIComponent(data.reference)}`}
+                  to={`/activity?itemId=${encodeURIComponent(data.reference)}`}
                   size="small"
                 >
                   See the full log
@@ -658,12 +759,23 @@ export function ItemDetailPage(): ReactElement {
             </Paper>
           </Stack>
 
-          {operation !== null && (
+          {reserving && (
+            <ReserveDialog
+              item={data}
+              onClose={() => setReserving(false)}
+              onDone={(jobId, id) => {
+                setReservedUrl(id === null ? `/jobs/${jobId}` : `/jobs/${jobId}?reservation=${id}`);
+                item.reload();
+              }}
+            />
+          )}
+          {activeOperation !== null && (
             <StockOperationDialog
-              operation={operation}
+              operation={activeOperation}
+              initialLocationId={operationLocation}
               item={data}
               locations={locationList}
-              onClose={() => setOperation(null)}
+              onClose={closeOperation}
               onCompleted={handleCompleted}
             />
           )}

@@ -1,6 +1,7 @@
 import BugReportRounded from "@mui/icons-material/BugReportRounded";
 import LogoutRounded from "@mui/icons-material/LogoutRounded";
 import MenuRounded from "@mui/icons-material/MenuRounded";
+import PrivacyTipRounded from "@mui/icons-material/PrivacyTipRounded";
 import {
   AppBar,
   Avatar,
@@ -15,7 +16,6 @@ import {
   ListItemIcon,
   ListItemText,
   ListSubheader,
-  Link as MuiLink,
   Stack,
   Toolbar,
   Tooltip,
@@ -23,10 +23,9 @@ import {
   useMediaQuery,
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
-import { useCallback, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useState, type ReactElement } from "react";
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 
-import { PRIVACY_PATH } from "../app/paths";
 import { useApi, useResource } from "../api/ApiContext";
 import { useAuth } from "../auth/AuthContext";
 import { Brand } from "../components/Brand";
@@ -35,9 +34,55 @@ import { ImagePreview } from "../components/ImagePreview";
 import { PageHelp } from "../components/PageHelp";
 import { ReportIssueDialog } from "../components/ReportIssueDialog";
 import { ScanFab } from "../components/ScanFab";
+import { QUEUE_CHANGED_EVENT } from "../features/stock-capture/queue-events";
+import { isLegalPath } from "../legal/documents";
+import { LegalLinks } from "../legal/LegalLinks";
+import { LEGAL_PATH } from "../app/paths";
 import { navigationForUser, navigationItems } from "../navigation";
 
 const drawerWidth = 272;
+const drawerBackground = "#071B3A";
+const drawerBackgroundClear = "rgba(7, 27, 58, 0)";
+const QUEUE_COUNT_REFRESH_MS = 30_000;
+
+/*
+ * Pages that are not a menu section but still deserve to be named in the top
+ * bar. Without this the bar fell back to the product name, which told a phone
+ * user nothing about where they were.
+ */
+const OTHER_PAGE_TITLES: Readonly<Record<string, string>> = {
+  "/profile": "Profile",
+  "/change-password": "Change password",
+};
+
+/*
+ * Shared by the workspace sections and the privacy entry beneath them, so the
+ * two cannot drift into looking like different kinds of control.
+ */
+const navigationButtonSx = {
+  mb: 0.25,
+  /*
+   * Rows no taller than a thumb needs (44px), so an Admin's sections fit a
+   * typical phone without scrolling the list far.
+   */
+  minHeight: 44,
+  color: "rgba(255,255,255,0.72)",
+  "& .MuiListItemIcon-root": {
+    color: "inherit",
+  },
+  "&:hover": {
+    color: "#FFFFFF",
+    bgcolor: "rgba(255,255,255,0.08)",
+  },
+  "&.Mui-selected": {
+    color: "#FFFFFF",
+    bgcolor: "rgba(234, 240, 252, 0.14)",
+    boxShadow: "inset 3px 0 0 #FFFFFF",
+    "&:hover": {
+      bgcolor: "rgba(234, 240, 252, 0.2)",
+    },
+  },
+} as const;
 const primaryNavigationPaths = new Set(["/dashboard", "/inventory", "/jobs", "/requests"]);
 
 function initials(displayName: string): string {
@@ -65,6 +110,39 @@ export function AppShell(): ReactElement | null {
   const issueReporting = useResource(loadIssueReporting);
   const issueReportingEnabled = issueReporting.data?.enabled === true;
 
+  /*
+   * How many photographed items are waiting on this person. Read when the page
+   * opens, each time they move to another one, and every half minute while the
+   * tab is in front of them so it does not go stale under the queue page. It
+   * counts rows in a table and never touches the AI provider, which is why it
+   * may run on a timer when nothing that costs money may.
+   */
+  const queueVisible =
+    user !== null &&
+    navigationForUser(user, features).some((item) => item.path === "/stock-capture");
+  const currentPath = location.pathname;
+  const loadQueueSummary = useCallback(
+    (signal: AbortSignal) =>
+      queueVisible && currentPath !== ""
+        ? api.getCaptureQueueSummary(signal)
+        : Promise.resolve(null),
+    [api, queueVisible, currentPath],
+  );
+  const queueSummary = useResource(loadQueueSummary);
+  const waitingCount = queueSummary.data?.ready ?? 0;
+  const reloadQueueSummary = queueSummary.reload;
+  useEffect(() => {
+    if (!queueVisible) return undefined;
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") reloadQueueSummary();
+    }, QUEUE_COUNT_REFRESH_MS);
+    window.addEventListener(QUEUE_CHANGED_EVENT, reloadQueueSummary);
+    return (): void => {
+      clearInterval(timer);
+      window.removeEventListener(QUEUE_CHANGED_EVENT, reloadQueueSummary);
+    };
+  }, [queueVisible, reloadQueueSummary]);
+
   if (user === null) {
     return null;
   }
@@ -85,7 +163,13 @@ export function AppShell(): ReactElement | null {
   const secondaryNavigation = roleNavigation.filter(
     (item) => !primaryNavigationPaths.has(item.path),
   );
-  const isLocationWorkspace = location.pathname === "/locations";
+  /*
+   * The map is the page: it runs edge to edge under the header, with nothing
+   * round it, the way a mapping app does. The assistant keeps its padded
+   * full-height frame.
+   */
+  const isMapPage = location.pathname === "/locations";
+  const isLocationWorkspace = isMapPage || location.pathname === "/assistant";
   /*
    * The capture page opens the same scan sheet from inside its own batch, so a
    * floating button that opened a second, batch-less one would be the same
@@ -101,7 +185,10 @@ export function AppShell(): ReactElement | null {
       (item) => location.pathname === item.path || location.pathname.startsWith(`${item.path}/`),
     )
     .sort((left, right) => right.path.length - left.path.length)[0];
-  const pageTitle = currentNavigationItem?.label ?? "StockControl";
+  const onLegalPage = isLegalPath(location.pathname, LEGAL_PATH);
+  const pageTitle = onLegalPage
+    ? "Privacy and legal"
+    : (currentNavigationItem?.label ?? OTHER_PAGE_TITLES[location.pathname] ?? "StockControl");
 
   const renderNavigation = (items: typeof roleNavigation): ReactElement[] =>
     items.map((item) => {
@@ -121,25 +208,7 @@ export function AppShell(): ReactElement | null {
               location.pathname === item.path || location.pathname.startsWith(`${item.path}/`)
             }
             onClick={() => setMobileNavigationOpen(false)}
-            sx={{
-              mb: 0.5,
-              color: "rgba(255,255,255,0.72)",
-              "& .MuiListItemIcon-root": {
-                color: "inherit",
-              },
-              "&:hover": {
-                color: "#FFFFFF",
-                bgcolor: "rgba(255,255,255,0.08)",
-              },
-              "&.Mui-selected": {
-                color: "#FFFFFF",
-                bgcolor: "rgba(234, 240, 252, 0.14)",
-                boxShadow: "inset 3px 0 0 #FFFFFF",
-                "&:hover": {
-                  bgcolor: "rgba(234, 240, 252, 0.2)",
-                },
-              },
-            }}
+            sx={navigationButtonSx}
           >
             <ListItemIcon sx={{ minWidth: 40 }}>
               <Icon fontSize="small" />
@@ -153,6 +222,14 @@ export function AppShell(): ReactElement | null {
                 },
               }}
             />
+            {item.path === "/stock-capture" && waitingCount > 0 && (
+              <Chip
+                size="small"
+                label={String(waitingCount)}
+                aria-label={`${String(waitingCount)} waiting for you`}
+                sx={{ bgcolor: "#FFB020", color: "#1A1A1A", fontWeight: 800, height: 22 }}
+              />
+            )}
           </ListItemButton>
         </Tooltip>
       );
@@ -160,7 +237,7 @@ export function AppShell(): ReactElement | null {
 
   const drawerContent = (
     <Stack sx={{ height: "100%" }} aria-label="Primary navigation">
-      <Box sx={{ px: 2.5, pt: 2.75, pb: 2.25 }}>
+      <Box sx={{ px: 2.5, pt: 2.25, pb: 1.75 }}>
         <Brand inverse />
       </Box>
       <Divider sx={{ borderColor: "rgba(255,255,255,0.1)" }} />
@@ -170,8 +247,18 @@ export function AppShell(): ReactElement | null {
         sx={{
           flex: 1,
           px: 1.5,
-          py: 2,
+          py: 1,
           overflowY: "auto",
+          /*
+           * A shadow appears at whichever end has more to scroll to. Without
+           * it nothing says the list goes on, and on a short phone the last
+           * sections simply were not there.
+           */
+          background: `linear-gradient(${drawerBackground} 30%, ${drawerBackgroundClear}) 0 0 / 100% 40px no-repeat local,
+            linear-gradient(${drawerBackgroundClear}, ${drawerBackground} 70%) 0 100% / 100% 40px no-repeat local,
+            radial-gradient(farthest-side at 50% 0, rgba(0,0,0,0.5), rgba(0,0,0,0)) 0 0 / 100% 14px no-repeat scroll,
+            radial-gradient(farthest-side at 50% 100%, rgba(0,0,0,0.5), rgba(0,0,0,0)) 0 100% / 100% 14px no-repeat scroll,
+            ${drawerBackground}`,
         }}
       >
         {renderNavigation(primaryNavigation)}
@@ -181,8 +268,8 @@ export function AppShell(): ReactElement | null {
               component="div"
               sx={{
                 px: 1.5,
-                pt: 2,
-                pb: 0.75,
+                pt: 1.25,
+                pb: 0.5,
                 color: "rgba(255,255,255,0.5)",
                 bgcolor: "transparent",
                 fontSize: "0.7rem",
@@ -196,6 +283,28 @@ export function AppShell(): ReactElement | null {
             {renderNavigation(secondaryNavigation)}
           </>
         )}
+        <Divider sx={{ borderColor: "rgba(255,255,255,0.1)", my: 1 }} />
+        {/*
+          Always in the menu, for every role: the notice is of no use if the
+          only way to find it is a small link at the foot of a long page. It
+          lives inside the scrolling list, not pinned beneath it, so on a short
+          phone it cannot squeeze the sections above it out of sight.
+        */}
+        <ListItemButton
+          component={RouterLink}
+          to={LEGAL_PATH}
+          selected={onLegalPage}
+          onClick={() => setMobileNavigationOpen(false)}
+          sx={navigationButtonSx}
+        >
+          <ListItemIcon sx={{ minWidth: 40 }}>
+            <PrivacyTipRounded fontSize="small" />
+          </ListItemIcon>
+          <ListItemText
+            primary="Privacy and legal"
+            slotProps={{ primary: { fontSize: "0.9rem", fontWeight: 700 } }}
+          />
+        </ListItemButton>
       </List>
       <Box sx={{ p: 1.5 }}>
         <Stack
@@ -251,7 +360,7 @@ export function AppShell(): ReactElement | null {
   );
 
   return (
-    <Box sx={{ minHeight: "100vh", bgcolor: "background.default" }}>
+    <Box sx={{ minHeight: "100dvh", bgcolor: "background.default" }}>
       <Box
         component="a"
         href="#main-content"
@@ -328,9 +437,15 @@ export function AppShell(): ReactElement | null {
                 startIcon={<BugReportRounded fontSize="small" />}
                 onClick={() => setReportIssueOpen(true)}
                 sx={{
-                  minWidth: { xs: 40, sm: 0 },
-                  minHeight: 40,
+                  minWidth: { xs: 44, sm: 0 },
+                  minHeight: 44,
                   px: { xs: 1, sm: 1.5 },
+                  /*
+                   * Beside the plain help icon the outline made this one look
+                   * switched on. The words come back at sm and up, and so does
+                   * the outline that frames them.
+                   */
+                  [theme.breakpoints.down("sm")]: { border: 0 },
                   "& .MuiButton-startIcon": { mr: { xs: 0, sm: 0.75 } },
                 }}
               >
@@ -361,7 +476,7 @@ export function AppShell(): ReactElement | null {
               width: drawerWidth,
               color: "#FFFFFF",
               borderRight: 0,
-              bgcolor: "#071B3A",
+              bgcolor: drawerBackground,
             },
           },
         }}
@@ -374,11 +489,15 @@ export function AppShell(): ReactElement | null {
         id="main-content"
         tabIndex={-1}
         sx={{
-          minHeight: "100vh",
+          minHeight: "100dvh",
           height: isLocationWorkspace ? "100dvh" : undefined,
           ml: { md: `${drawerWidth}px` },
           pt: { xs: "64px", sm: "70px" },
-          overflow: isLocationWorkspace ? { xs: "auto", lg: "hidden" } : undefined,
+          overflow: isMapPage
+            ? "hidden"
+            : isLocationWorkspace
+              ? { xs: "auto", lg: "hidden" }
+              : undefined,
           backgroundImage:
             "radial-gradient(circle at 95% 2%, rgba(0,48,157,0.06), transparent 28%)",
         }}
@@ -386,16 +505,16 @@ export function AppShell(): ReactElement | null {
         <Box
           sx={{
             width: "100%",
-            maxWidth: 1480,
+            maxWidth: isMapPage ? "none" : 1480,
             mx: "auto",
-            px: { xs: 2, sm: 3, lg: 4 },
-            py: isLocationWorkspace ? { xs: 1.5, md: 2 } : { xs: 2.5, md: 4 },
+            px: isMapPage ? 0 : { xs: 2, sm: 3, lg: 4 },
+            py: isMapPage ? 0 : isLocationWorkspace ? { xs: 1.5, md: 2 } : { xs: 2.5, md: 4 },
             /*
              * The scan button floats over the bottom-right corner. Without this
              * it lands on the last row of a long table — the one you scrolled
              * all the way down to read.
              */
-            pb: isLocationWorkspace ? { xs: 1.5, md: 2 } : { xs: 12, md: 12 },
+            pb: isMapPage ? 0 : isLocationWorkspace ? { xs: 1.5, md: 2 } : { xs: 12, md: 12 },
             height: isLocationWorkspace ? "100%" : undefined,
             display: isLocationWorkspace ? "flex" : undefined,
             flexDirection: isLocationWorkspace ? "column" : undefined,
@@ -410,11 +529,7 @@ export function AppShell(): ReactElement | null {
           */}
           {!isLocationWorkspace && (
             <Box component="footer" sx={{ mt: 6, pt: 2, borderTop: 1, borderColor: "divider" }}>
-              <Typography variant="caption" color="text.secondary">
-                <MuiLink component={RouterLink} to={PRIVACY_PATH} color="inherit">
-                  How your information is used
-                </MuiLink>
-              </Typography>
+              <LegalLinks />
             </Box>
           )}
         </Box>

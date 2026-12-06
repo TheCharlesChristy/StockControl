@@ -1,7 +1,7 @@
 import AddAPhotoRounded from "@mui/icons-material/AddAPhotoRounded";
-import AutoAwesomeRounded from "@mui/icons-material/AutoAwesomeRounded";
 import LockOutlined from "@mui/icons-material/LockOutlined";
 import PhotoLibraryRounded from "@mui/icons-material/PhotoLibraryRounded";
+import PlaylistAddRounded from "@mui/icons-material/PlaylistAddRounded";
 import ReplayRounded from "@mui/icons-material/ReplayRounded";
 import { Box, Button, Stack, Typography } from "@mui/material";
 import type { ChangeEvent, ReactElement } from "react";
@@ -25,8 +25,8 @@ interface UnidentifiedPanelProps {
   readonly code: string | null;
   readonly photos: readonly CapturedPhoto[];
   readonly onDiscardPhoto: (ordinal: number) => void;
-  /** Whether this person may send photos for identification: Office and Admin,
-   *  where the installation has assisted capture switched on. */
+  /** Whether this person may receive stock into the Goods in list: anyone who
+   *  can manage stock, where the installation has assisted capture switched on. */
   readonly canAddItem: boolean;
   readonly addPhoto: AddPhotoAction;
   readonly onAddItem: () => void;
@@ -38,9 +38,9 @@ interface UnidentifiedPanelProps {
  *
  * A match needs no screen — the sheet leaves for the item's page. This is the
  * other half, and it exists to make the dead end into a question: yes, this is
- * something new, add it.
+ * something new, have it identified.
  *
- * Answering yes is also the opt-in. Photos taken here are read on the device,
+ * Pressing the button is also the opt-in. Photos taken here are read on the device,
  * which is how the barcode path costs nothing and discloses nothing; sending
  * them to be identified is a different act, so it is never a side effect of
  * taking a photo and never remembered between scans. This button is the only
@@ -106,10 +106,10 @@ export function UnidentifiedPanel({
         <>
           <Typography variant="body2">
             {hasPhotos
-              ? "Is it something new? StockControl can read your photo to work out what it is — you can still match it to an item already in the catalogue before anything changes in stock."
+              ? "Is it something new? Add it to your Goods in list and it can be identified there, together with anything else that has arrived."
               : addPhoto.kind === "camera"
-                ? "Take a photo of it and StockControl can work out what it is."
-                : "Add a photo of it and StockControl can work out what it is."}
+                ? "Take a photo of it and add it to your Goods in list."
+                : "Add a photo of it to your Goods in list."}
           </Typography>
 
           {hasPhotos && (
@@ -117,8 +117,8 @@ export function UnidentifiedPanel({
               <LockOutlined fontSize="small" color="action" sx={{ mt: 0.25 }} />
               <Typography variant="caption" color="text.secondary">
                 {one
-                  ? "Nothing has left this device. Choosing this sends the photo to StockControl to be identified."
-                  : `Nothing has left this device. Choosing this sends all ${String(photoCount)} photos to StockControl to be identified.`}
+                  ? "Nothing has left this device. The photo is only sent if you press Identify on the list."
+                  : `Nothing has left this device. The ${String(photoCount)} photos are only sent if you press Identify on the list.`}
               </Typography>
             </Stack>
           )}
@@ -129,10 +129,10 @@ export function UnidentifiedPanel({
                 <Button
                   variant="contained"
                   size="large"
-                  startIcon={<AutoAwesomeRounded />}
+                  startIcon={<PlaylistAddRounded />}
                   onClick={onAddItem}
                 >
-                  Add this as a new item
+                  Add to Goods in
                 </Button>
                 <Stack direction="row" spacing={1}>
                   {/* Extra angles are the one thing that reliably improves a

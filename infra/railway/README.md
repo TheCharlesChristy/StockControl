@@ -1,5 +1,11 @@
 # Railway production MVP
 
+> **Moving to code.** The project is now also described in
+> [`.railway/railway.ts`](../../.railway/railway.ts), which replaces the Config as
+> Code files below once it has been adopted
+> ([how](../../docs/operations/railway-iac.md)). Until then this directory remains
+> the source of truth.
+
 This directory is the deployment source of truth for one small StockControl
 customer installation on Railway. The intended production shape is:
 
@@ -14,9 +20,12 @@ migrate (private, runs to completion) -> PostgreSQL
 Run one `web` and one `api` replica in Railway EU West (Amsterdam). Only `web`
 receives a public domain.
 
-`worker`, `recognition-core` and `recognition-fusion` are optional services
-for the assisted stock capture feature (gated off by `STOCK_CAPTURE_ENABLED`
-until a customer opts in) and are not part of this base installation. See
+`worker` is an optional service for the assisted stock capture feature (gated
+off by `STOCK_CAPTURE_ENABLED` until a customer opts in) and is not part of this
+base installation. Photographs are identified by an external AI provider set up
+with `AI_API_URL`, `AI_API_KEY` and `AI_MODEL`, so there are no model services
+to run; installations that still have `recognition-core` and `recognition-fusion`
+can retire them. See
 [`docs/operations/railway-stock-capture.md`](../../docs/operations/railway-stock-capture.md)
 before deploying any of them.
 
@@ -106,7 +115,7 @@ false, regardless of whether the API is configured for MCP. Set both to
 ```text
 RUNTIME_TARGET=api
 NODE_ENV=production
-HOST=0.0.0.0
+HOST=::
 PORT=3000
 PUBLIC_APP_ORIGIN=https://<the exact web domain>
 MCP_ENABLED=true
@@ -131,6 +140,11 @@ FLOOR_PLAN_S3_ACCESS_KEY=${{media.ACCESS_KEY_ID}}
 FLOOR_PLAN_S3_SECRET_KEY=${{media.SECRET_ACCESS_KEY}}
 FLOOR_PLAN_S3_URL_STYLE=virtual
 ```
+
+`HOST=::` makes the API listen on IPv6 as well as IPv4. Railway's private
+network hands `web` both addresses for `api`; with `0.0.0.0` the IPv6 attempt
+is refused and Nginx briefly marks the upstream unavailable before falling
+back to IPv4.
 
 `MCP_REDIRECT_URI` accepts a comma-separated list, one entry per connected AI
 client's own OAuth callback. `MCP_CLIENT_ID` stays a single shared value — it
@@ -225,12 +239,32 @@ attributes. It restricts public privileges and creates the migrator/runtime
 boundary without printing connection strings or passwords. On a safe rerun it
 does not rotate compatible existing-role passwords; instead, it connects
 through both supplied role URLs and verifies their identity/database, so a
-wrong or stale secret fails closed. During a deliberate credential rotation,
-set `DATABASE_ROLE_BOOTSTRAP_ROTATE_PASSWORDS=true` only for this temporary
-service; it rotates both compatible application-role passwords, then performs
-the same identity checks. Copy the migrator URL to `migrate` and the
-runtime URL to `api`, then delete the entire temporary `bootstrap` service.
-This removes `DATABASE_ADMIN_URL` from the application deployment surface.
+wrong or stale secret fails closed.
+
+For a deliberate credential rotation, use this order:
+
+1. Put both proposed URLs on `bootstrap` only. Do not update `migrate`,
+   `retain`, `api` or `worker` yet.
+2. Set `DATABASE_ROLE_BOOTSTRAP_ROTATE_PASSWORDS=true` on `bootstrap`,
+   deploy it once and require the
+   `{"event":"database.roles.bootstrap.complete"}` log line.
+3. Remove the rotation flag (or set it to `false`) before any later bootstrap
+   run.
+4. Copy the exact verified migrator URL to both `migrate` and `retain`.
+   Deploy `migrate` and require a completed migration. `retain` picks up the
+   new URL on its next scheduled run; update it before then, or the nightly
+   purge fails to authenticate and expired records stop being removed.
+5. Copy the exact verified runtime URL to both `api` and `worker`, then
+   deploy them and require their readiness checks to pass.
+6. Delete the entire temporary `bootstrap` service. This removes
+   `DATABASE_ADMIN_URL` from the application deployment surface.
+
+If a rollout was started out of order, PostgreSQL logs identify which role is
+rejecting its password. Keep the previous healthy application deployments in
+place, run the rotation through `bootstrap`, and resume at step 4. Do not
+change `Postgres.POSTGRES_PASSWORD` on an initialized volume as a shortcut:
+the image uses that value during first initialization and changing the Railway
+variable does not alter the existing PostgreSQL owner's password.
 
 Never use `scripts/postgres/init/001_roles.sql` against Railway. It contains
 fixed local-development names and passwords.

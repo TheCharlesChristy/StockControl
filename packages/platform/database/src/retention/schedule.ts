@@ -17,6 +17,8 @@ export interface RetentionWindows {
   readonly auditDays: number;
   /** Working state left behind by an assisted stock capture session. */
   readonly captureDays: number;
+  /** What a person typed to the assistant, and what it answered. */
+  readonly chatDays: number;
 }
 
 /** Twelve months, which is what ADR 0010 commits to for assistant activity. */
@@ -29,9 +31,18 @@ export const DEFAULT_AUDIT_DAYS = 365;
  */
 export const DEFAULT_CAPTURE_DAYS = 90;
 
+/**
+ * Ninety days. A chat is a working conversation, not a record: the stock
+ * movements it led to are in `transactions`, and who approved them is in
+ * `assistant_actions` for a year. What remains is free text, which can carry
+ * anything a person chose to type, so it is kept no longer than it is useful.
+ */
+export const DEFAULT_CHAT_DAYS = 90;
+
 export const DEFAULT_RETENTION_WINDOWS: RetentionWindows = Object.freeze({
   auditDays: DEFAULT_AUDIT_DAYS,
   captureDays: DEFAULT_CAPTURE_DAYS,
+  chatDays: DEFAULT_CHAT_DAYS,
 });
 
 /**
@@ -44,7 +55,7 @@ export const DEFAULT_RETENTION_WINDOWS: RetentionWindows = Object.freeze({
  * ago whose last event landed a minute later would otherwise leave an orphan
  * that the parent's delete then trips over.
  */
-type RetentionParent = "captureSessions" | "captureBatches" | "toolCalls";
+type RetentionParent = "captureSessions" | "captureBatches" | "toolCalls" | "conversations";
 
 /**
  * Which rows a rule claims. `own` ages a table on its own timestamp — or, for
@@ -154,6 +165,32 @@ export const RETENTION_RULES: readonly RetentionRule[] = Object.freeze([
     ],
     reason:
       "A revoked, or naturally expired, assistant connection should not outlive its own end forever.",
+  },
+  {
+    table: "ai_usage_events",
+    window: "auditDays",
+    scope: { kind: "own", column: "occurred_at" },
+    reason:
+      "Which person pressed an AI button, when, and what it cost. A year covers a billing dispute and a year-on-year comparison; the text sent to the provider is never stored.",
+  },
+  {
+    table: "assistant_messages",
+    window: "chatDays",
+    scope: { kind: "parent", column: "conversation_id", parent: "conversations" },
+    reason: "What a person typed to the assistant and what it answered, with its parent chat.",
+  },
+  {
+    table: "assistant_conversations",
+    window: "chatDays",
+    scope: { kind: "own", column: "updated_at" },
+    reason: "A chat nobody has added to for a quarter is not a record anyone needs to keep.",
+  },
+  {
+    table: "assistant_actions",
+    window: "auditDays",
+    scope: { kind: "own", column: "created_at" },
+    reason:
+      "Which person confirmed a change the assistant proposed, what they were shown, and what happened. The change itself stays in the stock ledger.",
   },
   {
     table: "map_edit_events",
@@ -273,6 +310,7 @@ export const loadRetentionWindows = (
 ): RetentionWindows => ({
   auditDays: readWindow(environment, "RETENTION_AUDIT_DAYS", DEFAULT_AUDIT_DAYS),
   captureDays: readWindow(environment, "RETENTION_CAPTURE_DAYS", DEFAULT_CAPTURE_DAYS),
+  chatDays: readWindow(environment, "RETENTION_CHAT_DAYS", DEFAULT_CHAT_DAYS),
 });
 
 /** The parent kinds a `parent`-scoped rule can follow. */

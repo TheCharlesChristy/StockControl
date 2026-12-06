@@ -1,120 +1,130 @@
-# Adding stock from photographs
+# Goods in: adding stock from photographs
 
 ## Who can use this feature?
 
 Office and Admin users, and only when your administrator has turned assisted stock capture on.
-When it is off, **Review queue** does not appear in navigation or on the inventory page, and the
-camera never offers to identify a photo.
+When it is off, **Goods in** does not appear in navigation or on the inventory page, and the
+camera never offers to add a photo to it.
 
-Nothing you do here changes stock until you select **Confirm receipt**.
+Nothing you do here changes stock until you select **Add**.
 
-## The scan button opens a camera
+## The idea
 
-The round button in the bottom-right corner of every screen opens the camera. Point it at the item.
+Goods in is one list. Photograph or scan what has arrived, one item at a time, and each item
+becomes a line. StockControl fills in what it already knows, and you only deal with the lines it
+could not settle. Then you add everything to stock with one press.
 
-- **Hold a barcode or QR code in the frame** and StockControl reads it as soon as it catches it.
-- **Press the shutter** to take a photo, and it reads that instead. Use this when the code will not
-  catch, or when there is no code at all.
-- **The two icons at the edges** are for a photo you already have (bottom left) and for typing a
-  code (top right).
+## Add a delivery
 
-**On a device with no camera** — most office desktops — the same button opens a plain **Find an
-item** box instead, with the cursor already in it. A handheld scanner types into that box like a
-keyboard. **Use a photo of the item** is underneath, and everything after that works the same way.
+1. Open **Goods in** in navigation or on Inventory.
+2. Choose **Receiving into** and pick the store. StockControl remembers it for next time on this
+   browser, and picks it for you when there is only one store.
+3. Choose **Scan or photograph** to open the camera, or **Choose photos** to use pictures you
+   already have. The camera stays open between items, so you can go through the whole delivery
+   without leaving it. Use **Another angle** to add more photos to the same item.
+4. A barcode or QR code that matches an item in the catalogue is filled in straight away, at no
+   cost. Everything else is held on the list as "Not identified yet".
+5. Set the quantity on each line with the **+** and **−** buttons.
+6. Choose **Identify N with AI**. This is the only step that sends photos anywhere, and the
+   button says which service and model will read them. Each photo is read once, and the press
+   uses AI credit. Barcodes the catalogue already knows are not sent.
+7. Check what came back. A line marked **Check this** has a best guess and a few alternatives.
+   Choose **Yes, that's it**, tap an alternative, or choose **Type the name** to say what it is
+   yourself. When several lines are waiting for a yes, **Yes, these N look right** accepts them
+   all at once.
+8. If a line is about to create a new item, **Already in your catalogue?** lists up to three
+   items you already hold that look like it, as you type and for what the AI read. Choose one
+   to add to that item instead, so the same part is not created twice. This search is free and
+   sends nothing anywhere.
+9. Choose **Add N items to the store**. Lines that are added are marked as such. A line that
+   cannot be added stays on the list with the reason, and the rest still go in.
 
-Whatever you use, StockControl reads it **on your device**. Nothing is sent anywhere to do that.
+## Several intakes at once
 
-## When it recognises the item
+Each delivery is an **intake**: one list, going into one store. You can have as many open as you
+like, for example one for the van while the workshop's is still being read.
 
-You go straight to the item's page. There is no screen in between to read or dismiss — that page is
-where the stock summary, the location breakdown and **Receive stock** already live.
+- **Intake name** at the top of the list is yours to set ("Van 2 delivery"). Left blank, it is
+  called after the store and the time it was started.
+- **New intake** starts another one. Reading and adding carry on in the background for the ones
+  you are not looking at.
+- Once there is more than one, a list shows each intake with what it is waiting for, such as
+  "Reading 3 of 5", "2 need you" or "4 ready to add". Choose one to switch to it. On a phone the
+  list is behind the button at the top, which also warns you when another intake needs you.
+- When everything on an intake has been added it moves to **History** by itself. Open it to see
+  what went into stock and when, and choose **Start a new intake from this** for the next
+  delivery to the same place, with the same name and store. History keeps the last 30 days.
+- Intakes are private to the person who started them. Photographs that have not been sent yet
+  live only on the device they were taken on, so they are not on an intake you open elsewhere.
 
-## When it does not
+## Typing instead of using AI
 
-You get one question instead:
+AI is optional. Nothing is ever sent unless you press **Identify**, and you can keep a photograph
+out of it:
 
-> **Not recognised.** Is it something new? StockControl can read your photo to work out what it is.
+- **Type it myself** on a line takes that photograph out of the next **Identify** press. Type the
+  name (the catalogue matches still appear as you type) and add it as usual. The photograph never
+  leaves your device. **Read again** in the line's menu puts it back for AI if you change your mind.
+- **Use AI to read photos** at the top of the page switches AI off for you on this browser. The
+  Identify button disappears, every photographed item waits for you to type what it is, and the
+  setting is remembered until you switch it back on.
 
-Office and Admin users can answer it with **Add this as a new item**. That is the point at which the
-photo is sent, and it is the only thing that sends it — taking a photo never does. The panel says how
-many photos will go before you choose.
+## The menu on each line
 
-Before answering you can:
+The **⋮** menu on a line offers:
 
-- **Another angle** — take up to five photos of the same item. Extra angles, and a close-up of a
-  label, improve the result. There is no required background or frame.
-- **Start again** — throw the shots away and go back to the camera.
+- **Add another photo** for a better look at the same item.
+- **Read again** to send the photos once more. This uses a little more AI credit.
+- **Edit details** to change the name, the unit it is counted in, or the part number.
+- **Remove from the list**.
 
-Answer yes and you are taken to the delivery you are booking in, where the photos are sent and read.
-StockControl may still come back with an item already in the catalogue; you are not committed to
-creating a new one.
+If the part number you typed already belongs to an item in the catalogue, StockControl says so and
+offers **Use** that item or **Add as a new item anyway**.
 
-Anyone else sees **Try again**, and can ask an office user to add the item.
+## From the Assistant or the scan button
 
-## The review queue
+- **Scan an item** on the global camera still opens the catalogue record directly when it
+  recognises the label. When it does not, choose **Add to Goods in** to bring the photographs onto
+  the list. Nothing is sent for recognition until you press **Identify** there.
+- If you attached photos to an Assistant message, choose **Start photo receipt** on its reply to
+  bring the photos and any suggested details onto the list. Lines the Assistant suggested are
+  marked **Suggested by the Assistant**, and you still say **Yes, that's it**. You can reuse the
+  photos while the chat is open. If you have reopened the conversation from history, attach the
+  photos again.
 
-**Review queue** in the sidebar is where photographed items wait. Anything StockControl recognised
-on its own never appears here — it went straight to the item.
+## Pick up where you left off
 
-The queue is grouped by what it needs from you:
-
-- **Waiting for you** — finished being read. Select **Review**.
-- **Still being read** — working away, whether or not this page is open. They move up on their own.
-- **Could not be read** — photograph them again, or **Remove** them.
-
-**Remove** is on every row, so nothing has to be opened just to be cleared out.
-
-**Photograph another item** here opens the same camera, wired to this delivery: anything you send
-from it joins this queue instead of starting a second one.
+The list is kept on the server, so you can close the page while photos are being read and come back
+to the same list, from any browser you sign in to. Quantities you typed and the store you chose are
+remembered on the browser where you entered them; each intake keeps its own name and store on the server. **Stock movements** in **Activity** shows the
+additions. Recognition photographs are cleared after the item is added, removed or expires.
 
 ## Check the suggestion
 
-StockControl shows up to five suggestions. The one it considers most likely is marked **Best
-match**.
+StockControl offers a best guess and up to three alternatives for each item.
 
-- **Strong** — the evidence points clearly at this item.
-- **Possible** — it matches, but check it before confirming.
-- **Weak** — a long shot; check it carefully.
+- A suggestion that comes with a barcode or a very clear label is trusted more.
+- A suggestion from a photograph alone always asks for your yes first.
 
-Each suggestion lists what it was based on, such as a barcode or the text on a label. **Show
-analysis details** lists everything that was checked, for every photograph.
-
-Select the correct suggestion. If none is right, select **None are correct** and type the item in
-yourself.
-
-An archived item is shown but cannot receive stock. Use **Open this item** to bring it back into
-use first.
-
-You do not have to wait: select **Cancel this item** to return to the queue, or simply photograph
-the next one. Work already sent keeps running.
-
-## Confirm the receipt
-
-The confirmation screen shows the item, its reference, how it is counted, and how much is on hand
-now. Enter the quantity and check the store, then read the summary line before selecting **Confirm
-receipt**.
-
-Success shows the item's reference and its new balance, with a link to the item. The queue then
-lists everything added so far under **Added to stock**.
-
-## Finish the delivery
-
-At the bottom of the queue, **Where it is going** sets the store once for the whole delivery; every
-item starts from there and you can still change it per item.
-
-Select **Finish this delivery** when it is done. The next one opens straight away, so there is
-nothing else to press. You cannot finish while anything is still queued — review or remove it
-first.
+Each guess is based on something StockControl can point to, such as a barcode or the text on a
+label. An archived item cannot receive stock; open it from the inventory first to bring it back
+into use.
 
 ## When something goes wrong
 
-- **The photos could not be sent** — they are still on screen. **Send them again** retries with the
-  same photos; **Discard these photos** throws them away.
-- **This item was not recognised** — photograph it again, or add it from inventory without
-  photographs. This appears when the recognition service is unavailable, which your administrator
-  can confirm.
-- **This item expired** — it waited too long and its photographs were cleared away. Photograph it
-  again.
+- **Identify is greyed out** — AI is not switched on, or the monthly AI spending limit has been
+  reached. The reason is shown under the button, and your administrator can change either.
+- **The photos could not be sent** — they are still on the line. Choose **Try again** on that line,
+  or press **Identify** again to send everything that is waiting.
+- **The AI could not read this** — the line says why, in the provider's own words, such as an
+  expired API key, a used-up account or a busy service. A key or account problem is for your
+  administrator to mend; once it is, choose **Try again**. Trying again is a press like
+  **Identify**, so it may use AI credit.
+- **Could not tell what this is** — the AI answered but could not recognise the item. Add another
+  photo, use **Read again**, or choose **Type the name**.
+- **A line says it expired** — it waited too long and its photographs were cleared away.
+  Photograph it again.
 - **StockControl cannot reach the server** — nothing has been lost. Check your connection; the page
-  keeps trying, and **Check now** retries immediately.
-- Closing the page or refreshing is safe. The queue reopens where you left it.
+  keeps trying.
+- Until the photos have been sent, keep the page open: they are held on your device. Once reading
+  has started you can leave and come back.

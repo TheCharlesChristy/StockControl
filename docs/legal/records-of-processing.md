@@ -7,7 +7,8 @@ systematic monitoring. Recording every stock movement against the person who
 made it is both.
 
 Rows marked _installation_ have to be filled in per deployment. The rest are
-true of the software wherever it runs.
+true of the software wherever it runs. Last reviewed 4 December 2026; see the
+[compliance audit](./compliance-audit.md) for what changed and what is open.
 
 ## Controller
 
@@ -19,8 +20,11 @@ true of the software wherever it runs.
 | Representative in the EU   | _installation_ — required by Article 27 only if the business is outside the EU and serves people in it                               |
 
 The software vendor is not a controller. Where the vendor operates an
-installation on the customer's behalf, they are a processor and need an
-Article 28 contract.
+installation on the customer's behalf, or can reach its live data, they are a
+processor and need an Article 28 contract: see the [processor agreement
+template](./processor-agreement-template.md). Where the vendor is a sole
+developer, the controller is still the customer, and it is the customer's
+details that go on every page.
 
 ## Processing activities
 
@@ -62,7 +66,7 @@ and edits to location maps. Same basis, same reasoning, shorter retention.
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Why**    | To identify stock from a photograph instead of typing it in                                                                                                                                                                                                    |
 | **People** | Whoever takes the photograph, and anybody incidentally in shot                                                                                                                                                                                                 |
-| **Data**   | Photographs of a stockroom, derived similarity vectors, what the recogniser proposed, and whether the person accepted it                                                                                                                                       |
+| **Data**   | Photographs of a stockroom, what the AI provider proposed, and whether the person accepted it. The photographs are sent to the provider only when a person presses Identify on the Goods in list                                                               |
 | **Basis**  | Article 6(1)(f) — legitimate interests in an accurate, quickly captured inventory                                                                                                                                                                              |
 | **Kept**   | Photographs ≤ 30 days; session records 90 days                                                                                                                                                                                                                 |
 | **Note**   | A photograph taken in a working stockroom can catch a colleague in the background. It is not taken for that, is not searched for people, and is deleted quickly — which is why the retention job treats these rows as evidence rather than as business records |
@@ -78,7 +82,19 @@ and edits to location maps. Same basis, same reasoning, shorter retention.
 | **Kept**        | 12 months                                                                                                        |
 | **Shared with** | OpenAI — see below                                                                                               |
 
-### 5. Issue reports
+### 5. The Assistant page — _only where `AI_API_URL`, `AI_API_KEY` and `AI_MODEL` are set_
+
+|                 |                                                                                                                                                                                                                                                                                        |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Why**         | To read delivery notes, suggest parts for a job, suggest reorders, answer questions about stock and tidy the catalogue                                                                                                                                                                 |
+| **People**      | Office and Admin staff who press Send; customer names if they are in a job description they typed                                                                                                                                                                                      |
+| **Data**        | What the person typed or attached, plus the item names and stock figures the assistant looks up to answer. Never usernames. The application records who sent it, when, the model and the cost, and keeps the person's own chat for 90 days (private to them; photographs are not kept) |
+| **Basis**       | Article 6(1)(f) — legitimate interests in faster, more accurate stock handling                                                                                                                                                                                                         |
+| **Kept**        | The usage record 12 months. Prompts and answers are not kept by StockControl; at the provider, up to 30 days for abuse monitoring by default or none under zero data retention, governed by its terms                                                                                  |
+| **Shared with** | The AI provider the installation configures — named beside the message box and in the privacy notice                                                                                                                                                                                   |
+| **Note**        | Nothing is sent unless a person presses Send. Free-text fields can contain personal data, which is why the page says what it sends and the guide tells people to keep it out. Photographs can show colleagues, customers or vehicles by accident: see [AI features](./ai-features.md)  |
+
+### 6. Issue reports
 
 |           |                                                                                                                                                                             |
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -86,6 +102,16 @@ and edits to location maps. Same basis, same reasoning, shorter retention.
 | **Data**  | What the reporter writes, the page, and a digest standing in for their identity                                                                                             |
 | **Basis** | Article 6(1)(f) — legitimate interests in fixing the software                                                                                                               |
 | **Note**  | Published to a world-readable tracker. The reporter's name and role are not sent. The dialog says so before they write anything, and asks them to keep customer details out |
+
+### 7. Server logs
+
+|                 |                                                                                                                                                            |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Why**         | Security, and finding and fixing faults                                                                                                                    |
+| **Data**        | The IP address of the connecting device, the path requested, status and timing. Error logs carry the error's name, never its message                       |
+| **Basis**       | Article 6(1)(f) — legitimate interests in securing the service                                                                                             |
+| **Kept**        | For as long as Railway keeps platform logs on this plan — _installation_, confirm and record here. The API does not write them to the application database |
+| **Shared with** | Railway, as the hosting processor                                                                                                                          |
 
 ## Categories of personal data
 
@@ -97,17 +123,23 @@ assessment has to be redone — free-text fields are where this goes wrong.
 Note that `jobs.customer` frequently holds the name and implied address of a
 domestic customer, which is personal data about somebody who is not a member of
 staff. It is held under Article 6(1)(b) as part of performing that customer's
-job, and it falls under the same six-year accounting retention.
+job, and it falls under the same six-year accounting retention. The business owes
+those customers a notice too — see the
+[customer notice template](./customer-privacy-notice-template.md).
 
 ## Processors
 
-| Processor          | What they do                                               | Where                               | Contract                                  |
-| ------------------ | ---------------------------------------------------------- | ----------------------------------- | ----------------------------------------- |
-| Railway            | Hosts the application, the database and the object storage | _installation_ — confirm the region | Railway's DPA                             |
-| GitHub (Microsoft) | Receives issue reports; hosts the source                   | US                                  | GitHub's DPA                              |
-| OpenAI             | Receives assistant requests, where the integration is on   | US                                  | OpenAI's DPA and the customer's own terms |
+| Processor          | What they do                                                                                                                       | Where                                                                                    | Contract                                             |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| Railway            | Hosts the application, the database and the object storage                                                                         | _installation_ — confirm the region                                                      | Railway's DPA                                        |
+| Tigris Data        | Provides the object storage behind Railway's Buckets; the StockControl server writes photographs to it; the browser never connects | US company; data location follows the Railway Bucket                                     | Sub-processor of Railway — confirm on Railway's list |
+| GitHub (Microsoft) | Receives issue reports; hosts the source                                                                                           | US                                                                                       | GitHub's DPA                                         |
+| OpenAI             | Receives assistant requests and AI feature requests, where either is on                                                            | US; European residency available for new API projects                                    | OpenAI's DPA and the customer's own terms            |
+| The AI provider    | Receives what the Assistant page sends, where AI is switched on                                                                    | _installation_ — as configured; European residency available for new OpenAI API projects | The provider's DPA and the customer's own terms      |
 
-Nobody else. There is no analytics provider, no error-reporting service, no
+Also to confirm, as the Railway audit leaves it open: who handles DNS and TLS
+for the installation's domain. If a proxy or CDN sits in front of it, add it
+here. Nobody else is known. There is no analytics provider, no error-reporting service, no
 advertising network, no CDN, and no third-party font host — the fonts are
 served by the application itself, which is enforced by the Content Security
 Policy rather than by remembering.
@@ -122,6 +154,11 @@ is certified under it.
 
 Two practical points that matter more than the paperwork:
 
+- **Check for strays.** The Railway audit of 4 December 2026 found an unattached
+  5 GB volume in `sfo`, probably a former database. It was deleted the same day.
+  A copy of the database left in another region would be a transfer this
+  register does not describe, so look for unattached volumes whenever the
+  project changes.
 - **Pick the region deliberately.** Railway offers EU regions. An installation
   serving UK or EU staff should use one, which turns the largest transfer into
   no transfer at all. Record the chosen region here.

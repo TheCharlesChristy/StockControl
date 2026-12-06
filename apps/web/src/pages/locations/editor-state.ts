@@ -37,7 +37,16 @@ export type EditorAction =
   | { readonly type: "mode"; readonly mode: EditorMode }
   | { readonly type: "toggle-snap" }
   | { readonly type: "revert" }
-  | { readonly type: "add-location"; readonly geometry: MapGeometry; readonly name?: string }
+  | {
+      readonly type: "add-location";
+      readonly geometry: MapGeometry;
+      readonly name?: string;
+      /**
+       * Supplied when the caller needs to know the new location's id, as it does
+       * to save straight away: running a reducer twice would otherwise mint two.
+       */
+      readonly id?: string;
+    }
   | { readonly type: "patch-location"; readonly id: string; readonly changes: LocationChanges }
   | { readonly type: "commit-geometry"; readonly id: string; readonly geometry: MapGeometry }
   | { readonly type: "remove-location"; readonly id: string }
@@ -168,7 +177,7 @@ export function editorReducer(state: EditorState, action: EditorAction): EditorS
       return { ...state, draft: state.persisted, dirty: false, selectedLocationId: null };
     case "add-location": {
       if (state.draft === null) return state;
-      const id = createLocationId();
+      const id = action.id ?? createLocationId();
       const orders = state.draft.locations.map((location) => Math.round(location.zOrder));
       const location: MapLocationView = {
         id,

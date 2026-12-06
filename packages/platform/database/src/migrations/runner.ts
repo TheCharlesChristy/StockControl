@@ -14,6 +14,16 @@ export type DatabaseRuntimePrivilege = "select" | "insert" | "update" | "delete"
  * not make it runtime-accessible until its minimum privileges are reviewed here.
  */
 export const RUNTIME_TABLE_PRIVILEGES = Object.freeze({
+  // A ledger of AI spend: the runtime role can add to it and read it, never edit or erase it.
+  ai_usage_events: ["select", "insert"],
+  /*
+   * A person may delete their own chat, so these two can be deleted from. The
+   * actions table cannot: it is the record of who approved a change, and it
+   * outlives the chat that led to it.
+   */
+  assistant_conversations: ["select", "insert", "update", "delete"],
+  assistant_messages: ["select", "insert", "delete"],
+  assistant_actions: ["select", "insert", "update"],
   items: ["select", "insert", "update"],
   job_assignments: ["select", "insert", "delete"],
   jobs: ["select", "insert", "update"],

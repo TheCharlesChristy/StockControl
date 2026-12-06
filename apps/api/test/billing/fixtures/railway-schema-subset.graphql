@@ -1,0 +1,125 @@
+# The part of Railway's public GraphQL schema that StockControl's Costs page
+# queries, copied field for field from the introspection result Railway keeps in
+# its own CLI repository (github.com/railwayapp/cli, src/gql/schema.json) and
+# trimmed to what is used here. Railway publishes no standalone SDL; its docs
+# (docs.railway.com/integrations/api) point to introspection as the source of
+# truth. Argument and field types are unchanged from that file.
+#
+# Refresh it, and fix the queries the contract test reports, when Railway changes
+# the schema: run an introspection query against the live API with a token and
+# regenerate the same subset. The schema contract test fails on any
+# field or argument the queries use that is missing here.
+scalar DateTime
+
+type Query {
+  estimatedUsage(
+    includeDeleted: Boolean
+    measurements: [MetricMeasurement!]!
+    projectId: String
+    workspaceId: String
+  ): [EstimatedUsage!]!
+  project(id: String!): Project!
+  usage(
+    endDate: DateTime
+    groupBy: [MetricTag!]
+    includeDeleted: Boolean
+    measurements: [MetricMeasurement!]!
+    projectId: String
+    startDate: DateTime
+    workspaceId: String
+  ): [AggregatedUsage!]!
+  workspace(workspaceId: String!): Workspace!
+}
+
+type Project {
+  name: String!
+  services(after: String, before: String, first: Int, last: Int): ProjectServicesConnection!
+  workspaceId: String
+}
+
+type ProjectServicesConnection {
+  edges: [ProjectServicesConnectionEdge!]!
+}
+
+type ProjectServicesConnectionEdge {
+  node: Service!
+}
+
+type Service {
+  id: ID!
+  name: String!
+}
+
+type Workspace {
+  customer: Customer!
+}
+
+type Customer {
+  billingPeriod: BillingPeriod!
+  currentUsage: Float!
+  usageLimit: UsageLimit
+}
+
+type BillingPeriod {
+  end: DateTime!
+  start: DateTime!
+}
+
+type UsageLimit {
+  hardLimit: Int
+  softLimit: Int!
+}
+
+type AggregatedUsage {
+  measurement: MetricMeasurement!
+  tags: MetricTags!
+  value: Float!
+}
+
+type MetricTags {
+  deploymentId: String
+  deploymentInstanceId: String
+  environmentId: String
+  pluginId: String
+  projectId: String
+  region: String
+  serviceId: String
+  volumeId: String
+  volumeInstanceId: String
+}
+
+type EstimatedUsage {
+  estimatedValue: Float!
+  measurement: MetricMeasurement!
+  projectId: String!
+}
+
+enum MetricMeasurement {
+  BACKUP_USAGE_GB
+  CPU_LIMIT
+  CPU_USAGE
+  CPU_USAGE_2
+  DISK_USAGE_GB
+  EPHEMERAL_DISK_USAGE_GB
+  MEASUREMENT_UNSPECIFIED
+  MEMORY_LIMIT_GB
+  MEMORY_USAGE_GB
+  NETWORK_RX_GB
+  NETWORK_TX_GB
+  UNRECOGNIZED
+}
+
+enum MetricTag {
+  DEPLOYMENT_ID
+  DEPLOYMENT_INSTANCE_ID
+  ENVIRONMENT_ID
+  HOST_TYPE
+  KEY_UNSPECIFIED
+  PLUGIN_ID
+  PROJECT_ID
+  REGION
+  SERVICE_ID
+  UNRECOGNIZED
+  VOLUME_ID
+  VOLUME_INSTANCE_ID
+}

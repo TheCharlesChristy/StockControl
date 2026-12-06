@@ -37,6 +37,7 @@ describe("the privacy notice", () => {
       "Who else sees it",
       "Cookies",
       "What you can ask for",
+      "If you are not happy",
       "If something goes wrong",
     ]) {
       expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
@@ -62,8 +63,8 @@ describe("the privacy notice", () => {
 
     await renderNotice();
 
-    expect(screen.getByText(/Christy Plumbing & Heating Ltd/u)).toBeInTheDocument();
-    expect(screen.getByText(/office@example.invalid/u)).toBeInTheDocument();
+    expect(screen.getAllByText(/Christy Plumbing & Heating Ltd/u).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/office@example.invalid/u).length).toBeGreaterThan(0);
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
@@ -81,6 +82,6 @@ describe("the privacy notice", () => {
     expect(
       screen.getByText(/has not recorded who is answerable for the information it holds/u),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Ask your manager/u)).toBeInTheDocument();
+    expect(screen.getAllByText(/Ask your manager/u).length).toBeGreaterThan(0);
   });
 });

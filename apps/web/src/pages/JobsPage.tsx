@@ -22,6 +22,7 @@ import {
   TextField,
   ToggleButton,
   ToggleButtonGroup,
+  Typography,
 } from "@mui/material";
 import type { JobStatus } from "@stockcontrol/contracts";
 import { useCallback, useDeferredValue, useState, type FormEvent, type ReactElement } from "react";
@@ -38,6 +39,8 @@ import {
   LoadingRows,
   PageHeader,
 } from "../components/DataStates";
+import { PhoneList, PhoneListItem } from "../components/PhoneList";
+import { usePhone } from "../components/usePhone";
 
 type Filter = JobStatus | "All";
 
@@ -122,6 +125,7 @@ function CreateJobDialog({ onClose }: { readonly onClose: () => void }): ReactEl
 }
 
 export function JobsPage(): ReactElement {
+  const phone = usePhone();
   const api = useApi();
   const { user } = useAuth();
   const canManageJobs = useCapability("manageJobs");
@@ -248,51 +252,95 @@ export function JobsPage(): ReactElement {
 
       {rows.length > 0 && (
         <Paper variant="outlined" data-help-target="jobs-results">
-          <TableContainer>
-            <Table aria-label="Jobs">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Number</TableCell>
-                  <TableCell>Name</TableCell>
-                  <TableCell>Customer</TableCell>
-                  <TableCell sx={{ display: { xs: "none", md: "table-cell" } }}>
-                    Assigned to
-                  </TableCell>
-                  <TableCell>Status</TableCell>
-                  <TableCell align="right">Open commitments</TableCell>
-                  <TableCell>Created</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {rows.map((job) => (
-                  <TableRow key={job.id} hover>
-                    <TableCell>
-                      <Link component={RouterLink} to={`/jobs/${job.id}`} underline="hover">
+          {phone ? (
+            <PhoneList label="Jobs">
+              {rows.map((job) => (
+                <PhoneListItem key={job.id}>
+                  <Link
+                    component={RouterLink}
+                    to={`/jobs/${job.id}`}
+                    underline="none"
+                    color="inherit"
+                    sx={{ display: "block", px: 2, py: 1.5 }}
+                  >
+                    <Stack direction="row" spacing={1} alignItems="center">
+                      <Typography sx={{ fontWeight: 700, color: "primary.main" }}>
                         {job.number}
-                      </Link>
-                    </TableCell>
-                    <TableCell>{job.name}</TableCell>
-                    <TableCell>{job.customer}</TableCell>
-                    <TableCell sx={{ display: { xs: "none", md: "table-cell" } }}>
-                      {job.assignees.length === 0
-                        ? "—"
-                        : job.assignees.map((person) => person.displayName).join(", ")}
-                    </TableCell>
-                    <TableCell>
+                      </Typography>
                       <Chip
                         label={job.status}
                         size="small"
                         color={job.status === "Open" ? "primary" : "default"}
                         variant="outlined"
                       />
+                    </Stack>
+                    <Typography sx={{ fontWeight: 600, mt: 0.5 }}>{job.name}</Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      {[
+                        job.customer,
+                        ...(job.assignees.length === 0
+                          ? []
+                          : [job.assignees.map((person) => person.displayName).join(", ")]),
+                      ].join(" · ")}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary">
+                      {job.openReservationCount} open commitment
+                      {job.openReservationCount === 1 ? "" : "s"} · Created{" "}
+                      {formatDate(job.createdAt)}
+                    </Typography>
+                  </Link>
+                </PhoneListItem>
+              ))}
+            </PhoneList>
+          ) : (
+            <TableContainer>
+              <Table aria-label="Jobs">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Number</TableCell>
+                    <TableCell>Name</TableCell>
+                    <TableCell>Customer</TableCell>
+                    <TableCell sx={{ display: { xs: "none", md: "table-cell" } }}>
+                      Assigned to
                     </TableCell>
-                    <TableCell align="right">{job.openReservationCount}</TableCell>
-                    <TableCell sx={{ whiteSpace: "nowrap" }}>{formatDate(job.createdAt)}</TableCell>
+                    <TableCell>Status</TableCell>
+                    <TableCell align="right">Open commitments</TableCell>
+                    <TableCell>Created</TableCell>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+                </TableHead>
+                <TableBody>
+                  {rows.map((job) => (
+                    <TableRow key={job.id} hover>
+                      <TableCell>
+                        <Link component={RouterLink} to={`/jobs/${job.id}`} underline="hover">
+                          {job.number}
+                        </Link>
+                      </TableCell>
+                      <TableCell>{job.name}</TableCell>
+                      <TableCell>{job.customer}</TableCell>
+                      <TableCell sx={{ display: { xs: "none", md: "table-cell" } }}>
+                        {job.assignees.length === 0
+                          ? "—"
+                          : job.assignees.map((person) => person.displayName).join(", ")}
+                      </TableCell>
+                      <TableCell>
+                        <Chip
+                          label={job.status}
+                          size="small"
+                          color={job.status === "Open" ? "primary" : "default"}
+                          variant="outlined"
+                        />
+                      </TableCell>
+                      <TableCell align="right">{job.openReservationCount}</TableCell>
+                      <TableCell sx={{ whiteSpace: "nowrap" }}>
+                        {formatDate(job.createdAt)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
         </Paper>
       )}
 

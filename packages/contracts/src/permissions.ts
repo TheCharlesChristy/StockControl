@@ -20,6 +20,8 @@ export const capabilities = [
   "viewAllActivity",
   "manageUsers",
   "manageLocations",
+  "viewBilling",
+  "useAi",
 ] as const;
 
 export type Capability = (typeof capabilities)[number];
@@ -31,8 +33,13 @@ const engineer: readonly Capability[] = ["view", "issue", "reserve", "collect", 
  * operational one. Without it, every transaction list the server serves is
  * narrowed to the caller's own actions.
  */
+/**
+ * `useAi` is Office and Admin only because every AI button costs the business
+ * money, and an Engineer in a van has no way to tell what a press costs.
+ */
 const office: readonly Capability[] = [
   ...engineer,
+  "useAi",
   "manageStock",
   "manageCatalogue",
   "manageJobs",
@@ -41,7 +48,11 @@ const office: readonly Capability[] = [
   "viewAllActivity",
 ];
 
-const admin: readonly Capability[] = [...office, "manageUsers", "manageLocations"];
+/**
+ * `viewBilling` is Admin-only because it exposes what the business pays its
+ * hosting and AI providers, which is the owner's information, not the stockroom's.
+ */
+const admin: readonly Capability[] = [...office, "manageUsers", "manageLocations", "viewBilling"];
 
 export const ROLE_CAPABILITIES: Readonly<Record<UserRole, readonly Capability[]>> = Object.freeze({
   Engineer: Object.freeze(engineer),

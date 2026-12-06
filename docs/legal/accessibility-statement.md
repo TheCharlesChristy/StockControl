@@ -1,5 +1,8 @@
 # Accessibility
 
+The in-app form of this statement is `/accessibility`
+(`apps/web/src/pages/AccessibilityPage.tsx`). Change one and change the other.
+
 StockControl is used on a phone in a van, on a tablet in a stockroom, and on a
 desktop in an office, by people who are not sitting still and are sometimes
 wearing gloves. Accessibility work and "works in the real conditions" work turn

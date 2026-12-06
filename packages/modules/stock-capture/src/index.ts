@@ -4,3 +4,4 @@ export * from "./identifiers";
 export * from "./limits";
 export * from "./request-hash";
 export * from "./session-state";
+export * from "./visual-match";

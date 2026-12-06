@@ -71,6 +71,8 @@ export const canvasSurfaceSx: SxProps<Theme> = {
   inset: 0,
   overflow: "hidden",
   bgcolor: canvasBackground,
+  /* A mouse click focuses the map for the keyboard; it should not also draw a frame round it. */
+  "& svg:focus:not(:focus-visible)": { outline: "none" },
 };
 
 export const emptyCanvasSx: SxProps<Theme> = {

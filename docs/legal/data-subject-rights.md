@@ -3,9 +3,26 @@
 Somebody has asked for their data, or objected to something. This is what to
 do.
 
-**One month**, from the day you receive it. Extendable by two further months
-for a genuinely complex request, but you must tell the person inside the first
-month that you are extending, and why. There is no fee.
+**One month**, from the day you receive it. Since 5 February 2026 (Article 12A
+UK GDPR, added by the Data (Use and Access) Act 2025) the month runs from
+receipt, or from when you have confirmed who the person is if you genuinely
+needed to. For an access request only (Article 15), it may **stop** while you wait for
+information you reasonably need to work out what they are asking for, and
+restarts when you get it. Requests to correct, erase, restrict or object get no
+such pause: the month runs, and you can extend it only for complexity or number. A complex
+or numerous request can be extended by two further months, but you must tell the
+person inside the first month that you are extending, and why. There is no fee.
+
+Searches need to be reasonable and proportionate. That is not a licence to skip
+the export, which is cheap here; it matters for the unstructured material, such
+as email, outside the system.
+
+The EU GDPR does not stop the clock for scope questions the way the UK rules
+now do. Where a person in the EU asks, work to the shorter reading.
+
+The profile page has a **Your rights** section that writes the request as an
+email to the privacy contact. It is a convenience, not a gate: nobody has to use
+it, and anything that reaches the business in any form counts.
 
 A request does not have to say "subject access request", does not have to be in
 writing, and does not have to come to a particular person. A verbal request to
@@ -119,9 +136,33 @@ an awkward one. If you refuse, you must tell them why, tell them they can
 complain to the ICO, and tell them they can seek a judicial remedy — inside
 the same month.
 
+## Complaints
+
+From 19 June 2026 the business must have a way to receive complaints about its
+handling of personal data (section 164A, Data Protection Act 2018). It must:
+
+- let a person complain electronically, as well as by other means. The privacy
+  contact on the notice serves; if it is a postal address only, add an email;
+- **acknowledge within 30 days** of receiving it;
+- look into it and tell the person the outcome without undue delay, with
+  updates along the way, and without making them chase;
+- keep a record.
+
+A person does **not** have to complain to the business first. They can go
+straight to the regulator, and the notice says so. Treat a complaint as one to
+learn from: a complaint about being recorded usually means the notice or the
+practice, not the person, needs fixing.
+
+The regulator is reported to be becoming the Information Commission from 30
+September 2026. The ico.org.uk address is expected to keep working. Confirm the
+current name and link, and update the notice.
+
 ## Keep a record
 
-For each request: what was asked, when it arrived, who dealt with it, what was
+There is no log in the product yet — see the [compliance
+audit](./compliance-audit.md#recommended-follow-up) — so keep one in a
+spreadsheet the business controls, with the date received counted from the
+first contact. For each request: what was asked, when it arrived, who dealt with it, what was
 sent, what was withheld and on what ground, and the date of the reply. This is
 the evidence that the process works, and it is what a regulator asks for.
 

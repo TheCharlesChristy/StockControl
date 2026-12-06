@@ -25,6 +25,7 @@ import {
   resourceExpired,
   resourceUnavailable,
   safeguardApprovalRequired,
+  serviceUnavailable,
   succeeded,
   validationFailed,
   type ApplicationFailureKind,
@@ -48,6 +49,7 @@ describe("application failure vocabulary", () => {
     ["ResourceExpired", 410, "resource.expired", false],
     ["IdempotencyConflict", 409, "request.idempotency_conflict", false],
     ["OptimisticConflict", 409, "resource.conflict", true],
+    ["ServiceUnavailable", 503, "service.unavailable", true],
     ["InternalFailure", 500, "internal.error", true],
   ] as const)(
     "maps %s to status %i, code %s",
@@ -93,6 +95,7 @@ describe("application failure vocabulary", () => {
       resourceExpired(),
       idempotencyConflict(),
       optimisticConflict(),
+      serviceUnavailable(),
       internalFailure(),
     ].map(({ kind }) => kind);
 

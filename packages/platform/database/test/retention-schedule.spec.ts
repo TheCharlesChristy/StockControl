@@ -4,6 +4,7 @@ import { RUNTIME_TABLE_PRIVILEGES } from "../src/migrations/runner";
 import {
   DEFAULT_AUDIT_DAYS,
   DEFAULT_CAPTURE_DAYS,
+  DEFAULT_CHAT_DAYS,
   DEFAULT_RETENTION_WINDOWS,
   RETENTION_RULES,
   RetentionConfigurationError,
@@ -15,6 +16,16 @@ describe("the retention schedule", () => {
   it("keeps assistant activity for the twelve months ADR 0010 commits to", () => {
     expect(DEFAULT_AUDIT_DAYS).toBe(365);
     expect(DEFAULT_CAPTURE_DAYS).toBe(90);
+  });
+
+  /*
+   * A chat is free text that can carry anything a person typed, so it is the
+   * shortest clock on the schedule. Lengthening it is a privacy decision to be
+   * made in docs/legal/retention-schedule.md, not by editing a number.
+   */
+  it("keeps chats for a quarter, a shorter time than the record of who approved a change", () => {
+    expect(DEFAULT_CHAT_DAYS).toBe(90);
+    expect(DEFAULT_CHAT_DAYS).toBeLessThan(DEFAULT_AUDIT_DAYS);
   });
 
   it("names a real table and a reason for every rule", () => {
@@ -59,6 +70,7 @@ describe("the retention schedule", () => {
     }
 
     expect(positionOf("oauth_refresh_tokens")).toBeLessThan(positionOf("oauth_grants"));
+    expect(positionOf("assistant_messages")).toBeLessThan(positionOf("assistant_conversations"));
   });
 
   /*
@@ -94,7 +106,12 @@ describe("retention windows from the environment", () => {
     expect(loadRetentionWindows({ RETENTION_AUDIT_DAYS: "180" })).toEqual({
       auditDays: 180,
       captureDays: DEFAULT_CAPTURE_DAYS,
+      chatDays: DEFAULT_CHAT_DAYS,
     });
+  });
+
+  it("takes an override for how long chats are kept", () => {
+    expect(loadRetentionWindows({ RETENTION_CHAT_DAYS: "30" }).chatDays).toBe(30);
   });
 
   /*

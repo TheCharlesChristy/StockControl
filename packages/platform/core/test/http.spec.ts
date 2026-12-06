@@ -56,16 +56,22 @@ const makeFilter = (): {
   readonly context: CorrelationContext;
   readonly filter: ProblemDetailsExceptionFilter;
   readonly logLevels: string[];
+  readonly logLines: string[];
 } => {
   const context = new CorrelationContext();
   const logLevels: string[] = [];
+  const logLines: string[] = [];
   const logger = new StructuredLogger(context, "api-test", {
-    write: (_line, level) => logLevels.push(level),
+    write: (line, level) => {
+      logLevels.push(level);
+      logLines.push(line);
+    },
   });
   return {
     context,
     filter: new ProblemDetailsExceptionFilter(context, logger),
     logLevels,
+    logLines,
   };
 };
 
@@ -177,7 +183,7 @@ describe("HTTP platform adapters", () => {
   });
 
   it("hides unexpected exception details behind a generic server problem", () => {
-    const { filter, logLevels } = makeFilter();
+    const { filter, logLevels, logLines } = makeFilter();
     const reply = makeReply();
     const host = makeHost(
       {
@@ -191,6 +197,8 @@ describe("HTTP platform adapters", () => {
     filter.catch(new Error("database credentials leaked"), host);
 
     expect(logLevels).toEqual(["error"]);
+    expect(logLines.join("\n")).not.toContain("database credentials leaked");
+    expect(logLines.join("\n")).not.toContain("at ");
     expect(reply.status).toHaveBeenCalledWith(500);
     expect(reply.send).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -202,5 +210,52 @@ describe("HTTP platform adapters", () => {
         ),
       }),
     );
+  });
+
+  // Production, December 2026: the image held a second copy of @nestjs/common,
+  // so Nest's router NotFoundException failed `instanceof` and bot probes for
+  // /api/.env answered 500 with a stack trace in the log.
+  it("answers 404 for a not-found error from another copy of the Nest library", () => {
+    const { filter, logLevels } = makeFilter();
+    const reply = makeReply();
+    const host = makeHost({ headers: {}, method: "GET", url: "/api/.env" }, reply);
+    class ForeignNotFoundException extends Error {
+      public getStatus(): number {
+        return 404;
+      }
+      public getResponse(): object {
+        return { message: "Cannot GET /api/.env" };
+      }
+    }
+
+    filter.catch(new ForeignNotFoundException("Cannot GET /api/.env"), host);
+
+    expect(logLevels).toEqual(["warn"]);
+    expect(reply.status).toHaveBeenCalledWith(404);
+  });
+
+  it("does not trust an error whose status method returns something other than an error status", () => {
+    const { filter } = makeFilter();
+    const reply = makeReply();
+    const host = makeHost({ headers: {}, method: "GET", url: "/inventory" }, reply);
+    const odd = Object.assign(new Error("odd"), {
+      getStatus: () => 200,
+      getResponse: () => "fine",
+    });
+
+    filter.catch(odd, host);
+
+    expect(reply.status).toHaveBeenCalledWith(500);
+  });
+
+  it("logs a thrown non-Error value by its type alone", () => {
+    const { filter, logLines } = makeFilter();
+    const reply = makeReply();
+    const host = makeHost({ headers: {}, method: "GET", url: "/inventory" }, reply);
+
+    filter.catch("postgres://user:secret@host/db", host);
+
+    expect(reply.status).toHaveBeenCalledWith(500);
+    expect(logLines.join("\n")).not.toContain("secret");
   });
 });

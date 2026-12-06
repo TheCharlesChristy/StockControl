@@ -1,4 +1,6 @@
 export const API_TOKENS = {
+  aiGateway: Symbol("ai.gateway"),
+  assistantService: Symbol("assistant.service"),
   authenticationGuard: Symbol("auth.guard"),
   catalogueService: Symbol("inventory.catalogue-service"),
   dashboardService: Symbol("dashboard.service"),
@@ -15,6 +17,7 @@ export const API_TOKENS = {
   expiredSessionSweeper: Symbol("auth.expired-session-sweeper"),
   stockCaptureConfiguration: Symbol("stock-capture.configuration"),
   stockCaptureService: Symbol("stock-capture.service"),
+  billingService: Symbol("billing.service"),
   mcpConfiguration: Symbol("mcp.configuration"),
   mcpAuditService: Symbol("mcp.audit-service"),
   mcpOAuthService: Symbol("mcp.oauth-service"),

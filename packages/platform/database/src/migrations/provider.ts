@@ -27,6 +27,16 @@ import {
   mcpEffectLinkTypesMigration,
   mcpEffectLinkTypesMigrationIntegrity,
 } from "./0012-mcp-effect-link-types";
+import { aiUsageEventsMigration, aiUsageEventsMigrationIntegrity } from "./0013-ai-usage-events";
+import { assistantChatMigration, assistantChatMigrationIntegrity } from "./0014-assistant-chat";
+import {
+  receiptReviewSuggestionsMigration,
+  receiptReviewSuggestionsMigrationIntegrity,
+} from "./0015-receipt-review-suggestions";
+import {
+  captureBatchLabelsMigration,
+  captureBatchLabelsMigrationIntegrity,
+} from "./0016-capture-batch-labels";
 import type { MigrationIntegrityDescriptor } from "./integrity";
 
 export const MIGRATION_NAMES = [
@@ -42,6 +52,10 @@ export const MIGRATION_NAMES = [
   "0010_mcp_oauth_authorization_requests",
   "0011_mcp_oauth_interoperability",
   "0012_mcp_effect_link_types",
+  "0013_ai_usage_events",
+  "0014_assistant_chat",
+  "0015_receipt_review_suggestions",
+  "0016_capture_batch_labels",
 ] as const;
 
 const migrations: Readonly<Record<(typeof MIGRATION_NAMES)[number], Migration>> = Object.freeze({
@@ -57,6 +71,10 @@ const migrations: Readonly<Record<(typeof MIGRATION_NAMES)[number], Migration>> 
   "0010_mcp_oauth_authorization_requests": mcpOAuthAuthorizationRequestsMigration,
   "0011_mcp_oauth_interoperability": mcpOAuthInteroperabilityMigration,
   "0012_mcp_effect_link_types": mcpEffectLinkTypesMigration,
+  "0013_ai_usage_events": aiUsageEventsMigration,
+  "0014_assistant_chat": assistantChatMigration,
+  "0015_receipt_review_suggestions": receiptReviewSuggestionsMigration,
+  "0016_capture_batch_labels": captureBatchLabelsMigration,
 });
 
 export const MIGRATION_INTEGRITY_MANIFEST = Object.freeze({
@@ -72,6 +90,10 @@ export const MIGRATION_INTEGRITY_MANIFEST = Object.freeze({
   "0010_mcp_oauth_authorization_requests": mcpOAuthAuthorizationRequestsMigrationIntegrity,
   "0011_mcp_oauth_interoperability": mcpOAuthInteroperabilityMigrationIntegrity,
   "0012_mcp_effect_link_types": mcpEffectLinkTypesMigrationIntegrity,
+  "0013_ai_usage_events": aiUsageEventsMigrationIntegrity,
+  "0014_assistant_chat": assistantChatMigrationIntegrity,
+  "0015_receipt_review_suggestions": receiptReviewSuggestionsMigrationIntegrity,
+  "0016_capture_batch_labels": captureBatchLabelsMigrationIntegrity,
 }) satisfies Readonly<Record<(typeof MIGRATION_NAMES)[number], MigrationIntegrityDescriptor>>;
 
 export class StockControlMigrationProvider implements MigrationProvider {

@@ -2,8 +2,6 @@ import { lookup as dnsLookup } from "node:dns/promises";
 import * as https from "node:https";
 import { isIPv4, isIPv6 } from "node:net";
 
-import type { CoreParsedIdentifiers } from "./core-client";
-
 /*
  * Stage 5, specification section 7.8, hardened per section 16.3: block
  * loopback, link-local, private, metadata-service and non-HTTPS destinations
@@ -45,17 +43,6 @@ export const buildWebEvidenceQuery = (input: WebEvidenceQueryInput): string | nu
 
   return null;
 };
-
-export const queryFromIdentifiers = (
-  identifiers: CoreParsedIdentifiers,
-  validatedGtin: string | null,
-): string | null =>
-  buildWebEvidenceQuery({
-    validatedGtin,
-    manufacturerTokens: identifiers.manufacturerTokens,
-    partNumberCandidates: identifiers.partNumberCandidates,
-    nameFragments: identifiers.nameFragments,
-  });
 
 // ---- Address safety -------------------------------------------------------
 

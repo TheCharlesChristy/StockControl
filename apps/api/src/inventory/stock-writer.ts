@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import type { StockOperationResponse } from "@stockcontrol/contracts";
 import { applicationFailure, resourceUnavailable } from "@stockcontrol/contracts";
 import { ApplicationFailureException } from "@stockcontrol/platform";
@@ -91,6 +93,7 @@ export interface ActorCommand {
 }
 
 export interface ReceiveCommand extends ActorCommand {
+  readonly openingCount?: true;
   readonly itemId: string;
   readonly locationId: string;
   readonly quantity: Quantity;
@@ -138,6 +141,39 @@ export async function receiveInTransaction(
   const item = await requireItem(tx, command.itemId);
   const location = await requireLocation(tx, command.locationId);
   await lockItemSnapshot(tx, item.id);
+
+  if (command.openingCount === true) {
+    const history = await tx
+      .withSchema("stockcontrol")
+      .selectFrom("transactions")
+      .select("id")
+      .where("item_id", "=", item.id)
+      .where((eb) =>
+        eb.or([eb("from_location_id", "=", location.id), eb("to_location_id", "=", location.id)]),
+      )
+      .executeTakeFirst();
+    // A missing balance has no row for lockItemSnapshot to lock. Claim the
+    // item/location's unique slot before the regular receipt can add to it.
+    const claimed =
+      history === undefined
+        ? await tx
+            .withSchema("stockcontrol")
+            .insertInto("stock_levels")
+            .values({ id: randomUUID(), item_id: item.id, location_id: location.id, quantity: "0" })
+            .onConflict((conflict) => conflict.columns(["item_id", "location_id"]).doNothing())
+            .returning("id")
+            .executeTakeFirst()
+        : undefined;
+    if (claimed === undefined) {
+      throw new ApplicationFailureException(
+        applicationFailure("OptimisticConflict", {
+          code: "stock.opening_count_exists",
+          detail:
+            "This item already has stock history at this location. Use Correct count from the item record.",
+        }),
+      );
+    }
+  }
 
   return commitDecision(
     tx,

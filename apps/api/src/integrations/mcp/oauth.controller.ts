@@ -7,9 +7,11 @@ import { OriginExempt, Public } from "../../auth/public.decorator";
 import { sessionOf } from "../../auth/request-context";
 import type { McpConfiguration } from "./mcp-configuration";
 import {
+  CHATGPT_ROLE_MESSAGE,
   MCP_SCOPES,
   OAuthService,
   OAuthTokenError,
+  roleMayUseChatGpt,
   type McpScope,
   type TokenResponse,
 } from "./oauth.service";
@@ -338,6 +340,9 @@ export class OAuthController {
       }
       const scopes = scopeList(scope);
 
+      if (user !== undefined && !roleMayUseChatGpt(user.role)) {
+        throw new OAuthTokenError("access_denied", CHATGPT_ROLE_MESSAGE);
+      }
       const requestId = await this.oauth.createAuthorizationRequest({
         userId: user?.id ?? null,
         clientId: registeredClient.clientId,
@@ -397,6 +402,9 @@ export class OAuthController {
       if (user === undefined) {
         return reply.code(302).redirect(signInLocation(request, this.configuration));
       }
+      if (!roleMayUseChatGpt(user.role)) {
+        throw new OAuthTokenError("access_denied", CHATGPT_ROLE_MESSAGE);
+      }
       const requestId = oauthText(query, "request_id");
       const scopes = await this.oauth.bindAuthorizationRequest(requestId, user.id);
       return reply
@@ -438,6 +446,10 @@ export class OAuthController {
         throw new OAuthTokenError("invalid_request", "The authorization decision is invalid.");
       }
       const decision = decisionValue;
+      // Cancelling is always allowed; only connecting is limited by role.
+      if (decision === "approve" && user !== undefined && !roleMayUseChatGpt(user.role)) {
+        throw new OAuthTokenError("access_denied", CHATGPT_ROLE_MESSAGE);
+      }
       const approval =
         decision === "deny"
           ? await this.oauth.denyAuthorizationRequest(requestId, user?.id)

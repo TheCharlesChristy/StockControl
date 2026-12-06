@@ -1,4 +1,11 @@
-import { fireEvent, render, screen, waitFor, type RenderResult } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+  type RenderResult,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { describe, expect, it, vi } from "vitest";
@@ -12,7 +19,9 @@ import type {
   UserRole,
 } from "../auth/auth-types";
 import { createFakeApiClient } from "../test/fake-api";
+import { createStubAuthClient } from "../test/auth";
 import { setDesktopViewport } from "../test/setup";
+import { QUEUE_CHANGED_EVENT } from "../features/stock-capture/queue-events";
 import { StockControlProviders } from "./App";
 import { AppRoutes } from "./AppRoutes";
 
@@ -227,7 +236,7 @@ describe("StockControl application routes", () => {
     "/sign-in",
     /* A section, not a record: signing in again starts at the dashboard. */
     "/inventory?query=bolts#results",
-    "/transactions",
+    "/activity",
   ])("falls back to the dashboard for redirect state %#", async (from) => {
     renderSignInWithRedirect(from);
 
@@ -309,6 +318,62 @@ describe("StockControl application routes", () => {
     expect(openNavigation).toHaveAttribute("aria-expanded", "false");
   });
 
+  /*
+   * The only hint that something was waiting used to be a chip inside the
+   * camera, which nobody sees until they have already decided to photograph
+   * something.
+   */
+  it("shows how many photographed items are waiting beside the review queue", async () => {
+    setDesktopViewport(true);
+    const requests: string[] = [];
+    render(
+      <StockControlProviders
+        authClient={
+          new FakeAuthClient(userForRole("Office"), userForRole("Office"), { stockCapture: true })
+        }
+        apiClient={createFakeApiClient(
+          { "/stock-capture/queue-summary": { queue: { ready: 3, working: 1, stuck: 0 } } },
+          ({ path }) => requests.push(path),
+        )}
+      >
+        <MemoryRouter initialEntries={["/dashboard"]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </StockControlProviders>,
+    );
+
+    const queue = await screen.findByRole("link", { name: /^goods in/iu });
+    expect(await within(queue).findByLabelText("3 waiting for you")).toBeInTheDocument();
+
+    /* The queue page says so when its contents move, so the number beside it
+     * does not disagree with it until the next tick. */
+    const before = requests.filter((path) => path === "/stock-capture/queue-summary").length;
+    window.dispatchEvent(new Event(QUEUE_CHANGED_EVENT));
+    await waitFor(() => {
+      expect(requests.filter((path) => path === "/stock-capture/queue-summary")).toHaveLength(
+        before + 1,
+      );
+    });
+  });
+
+  it("does not ask about a queue it will not show", async () => {
+    setDesktopViewport(true);
+    const requests: string[] = [];
+    render(
+      <StockControlProviders
+        authClient={new FakeAuthClient(userForRole("Office"))}
+        apiClient={createFakeApiClient({}, ({ path }) => requests.push(path))}
+      >
+        <MemoryRouter initialEntries={["/dashboard"]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </StockControlProviders>,
+    );
+
+    await screen.findByRole("link", { name: "Inventory" });
+    expect(requests).not.toContain("/stock-capture/queue-summary");
+  });
+
   it.each(["Engineer", "Office"] as const)(
     "protects the Admin-only team section from %s",
     async (role) => {
@@ -318,6 +383,76 @@ describe("StockControl application routes", () => {
       expect(screen.queryByRole("link", { name: "Team & access" })).not.toBeInTheDocument();
     },
   );
+
+  // Engineers have no use for the ChatGPT activity tab, and the server refuses
+  // them too. The feature is switched on here so that the role, not the
+  // feature flag, is what is being tested.
+  it("gives an Engineer no ChatGPT tab, and sends a direct link to the movements", async () => {
+    renderRoute(
+      "/activity/chatgpt",
+      createStubAuthClient({
+        role: "Engineer",
+        features: { stockCapture: true, mcpActivity: true },
+      }),
+    );
+
+    expect(await screen.findByRole("heading", { name: "Your activity" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "ChatGPT" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "ChatGPT activity" })).not.toBeInTheDocument();
+  });
+
+  it.each(["Office", "Admin"] as const)(
+    "gives %s Activity with a ChatGPT tab, and no separate menu entry",
+    async (role) => {
+      renderRoute(
+        "/activity",
+        createStubAuthClient({ role, features: { stockCapture: true, mcpActivity: true } }),
+      );
+
+      expect(await screen.findByRole("tab", { name: "ChatGPT" })).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: "Stock movements" })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      expect(screen.getByRole("link", { name: "Activity" })).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Transactions" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "ChatGPT activity" })).not.toBeInTheDocument();
+    },
+  );
+
+  it("hides the tab when ChatGPT access is not switched on, even for an Admin", async () => {
+    renderRoute("/activity", createStubAuthClient({ role: "Admin" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Every change, and who made it" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "ChatGPT" })).not.toBeInTheDocument();
+  });
+
+  // Links, bookmarks and the old menu entries all pointed at these.
+  it("sends the old Transactions address to Activity, keeping its filters", async () => {
+    renderRoute("/transactions?itemId=ITM-0001", createStubAuthClient({ role: "Office" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Every change, and who made it" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/Item/u)).toHaveValue("ITM-0001");
+  });
+
+  it("sends the old ChatGPT activity address to its tab, keeping its filters", async () => {
+    renderRoute(
+      "/mcp-activity?outcome=Incomplete",
+      createStubAuthClient({
+        role: "Office",
+        features: { stockCapture: true, mcpActivity: true },
+      }),
+    );
+
+    expect(await screen.findByRole("tab", { name: "ChatGPT" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
 
   it("gives an Admin the team section", async () => {
     renderRoute("/team", new FakeAuthClient(userForRole("Admin")));
@@ -382,5 +517,99 @@ describe("the privacy notice", () => {
       expect(document.title).toBe("Privacy notice · StockControl");
       expect(screen.getByRole("main")).toHaveFocus();
     });
+  });
+});
+
+/*
+ * Every legal page is read before somebody is inside, so each sits outside the
+ * authentication guard — like the privacy notice, an easy thing to undo by
+ * accident when routes are reshuffled.
+ */
+describe("the other legal pages", () => {
+  it.each([
+    { path: "/cookies", heading: "Cookies and similar technologies", title: "Cookie policy" },
+    { path: "/terms", heading: "Terms of use", title: "Terms of use" },
+    {
+      path: "/subprocessors",
+      heading: "Who else handles your information",
+      title: "Sub-processors",
+    },
+    { path: "/accessibility", heading: "Accessibility", title: "Accessibility" },
+  ])("$path can be read without signing in", async ({ path, heading, title }) => {
+    renderRoute(path);
+
+    expect(await screen.findByRole("heading", { name: heading, level: 1 })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Username")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(document.title).toBe(`${title} \u00b7 StockControl`);
+    });
+  });
+
+  it("are linked from the sign-in screen, four to a footer", async () => {
+    renderRoute("/sign-in");
+
+    const legal = await screen.findByRole("navigation", { name: "Legal" });
+    expect(
+      within(legal)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Privacy and legal", "How your information is used", "Cookies", "Terms of use"]);
+  });
+
+  // The footer dropped these two, so the overview is the only way left to
+  // them from a page that is not the privacy notice.
+  it("still offers the sub-processors and accessibility pages from the overview", async () => {
+    renderRoute("/legal");
+
+    await screen.findByRole("heading", { name: "Your information, in plain English", level: 1 });
+    for (const path of ["/subprocessors", "/accessibility"]) {
+      expect(screen.getAllByRole("link").some((link) => link.getAttribute("href") === path)).toBe(
+        true,
+      );
+    }
+  });
+});
+
+describe("the privacy and legal hub", () => {
+  it("can be read without signing in, and offers a way in", async () => {
+    renderRoute("/legal");
+
+    expect(
+      await screen.findByRole("heading", { name: "Your information, in plain English", level: 1 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Sign in" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Username")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(document.title).toBe("Privacy and legal \u00b7 StockControl");
+    });
+  });
+
+  it("is linked from the sign-in screen", async () => {
+    renderRoute("/sign-in");
+
+    const legal = await screen.findByRole("navigation", { name: "Legal" });
+    expect(within(legal).getByRole("link", { name: "Privacy and legal" })).toHaveAttribute(
+      "href",
+      "/legal",
+    );
+  });
+
+  /*
+   * Reading the privacy notice used to throw a signed-in person out of the app
+   * into a bare page, which is part of why nobody could find it again.
+   */
+  it("keeps a signed-in person inside the app, with the menu entry highlighted", async () => {
+    renderRoute("/privacy", createStubAuthClient({ role: "Engineer" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "How StockControl uses your information" }),
+    ).toBeInTheDocument();
+    const entry = within(screen.getByLabelText("Primary navigation")).getByRole("link", {
+      name: "Privacy and legal",
+    });
+    expect(entry).toHaveAttribute("href", "/legal");
+    expect(entry).toHaveClass("Mui-selected");
+    expect(screen.queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
+    expect(screen.getAllByRole("main")).toHaveLength(1);
   });
 });

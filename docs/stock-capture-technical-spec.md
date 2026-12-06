@@ -1,6 +1,16 @@
 # Assisted stock capture: production implementation specification
 
-Status: **Accepted implementation baseline**  
+Status: **Accepted implementation baseline**
+
+> **Superseded in part.** Identification no longer runs on self-hosted models.
+> The worker sends the photographs to an external AI provider once, when a person
+> presses **Identify** on the Goods in list, and the `recognition-core` and `recognition-fusion`
+> services, the visual-example index and the web-evidence heuristics described
+> below are no longer called. The workflow, data model, privacy and confirmation
+> rules still stand. Read
+> [`docs/operations/railway-stock-capture.md`](operations/railway-stock-capture.md)
+> for how it runs today.
+
 Last researched: **14 August 2026**
 Scope: software, model, data, security, and Railway deployment design  
 Primary clients: phone, tablet, and desktop browser
@@ -177,7 +187,7 @@ an explicit choice rather than by arriving on a screen.
    before answering.
 4. Taking that choice opens a capture batch (or joins the one already open) and
    hands the photographs to it. A default location may be selected now or left
-   until review. The batch is presented as a review queue rather than as a
+   until review. The batch is presented as the Goods in list rather than as a
    place to add stock from: adding starts at the scan button, and what only
    this page can do is show what is still being read, what is waiting to be
    checked and what got stuck, and act on any of it without opening each one.

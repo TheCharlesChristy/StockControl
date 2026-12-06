@@ -2,7 +2,9 @@ import type { Kysely, Transaction } from "kysely";
 
 import type { STOCKCONTROL_SCHEMA, StockControlDatabase } from "@stockcontrol/platform-database";
 
-import { decodeFloat16Buffer, type VisualExample } from "./visual-index";
+import type { VisualExample } from "@stockcontrol/module-stock-capture";
+
+import { decodeFloat16Buffer } from "./visual-index";
 
 /*
  * The database half of stage 3 (specification section 7.6): loading the

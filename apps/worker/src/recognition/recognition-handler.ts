@@ -10,6 +10,7 @@ import type {
   RecognitionStageReportView,
 } from "@stockcontrol/contracts";
 import type { StructuredLogger } from "@stockcontrol/platform";
+import { AiError, type AiClient } from "@stockcontrol/platform-ai";
 import {
   canonicalGtin,
   validateProductCode,
@@ -19,34 +20,25 @@ import {
 } from "@stockcontrol/module-stock-capture";
 import type { STOCKCONTROL_SCHEMA, StockControlDatabase } from "@stockcontrol/platform-database";
 
-import { mapWithConcurrency } from "./bounded-concurrency";
+import {
+  AiReadingInvalidError,
+  MAX_CATALOGUE_OFFERED,
+  readPhotos,
+  type AiReading,
+  type VlmProposal,
+} from "./ai-reader";
 import {
   barcodeStageResult,
   catalogueStageResult,
   categoryStageResult,
   runFusion,
-  visualStageResult,
   vlmStageResult,
   webStageResult,
 } from "./candidate-fusion";
-import { queryCatalogue, type CatalogueMatch } from "./catalogue-retrieval";
-import {
-  RecognitionCoreClient,
-  type AnalyseSessionResult,
-  type CorePhotoResult,
-  type RecognitionCoreImageInput,
-} from "./core-client";
-import {
-  FusionClient,
-  FusionUnavailableError,
-  type VlmCandidateAllowlistEntry,
-  type VlmProposal,
-  type VlmRequest,
-} from "./fusion-client";
+import { loadRecentCatalogue, queryCatalogue, type CatalogueMatch } from "./catalogue-retrieval";
 import type { ImageStorage } from "./image-storage";
+import type { VisualShadow } from "./visual-shadow";
 import type { RecognitionPipelineConfiguration } from "./recognition-configuration";
-import { encodeFloat16Buffer, findNearestNeighbours } from "./visual-index";
-import { loadVisualIndex } from "./visual-index-store";
 import { gatherWebEvidence } from "./web-evidence";
 
 /*
@@ -90,7 +82,11 @@ export interface RecognitionHandlerDependencies {
   readonly database: Kysely<StockControlDatabase>;
   readonly imageStorage: ImageStorage;
   readonly configuration: RecognitionPipelineConfiguration;
+  /** Undefined when no AI provider is configured; the stages that need one report Unavailable. */
+  readonly ai: AiClient | undefined;
   readonly logger: StructuredLogger;
+  /** The own-photo match, run unseen. Undefined switches it off. */
+  readonly visualShadow?: VisualShadow | undefined;
 }
 
 /**
@@ -148,38 +144,6 @@ const readLocalCodeValues = (localCodes: unknown): readonly LocalBarcodeObservat
     });
   }
   return codes;
-};
-
-/** Retains both browser and server decodes, preferring the browser on duplicates. */
-export const mergeDetectedBarcodes = (
-  localCodes: readonly LocalBarcodeObservation[],
-  photoResults: readonly CorePhotoResult[],
-): readonly LocalBarcodeObservation[] => {
-  const merged: LocalBarcodeObservation[] = [];
-  const seen = new Set<string>();
-  const add = (code: LocalBarcodeObservation): void => {
-    const value = code.value.trim();
-    const symbology = code.symbology.trim();
-    if (value === "" || symbology === "") return;
-    const key = `${symbology.toUpperCase()}:${value.toUpperCase()}:${String(code.imageOrdinal)}`;
-    if (seen.has(key)) return;
-    seen.add(key);
-    merged.push({ ...code, value, symbology });
-  };
-
-  localCodes.forEach(add);
-  for (const photo of photoResults) {
-    for (const barcode of photo.barcodes) {
-      add({
-        value: barcode.value,
-        symbology: barcode.symbology,
-        imageOrdinal: photo.imageOrdinal,
-        readerVersion: "recognition-core",
-      });
-    }
-  }
-
-  return merged.slice(0, 20);
 };
 
 /** Downloads each declared image and keeps only the ones whose bytes match
@@ -241,8 +205,8 @@ export interface AggregatedIdentifiers {
   readonly validatedGtin: string | null;
 }
 
-const aggregateIdentifiers = (
-  photoResults: readonly CorePhotoResult[],
+export const aggregateIdentifiers = (
+  reading: AiReading | null,
   localCodes: readonly LocalBarcodeObservation[],
 ): AggregatedIdentifiers => {
   const barcodeLike = new Set<string>();
@@ -255,8 +219,7 @@ const aggregateIdentifiers = (
     const validated = validateProductCode({ value, symbology });
     if (validated === null) return;
     // A validated code is exactly what the catalogue's barcode/reference
-    // lookup searches on — this is what makes a local scan or a
-    // recognition-core barcode observation actually reach queryCatalogue.
+    // lookup searches on, which is what makes a local scan reach queryCatalogue.
     barcodeLike.add(validated.value);
     if (validated.canonicalGtin !== null) {
       barcodeLike.add(validated.canonicalGtin);
@@ -264,18 +227,32 @@ const aggregateIdentifiers = (
     }
   };
 
+  // A code the model read off the packaging has no symbology and may be
+  // misread, so it only counts when it checks out as a real GTIN; anything else
+  // it saw is kept as an unvalidated lookup string, and a wrong one just finds
+  // nothing.
+  const considerReadCode = (value: string): void => {
+    const gtin = canonicalGtin(value);
+    if (gtin !== null) {
+      barcodeLike.add(gtin);
+      validatedGtin ??= gtin;
+    } else if (value.trim().length >= 4) {
+      barcodeLike.add(value.trim());
+    }
+  };
+
   for (const code of localCodes) considerCode(code.value, code.symbology);
 
-  for (const photo of photoResults) {
-    for (const barcode of photo.barcodes) considerCode(barcode.value, barcode.symbology);
-    for (const value of photo.identifiers.barcodeLikeCandidates) {
-      barcodeLike.add(value);
-      const gtin = canonicalGtin(value);
-      if (gtin !== null) validatedGtin ??= gtin;
-    }
-    for (const value of photo.identifiers.partNumberCandidates) partNumbers.add(value);
-    for (const value of photo.identifiers.nameFragments) names.add(value);
-    for (const value of photo.identifiers.manufacturerTokens) manufacturers.add(value);
+  for (const photo of reading?.photos ?? []) {
+    for (const value of photo.codes) considerReadCode(value);
+  }
+
+  const proposal = reading?.proposal;
+  if (proposal?.kind === "ExternalIdentity") {
+    if (proposal.barcode !== null) considerReadCode(proposal.barcode);
+    if (proposal.partNumber !== null) partNumbers.add(proposal.partNumber);
+    if (proposal.name !== "") names.add(proposal.name);
+    if (proposal.manufacturer !== null) manufacturers.add(proposal.manufacturer);
   }
 
   return {
@@ -297,36 +274,18 @@ const draftHasEvidence = (draft: RecognitionIdentityDraft): boolean =>
 /**
  * Keeps useful structured evidence even when deterministic fusion cannot
  * produce a catalogue candidate. The person still confirms every field; this
- * only prevents OCR/VLM work that already succeeded from disappearing behind
- * a blank manual-entry form.
+ * only prevents work that already succeeded from disappearing behind a blank
+ * manual-entry form.
  */
 export const suggestedDraftFromEvidence = (
   identifiers: AggregatedIdentifiers,
-  photoResults: readonly CorePhotoResult[],
+  proposal: VlmProposal | null,
   localCodes: readonly LocalBarcodeObservation[],
 ): RecognitionIdentityDraft | null => {
-  const manufacturer = identifiers.manufacturerTokens[0] ?? null;
-  const nameFragment = identifiers.nameFragments.find((value) => /[A-Za-z]/u.test(value)) ?? "";
-  const name =
-    manufacturer !== null &&
-    nameFragment !== "" &&
-    !nameFragment.toLocaleLowerCase().includes(manufacturer.toLocaleLowerCase())
-      ? `${manufacturer} ${nameFragment}`
-      : nameFragment || manufacturer || "";
-  const variants = photoResults
-    .flatMap((photo) => photo.identifiers.variantAttributes)
-    .filter(
-      (attribute, index, all) =>
-        all.findIndex(
-          (candidate) =>
-            candidate.label.toLocaleLowerCase() === attribute.label.toLocaleLowerCase() &&
-            candidate.value.toLocaleLowerCase() === attribute.value.toLocaleLowerCase(),
-        ) === index,
-    )
-    .slice(0, 8);
+  const external = proposal?.kind === "ExternalIdentity" ? proposal : null;
   const draft: RecognitionIdentityDraft = {
-    manufacturer,
-    name: name.slice(0, 120),
+    manufacturer: external?.manufacturer ?? identifiers.manufacturerTokens[0] ?? null,
+    name: (external?.name ?? identifiers.nameFragments[0] ?? "").slice(0, 120),
     partNumber: identifiers.partNumberCandidates[0] ?? null,
     barcode:
       identifiers.validatedGtin ??
@@ -334,74 +293,11 @@ export const suggestedDraftFromEvidence = (
       localCodes[0]?.value ??
       null,
     unit: null,
-    variantAttributes: variants,
+    variantAttributes: external?.variantAttributes.slice(0, 8) ?? [],
   };
 
   return draftHasEvidence(draft) ? draft : null;
 };
-
-const draftFromVlmProposal = (proposal: VlmProposal): RecognitionIdentityDraft | null => {
-  if (proposal.kind !== "ExternalIdentity") return null;
-  return {
-    manufacturer: proposal.manufacturer,
-    name: proposal.name,
-    partNumber: proposal.partNumber,
-    barcode: proposal.barcode,
-    unit: null,
-    variantAttributes: proposal.variantAttributes,
-  };
-};
-
-const draftCompleteness = (draft: RecognitionIdentityDraft): number =>
-  (draft.name.trim() === "" ? 0 : 4) +
-  (draft.manufacturer === null ? 0 : 1) +
-  (draft.partNumber === null ? 0 : 2) +
-  (draft.barcode === null ? 0 : 2) +
-  draft.variantAttributes.length;
-
-const preferDraft = (
-  current: RecognitionIdentityDraft | null,
-  proposed: RecognitionIdentityDraft | null,
-): RecognitionIdentityDraft | null => {
-  if (proposed === null) return current;
-  if (current === null || draftCompleteness(proposed) >= draftCompleteness(current))
-    return proposed;
-  return current;
-};
-
-export const buildPerPhotoVlmRequests = (
-  images: readonly {
-    readonly ordinal: number;
-    readonly bytes: Buffer;
-    readonly mediaType: string;
-  }[],
-  photoResults: readonly CorePhotoResult[],
-  candidates: readonly VlmCandidateAllowlistEntry[],
-  webEvidence: VlmRequest["webEvidence"],
-): readonly { readonly imageOrdinal: number; readonly request: VlmRequest }[] =>
-  images.map((image) => {
-    const photo = photoResults.find((result) => result.imageOrdinal === image.ordinal);
-    return {
-      imageOrdinal: image.ordinal,
-      request: {
-        images: [
-          {
-            ordinal: image.ordinal,
-            base64: image.bytes.toString("base64"),
-            mediaType: image.mediaType,
-          },
-        ],
-        observations:
-          photo?.ocrLines.map((line) => ({ imageOrdinal: image.ordinal, text: line.text })) ?? [],
-        candidates,
-        categories: photo?.categories.map((category) => category.label) ?? [],
-        webEvidence,
-      },
-    };
-  });
-
-const catalogueMatchSummary = (match: CatalogueMatch): string =>
-  `${match.name}${match.partNumber !== null ? ` (${match.partNumber})` : ""}`;
 
 const catalogueMatchIdentity = (match: CatalogueMatch): CandidateIdentityInput => ({
   itemId: match.itemId,
@@ -410,149 +306,177 @@ const catalogueMatchIdentity = (match: CatalogueMatch): CandidateIdentityInput =
   name: match.name,
 });
 
-/**
- * Saves each image's embedding and proposed crops onto its own row, keyed by
- * ordinal. `BuildExemplars` reads this back after commit rather than calling
- * recognition-core a second time for evidence this job already paid for —
- * the column is exactly as ephemeral as the image itself, gone with it at
- * the same `delete_after`.
+/*
+ * This sentence is what a stockroom sees on the line, so it says what the
+ * provider said (its status and its own short error identifiers, which the AI
+ * client has already restricted to plain identifiers) and who can fix it.
+ * "Refused the request" alone sent a person to retry something that only an
+ * administrator could mend, and hid an expired key behind a shrug.
  */
-const persistImageEvidence = async (
-  database: Database,
-  imageRows: readonly ImageRow[],
-  photoResults: readonly CorePhotoResult[],
-): Promise<void> => {
-  const idByOrdinal = new Map(imageRows.map((row) => [row.ordinal, row.id]));
+const providerDetail = (error: AiError): string =>
+  error.status === undefined
+    ? ""
+    : ` (error ${String(error.status)}${
+        error.providerReason === undefined ? "" : `: ${error.providerReason}`
+      })`;
 
-  for (const photo of photoResults) {
-    if (photo.embedding === null && photo.crops.length === 0) continue;
-    const imageId = idByOrdinal.get(photo.imageOrdinal);
-    if (imageId === undefined) continue;
-
-    await database
-      .withSchema(SCHEMA)
-      .updateTable("stock_recognition_images")
-      .set({
-        ...(photo.embedding === null
-          ? {}
-          : {
-              embedding: encodeFloat16Buffer(photo.embedding.vector),
-              embedding_model: photo.embedding.modelRevision,
-            }),
-        crop_metadata: JSON.stringify({ crops: photo.crops, quality: photo.quality }),
-      })
-      .where("id", "=", imageId)
-      .execute();
+const failureNote = (error: unknown): string => {
+  if (error instanceof AiError) {
+    const detail = providerDetail(error);
+    const reason = error.providerReason ?? "";
+    switch (error.code) {
+      case "ai.budget_exhausted":
+        return "This month's AI spending limit has been reached.";
+      case "ai.timed_out":
+        return "The AI provider took too long to answer. Try again.";
+      case "ai.rate_limited":
+        return reason.includes("insufficient_quota")
+          ? `The AI account has run out of credit${detail}. An administrator needs to add credit, then press Try again.`
+          : `The AI provider is busy${detail}. Try again in a minute.`;
+      case "ai.provider_rejected":
+        if (error.status === 401 || error.status === 403) {
+          return reason.includes("expired")
+            ? `The AI provider says the API key has expired${detail}. An administrator needs to replace the key, then press Try again.`
+            : `The AI provider did not accept the API key${detail}. An administrator needs to check it, then press Try again.`;
+        }
+        if (error.status === 404) {
+          return `The AI provider does not know the model name${detail}. An administrator needs to check it.`;
+        }
+        return `The AI provider refused the request${detail}. An administrator needs to check the API key and model name.`;
+      case "ai.unreachable":
+        return "The AI provider could not be reached. Check the connection and try again.";
+      default:
+        return "The AI provider could not complete the request. Try again.";
+    }
   }
+  return error instanceof AiReadingInvalidError
+    ? "The AI gave an answer that could not be used. Try again."
+    : "The AI provider could not complete the request. Try again.";
 };
 
 /**
  * Runs every evidence stage this handler owns and returns the flat evidence
- * list `runFusion` expects. Nothing here throws for a single stage's
- * failure — each stage is wrapped so one unreachable service cannot take
- * down evidence every other stage already gathered.
+ * list `runFusion` expects. A stage that cannot run reports itself
+ * Unavailable rather than failing the job, so a barcode scan and a catalogue
+ * lookup still reach the review screen when the AI provider is down, unset or
+ * over its limit.
  */
 const gatherEvidence = async (
   database: Database,
   sessionId: string,
+  ai: AiClient | undefined,
   configuration: RecognitionPipelineConfiguration,
   verifiedImages: readonly VerifiedImage[],
-  imageRows: readonly ImageRow[],
   localCodes: readonly LocalBarcodeObservation[],
+  actorUserId: string,
   logger: StructuredLogger,
+  visualShadow: VisualShadow | undefined,
 ): Promise<GatheredEvidence | null> => {
   const results: StageResult[] = [];
   const stageReports: RecognitionStageReportView[] = [];
+  let reading: AiReading | null = null;
+  let recent: Awaited<ReturnType<typeof loadRecentCatalogue>> = [];
 
-  let photoResults: readonly CorePhotoResult[] = [];
-  if (configuration.recognitionCoreUrl !== undefined && verifiedImages.length > 0) {
-    const client = new RecognitionCoreClient({
-      baseUrl: configuration.recognitionCoreUrl,
-      timeoutMilliseconds: configuration.recognitionCoreTimeoutMilliseconds,
-    });
-    const inputs: readonly RecognitionCoreImageInput[] = verifiedImages.map((image) => ({
-      ordinal: image.ordinal,
-      bytes: image.bytes,
-      mediaType: image.mediaType,
-    }));
-    try {
-      const analysed: AnalyseSessionResult = await client.analyseSession(randomUUID(), inputs);
-      photoResults = analysed.photoResults;
-      const detectedBarcodes = mergeDetectedBarcodes(localCodes, photoResults);
-      await database
-        .withSchema(SCHEMA)
-        .updateTable("stock_recognition_sessions")
-        .set({ local_codes: JSON.stringify(detectedBarcodes) })
-        .where("id", "=", sessionId)
-        .execute();
-      await persistImageEvidence(database, imageRows, photoResults);
-      for (const photo of photoResults) {
-        stageReports.push(
-          {
-            stage: "Barcode",
-            outcome: photo.barcodeOutcome,
-            imageOrdinal: photo.imageOrdinal,
-            observations: photo.barcodes.map((barcode) => `${barcode.symbology}: ${barcode.value}`),
-          },
-          {
-            stage: "Ocr",
-            outcome: photo.ocrOutcome,
-            imageOrdinal: photo.imageOrdinal,
-            observations: photo.ocrLines.map((line) => line.text),
-          },
-          {
-            stage: "VisualExample",
-            outcome: photo.embeddingOutcome,
-            imageOrdinal: photo.imageOrdinal,
-            observations:
-              photo.embedding === null
-                ? []
-                : [`Image embedding created by ${photo.embedding.modelRevision}`],
-          },
-          {
-            stage: "Category",
-            outcome: photo.categoryOutcome,
-            imageOrdinal: photo.imageOrdinal,
-            observations: photo.categories.map((category) => category.label),
-          },
-        );
-      }
-    } catch (error: unknown) {
-      logger.error({
-        event: "recognition.core_unavailable",
-        errorName: error instanceof Error ? error.name : "Unknown",
+  /*
+   * Started before the AI call so a sleeping recognition-core wakes while the
+   * provider is thinking instead of after it. It cannot reject, so leaving it
+   * unawaited on an early return is safe.
+   */
+  const shadow =
+    visualShadow === undefined || verifiedImages.length === 0
+      ? Promise.resolve<readonly RecognitionStageReportView[]>([])
+      : visualShadow(sessionId, verifiedImages);
+
+  if (verifiedImages.length > 0) {
+    if (ai === undefined) {
+      stageReports.push({
+        stage: "Vlm",
+        outcome: "Unavailable",
+        imageOrdinal: null,
+        observations: [
+          "AI has not been set up, so the photographs were not read. An administrator can add a provider in the settings.",
+        ],
       });
-      for (const image of verifiedImages) {
-        for (const stage of ["Barcode", "Ocr", "VisualExample", "Category"] as const) {
-          stageReports.push({
-            stage,
-            outcome: "Unavailable",
-            imageOrdinal: image.ordinal,
-            observations: ["The recognition service could not be reached."],
-          });
-        }
-      }
-    }
-  } else if (verifiedImages.length > 0) {
-    for (const image of verifiedImages) {
-      for (const stage of ["Barcode", "Ocr", "VisualExample", "Category"] as const) {
+    } else {
+      try {
+        recent = await loadRecentCatalogue(database, MAX_CATALOGUE_OFFERED);
+        reading = await readPhotos(ai, {
+          images: verifiedImages.map((image) => ({
+            ordinal: image.ordinal,
+            base64: image.bytes.toString("base64"),
+            mediaType: image.mediaType,
+          })),
+          catalogue: recent,
+          localCodes: localCodes.map((code) => code.value),
+          actorUserId,
+        });
+      } catch (error: unknown) {
+        // The error's name, never its message: a driver or HTTP error can carry
+        // a URL with credentials in it.
+        logger.error({
+          event: "recognition.ai_unavailable",
+          errorName: error instanceof Error ? error.name : "Unknown",
+          code: error instanceof AiError ? error.code : null,
+        });
         stageReports.push({
-          stage,
+          stage: "Vlm",
           outcome: "Unavailable",
-          imageOrdinal: image.ordinal,
-          observations: ["This recognition service is not configured."],
+          imageOrdinal: null,
+          observations: [failureNote(error)],
         });
       }
     }
   }
 
-  // recognition-core (barcode, OCR, category and embedding) is the image
-  // processing stage. Do not claim enrichment has started until that remote
-  // call has actually finished.
+  // Reported only; nothing below reads it, which is what keeps it a shadow.
+  stageReports.push(...(await shadow));
+
+  if (reading !== null) {
+    await database
+      .withSchema(SCHEMA)
+      .updateTable("stock_recognition_sessions")
+      .set({ local_codes: JSON.stringify(localCodes) })
+      .where("id", "=", sessionId)
+      .execute();
+    for (const photo of reading.photos) {
+      stageReports.push(
+        {
+          stage: "Ocr",
+          outcome: "Succeeded",
+          imageOrdinal: photo.imageOrdinal,
+          observations: photo.textLines,
+        },
+        {
+          stage: "Category",
+          outcome: photo.category === null ? "NotApplicable" : "Succeeded",
+          imageOrdinal: photo.imageOrdinal,
+          observations: photo.category === null ? [] : [photo.category],
+        },
+      );
+    }
+  }
+
+  if (localCodes.length > 0) {
+    for (const code of localCodes) {
+      stageReports.push({
+        stage: "Barcode",
+        outcome: "Succeeded",
+        imageOrdinal: code.imageOrdinal,
+        observations: [`${code.symbology}: ${code.value}`],
+      });
+    }
+  }
+
+  // The photographs have now been read. Do not claim enrichment has started
+  // until that remote call has actually finished.
   if (!(await advanceStatus(database, sessionId, "Enriching"))) return null;
 
-  const identifiers = aggregateIdentifiers(photoResults, localCodes);
-  let suggestedDraft = suggestedDraftFromEvidence(identifiers, photoResults, localCodes);
+  const identifiers = aggregateIdentifiers(reading, localCodes);
+  const suggestedDraft = suggestedDraftFromEvidence(
+    identifiers,
+    reading?.proposal ?? null,
+    localCodes,
+  );
 
   const catalogueMatches = await queryCatalogue(database, {
     barcodeLikeCandidates: identifiers.barcodeLikeCandidates,
@@ -561,7 +485,7 @@ const gatherEvidence = async (
   }).catch((): readonly CatalogueMatch[] => []);
 
   catalogueMatches.forEach((match, index) => {
-    const imageOrdinal = photoResults[0]?.imageOrdinal ?? 1;
+    const imageOrdinal = reading?.photos[0]?.imageOrdinal ?? localCodes[0]?.imageOrdinal ?? 1;
     if (match.matchedBy === "Barcode") {
       results.push(barcodeStageResult(match, imageOrdinal, index + 1));
     } else {
@@ -569,29 +493,9 @@ const gatherEvidence = async (
     }
   });
 
-  for (const photo of photoResults) {
-    photo.categories.forEach((category, index) => {
-      results.push(categoryStageResult(category.label, photo.imageOrdinal, index + 1));
-    });
-  }
-
-  const embeddingModel = photoResults.find((photo) => photo.embedding !== null)?.embedding
-    ?.modelRevision;
-  if (embeddingModel !== undefined) {
-    const index = await loadVisualIndex(database, embeddingModel).catch(() => []);
-    if (index.length > 0) {
-      for (const photo of photoResults) {
-        if (photo.embedding === null) continue;
-        const neighbours = findNearestNeighbours(
-          new Float32Array(photo.embedding.vector),
-          index,
-          5,
-        );
-        neighbours.forEach((neighbour, position) => {
-          results.push(visualStageResult(neighbour, photo.imageOrdinal, position + 1));
-        });
-      }
-    }
+  for (const photo of reading?.photos ?? []) {
+    if (photo.category !== null)
+      results.push(categoryStageResult(photo.category, photo.imageOrdinal, 1));
   }
 
   const webOutcome = await gatherWebEvidence(
@@ -610,107 +514,43 @@ const gatherEvidence = async (
     results.push(webStageResult(result, index + 1));
   });
 
-  // The VLM is part of fusion, and can be the slowest call in the pipeline.
-  // Publish this boundary before making the call so polling reports where the
-  // worker is really waiting rather than remaining on "Enriching".
   if (!(await advanceStatus(database, sessionId, "Fusing"))) return null;
 
-  if (configuration.recognitionFusionUrl !== undefined && verifiedImages.length > 0) {
-    const allowlist: VlmCandidateAllowlistEntry[] = catalogueMatches.slice(0, 5).map((match) => ({
-      candidateId: match.itemId,
-      summary: catalogueMatchSummary(match),
-    }));
-    const identityById = new Map<string, CandidateIdentityInput>(
-      catalogueMatches.map((match) => [match.itemId, catalogueMatchIdentity(match)]),
+  if (reading !== null) {
+    // Items the model could name, plus whatever the lookup found, so a model
+    // that recognised a stocked item and a lookup that found it agree.
+    const identityById = new Map<string, CandidateIdentityInput>([
+      ...recent.map((entry): [string, CandidateIdentityInput] => [
+        entry.itemId,
+        {
+          itemId: entry.itemId,
+          barcode: entry.barcode,
+          partNumber: entry.partNumber,
+          name: entry.name,
+        },
+      ]),
+      ...catalogueMatches.map((match): [string, CandidateIdentityInput] => [
+        match.itemId,
+        catalogueMatchIdentity(match),
+      ]),
+    ]);
+    const stageResult = vlmStageResult(
+      reading.proposal,
+      identityById,
+      reading.proposal.kind === "Unknown"
+        ? null
+        : (reading.proposal.evidenceImageOrdinals[0] ?? reading.photos[0]?.imageOrdinal ?? null),
     );
-
-    const client = new FusionClient({
-      baseUrl: configuration.recognitionFusionUrl,
-      apiKey: configuration.recognitionFusionApiKey ?? "",
-      timeoutMilliseconds: configuration.recognitionFusionTimeoutMilliseconds,
+    if (stageResult !== null) results.push(stageResult);
+    stageReports.push({
+      stage: "Vlm",
+      outcome: "Succeeded",
+      imageOrdinal: null,
+      observations:
+        reading.proposal.kind === "Unknown"
+          ? ["Photo analysis completed but did not identify the item."]
+          : ["Photo analysis proposed an identity."],
     });
-    /* Each photograph gets an independent bounded call. Combining two normal
-     * phone photos produced ~3,500 vision tokens on the 4,096-token staging
-     * context, took 40 seconds, and made one invalid answer discard both
-     * photographs. Per-photo calls stay small, isolate failures, and let
-     * deterministic fusion reward agreement across images. */
-    const requests = buildPerPhotoVlmRequests(
-      verifiedImages,
-      photoResults,
-      allowlist,
-      webOutcome?.results.map((result) => ({ title: result.title, snippet: result.snippet })) ?? [],
-    );
-    const outcomes = await mapWithConcurrency(
-      requests,
-      configuration.recognitionFusionConcurrency,
-      async ({ imageOrdinal, request }) => {
-        try {
-          return {
-            imageOrdinal,
-            proposal: await client.proposeIdentity(request),
-            error: null,
-          };
-        } catch (error: unknown) {
-          return { imageOrdinal, proposal: null, error };
-        }
-      },
-    );
-
-    // mapWithConcurrency preserves request order, so deterministic fusion and
-    // suggested-draft tie breaking do not depend on which model call finishes first.
-    for (const { imageOrdinal, proposal, error } of outcomes) {
-      if (proposal !== null) {
-        const stageResult = vlmStageResult(proposal, identityById, imageOrdinal);
-        if (stageResult !== null) results.push(stageResult);
-        suggestedDraft = preferDraft(suggestedDraft, draftFromVlmProposal(proposal));
-        stageReports.push({
-          stage: "Vlm",
-          outcome: "Succeeded",
-          imageOrdinal,
-          observations:
-            proposal.kind === "Unknown"
-              ? ["Photo analysis completed but did not identify the item."]
-              : ["Photo analysis proposed an identity."],
-        });
-        continue;
-      }
-
-      logger.error({
-        event: "recognition.fusion_unavailable",
-        imageOrdinal,
-        errorName: error instanceof Error ? error.name : "Unknown",
-        reason: error instanceof FusionUnavailableError ? error.reason : "Unknown",
-        validationFailures:
-          error instanceof FusionUnavailableError
-            ? error.diagnostics.map((diagnostic) => diagnostic.failure)
-            : [],
-        finishReasons:
-          error instanceof FusionUnavailableError
-            ? error.diagnostics.map((diagnostic) => diagnostic.finishReason)
-            : [],
-      });
-      stageReports.push({
-        stage: "Vlm",
-        outcome: "Unavailable",
-        imageOrdinal,
-        observations: [
-          error instanceof FusionUnavailableError && error.reason === "TimedOut"
-            ? `Photo analysis took longer than ${String(
-                Math.round(configuration.recognitionFusionTimeoutMilliseconds / 1_000),
-              )} seconds and was stopped.`
-            : "The photo-analysis service could not complete the request.",
-        ],
-      });
-    }
-  } else if (verifiedImages.length > 0) {
-    for (const image of verifiedImages) {
-      stageReports.push({
-        stage: "Vlm",
-        outcome: "Unavailable",
-        imageOrdinal: image.ordinal,
-        observations: ["The photo-analysis service is not configured."],
-      });
-    }
   }
 
   return { results, stageReports, suggestedDraft };
@@ -780,7 +620,7 @@ const markFailed = async (
 export const createRecognitionHandler = (
   dependencies: RecognitionHandlerDependencies,
 ): ((job: BackgroundJobEnvelope<{ readonly sessionId: string }>) => Promise<void>) => {
-  const { database, imageStorage, configuration, logger } = dependencies;
+  const { database, imageStorage, configuration, ai, logger, visualShadow } = dependencies;
 
   return async (job) => {
     const { sessionId } = job.payload;
@@ -788,7 +628,7 @@ export const createRecognitionHandler = (
     const session = await database
       .withSchema(SCHEMA)
       .selectFrom("stock_recognition_sessions")
-      .select(["id", "status", "local_codes"])
+      .select(["id", "status", "local_codes", "actor_user_id"])
       .where("id", "=", sessionId)
       .executeTakeFirst();
 
@@ -833,11 +673,13 @@ export const createRecognitionHandler = (
     const evidence = await gatherEvidence(
       database,
       sessionId,
+      ai,
       configuration,
       verifiedImages,
-      imageRows,
       localCodes,
+      session.actor_user_id,
       logger,
+      visualShadow,
     );
     if (evidence === null) return;
 
