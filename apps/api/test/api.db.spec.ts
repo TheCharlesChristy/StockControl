@@ -24,6 +24,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { hashPassword } from "../src/auth/password";
 import { createApiApplication } from "../src/bootstrap";
+import { listItems } from "../src/persistence/read-models";
 
 /**
  * Exercises the real HTTP surface against a real PostgreSQL database. These are
@@ -493,6 +494,33 @@ describe("jobs, reservations and collection", () => {
     expect(item.available).toBe("70.000");
   });
 
+  /*
+   * Failure mode: a reserve counted stock in an archived store as free, though
+   * the screens did not and a later collect refuses to take from it.
+   */
+  it("does not count stock in an archived store as available to reserve", async () => {
+    const archived = await seedLocation("TEST-ARCHIVED");
+    await request(office, "POST", "/stock/receive", {
+      itemId,
+      locationId: archived,
+      quantity: "50",
+    });
+    await migrator
+      .withSchema(STOCKCONTROL_SCHEMA)
+      .updateTable("locations")
+      .set({ is_active: false })
+      .where("id", "=", archived)
+      .execute();
+
+    const response = await request(engineer, "POST", `/jobs/${jobId}/reservations`, {
+      itemId,
+      quantity: "120",
+    });
+
+    expect(response.status).toBe(422);
+    expect(JSON.stringify(response.body)).toContain("stock.insufficient_availability");
+  });
+
   it("refuses to reserve more than is available", async () => {
     await request(engineer, "POST", `/jobs/${jobId}/reservations`, { itemId, quantity: "80" });
 
@@ -572,6 +600,59 @@ async function openReservationId(jobId: string): Promise<string> {
   return row.id;
 }
 
+describe("the low-stock list", () => {
+  /*
+   * Failure mode: the list was cut to a page in SQL and filtered afterwards, so
+   * a page could come back short or empty while "more" was still true, and low
+   * items on later pages were never reached unless every page was fetched.
+   */
+  it("pages over the items that really are low, with a total that matches", async () => {
+    const store = await seedLocation("TEST-LOW");
+    const lowOne = await seedItem("ITM-9501");
+    const fine = await seedItem("ITM-9502");
+    const lowTwo = await seedItem("ITM-9503");
+    for (const id of [lowOne, fine, lowTwo]) {
+      await schema()
+        .updateTable("items")
+        .set({ low_stock_threshold: "10" })
+        .where("id", "=", id)
+        .execute();
+    }
+    for (const [id, quantity] of [
+      [lowOne, "2"],
+      [fine, "50"],
+      [lowTwo, "3"],
+    ] as const) {
+      await request(office, "POST", "/stock/receive", { itemId: id, locationId: store, quantity });
+    }
+
+    const all = await listItems(migrator, {
+      limit: 500,
+      offset: 0,
+      belowThresholdOnly: true,
+      viewerUserId: office.id,
+    });
+    const ids = all.rows.map((row) => row.id);
+    expect(ids).toContain(lowOne);
+    expect(ids).toContain(lowTwo);
+    expect(ids).not.toContain(fine);
+    expect(all.total).toBe(all.rows.length);
+
+    const paged: string[] = [];
+    for (let offset = 0; offset < all.total; offset += 1) {
+      const page = await listItems(migrator, {
+        limit: 1,
+        offset,
+        belowThresholdOnly: true,
+        viewerUserId: office.id,
+      });
+      expect(page.rows, `page at ${String(offset)}`).toHaveLength(1);
+      paged.push(...page.rows.map((row) => row.id));
+    }
+    expect(paged).toEqual(ids);
+  });
+});
+
 describe("concurrency", () => {
   it("cannot over-issue when one reservation is collected twice at once", async () => {
     const itemId = await seedItem("ITM-9003");
@@ -632,6 +713,45 @@ describe("concurrency", () => {
       .execute();
 
     expect(collections, "exactly one collection must have been recorded").toHaveLength(1);
+  });
+
+  /*
+   * Failure mode: a reserve that landed just after a close had released the
+   * job's reservations left an Open reservation on a Closed job, holding stock
+   * nobody could collect.
+   */
+  it("never leaves an open reservation on a job that has been closed", async () => {
+    const itemId = await seedItem("ITM-9005");
+    const storeA = await seedLocation("TEST-CLOSE");
+    await request(office, "POST", "/stock/receive", {
+      itemId,
+      locationId: storeA,
+      quantity: "500",
+    });
+
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      const created = await request(office, "POST", "/jobs", {
+        name: `Closing job ${String(attempt)}`,
+        customer: "Test customer",
+      });
+      const jobId = (created.body as JobResponse).job.id;
+
+      await Promise.all([
+        request(office, "POST", `/jobs/${jobId}/reservations`, { itemId, quantity: "1" }),
+        request(office, "POST", `/jobs/${jobId}/close`, {}),
+      ]);
+
+      const stranded = await schema()
+        .selectFrom("reservations")
+        .innerJoin("jobs", "jobs.id", "reservations.job_id")
+        .select("reservations.id")
+        .where("reservations.job_id", "=", jobId)
+        .where("reservations.status", "=", "Open")
+        .where("jobs.status", "=", "Closed")
+        .execute();
+
+      expect(stranded, `attempt ${String(attempt)}`).toHaveLength(0);
+    }
   });
 
   it("cannot issue the same stock twice at once", async () => {
@@ -933,6 +1053,50 @@ describe("stock requests", () => {
     /* Availability moved, because the reservation is a real one. */
     const item = await request(office, "GET", `/items/${itemId}`);
     expect((item.body as { item: ItemDetailView }).item.reserved).toBe("10.000");
+  });
+
+  const openReservations = async (): Promise<number> =>
+    (
+      await schema()
+        .selectFrom("reservations")
+        .select("id")
+        .where("job_id", "=", jobId)
+        .where("status", "=", "Open")
+        .execute()
+    ).length;
+
+  /*
+   * Failure mode: the request was read without a lock, so two approvals at once
+   * both saw "Pending" and both reserved, leaving one reservation open with
+   * nothing pointing at it and the stock committed twice.
+   */
+  it("reserves once when the same request is approved twice at the same moment", async () => {
+    const { request: raised } = await raise({ itemId, jobId, quantity: "10" });
+
+    const [first, second] = await Promise.all([
+      request(admin, "POST", `/stock-requests/${raised.id}/approve`, {}),
+      request(office, "POST", `/stock-requests/${raised.id}/approve`, {}),
+    ]);
+
+    expect([first.status, second.status].sort()).toEqual([201, 422]);
+    expect(await openReservations()).toBe(1);
+  });
+
+  it("never leaves stock reserved for a request that was withdrawn as it was approved", async () => {
+    const { request: raised } = await raise({ itemId, jobId, quantity: "10" });
+
+    await Promise.all([
+      request(admin, "POST", `/stock-requests/${raised.id}/approve`, {}),
+      request(engineer, "POST", `/stock-requests/${raised.id}/cancel`, {}),
+    ]);
+
+    const listed = await request(admin, "GET", "/stock-requests");
+    const final = (listed.body as StockRequestListResponse).rows.find(
+      (row) => row.id === raised.id,
+    );
+
+    expect(["Approved", "Cancelled"]).toContain(final?.status);
+    expect(await openReservations()).toBe(final?.status === "Approved" ? 1 : 0);
   });
 
   it("leaves a request pending when the stock is not there to commit", async () => {

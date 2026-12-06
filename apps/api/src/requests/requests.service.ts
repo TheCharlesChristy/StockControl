@@ -185,7 +185,9 @@ export class StockRequestsService {
 
   /** Only the person who raised a request may withdraw it, and only while it waits. */
   public async cancel(requestId: string, actorUserId: string): Promise<StockRequestView> {
-    return this.cancelInTransaction(this.database, requestId, actorUserId);
+    return this.database
+      .transaction()
+      .execute((tx) => this.cancelInTransaction(tx, requestId, actorUserId));
   }
 
   public async cancelInTransaction(
@@ -243,6 +245,13 @@ export class StockRequestsService {
       .selectFrom("stock_requests")
       .select(["id", "item_id", "job_id", "quantity", "status", "requested_by_user_id"])
       .where("id", "=", requestId)
+      /*
+       * Held until the decision commits. Read without the lock, two people
+       * approving the same request (or one approving as another cancelled it)
+       * both saw "Pending", both reserved stock, and one reservation was left
+       * open with nothing pointing at it.
+       */
+      .forUpdate()
       .executeTakeFirst()) as RequestRow | undefined;
 
     if (row === undefined) {

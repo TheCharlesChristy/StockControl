@@ -265,11 +265,27 @@ export async function listItems(
     );
   }
 
-  const totalRow = await selection
-    .select((builder) => builder.fn.countAll<string>().as("total"))
-    .executeTakeFirst();
+  /*
+   * Whether an item is below its threshold depends on stock, reservations and
+   * which stores are in use, none of which the items query can see. Paging in
+   * SQL and filtering afterwards (as this once did) returned short or empty
+   * pages while `hasMore` was still true, and never reached low-stock items on
+   * later pages. So for that filter the candidates are the items that have a
+   * threshold at all, they are all summarised, and the page is cut from the
+   * ones that are really below it.
+   */
+  const lowStockOnly = query.belowThresholdOnly === true;
+  if (lowStockOnly) {
+    selection = selection.where("low_stock_threshold", "is not", null);
+  }
 
-  const rows = (await selection
+  const totalRow = lowStockOnly
+    ? undefined
+    : await selection
+        .select((builder) => builder.fn.countAll<string>().as("total"))
+        .executeTakeFirst();
+
+  const pagedSelection = selection
     .select([
       "id",
       "reference",
@@ -280,10 +296,11 @@ export async function listItems(
       "low_stock_threshold",
       "is_active",
     ])
-    .orderBy("reference")
-    .limit(query.limit)
-    .offset(query.offset)
-    .execute()) as readonly ItemRow[];
+    .orderBy("reference");
+
+  const rows = (await (
+    lowStockOnly ? pagedSelection : pagedSelection.limit(query.limit).offset(query.offset)
+  ).execute()) as readonly ItemRow[];
 
   const itemIds = rows.map((row) => row.id);
   const [balances, reserved, reservedForViewer, photos] = await Promise.all([
@@ -303,11 +320,12 @@ export async function listItems(
     ),
   );
 
-  return {
-    rows:
-      query.belowThresholdOnly === true ? summaries.filter((row) => row.belowThreshold) : summaries,
-    total: Number(totalRow?.total ?? 0),
-  };
+  if (lowStockOnly) {
+    const below = summaries.filter((row) => row.belowThreshold);
+    return { rows: below.slice(query.offset, query.offset + query.limit), total: below.length };
+  }
+
+  return { rows: summaries, total: Number(totalRow?.total ?? 0) };
 }
 
 export interface ItemDetailOptions {
