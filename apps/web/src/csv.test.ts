@@ -14,6 +14,17 @@ describe("CSV rendering", () => {
     );
   });
 
+  /* An item name read off a photograph is untrusted: opened in Excel it must not run. */
+  it("stops a cell that starts like a formula from running when the export is opened", () => {
+    expect(toCsv(["Name"], [['=HYPERLINK("http://x","y")'], ["+1+1"], ["-A1"], ["@SUM(A1)"]])).toBe(
+      'Name\r\n"\'=HYPERLINK(""http://x"",""y"")"\r\n\'+1+1\r\n\'-A1\r\n\'@SUM(A1)',
+    );
+  });
+
+  it("keeps a negative or signed number a number", () => {
+    expect(toCsv(["Change"], [["-3"], ["+2.5"], ["12"]])).toBe("Change\r\n-3\r\n+2.5\r\n12");
+  });
+
   it("leaves an ordinary value alone", () => {
     expect(toCsv(["Name"], [["Bolt M6"]])).toBe("Name\r\nBolt M6");
   });
