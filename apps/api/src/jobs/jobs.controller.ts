@@ -135,6 +135,32 @@ export class JobsController {
     });
   }
 
+  /**
+   * Book stock to a job from where it sits: reserve what is not already
+   * reserved, then collect it all, in one step. Both capabilities are required
+   * because it does both things, so a role that could do only one cannot use
+   * this to do the other.
+   */
+  @Post("jobs/:id/book-out")
+  public async bookOut(
+    @Req() request: FastifyRequest,
+    @Param("id") id: string,
+    @Body() rawBody: unknown,
+  ): Promise<StockOperationResponse> {
+    requireCapability(request, "reserve");
+    const user = requireCapability(request, "collect");
+    const body = bodyOf(rawBody);
+
+    return this.stock.bookToJob({
+      actorUserId: user.id,
+      scopeActivityToActor: !canViewAllActivity(request),
+      jobId: id,
+      itemId: requireText(body, "itemId", "an item"),
+      sourceLocationId: requireText(body, "sourceLocationId", "the location to take it from"),
+      quantity: requireQuantity(requireText(body, "quantity", "a quantity")),
+    });
+  }
+
   @Post("reservations/:id/collect")
   public async collect(
     @Req() request: FastifyRequest,

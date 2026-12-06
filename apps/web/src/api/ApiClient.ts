@@ -468,6 +468,18 @@ export class ApiClient {
     return this.send("POST", `/jobs/${jobId}/reservations`, { body });
   }
 
+  /** Reserves what is not yet reserved and collects it all, in one step. */
+  public bookOut(
+    jobId: string,
+    body: {
+      readonly itemId: string;
+      readonly sourceLocationId: string;
+      readonly quantity: string;
+    },
+  ): Promise<StockOperationResponse> {
+    return this.send("POST", `/jobs/${jobId}/book-out`, { body });
+  }
+
   public collect(
     reservationId: string,
     body: { readonly sourceLocationId: string; readonly quantity: string },

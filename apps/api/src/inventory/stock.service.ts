@@ -1,5 +1,5 @@
 import type { ItemDetailView, StockOperationResponse } from "@stockcontrol/contracts";
-import { validationFailed } from "@stockcontrol/contracts";
+import { resourceUnavailable, validationFailed } from "@stockcontrol/contracts";
 import { ApplicationFailureException } from "@stockcontrol/platform";
 import type { StockControlDatabase } from "@stockcontrol/platform-database";
 import type { Kysely } from "kysely";
@@ -12,7 +12,14 @@ import {
   type StockTransaction,
 } from "../persistence/stock-store";
 import { adjust, closeJob, collect, issue, release, reserve, transfer } from "../stock/operations";
-import { parseQuantity, type Quantity } from "../stock/quantity";
+import {
+  greaterThan,
+  isPositive,
+  parseQuantity,
+  quantityFromDatabase,
+  subtract,
+  type Quantity,
+} from "../stock/quantity";
 import {
   commitDecision,
   notFound,
@@ -81,6 +88,13 @@ export interface CollectCommand extends ActorCommand {
 export interface ReleaseCommand extends ActorCommand {
   readonly reservationId: string;
   readonly reason: string;
+}
+
+export interface BookToJobCommand extends ActorCommand {
+  readonly jobId: string;
+  readonly itemId: string;
+  readonly sourceLocationId: string;
+  readonly quantity: Quantity;
 }
 
 export class StockService {
@@ -252,6 +266,83 @@ export class StockService {
       viewerFor(command),
       this.now(),
     );
+  }
+
+  public async bookToJob(command: BookToJobCommand): Promise<StockOperationResponse> {
+    return this.database.transaction().execute((tx) => this.bookToJobInTransaction(tx, command));
+  }
+
+  /**
+   * What "book this out to the job" means for somebody standing at a shelf: use
+   * up whatever is already reserved for this job first, reserve only the
+   * shortfall, and hand all of it over from the chosen store. It is the same
+   * reserve and collect the job page offers, in one transaction, so a failure
+   * part-way (not enough available, say) leaves no reservation behind.
+   */
+  public async bookToJobInTransaction(
+    tx: StockTransaction,
+    command: BookToJobCommand,
+  ): Promise<StockOperationResponse> {
+    const open = await tx
+      .withSchema("stockcontrol")
+      .selectFrom("reservations")
+      .select(["id", "quantity_reserved", "quantity_collected"])
+      .where("job_id", "=", command.jobId)
+      .where("item_id", "=", command.itemId)
+      .where("status", "=", "Open")
+      .orderBy("created_at")
+      .forUpdate()
+      .execute();
+
+    let remaining = command.quantity;
+    let last: StockOperationResponse | undefined;
+
+    for (const reservation of open) {
+      const outstanding = subtract(
+        quantityFromDatabase(reservation.quantity_reserved),
+        quantityFromDatabase(reservation.quantity_collected),
+      );
+
+      if (!isPositive(outstanding)) continue;
+
+      const take = greaterThan(outstanding, remaining) ? remaining : outstanding;
+      last = await this.collectInTransaction(tx, {
+        actorUserId: command.actorUserId,
+        scopeActivityToActor: command.scopeActivityToActor,
+        reservationId: reservation.id,
+        sourceLocationId: command.sourceLocationId,
+        quantity: take,
+      });
+      remaining = subtract(remaining, take);
+
+      if (!isPositive(remaining)) break;
+    }
+
+    if (isPositive(remaining)) {
+      const reserved = await this.reserveInTransaction(tx, { ...command, quantity: remaining });
+
+      if (reserved.reservationId === null) {
+        throw new ApplicationFailureException(
+          resourceUnavailable({ detail: "The reservation could not be read back." }),
+        );
+      }
+
+      last = await this.collectInTransaction(tx, {
+        actorUserId: command.actorUserId,
+        scopeActivityToActor: command.scopeActivityToActor,
+        reservationId: reserved.reservationId,
+        sourceLocationId: command.sourceLocationId,
+        quantity: remaining,
+      });
+    }
+
+    if (last === undefined) {
+      throw new ApplicationFailureException(
+        validationFailed({ quantity: ["Enter a quantity above zero."] }),
+      );
+    }
+
+    return last;
   }
 
   public async release(command: ReleaseCommand): Promise<StockOperationResponse> {

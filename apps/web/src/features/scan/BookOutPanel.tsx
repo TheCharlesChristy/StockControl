@@ -1,0 +1,360 @@
+import AddRounded from "@mui/icons-material/AddRounded";
+import CheckCircleRounded from "@mui/icons-material/CheckCircleRounded";
+import RemoveRounded from "@mui/icons-material/RemoveRounded";
+import {
+  Alert,
+  Button,
+  Chip,
+  CircularProgress,
+  IconButton,
+  MenuItem,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
+import type { ItemDetailView, JobSummaryView } from "@stockcontrol/contracts";
+import { useCallback, useState, type ReactElement } from "react";
+
+import { ApiError } from "../../api/ApiClient";
+import { useApi, useResource } from "../../api/ApiContext";
+import { useAuth } from "../../auth/AuthContext";
+import { formatQuantity } from "../../components/DataStates";
+import { ItemAvatar } from "../../components/ItemAvatar";
+import { decimalInputSlotProps } from "../../components/decimal-input";
+
+/** How many jobs get their own chip. The rest are one tap further, in a list. */
+const JOB_CHIPS = 3;
+const NO_JOB = "none";
+
+/*
+ * Remembered for the rest of this visit and no longer. The cookie policy
+ * promises nothing is kept on the device beyond what it lists, so there is
+ * deliberately no storage here: a reload forgets, which is the right amount of
+ * memory for "the job I have been working on this hour".
+ */
+let lastJobId: string | null = null;
+let recentItems: readonly { readonly id: string; readonly name: string }[] = [];
+
+export function rememberRecentItem(item: { readonly id: string; readonly name: string }): void {
+  recentItems = [
+    { id: item.id, name: item.name },
+    ...recentItems.filter((entry) => entry.id !== item.id),
+  ].slice(0, 5);
+}
+
+/** For tests, which share the module between cases. */
+export function forgetRecentItems(): void {
+  recentItems = [];
+  lastJobId = null;
+}
+
+const roundQuantity = (value: number): string => String(Math.round(value * 1000) / 1000);
+
+interface BookOutPanelProps {
+  readonly item: ItemDetailView;
+  readonly onOpenItem: () => void;
+  readonly onScanNext: () => void;
+  readonly onPickRecent: (itemId: string) => void;
+}
+
+/**
+ * What a scan leads to: the item, how many, which job, one button. It books
+ * the stock the same way the item page does, by reserving what is not already
+ * reserved and collecting it from a store onto the job's site, so permissions,
+ * availability and the ledger are the existing ones.
+ */
+export function BookOutPanel({
+  item,
+  onOpenItem,
+  onScanNext,
+  onPickRecent,
+}: BookOutPanelProps): ReactElement {
+  const api = useApi();
+  const { user } = useAuth();
+
+  const stores = item.balances
+    .filter((balance) => balance.kind === "Store" && Number(balance.quantity) > 0)
+    .sort((left, right) => Number(right.quantity) - Number(left.quantity));
+  const [sourceId, setSourceId] = useState(stores[0]?.locationId ?? "");
+  const source = stores.find((store) => store.locationId === sourceId) ?? stores[0];
+  const available = Number(source?.quantity ?? 0);
+
+  const [quantity, setQuantity] = useState("1");
+  const [choice, setChoice] = useState<string | null>(null);
+  const [showAllJobs, setShowAllJobs] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [booked, setBooked] = useState<{
+    readonly quantity: string;
+    readonly jobName: string | null;
+    readonly stillHeld: string;
+  } | null>(null);
+
+  const loadJobs = useCallback(
+    (signal: AbortSignal) => api.listJobs({ status: "Open" }, signal),
+    [api],
+  );
+  const jobsResource = useResource(loadJobs);
+  const jobs: readonly JobSummaryView[] = [...(jobsResource.data?.jobs ?? [])].sort(
+    (left, right) =>
+      Number(right.assignees.some((assignee) => assignee.userId === user?.id)) -
+      Number(left.assignees.some((assignee) => assignee.userId === user?.id)),
+  );
+  const mine = jobs.filter((job) => job.assignees.some((assignee) => assignee.userId === user?.id));
+
+  /*
+   * The job to start on: the one just booked to, else the only one this person
+   * is on, else nothing, so that booking to the wrong job needs a tap and not
+   * booking to no job at all needs a decision.
+   */
+  const preferred =
+    jobs.find((job) => job.id === lastJobId)?.id ?? (mine.length === 1 ? mine[0]?.id : undefined);
+  const selected = choice ?? preferred ?? null;
+  const selectedJob = jobs.find((job) => job.id === selected);
+  const chipJobs = jobs.slice(0, JOB_CHIPS);
+  const quantityNumber = Number(quantity);
+  const quantityValid = Number.isFinite(quantityNumber) && quantityNumber > 0;
+
+  const book = (): void => {
+    if (source === undefined || selected === null) return;
+
+    setSaving(true);
+    setError(null);
+
+    const run =
+      selected === NO_JOB
+        ? api.issue({ itemId: item.id, locationId: source.locationId, quantity })
+        : api.bookOut(selected, { itemId: item.id, sourceLocationId: source.locationId, quantity });
+
+    void run
+      .then((result) => {
+        if (selected !== NO_JOB) lastJobId = selected;
+        setBooked({
+          quantity,
+          jobName: selectedJob?.name ?? null,
+          stillHeld:
+            result.item.balances.find((balance) => balance.locationId === source.locationId)
+              ?.quantity ?? "0",
+        });
+      })
+      .catch((caught: unknown) => {
+        setError(
+          caught instanceof ApiError ? caught.message : "Could not reach StockControl. Try again.",
+        );
+      })
+      .finally(() => setSaving(false));
+  };
+
+  if (booked !== null) {
+    return (
+      <Stack spacing={1.5} alignItems="center" role="status" sx={{ textAlign: "center" }}>
+        <CheckCircleRounded color="success" sx={{ fontSize: 40 }} />
+        <Typography variant="h3" component="p">
+          {formatQuantity(booked.quantity)} {item.name}{" "}
+          {booked.jobName === null ? "taken" : `booked to ${booked.jobName}`}
+        </Typography>
+        <Typography variant="body2" color="text.secondary">
+          {source?.locationName ?? "The store"} now holds {formatQuantity(booked.stillHeld)}{" "}
+          {item.unit}
+        </Typography>
+        <Stack direction="row" spacing={1} sx={{ width: "100%" }}>
+          <Button variant="outlined" onClick={onOpenItem} sx={{ flex: 1, minHeight: 48 }}>
+            Open item page
+          </Button>
+          <Button variant="contained" onClick={onScanNext} sx={{ flex: 1, minHeight: 48 }}>
+            Scan next
+          </Button>
+        </Stack>
+      </Stack>
+    );
+  }
+
+  return (
+    <Stack spacing={1.5}>
+      <Stack direction="row" spacing={1.5} alignItems="center">
+        <ItemAvatar name={item.name} photoUrl={item.coverPhotoUrl} size={40} />
+        <Stack sx={{ minWidth: 0, flex: 1 }}>
+          <Typography fontWeight={700} noWrap>
+            {item.name}
+          </Typography>
+          <Typography variant="body2" color="text.secondary" noWrap>
+            {item.reference}
+            {source === undefined
+              ? ""
+              : ` · ${formatQuantity(source.quantity)} ${item.unit} in ${source.locationName}`}
+          </Typography>
+        </Stack>
+        {item.belowThreshold && <Chip size="small" color="warning" label="Running low" />}
+      </Stack>
+
+      {error !== null && (
+        <Alert severity="error" role="alert">
+          {error}
+        </Alert>
+      )}
+
+      {source === undefined ? (
+        <Alert severity="info">
+          None of this is in a store right now, so there is nothing to book out. The item page has
+          its history and lets you request more.
+        </Alert>
+      ) : (
+        <>
+          <Stack spacing={0.5}>
+            <Typography variant="body2" color="text.secondary">
+              Use on
+            </Typography>
+            {jobsResource.status === "loading" ? (
+              <Stack direction="row" spacing={1} alignItems="center">
+                <CircularProgress size={16} />
+                <Typography variant="body2">Finding your jobs…</Typography>
+              </Stack>
+            ) : (
+              <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap">
+                {chipJobs.map((job) => (
+                  <Chip
+                    key={job.id}
+                    label={job.name}
+                    color={selected === job.id ? "primary" : "default"}
+                    onClick={() => setChoice(job.id)}
+                    sx={{ minHeight: 36 }}
+                  />
+                ))}
+                {jobs.length > JOB_CHIPS && (
+                  <Chip
+                    label="Other job"
+                    variant="outlined"
+                    onClick={() => setShowAllJobs(true)}
+                    sx={{ minHeight: 36 }}
+                  />
+                )}
+                <Chip
+                  label="No job"
+                  color={selected === NO_JOB ? "primary" : "default"}
+                  onClick={() => setChoice(NO_JOB)}
+                  sx={{ minHeight: 36 }}
+                />
+              </Stack>
+            )}
+            {showAllJobs && (
+              <TextField
+                select
+                size="small"
+                label="Which job?"
+                value={selected !== null && selected !== NO_JOB ? selected : ""}
+                onChange={(event) => setChoice(event.target.value)}
+                sx={{ mt: 1 }}
+              >
+                {jobs.map((job) => (
+                  <MenuItem key={job.id} value={job.id}>
+                    {job.number} · {job.name}
+                  </MenuItem>
+                ))}
+              </TextField>
+            )}
+            {jobsResource.status === "error" && (
+              <Typography variant="body2" color="error">
+                Your jobs could not be loaded. You can still take stock without a job.
+              </Typography>
+            )}
+          </Stack>
+
+          <Stack direction="row" spacing={2} alignItems="center" justifyContent="center">
+            <IconButton
+              aria-label="One fewer"
+              onClick={() => setQuantity(roundQuantity(Math.max(1, quantityNumber - 1)))}
+              disabled={!quantityValid || quantityNumber <= 1}
+              sx={{ border: 1, borderColor: "divider", width: 48, height: 48 }}
+            >
+              <RemoveRounded />
+            </IconButton>
+            <TextField
+              value={quantity}
+              onChange={(event) => setQuantity(event.target.value.replace(",", "."))}
+              slotProps={{
+                ...decimalInputSlotProps,
+                htmlInput: {
+                  ...decimalInputSlotProps.htmlInput,
+                  "aria-label": `Quantity in ${item.unit}`,
+                  style: { textAlign: "center", fontSize: 28, width: 96 },
+                },
+              }}
+              variant="standard"
+            />
+            <IconButton
+              aria-label="One more"
+              onClick={() => setQuantity(roundQuantity(Math.min(available, quantityNumber + 1)))}
+              disabled={!quantityValid || quantityNumber >= available}
+              sx={{ border: 1, borderColor: "divider", width: 48, height: 48 }}
+            >
+              <AddRounded />
+            </IconButton>
+          </Stack>
+
+          {stores.length > 1 && (
+            <TextField
+              select
+              size="small"
+              label="Take it from"
+              value={source.locationId}
+              onChange={(event) => setSourceId(event.target.value)}
+            >
+              {stores.map((store) => (
+                <MenuItem key={store.locationId} value={store.locationId}>
+                  {store.locationName} ({formatQuantity(store.quantity)} {item.unit})
+                </MenuItem>
+              ))}
+            </TextField>
+          )}
+
+          <Button
+            variant="contained"
+            size="large"
+            disabled={saving || !quantityValid || selected === null}
+            onClick={book}
+            startIcon={saving ? <CircularProgress size={18} color="inherit" /> : null}
+            sx={{ minHeight: 52 }}
+          >
+            {saving
+              ? "Booking…"
+              : selected === null
+                ? "Choose a job"
+                : selected === NO_JOB
+                  ? `Take ${formatQuantity(quantity)} ${item.unit}`
+                  : `Book out ${formatQuantity(quantity)} to ${selectedJob?.name ?? "the job"}`}
+          </Button>
+        </>
+      )}
+
+      <Stack direction="row" justifyContent="space-between" alignItems="center">
+        <Button onClick={onScanNext} size="small" sx={{ minHeight: 44 }}>
+          Scan another
+        </Button>
+        <Button onClick={onOpenItem} size="small" sx={{ minHeight: 44 }}>
+          Open item page
+        </Button>
+      </Stack>
+
+      {recentItems.filter((entry) => entry.id !== item.id).length > 0 && (
+        <Stack spacing={0.5}>
+          <Typography variant="caption" color="text.secondary">
+            Recent
+          </Typography>
+          <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap">
+            {recentItems
+              .filter((entry) => entry.id !== item.id)
+              .map((entry) => (
+                <Chip
+                  key={entry.id}
+                  size="small"
+                  variant="outlined"
+                  label={entry.name}
+                  onClick={() => onPickRecent(entry.id)}
+                />
+              ))}
+          </Stack>
+        </Stack>
+      )}
+    </Stack>
+  );
+}
