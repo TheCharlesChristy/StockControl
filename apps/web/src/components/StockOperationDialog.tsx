@@ -95,6 +95,10 @@ export function StockOperationDialog({
 
   /* Stock can only be received into a store; it can be taken from anywhere holding it. */
   const stores = locations.filter((location) => location.kind === "Store" && location.isActive);
+  /* A transfer may also end in a van, which holds stock but is never received into. */
+  const destinations = locations.filter(
+    (location) => (location.kind === "Store" || location.kind === "Van") && location.isActive,
+  );
   const holding = item.balances.filter((balance) => Number(balance.quantity) > 0);
   /*
    * The breadcrumb comes from where the shape is drawn on the map, so a picker
@@ -121,7 +125,7 @@ export function StockOperationDialog({
       : sourceOptions.some((option) => option.id === locationId)
         ? locationId
         : "";
-  const firstDestination = stores.find((store) => store.id !== selectedLocationId);
+  const firstDestination = destinations.find((place) => place.id !== selectedLocationId);
   const selectedDestinationId = destinationId || firstDestination?.id || "";
   const currentAtLocation = item.balances.find(
     (balance) => balance.locationId === selectedLocationId,
@@ -232,11 +236,14 @@ export function StockOperationDialog({
                 error={error?.fieldError("toLocationId") !== undefined}
                 helperText={error?.fieldError("toLocationId")}
               >
-                {stores
-                  .filter((store) => store.id !== selectedLocationId)
-                  .map((store) => (
-                    <MenuItem key={store.id} value={store.id}>
-                      <LocationOption label={`${store.code} — ${store.name}`} path={store.path} />
+                {destinations
+                  .filter((place) => place.id !== selectedLocationId)
+                  .map((place) => (
+                    <MenuItem key={place.id} value={place.id}>
+                      <LocationOption
+                        label={`${place.code} — ${place.name}${place.kind === "Van" ? " (van)" : ""}`}
+                        path={place.path}
+                      />
                     </MenuItem>
                   ))}
               </TextField>

@@ -34,6 +34,11 @@ import type {
   UpdateUserRequest,
   UserActivityResponse,
   UserListResponse,
+  VanDetailView,
+  VanLevelInput,
+  VanListResponse,
+  VanResponse,
+  VanSummaryView,
   UserView,
   LocationSearchResult,
   MapSummaryView,
@@ -564,9 +569,63 @@ export class ApiClient {
     });
   }
 
+  public async listVans(signal?: AbortSignal): Promise<readonly VanSummaryView[]> {
+    const { vans } = await this.send<VanListResponse>("GET", "/vans", {
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return vans;
+  }
+
+  public async getVan(id: string, signal?: AbortSignal): Promise<VanDetailView> {
+    const { van } = await this.send<VanResponse>("GET", `/vans/${id}`, {
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return van;
+  }
+
+  public async createVan(body: {
+    readonly name: string;
+    readonly copyLevelsFromVanId?: string | null;
+  }): Promise<VanDetailView> {
+    const { van } = await this.send<VanResponse>("POST", "/vans", { body });
+
+    return van;
+  }
+
+  public async updateVan(
+    id: string,
+    body: { readonly name?: string; readonly isActive?: boolean },
+  ): Promise<VanDetailView> {
+    const { van } = await this.send<VanResponse>("PATCH", `/vans/${id}`, { body });
+
+    return van;
+  }
+
+  public async setVanDrivers(id: string, userIds: readonly string[]): Promise<VanDetailView> {
+    const { van } = await this.send<VanResponse>("PUT", `/vans/${id}/drivers`, {
+      body: { userIds },
+    });
+
+    return van;
+  }
+
+  public async setVanLevels(id: string, levels: readonly VanLevelInput[]): Promise<VanDetailView> {
+    const { van } = await this.send<VanResponse>("PUT", `/vans/${id}/levels`, {
+      body: { levels },
+    });
+
+    return van;
+  }
+
   public async approveStockRequest(
     id: string,
-    body: { readonly quantity?: string; readonly decisionNote?: string | null } = {},
+    body: {
+      readonly quantity?: string;
+      readonly decisionNote?: string | null;
+      readonly sourceLocationId?: string;
+    } = {},
   ): Promise<StockRequestView> {
     const { request } = await this.send<{ request: StockRequestView }>(
       "POST",

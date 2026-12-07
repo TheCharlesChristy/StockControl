@@ -188,4 +188,51 @@ describe("the review queue", () => {
     expect(within(basket).getAllByRole("button", { name: "Approve" })).toHaveLength(2);
     expect(within(basket).getAllByText(/For the boiler swap/u)).toHaveLength(1);
   });
+
+  /*
+   * A top-up is only a request until the office decides it; deciding it moves
+   * the parts, so it has to say which store they come out of.
+   */
+  it("asks which store a van top-up comes from and sends that choice with the approval", async () => {
+    const requests: RecordedRequest[] = [];
+    const topUp: StockRequestView = {
+      ...testStockRequest,
+      jobId: null,
+      jobNumber: null,
+      jobName: null,
+      vanId: "van-1",
+      vanName: "Van 1",
+    };
+    render(
+      <ApiProvider
+        client={createFakeApiClient({ "/stock-requests/req-1/approve": { request: topUp } }, (r) =>
+          requests.push(r),
+        )}
+      >
+        <AuthProvider client={createStubAuthClient({ role: "Office" })}>
+          <MemoryRouter>
+            <StockRequestList requests={[{ ...topUp, id: "req-1" }]} canReview />
+          </MemoryRouter>
+        </AuthProvider>
+      </ApiProvider>,
+    );
+
+    expect(await screen.findByText(/top-up for Van 1/u)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Approve" }));
+    const dialog = await screen.findByRole("dialog");
+
+    expect(within(dialog).getByText(/moves this into Van 1/u)).toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("combobox", { name: /Take the parts from/u }),
+      ).toHaveTextContent("Main store, aisle A, bay 1"),
+    );
+    await userEvent.click(within(dialog).getByRole("button", { name: "Approve" }));
+
+    await waitFor(() =>
+      expect(requests.find((r) => r.path === "/stock-requests/req-1/approve")?.body).toMatchObject({
+        sourceLocationId: "location-1",
+      }),
+    );
+  });
 });

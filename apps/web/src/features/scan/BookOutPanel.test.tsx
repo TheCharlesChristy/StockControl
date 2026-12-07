@@ -73,6 +73,70 @@ describe("booking stock from a scan", () => {
     forgetRecentItems();
   });
 
+  /*
+   * An engineer works out of their van, so it is where the stock comes from
+   * unless they say otherwise. Somebody else's van is never offered: the server
+   * answers the vans request with only the ones this person may use.
+   */
+  it("takes it from the engineer's own van first, and never offers another driver's", async () => {
+    const requests: RecordedRequest[] = [];
+    const withVans: ItemDetailView = {
+      ...testItemDetail,
+      balances: [
+        ...testItemDetail.balances,
+        {
+          locationId: "van-mine",
+          locationCode: "VAN-1",
+          locationName: "Van 1",
+          kind: "Van",
+          quantity: "6.000",
+        },
+        {
+          locationId: "van-other",
+          locationCode: "VAN-2",
+          locationName: "Van 2",
+          kind: "Van",
+          quantity: "9.000",
+        },
+      ],
+    };
+    renderPanel({
+      item: withVans,
+      api: createFakeApiClient(
+        {
+          ...jobsOfMine,
+          "/vans": {
+            vans: [
+              {
+                id: "van-mine",
+                code: "VAN-1",
+                name: "Van 1",
+                isActive: true,
+                drivers: [],
+                partsCount: 1,
+                belowLevelCount: 0,
+                lastTopUpAt: null,
+              },
+            ],
+          },
+          "/jobs/job-1/book-out": done,
+        },
+        (request) => requests.push(request),
+      ),
+    });
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: /book out 1 to retail unit fit-out/iu }),
+    );
+
+    expect(requests.find((request) => request.path === "/jobs/job-1/book-out")?.body).toMatchObject(
+      {
+        sourceLocationId: "van-mine",
+      },
+    );
+    expect(screen.queryByText(/Van 2/u)).toBeNull();
+  });
+
   it("starts on the one job the engineer is on, so booking out is a single press", async () => {
     const requests: RecordedRequest[] = [];
     renderPanel({

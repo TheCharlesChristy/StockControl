@@ -40,6 +40,7 @@ import { CreateItemDialog } from "../components/CreateItemDialog";
 import {
   ErrorState,
   formatDateTime,
+  balanceKindLabel,
   formatQuantity,
   LoadingRows,
   PageHeader,
@@ -489,6 +490,13 @@ export function ItemDetailPage(): ReactElement {
                 value={`${formatQuantity(data.atJobSites)} ${data.unit}`}
                 caption="Already collected to site"
               />
+              {Number(data.inVans) > 0 && (
+                <StatTile
+                  label="In vans"
+                  value={`${formatQuantity(data.inVans)} ${data.unit}`}
+                  caption="With engineers, not available to reserve"
+                />
+              )}
               <StatTile
                 label="Committed to jobs"
                 value={`${formatQuantity(data.reserved)} ${data.unit}`}
@@ -536,10 +544,10 @@ export function ItemDetailPage(): ReactElement {
                                   {balance.locationCode}
                                 </Typography>
                                 <Chip
-                                  label={balance.kind === "Store" ? "Store" : "Job site"}
+                                  label={balanceKindLabel(balance.kind)}
                                   size="small"
                                   variant="outlined"
-                                  color={balance.kind === "Store" ? "default" : "secondary"}
+                                  color={balance.kind === "JobSite" ? "secondary" : "default"}
                                 />
                               </Stack>
                               <Typography variant="body2" color="text.secondary">
@@ -552,7 +560,7 @@ export function ItemDetailPage(): ReactElement {
                           </Stack>
                           {canManageStock &&
                             data.isActive &&
-                            balance.kind === "Store" &&
+                            balance.kind !== "JobSite" &&
                             Number(balance.quantity) > 0 && (
                               <Button
                                 variant="outlined"
@@ -593,10 +601,10 @@ export function ItemDetailPage(): ReactElement {
                             </TableCell>
                             <TableCell>
                               <Chip
-                                label={balance.kind === "Store" ? "Store" : "Job site"}
+                                label={balanceKindLabel(balance.kind)}
                                 size="small"
                                 variant="outlined"
-                                color={balance.kind === "Store" ? "default" : "secondary"}
+                                color={balance.kind === "JobSite" ? "secondary" : "default"}
                               />
                             </TableCell>
                             <TableCell align="right">
@@ -604,7 +612,7 @@ export function ItemDetailPage(): ReactElement {
                             </TableCell>
                             {canManageStock && data.isActive && (
                               <TableCell>
-                                {balance.kind === "Store" && Number(balance.quantity) > 0 && (
+                                {balance.kind !== "JobSite" && Number(balance.quantity) > 0 && (
                                   <Button
                                     size="small"
                                     onClick={() => {

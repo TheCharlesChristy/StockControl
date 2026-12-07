@@ -6,6 +6,7 @@ import PlaylistAddCheckRounded from "@mui/icons-material/PlaylistAddCheckRounded
 import ReceiptLongRounded from "@mui/icons-material/ReceiptLongRounded";
 import WorkOutlineRounded from "@mui/icons-material/WorkOutlineRounded";
 import PaymentsRounded from "@mui/icons-material/PaymentsRounded";
+import LocalShippingRounded from "@mui/icons-material/LocalShippingRounded";
 import MapRounded from "@mui/icons-material/MapRounded";
 import AutoAwesomeRounded from "@mui/icons-material/AutoAwesomeRounded";
 import type { SvgIconProps } from "@mui/material/SvgIcon";
@@ -102,6 +103,13 @@ export const navigationItems: readonly NavigationItem[] = [
     description: "Find stores, shelves and job sites on the map.",
     roles: [],
     icon: MapRounded,
+  },
+  {
+    path: "/vans",
+    label: "Vans",
+    description: "See what each van holds and ask for it to be topped up.",
+    roles: [],
+    icon: LocalShippingRounded,
   },
   {
     path: "/team",

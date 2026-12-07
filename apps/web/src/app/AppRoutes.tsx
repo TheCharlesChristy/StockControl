@@ -14,6 +14,8 @@ import { InventoryPage } from "../pages/InventoryPage";
 import { ItemDetailPage } from "../pages/ItemDetailPage";
 import { JobDetailPage } from "../pages/JobDetailPage";
 import { JobsPage } from "../pages/JobsPage";
+import { VanDetailPage } from "../pages/VanDetailPage";
+import { VansPage } from "../pages/VansPage";
 import { RequestsPage } from "../pages/RequestsPage";
 import { ChangePasswordPage } from "../pages/ChangePasswordPage";
 import { ProfilePage } from "../pages/ProfilePage";
@@ -159,6 +161,8 @@ export function AppRoutes(): ReactElement {
             <Route path="/ai" element={<Navigate to="/assistant" replace />} />
             <Route path="/jobs" element={<JobsPage />} />
             <Route path="/jobs/:jobId" element={<JobDetailPage />} />
+            <Route path="/vans" element={<VansPage />} />
+            <Route path="/vans/:vanId" element={<VanDetailPage />} />
             <Route
               path="/requests"
               element={

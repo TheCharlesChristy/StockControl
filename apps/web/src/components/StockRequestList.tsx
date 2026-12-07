@@ -10,11 +10,16 @@ import {
   Link,
   List,
   ListItem,
+  MenuItem,
   Stack,
   TextField,
   Typography,
 } from "@mui/material";
-import type { StockRequestStatus, StockRequestView } from "@stockcontrol/contracts";
+import type {
+  LocationBalanceView,
+  StockRequestStatus,
+  StockRequestView,
+} from "@stockcontrol/contracts";
 import { useState, type ReactElement } from "react";
 import { Link as RouterLink } from "react-router-dom";
 
@@ -73,11 +78,41 @@ export function StockRequestList({
   const [error, setError] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
   const [withdrawal, setWithdrawal] = useState<StockRequestView | null>(null);
+  /*
+   * A van top-up is approved by moving the parts out of a store, so the office
+   * is asked which one. Only stores that hold some of the part are offered.
+   */
+  const [sources, setSources] = useState<readonly LocationBalanceView[]>([]);
+  const [sourceId, setSourceId] = useState("");
+  const [loadingSources, setLoadingSources] = useState(false);
 
   const open = (request: StockRequestView, kind: "approve" | "reject"): void => {
     setDialog({ request, kind });
     setQuantity(request.quantity);
     setNote("");
+    setSources([]);
+    setSourceId("");
+
+    if (kind === "approve" && request.vanId !== null) {
+      setLoadingSources(true);
+      api
+        .getItem(request.itemId)
+        .then((item) => {
+          const stores = item.balances
+            .filter((balance) => balance.kind === "Store" && Number(balance.quantity) > 0)
+            .sort((left, right) => Number(right.quantity) - Number(left.quantity));
+          setSources(stores);
+          setSourceId(stores[0]?.locationId ?? "");
+        })
+        .catch((cause: unknown) =>
+          setError(
+            cause instanceof ApiError
+              ? cause
+              : new ApiError(0, "network.unreachable", "Could not reach StockControl."),
+          ),
+        )
+        .finally(() => setLoadingSources(false));
+    }
     setError(null);
   };
 
@@ -99,6 +134,9 @@ export function StockRequestList({
         ? api.approveStockRequest(dialog.request.id, {
             quantity,
             decisionNote: note.length === 0 ? null : note,
+            ...(dialog.request.vanId !== null && sourceId !== ""
+              ? { sourceLocationId: sourceId }
+              : {}),
           })
         : api.rejectStockRequest(dialog.request.id, note);
 
@@ -193,6 +231,7 @@ export function StockRequestList({
             {!inGroup &&
               request.jobNumber !== null &&
               ` · for ${request.jobNumber} ${request.jobName}`}
+            {!inGroup && request.vanName !== null && ` · top-up for ${request.vanName}`}
           </Typography>
           {!inGroup && request.note !== null && (
             <Typography variant="body2" sx={{ mt: 0.5 }}>
@@ -272,6 +311,7 @@ export function StockRequestList({
               <Typography variant="body2" color="text.secondary">
                 {formatDateTime(first.createdAt)}
                 {first.jobNumber !== null && ` · for ${first.jobNumber} ${first.jobName}`}
+                {first.vanName !== null && ` · top-up for ${first.vanName}`}
               </Typography>
               {first.note !== null && (
                 <Typography variant="body2" sx={{ mt: 0.5 }}>
@@ -300,13 +340,41 @@ export function StockRequestList({
                   value={quantity}
                   onChange={(event) => setQuantity(event.target.value)}
                   helperText={
-                    dialog.request.jobNumber === null
-                      ? "No job was named, so this records the decision without reserving anything."
-                      : `Approving reserves this against ${dialog.request.jobNumber}.`
+                    dialog.request.vanName !== null
+                      ? `Approving moves this into ${dialog.request.vanName} from the store below.`
+                      : dialog.request.jobNumber === null
+                        ? "No job was named, so this records the decision without reserving anything."
+                        : `Approving reserves this against ${dialog.request.jobNumber}.`
                   }
                   error={error?.fieldError("quantity") !== undefined}
                   fullWidth
                 />
+                {dialog.request.vanId !== null && (
+                  <TextField
+                    select
+                    required
+                    label="Take the parts from"
+                    value={sourceId}
+                    onChange={(event) => setSourceId(event.target.value)}
+                    error={error?.fieldError("sourceLocationId") !== undefined}
+                    helperText={
+                      error?.fieldError("sourceLocationId") ??
+                      (loadingSources
+                        ? "Finding the stores that hold it…"
+                        : sources.length === 0
+                          ? "No store holds any of this part right now."
+                          : undefined)
+                    }
+                    fullWidth
+                  >
+                    {sources.map((store) => (
+                      <MenuItem key={store.locationId} value={store.locationId}>
+                        {store.locationName} ({formatQuantity(store.quantity)} {dialog.request.unit}
+                        )
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
                 <TextField
                   label="Note (optional)"
                   value={note}
@@ -344,7 +412,11 @@ export function StockRequestList({
           <Button
             variant="contained"
             onClick={submit}
-            disabled={busy || (dialog?.kind === "reject" && note.trim().length === 0)}
+            disabled={
+              busy ||
+              (dialog?.kind === "reject" && note.trim().length === 0) ||
+              (dialog?.kind === "approve" && dialog.request.vanId !== null && sourceId === "")
+            }
           >
             {dialog?.kind === "approve" ? "Approve" : "Reject"}
           </Button>

@@ -73,10 +73,29 @@ export function BookOutPanel({
   const api = useApi();
   const { user } = useAuth();
 
+  /*
+   * Stock can come off a shelf or out of a van the person is allowed to use.
+   * The server answers `/vans` with exactly those (an engineer's own, the
+   * office's all), so a van is offered here only if it is theirs to draw from.
+   */
+  const loadVans = useCallback((signal: AbortSignal) => api.listVans(signal), [api]);
+  const vansResource = useResource(loadVans);
+  const usableVanIds = new Set((vansResource.data ?? []).map((van) => van.id));
   const stores = item.balances
-    .filter((balance) => balance.kind === "Store" && Number(balance.quantity) > 0)
-    .sort((left, right) => Number(right.quantity) - Number(left.quantity));
-  const [sourceId, setSourceId] = useState(stores[0]?.locationId ?? "");
+    .filter(
+      (balance) =>
+        (balance.kind === "Store" ||
+          (balance.kind === "Van" && usableVanIds.has(balance.locationId))) &&
+        Number(balance.quantity) > 0,
+    )
+    /* An engineer works out of their van, so it is the first thing offered. */
+    .sort(
+      (left, right) =>
+        Number(right.kind === "Van") - Number(left.kind === "Van") ||
+        Number(right.quantity) - Number(left.quantity),
+    );
+  /* Empty until the person chooses, so the default can improve once their vans have loaded. */
+  const [sourceId, setSourceId] = useState("");
   const source = stores.find((store) => store.locationId === sourceId) ?? stores[0];
   const available = Number(source?.quantity ?? 0);
 
@@ -302,7 +321,9 @@ export function BookOutPanel({
             >
               {stores.map((store) => (
                 <MenuItem key={store.locationId} value={store.locationId}>
-                  {store.locationName} ({formatQuantity(store.quantity)} {item.unit})
+                  {store.locationName}
+                  {store.kind === "Van" ? " (van)" : ""} ({formatQuantity(store.quantity)}{" "}
+                  {item.unit})
                 </MenuItem>
               ))}
             </TextField>

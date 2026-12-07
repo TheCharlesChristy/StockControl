@@ -33,7 +33,13 @@ import { Link as RouterLink } from "react-router-dom";
 
 import { useApi, useResource } from "../api/ApiContext";
 import { downloadCsv, fetchAllRows, toCsv } from "../csv";
-import { EmptyState, ErrorState, formatQuantity, LoadingRows } from "./DataStates";
+import {
+  balanceKindLabel,
+  EmptyState,
+  ErrorState,
+  formatQuantity,
+  LoadingRows,
+} from "./DataStates";
 import { ItemAvatar } from "./ItemAvatar";
 import { StockLevelChip } from "./StockLevelChip";
 import { PhoneList, PhoneListItem } from "./PhoneList";
@@ -177,10 +183,10 @@ function ItemCard({
                     {balance.locationCode} — {balance.locationName}
                   </Typography>
                   <Chip
-                    label={balance.kind === "Store" ? "Store" : "Job site"}
+                    label={balanceKindLabel(balance.kind)}
                     size="small"
                     variant="outlined"
-                    color={balance.kind === "Store" ? "default" : "secondary"}
+                    color={balance.kind === "JobSite" ? "secondary" : "default"}
                   />
                   <Typography variant="body2" sx={{ fontWeight: 700, whiteSpace: "nowrap" }}>
                     {formatQuantity(balance.quantity)} {item.unit}
@@ -288,10 +294,10 @@ function ItemRow({ item, showReservedForYou, columnCount }: ItemRowProps): React
                         </TableCell>
                         <TableCell>
                           <Chip
-                            label={balance.kind === "Store" ? "Store" : "Job site"}
+                            label={balanceKindLabel(balance.kind)}
                             size="small"
                             variant="outlined"
-                            color={balance.kind === "Store" ? "default" : "secondary"}
+                            color={balance.kind === "JobSite" ? "secondary" : "default"}
                           />
                         </TableCell>
                         <TableCell align="right">
