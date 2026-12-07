@@ -136,9 +136,8 @@ const quoted = (value: unknown): string =>
 /*
  * Who did something is staff monitoring data, and the AI notice promises that
  * no username or display name goes to the provider. The model has no need of
- * these to answer a stock question, so they are dropped from every result.
- * list_users is the one deliberate exception, because assigning a person to a
- * job needs a name to match: it returns `name`, which is not in this set.
+ * these to answer a stock question, so they are dropped from every result. The
+ * assistant therefore has no tool that lists people or assigns them to a job.
  */
 const PERSON_NAME_KEYS: ReadonlySet<string> = new Set([
   "actorName",
@@ -413,26 +412,6 @@ const readTools: readonly AssistantReadTool[] = [
     description: "Find a store, van or place by name or code. Returns ids to use in stock changes.",
     label: (args) => `Locations matching ${quoted(args["query"])}`,
   }),
-  {
-    ...fromSpec("list_users", {
-      description:
-        "People who use StockControl: id, name and role. Needed only to assign someone to a job.",
-      label: () => "People",
-    }),
-    run: async (context, args) => {
-      const result = await runReadTool(context.services, "list_users", args, context.actor);
-      const users =
-        isRecord(result) && Array.isArray(result["users"]) ? (result["users"] as unknown[]) : [];
-      return {
-        users: users.filter(isRecord).map((user) => ({
-          id: user["id"],
-          name: user["displayName"],
-          role: user["role"],
-          isActive: user["isActive"],
-        })),
-      };
-    },
-  },
 ];
 
 // ---- write tools -------------------------------------------------------
@@ -753,34 +732,6 @@ const writeTools: readonly AssistantWriteTool[] = [
       summary: `Close job ${(await lookups.job(str(args["jobId"]))) ?? "unknown"}`,
       details: ["Stock still reserved for it is released."],
     }),
-  }),
-  writeFromSpec("assign_job", {
-    description: "Assign a person to a job (find the person with list_users).",
-    label: () => "Assign job",
-    describe: async (args, lookups) => {
-      const [user, job] = await Promise.all([
-        lookups.user(str(args["userId"])),
-        lookups.job(str(args["jobId"])),
-      ]);
-      return {
-        summary: `Assign ${user ?? "an unknown person"} to job ${job ?? "unknown"}`,
-        details: [],
-      };
-    },
-  }),
-  writeFromSpec("unassign_job", {
-    description: "Remove a person from a job.",
-    label: () => "Unassign job",
-    describe: async (args, lookups) => {
-      const [user, job] = await Promise.all([
-        lookups.user(str(args["userId"])),
-        lookups.job(str(args["jobId"])),
-      ]);
-      return {
-        summary: `Remove ${user ?? "an unknown person"} from job ${job ?? "unknown"}`,
-        details: [],
-      };
-    },
   }),
 ];
 

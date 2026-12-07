@@ -8,6 +8,19 @@ const namesFor = (role: "Admin" | "Engineer" | "Office", stockCapture: boolean):
 
 describe("the assistant's tool list", () => {
   /*
+   * The AI notice promises that no staff name reaches the provider. Assigning a
+   * person to a job needs names, so the assistant has no tool for it at all.
+   */
+  it("has no tool that lists people or assigns them to a job", () => {
+    for (const role of ["Admin", "Office"] as const) {
+      const names = namesFor(role, true);
+      expect(names).not.toContain("list_users");
+      expect(names).not.toContain("assign_job");
+      expect(names).not.toContain("unassign_job");
+    }
+  });
+
+  /*
    * The queue only exists when assisted stock capture is switched on. Offering
    * the tool anyway would have the assistant answer "nothing is waiting" about
    * a feature the installation does not have.
@@ -65,11 +78,5 @@ describe("what the assistant sends the provider about people", () => {
     expect(text).not.toMatch(/Dana|Sam|sam\.jones|example\.com/u);
     expect(text).toContain("15mm elbow");
     expect(text).toContain("Approved");
-  });
-
-  it("keeps the names list_users returns, because assigning a job needs one", () => {
-    expect(
-      serialiseResult({ users: [{ id: "u1", name: "Sam Jones", role: "Engineer" }] }),
-    ).toContain("Sam Jones");
   });
 });
