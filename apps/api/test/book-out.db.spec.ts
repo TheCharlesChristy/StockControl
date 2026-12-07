@@ -127,6 +127,8 @@ describe("booking stock to a job from where it sits", () => {
       "item_photos",
       "items",
       "job_assignments",
+      "van_assignments",
+      "van_levels",
       "locations",
       "jobs",
       "sessions",

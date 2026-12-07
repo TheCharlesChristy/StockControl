@@ -1,6 +1,6 @@
 import { add, subtract, sum, ZERO, type Quantity } from "./quantity";
 
-export type LocationKind = "Store" | "JobSite";
+export type LocationKind = "Store" | "JobSite" | "Van";
 
 export interface LocationBalance {
   readonly locationId: string;
@@ -22,6 +22,12 @@ export interface ItemAvailability {
   readonly onHand: Quantity;
   readonly inStores: Quantity;
   readonly atJobSites: Quantity;
+  /**
+   * Held in engineers' vans. It is physically on hand but not offered for
+   * reservation, because the office cannot promise a job something that is
+   * driving around; `available` therefore ignores it.
+   */
+  readonly inVans: Quantity;
   readonly reserved: Quantity;
   /**
    * Store stock not already committed to a job.
@@ -39,7 +45,7 @@ const quantitiesOfKind = function* (
 ): Generator<Quantity> {
   for (const balance of balances) {
     const eligibleStore = balance.kind === "Store" && balance.isActive !== false;
-    if ((kind === "Store" && eligibleStore) || (kind === "JobSite" && balance.kind === kind)) {
+    if ((kind === "Store" && eligibleStore) || (kind !== "Store" && balance.kind === kind)) {
       yield balance.quantity;
     }
   }
@@ -48,11 +54,13 @@ const quantitiesOfKind = function* (
 export function calculateAvailability(snapshot: ItemStockSnapshot): ItemAvailability {
   const inStores = sum(quantitiesOfKind(snapshot.balances, "Store"));
   const atJobSites = sum(quantitiesOfKind(snapshot.balances, "JobSite"));
+  const inVans = sum(quantitiesOfKind(snapshot.balances, "Van"));
 
   return {
-    onHand: add(inStores, atJobSites),
+    onHand: add(add(inStores, atJobSites), inVans),
     inStores,
     atJobSites,
+    inVans,
     reserved: snapshot.openReservedQuantity,
     available: subtract(inStores, snapshot.openReservedQuantity),
   };

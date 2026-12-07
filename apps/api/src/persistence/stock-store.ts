@@ -61,7 +61,7 @@ export async function loadLocationFacts(
   const row = await tx
     .withSchema(SCHEMA)
     .selectFrom("locations")
-    .select(["id", "code", "kind", "is_active"])
+    .select(["id", "code", "kind", "is_active", "job_id"])
     .where("id", "=", locationId)
     .executeTakeFirst();
 
@@ -72,6 +72,7 @@ export async function loadLocationFacts(
         code: row.code,
         kind: row.kind,
         isActive: row.is_active,
+        jobId: row.job_id,
       };
 }
 

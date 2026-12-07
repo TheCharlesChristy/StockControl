@@ -130,6 +130,8 @@ describe("asking for several parts at once", () => {
       "item_photos",
       "items",
       "job_assignments",
+      "van_assignments",
+      "van_levels",
       "locations",
       "jobs",
       "sessions",

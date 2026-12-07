@@ -66,7 +66,7 @@ interface BalanceRow {
   readonly location_id: string;
   readonly code: string;
   readonly name: string;
-  readonly kind: "Store" | "JobSite";
+  readonly kind: "Store" | "JobSite" | "Van";
   readonly quantity: string;
   readonly is_active: boolean;
 }
@@ -222,6 +222,7 @@ function summarise(
     onHand: formatQuantity(availability.onHand),
     inStores: formatQuantity(availability.inStores),
     atJobSites: formatQuantity(availability.atJobSites),
+    inVans: formatQuantity(availability.inVans),
     reserved: formatQuantity(availability.reserved),
     reservedForYou: formatQuantity(reservedForViewer),
     available: formatQuantity(availability.available),
@@ -761,6 +762,7 @@ export async function listStockRequests(
     .innerJoin("users as requester", "requester.id", "stock_requests.requested_by_user_id")
     .leftJoin("users as decider", "decider.id", "stock_requests.decided_by_user_id")
     .leftJoin("jobs", "jobs.id", "stock_requests.job_id")
+    .leftJoin("locations as van", "van.id", "stock_requests.van_id")
     .leftJoin("item_photos", (join) =>
       join.onRef("item_photos.item_id", "=", "items.id").on("item_photos.display_order", "=", 0),
     );
@@ -795,6 +797,8 @@ export async function listStockRequests(
       "stock_requests.reference as reference",
       "stock_requests.item_id as item_id",
       "stock_requests.job_id as job_id",
+      "stock_requests.van_id as van_id",
+      "van.name as van_name",
       "stock_requests.quantity as quantity",
       "stock_requests.note as note",
       "stock_requests.status as status",
@@ -835,6 +839,8 @@ export async function listStockRequests(
       jobId: row.job_id,
       jobNumber: row.job_number,
       jobName: row.job_name,
+      vanId: row.van_id,
+      vanName: row.van_name,
       quantity: row.quantity,
       note: row.note,
       status: row.status,

@@ -179,6 +179,8 @@ async function clearBusinessData(): Promise<void> {
   await schema().deleteFrom("item_photos").execute();
   await schema().deleteFrom("items").execute();
   await schema().deleteFrom("map_edit_events").execute();
+  await schema().deleteFrom("van_assignments").execute();
+  await schema().deleteFrom("van_levels").execute();
   await schema().deleteFrom("locations").execute();
   await schema().deleteFrom("maps").execute();
   await schema().deleteFrom("jobs").execute();

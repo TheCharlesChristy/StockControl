@@ -58,7 +58,7 @@ export const insufficientAvailability = (
 export const locationNotStore = (locationCode: string): StockError =>
   error(
     "LocationNotStore",
-    `${locationCode} is a job site. Stock is received into and reserved from store locations.`,
+    `${locationCode} cannot be used for that. Stock is received into stores and handed over from a store or a van.`,
   );
 
 export const locationInactive = (locationCode: string): StockError =>

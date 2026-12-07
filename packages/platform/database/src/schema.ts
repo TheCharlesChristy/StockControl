@@ -35,7 +35,7 @@ export interface MigrationIntegrityTable {
 }
 
 export type UserRole = "Engineer" | "Office" | "Admin";
-export type LocationKind = "Store" | "JobSite";
+export type LocationKind = "Store" | "JobSite" | "Van";
 export type MapBackgroundKind = "Blank" | "FloorPlan";
 export type MapStatus = "Active" | "Archived";
 export type JobStatus = "Open" | "Closed";
@@ -324,6 +324,22 @@ export interface JobAssignmentsTable {
   readonly assigned_at: GeneratedImmutableColumn<Date>;
 }
 
+/** Who drives a van. Two people can share one. */
+export interface VanAssignmentsTable {
+  readonly van_location_id: ImmutableColumn<string>;
+  readonly user_id: ImmutableColumn<string>;
+  readonly assigned_by_user_id: ImmutableColumn<string>;
+  readonly assigned_at: GeneratedImmutableColumn<Date>;
+}
+
+/** How much of a part a van should usually hold. Configuration, not history. */
+export interface VanLevelsTable {
+  readonly van_location_id: ImmutableColumn<string>;
+  readonly item_id: ImmutableColumn<string>;
+  readonly level: string;
+  readonly updated_at: Generated<Date>;
+}
+
 /** Demand that has been asked for. It changes no stock level until approved. */
 export interface StockRequestsTable {
   readonly id: ImmutableColumn<string>;
@@ -338,6 +354,8 @@ export interface StockRequestsTable {
   readonly decided_at: Date | null;
   readonly decision_note: string | null;
   readonly reservation_id: string | null;
+  /** Set when the request is to top up a van; approving it moves stock there. */
+  readonly van_id: ImmutableColumn<string | null>;
   /** Requests raised together in one basket share this; a lone request has none. */
   readonly batch_id: ImmutableColumn<string | null>;
   readonly created_at: GeneratedImmutableColumn<Date>;
@@ -601,6 +619,8 @@ export interface StockControlDatabase {
   readonly map_edit_events: MapEditEventsTable;
   readonly floor_plan_documents: FloorPlanDocumentsTable;
   readonly user_profile_photos: UserProfilePhotosTable;
+  readonly van_assignments: VanAssignmentsTable;
+  readonly van_levels: VanLevelsTable;
   readonly item_photos: ItemPhotosTable;
   readonly migration_integrity: MigrationIntegrityTable;
   readonly mcp_command_receipts: McpCommandReceiptsTable;

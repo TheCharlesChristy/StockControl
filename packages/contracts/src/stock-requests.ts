@@ -21,6 +21,9 @@ export interface StockRequestView {
   readonly jobId: string | null;
   readonly jobNumber: string | null;
   readonly jobName: string | null;
+  /** Set when this is a top-up for a van rather than stock for a job. */
+  readonly vanId: string | null;
+  readonly vanName: string | null;
   readonly quantity: string;
   readonly note: string | null;
   readonly status: StockRequestStatus;
@@ -63,6 +66,8 @@ export const MAX_BASKET_LINES = 25;
 export interface CreateStockRequestBasketRequest {
   readonly lines: readonly StockRequestBasketLine[];
   readonly jobId?: string | null;
+  /** Ask for a top-up of one of the caller's own vans. Cannot be combined with a job. */
+  readonly vanId?: string | null;
   readonly note?: string | null;
 }
 
@@ -74,6 +79,8 @@ export interface ApproveStockRequestRequest {
   /** Amend the quantity while approving. Defaults to what was asked for. */
   readonly quantity?: string;
   readonly decisionNote?: string | null;
+  /** Needed when the request is a van top-up: the store the parts come out of. */
+  readonly sourceLocationId?: string;
 }
 
 export interface RejectStockRequestRequest {

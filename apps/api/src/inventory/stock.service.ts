@@ -27,6 +27,7 @@ import {
   requireItem,
   requireJob,
   requireLocation,
+  requireVanAccess,
   stockFailure,
   viewerFor,
   type ActorCommand,
@@ -77,6 +78,8 @@ export interface ReserveCommand extends ActorCommand {
   readonly jobId: string;
   readonly itemId: string;
   readonly quantity: Quantity;
+  /** The stock is about to be handed over from a van, not a store. */
+  readonly fromVan?: boolean;
 }
 
 export interface CollectCommand extends ActorCommand {
@@ -124,6 +127,7 @@ export class StockService {
   ): Promise<StockOperationResponse> {
     const item = await requireItem(tx, command.itemId);
     const location = await requireLocation(tx, command.locationId);
+    await requireVanAccess(tx, location, command);
     const job = command.jobId === null ? null : await requireJob(tx, command.jobId);
     const snapshot = await lockItemSnapshot(tx, item.id);
 
@@ -154,6 +158,8 @@ export class StockService {
     const item = await requireItem(tx, command.itemId);
     const from = await requireLocation(tx, command.fromLocationId, "The source location");
     const to = await requireLocation(tx, command.toLocationId, "The destination location");
+    await requireVanAccess(tx, from, command);
+    await requireVanAccess(tx, to, command);
     const snapshot = await lockItemSnapshot(tx, item.id);
 
     return commitDecision(
@@ -220,6 +226,7 @@ export class StockService {
         quantity: command.quantity,
         snapshot,
         actorUserId: command.actorUserId,
+        ...(command.fromVan === true ? { fromVan: true } : {}),
       }),
       item.id,
       viewerFor(command),
@@ -249,6 +256,7 @@ export class StockService {
     const item = await requireItem(tx, reservation.itemId);
     const job = await requireJob(tx, reservation.jobId);
     const source = await requireLocation(tx, command.sourceLocationId, "The source location");
+    await requireVanAccess(tx, source, command);
     const snapshot = await lockItemSnapshot(tx, item.id);
 
     return commitDecision(
@@ -294,6 +302,8 @@ export class StockService {
       .forUpdate()
       .execute();
 
+    const source = await requireLocation(tx, command.sourceLocationId, "The source location");
+    const fromVan = source.kind === "Van";
     let remaining = command.quantity;
     let last: StockOperationResponse | undefined;
 
@@ -319,7 +329,11 @@ export class StockService {
     }
 
     if (isPositive(remaining)) {
-      const reserved = await this.reserveInTransaction(tx, { ...command, quantity: remaining });
+      const reserved = await this.reserveInTransaction(tx, {
+        ...command,
+        quantity: remaining,
+        fromVan,
+      });
 
       if (reserved.reservationId === null) {
         throw new ApplicationFailureException(

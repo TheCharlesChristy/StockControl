@@ -18,6 +18,10 @@ export interface NewStockRequest {
   readonly itemId: string;
   readonly quantity: string;
   readonly jobId: string | null;
+  /** A top-up for this van, instead of stock for a job. */
+  readonly vanId?: string | null;
+  /** Office and Admin may ask for any van; an engineer only for one they drive. */
+  readonly mayRequestForAnyVan?: boolean;
   readonly note: string | null;
   /** Set only by a basket, so its lines can be shown together. */
   readonly batchId?: string | undefined;
@@ -26,6 +30,8 @@ export interface NewStockRequest {
 export interface NewStockRequestBasket {
   readonly requestedByUserId: string;
   readonly jobId: string | null;
+  readonly vanId?: string | null;
+  readonly mayRequestForAnyVan?: boolean;
   readonly note: string | null;
   readonly lines: readonly { readonly itemId: string; readonly quantity: string }[];
 }
@@ -36,6 +42,8 @@ export interface Decision {
   readonly decisionNote: string | null;
   /** Approval may amend the quantity; rejection never does. */
   readonly quantity?: string | undefined;
+  /** For a van top-up: the store the parts are taken from. */
+  readonly sourceLocationId?: string | undefined;
   readonly scopeActivityToActor: boolean;
 }
 
@@ -43,6 +51,7 @@ interface RequestRow {
   readonly id: string;
   readonly item_id: string;
   readonly job_id: string | null;
+  readonly van_id: string | null;
   readonly quantity: string;
   readonly status: string;
   readonly requested_by_user_id: string;
@@ -89,6 +98,12 @@ export class StockRequestsService {
       await this.requireOpenJob(database, input.jobId);
     }
 
+    const vanId = input.vanId ?? null;
+
+    if (vanId !== null) {
+      await this.requireVanToRestock(database, vanId, input);
+    }
+
     const id = randomUUID();
 
     await database
@@ -99,6 +114,7 @@ export class StockRequestsService {
         reference: await this.nextReference(database),
         item_id: input.itemId,
         job_id: input.jobId,
+        van_id: vanId,
         quantity: input.quantity,
         note: input.note,
         status: "Pending",
@@ -152,6 +168,8 @@ export class StockRequestsService {
             itemId: line.itemId,
             quantity: line.quantity,
             jobId: input.jobId,
+            vanId: input.vanId ?? null,
+            mayRequestForAnyVan: input.mayRequestForAnyVan ?? false,
             note: input.note,
             batchId,
           }),
@@ -190,6 +208,10 @@ export class StockRequestsService {
       request.job_id === null
         ? null
         : await this.reserveFor(database, request.job_id, request.item_id, parsed, decision);
+
+    if (request.van_id !== null) {
+      await this.topUpVan(database, request, parsed, decision);
+    }
 
     await database
       .withSchema(SCHEMA)
@@ -292,6 +314,78 @@ export class StockRequestsService {
     return result.reservationId;
   }
 
+  /**
+   * A top-up is the office's go-ahead followed by an ordinary transfer from a
+   * store, so the ledger shows the stock arriving and nothing moves until the
+   * office has said yes. If the store has too little the refusal propagates and
+   * the request stays pending, exactly as a refused reservation does.
+   */
+  private async topUpVan(
+    database: StockTransaction,
+    request: RequestRow,
+    quantity: Quantity,
+    decision: Decision,
+  ): Promise<void> {
+    if (request.van_id === null) return;
+
+    if (decision.sourceLocationId === undefined) {
+      throw new ApplicationFailureException(
+        validationFailed({ sourceLocationId: ["Choose the store the parts are taken from."] }),
+      );
+    }
+
+    await this.stock.transferInTransaction(database, {
+      actorUserId: decision.decidedByUserId,
+      scopeActivityToActor: decision.scopeActivityToActor,
+      itemId: request.item_id,
+      fromLocationId: decision.sourceLocationId,
+      toLocationId: request.van_id,
+      quantity,
+    });
+  }
+
+  private async requireVanToRestock(
+    database: Kysely<StockControlDatabase> | Transaction<StockControlDatabase>,
+    vanId: string,
+    input: NewStockRequest,
+  ): Promise<void> {
+    if (input.jobId !== null) {
+      throw new ApplicationFailureException(
+        validationFailed({ vanId: ["A request is for a job or for a van, not both."] }),
+      );
+    }
+
+    const van = await database
+      .withSchema(SCHEMA)
+      .selectFrom("locations")
+      .select(["id", "is_active"])
+      .where("id", "=", vanId)
+      .where("kind", "=", "Van")
+      .executeTakeFirst();
+
+    if (van === undefined || !van.is_active) {
+      throw new ApplicationFailureException(
+        validationFailed({ vanId: ["Choose one of your vans."] }),
+      );
+    }
+
+    if (input.mayRequestForAnyVan !== true) {
+      const drives = await database
+        .withSchema(SCHEMA)
+        .selectFrom("van_assignments")
+        .select("user_id")
+        .where("van_location_id", "=", vanId)
+        .where("user_id", "=", input.requestedByUserId)
+        .executeTakeFirst();
+
+      if (drives === undefined) {
+        throw new ApplicationFailureException(
+          validationFailed({ vanId: ["Choose one of your vans."] }),
+        );
+      }
+    }
+  }
+
   private async requirePending(
     database: Kysely<StockControlDatabase> | Transaction<StockControlDatabase>,
     requestId: string,
@@ -299,7 +393,7 @@ export class StockRequestsService {
     const row = (await database
       .withSchema(SCHEMA)
       .selectFrom("stock_requests")
-      .select(["id", "item_id", "job_id", "quantity", "status", "requested_by_user_id"])
+      .select(["id", "item_id", "job_id", "van_id", "quantity", "status", "requested_by_user_id"])
       .where("id", "=", requestId)
       .executeTakeFirst()) as RequestRow | undefined;
 

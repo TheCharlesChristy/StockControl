@@ -107,6 +107,8 @@ describe("importing a parts list", () => {
       "stock_levels",
       "item_photos",
       "items",
+      "van_assignments",
+      "van_levels",
       "locations",
       "sessions",
       "users",

@@ -45,8 +45,10 @@ export interface ItemFacts {
 export interface LocationFacts {
   readonly id: string;
   readonly code: string;
-  readonly kind: "Store" | "JobSite";
+  readonly kind: "Store" | "JobSite" | "Van";
   readonly isActive: boolean;
+  /** Set on a job site: the job whose stock it holds. */
+  readonly jobId?: string | null;
 }
 
 export interface JobFacts {
@@ -122,6 +124,14 @@ const checkUsableLocation = (location: LocationFacts): StockError | null =>
 
 const checkStoreLocation = (location: LocationFacts): StockError | null =>
   location.kind === "Store" ? null : locationNotStore(location.code);
+
+/**
+ * Stock is handed over to a job from a shelf or from the back of a van. A job
+ * site cannot be a source: stock already there is put back or used, not
+ * collected again.
+ */
+const checkHandOverSource = (location: LocationFacts): StockError | null =>
+  location.kind === "JobSite" ? locationNotStore(location.code) : null;
 
 const checkActiveItem = (item: ItemFacts): StockError | null =>
   item.isActive ? null : itemInactive(item.reference);
@@ -256,7 +266,11 @@ export function transfer(command: TransferCommand): StockDecision {
       quantity: command.quantity,
       fromLocationId: command.from.id,
       toLocationId: command.to.id,
-      jobId: null,
+      /*
+       * A move to or from a job site is that job's business, so the job page's
+       * history shows a put-back or a return as well as what was collected.
+       */
+      jobId: command.from.jobId ?? command.to.jobId ?? null,
       reservationId: null,
       reason: null,
       actorUserId: command.actorUserId,
@@ -317,6 +331,11 @@ export interface ReserveCommand {
   readonly quantity: Quantity;
   readonly snapshot: ItemStockSnapshot;
   readonly actorUserId: string;
+  /**
+   * Set when the stock will be handed over at once from an engineer's van. It
+   * is not store stock, so what the stores have available is beside the point.
+   */
+  readonly fromVan?: boolean;
 }
 
 /**
@@ -336,7 +355,7 @@ export function reserve(command: ReserveCommand): StockDecision {
 
   const { available } = calculateAvailability(command.snapshot);
 
-  if (!atLeast(available, command.quantity)) {
+  if (command.fromVan !== true && !atLeast(available, command.quantity)) {
     return refuse(insufficientAvailability(command.quantity, command.item.reference, available));
   }
 
@@ -382,7 +401,7 @@ export function collect(command: CollectCommand): StockDecision {
     command.reservation.status === "Open" ? null : reservationNotOpen(),
     command.job.status === "Open" ? null : jobNotOpen(command.job.number),
     checkUsableLocation(command.source),
-    checkStoreLocation(command.source),
+    checkHandOverSource(command.source),
   );
 
   if (problem !== null) {

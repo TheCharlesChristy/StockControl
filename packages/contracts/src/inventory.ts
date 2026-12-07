@@ -1,4 +1,4 @@
-export const locationKinds = ["Store", "JobSite"] as const;
+export const locationKinds = ["Store", "JobSite", "Van"] as const;
 export type LocationKind = (typeof locationKinds)[number];
 
 export const transactionKinds = [
@@ -55,6 +55,8 @@ export interface ItemSummaryView {
   readonly onHand: string;
   readonly inStores: string;
   readonly atJobSites: string;
+  /** In engineers' vans. Counted in `onHand`, but never as available to reserve. */
+  readonly inVans: string;
   readonly reserved: string;
   /** Of `reserved`, the part the calling user committed themselves. */
   readonly reservedForYou: string;

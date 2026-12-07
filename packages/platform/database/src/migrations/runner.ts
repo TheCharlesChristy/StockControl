@@ -32,6 +32,9 @@ export const RUNTIME_TABLE_PRIVILEGES = Object.freeze({
   map_edit_events: ["select", "insert"],
   floor_plan_documents: ["select", "insert"],
   user_profile_photos: ["select", "insert", "update", "delete"],
+  // Assignments are replaced as a set and a level is dropped when it is cleared, so both delete.
+  van_assignments: ["select", "insert", "delete"],
+  van_levels: ["select", "insert", "update", "delete"],
   item_photos: ["select", "insert", "update", "delete"],
   /*
    * Assisted stock capture. Delete is granted where a row is temporary

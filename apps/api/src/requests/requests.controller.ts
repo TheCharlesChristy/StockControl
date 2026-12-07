@@ -81,6 +81,8 @@ export class StockRequestsController {
       requests: await this.requests.createBasket({
         requestedByUserId: user.id,
         jobId: optionalText(body, "jobId"),
+        vanId: optionalText(body, "vanId"),
+        mayRequestForAnyVan: canViewAllActivity(request),
         note: optionalText(body, "note"),
         lines: lines.map((line) => ({
           itemId: requireText(bodyOf(line), "itemId", "an item"),
@@ -99,6 +101,7 @@ export class StockRequestsController {
     const user = requireCapability(request, "reviewStockRequests");
     const body = bodyOf(rawBody);
     const quantity = optionalText(body, "quantity");
+    const sourceLocationId = optionalText(body, "sourceLocationId");
 
     return {
       request: await this.requests.approve({
@@ -107,6 +110,7 @@ export class StockRequestsController {
         decisionNote: optionalText(body, "decisionNote"),
         scopeActivityToActor: !canViewAllActivity(request),
         ...(quantity === null ? {} : { quantity }),
+        ...(sourceLocationId === null ? {} : { sourceLocationId }),
       }),
     };
   }

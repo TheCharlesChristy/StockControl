@@ -41,6 +41,7 @@ import {
   stockRequestBatchesMigration,
   stockRequestBatchesMigrationIntegrity,
 } from "./0017-stock-request-batches";
+import { vansMigration, vansMigrationIntegrity } from "./0018-vans";
 import type { MigrationIntegrityDescriptor } from "./integrity";
 
 export const MIGRATION_NAMES = [
@@ -61,6 +62,7 @@ export const MIGRATION_NAMES = [
   "0015_receipt_review_suggestions",
   "0016_capture_batch_labels",
   "0017_stock_request_batches",
+  "0018_vans",
 ] as const;
 
 const migrations: Readonly<Record<(typeof MIGRATION_NAMES)[number], Migration>> = Object.freeze({
@@ -81,6 +83,7 @@ const migrations: Readonly<Record<(typeof MIGRATION_NAMES)[number], Migration>> 
   "0015_receipt_review_suggestions": receiptReviewSuggestionsMigration,
   "0016_capture_batch_labels": captureBatchLabelsMigration,
   "0017_stock_request_batches": stockRequestBatchesMigration,
+  "0018_vans": vansMigration,
 });
 
 export const MIGRATION_INTEGRITY_MANIFEST = Object.freeze({
@@ -101,6 +104,7 @@ export const MIGRATION_INTEGRITY_MANIFEST = Object.freeze({
   "0015_receipt_review_suggestions": receiptReviewSuggestionsMigrationIntegrity,
   "0016_capture_batch_labels": captureBatchLabelsMigrationIntegrity,
   "0017_stock_request_batches": stockRequestBatchesMigrationIntegrity,
+  "0018_vans": vansMigrationIntegrity,
 }) satisfies Readonly<Record<(typeof MIGRATION_NAMES)[number], MigrationIntegrityDescriptor>>;
 
 export class StockControlMigrationProvider implements MigrationProvider {
