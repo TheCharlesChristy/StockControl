@@ -25,6 +25,11 @@ export interface JobSummaryView {
   readonly assignees: readonly JobAssigneeView[];
   readonly createdAt: string;
   readonly closedAt: string | null;
+  /**
+   * When an engineer said the work was done. A job that is finished but still
+   * Open is waiting for the office to close it.
+   */
+  readonly finishedAt: string | null;
 }
 
 export interface ReservationView {
@@ -44,7 +49,27 @@ export interface ReservationView {
   readonly createdAt: string;
 }
 
+/** What became of one part on site when the job was finished. */
+export interface JobFinishLineView {
+  readonly itemId: string;
+  readonly itemReference: string;
+  readonly itemName: string;
+  readonly unit: string;
+  readonly quantityUsed: string;
+  readonly quantityPutBack: string;
+  readonly quantityLeft: string;
+}
+
+export interface JobFinishView {
+  readonly finishedAt: string;
+  readonly finishedById: string;
+  readonly finishedByName: string;
+  readonly lines: readonly JobFinishLineView[];
+}
+
 export interface JobDetailView extends JobSummaryView {
+  /** Null until somebody finishes the job. */
+  readonly finish: JobFinishView | null;
   readonly reservations: readonly ReservationView[];
   /** Stock currently sitting at the job site, which closing does not move. */
   readonly jobSiteStock: readonly LocationBalanceView[];
@@ -77,6 +102,28 @@ export interface CollectReservationRequest {
 
 export interface ReleaseReservationRequest {
   readonly reason: string;
+}
+
+export interface PutBackRequest {
+  readonly itemId: string;
+  readonly quantity: string;
+  /** A store, or a van the person drives. */
+  readonly destinationLocationId: string;
+}
+
+export interface FinishJobLineRequest {
+  readonly itemId: string;
+  readonly used: string;
+  readonly putBack: string;
+}
+
+/**
+ * Whatever is on site and not listed as used or put back is left there. Every
+ * part with stock on site is given a line so the choice is never implied.
+ */
+export interface FinishJobRequest {
+  readonly destinationLocationId?: string;
+  readonly lines: readonly FinishJobLineRequest[];
 }
 
 export interface JobResponse {

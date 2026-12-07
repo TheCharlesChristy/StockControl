@@ -1348,7 +1348,7 @@ const transactionSchema = {
     id: idSchema,
     kind: {
       type: "string",
-      enum: ["Receive", "Issue", "Transfer", "Adjust", "Reserve", "Collect", "Release"],
+      enum: ["Receive", "Issue", "Transfer", "Adjust", "Reserve", "Collect", "Release", "Reversal"],
     },
     itemId: idSchema,
     itemReference: { type: "string" },

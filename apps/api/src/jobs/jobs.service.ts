@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import type { JobDetailView, JobSummaryView } from "@stockcontrol/contracts";
+import type { JobDetailView, JobFinishView, JobSummaryView } from "@stockcontrol/contracts";
 import { resourceUnavailable, validationFailed } from "@stockcontrol/contracts";
 import { ApplicationFailureException } from "@stockcontrol/platform";
 import type { StockControlDatabase } from "@stockcontrol/platform-database";
@@ -46,6 +46,7 @@ export class JobsService {
       .withSchema(SCHEMA)
       .selectFrom("jobs")
       .innerJoin("locations", "locations.job_id", "jobs.id")
+      .leftJoin("job_finishes", "job_finishes.job_id", "jobs.id")
       .leftJoin("reservations", (join) =>
         join.onRef("reservations.job_id", "=", "jobs.id").on("reservations.status", "=", "Open"),
       );
@@ -99,6 +100,7 @@ export class JobsService {
         "jobs.created_at as created_at",
         "jobs.closed_at as closed_at",
         "locations.id as job_site_location_id",
+        "job_finishes.finished_at as finished_at",
         builder.fn.count<string>("reservations.id").as("open_reservations"),
       ])
       .groupBy([
@@ -110,6 +112,7 @@ export class JobsService {
         "jobs.created_at",
         "jobs.closed_at",
         "locations.id",
+        "job_finishes.finished_at",
       ])
       .orderBy("jobs.number");
     if (filter.limit !== undefined) rowsQuery = rowsQuery.limit(filter.limit);
@@ -132,6 +135,7 @@ export class JobsService {
       assignees: assignees.get(row.id) ?? [],
       createdAt: row.created_at.toISOString(),
       closedAt: row.closed_at?.toISOString() ?? null,
+      finishedAt: row.finished_at?.toISOString() ?? null,
     }));
   }
 
@@ -147,7 +151,7 @@ export class JobsService {
       );
     }
 
-    const [reservations, siteStock, transactions] = await Promise.all([
+    const [reservations, siteStock, transactions, finish] = await Promise.all([
       listReservationsForJob(this.database, jobId),
       jobSiteStock(this.database, summary.jobSiteLocationId),
       listTransactions(this.database, {
@@ -156,13 +160,64 @@ export class JobsService {
         offset: 0,
         ...(viewer.scopeActivityToViewer ? { actorUserId: viewer.viewerUserId } : {}),
       }),
+      this.finishOf(jobId),
     ]);
 
     return {
       ...summary,
+      finish,
       reservations,
       jobSiteStock: siteStock,
       recentTransactions: transactions.rows,
+    };
+  }
+
+  private async finishOf(jobId: string): Promise<JobFinishView | null> {
+    const finish = await this.database
+      .withSchema(SCHEMA)
+      .selectFrom("job_finishes")
+      .innerJoin("users", "users.id", "job_finishes.finished_by_user_id")
+      .select([
+        "job_finishes.id as id",
+        "job_finishes.finished_at as finished_at",
+        "users.id as user_id",
+        "users.display_name as display_name",
+      ])
+      .where("job_finishes.job_id", "=", jobId)
+      .executeTakeFirst();
+
+    if (finish === undefined) return null;
+
+    const lines = await this.database
+      .withSchema(SCHEMA)
+      .selectFrom("job_finish_lines")
+      .innerJoin("items", "items.id", "job_finish_lines.item_id")
+      .select([
+        "items.id as item_id",
+        "items.reference as reference",
+        "items.name as name",
+        "items.unit as unit",
+        "job_finish_lines.quantity_used as used",
+        "job_finish_lines.quantity_put_back as put_back",
+        "job_finish_lines.quantity_left as left",
+      ])
+      .where("job_finish_lines.finish_id", "=", finish.id)
+      .orderBy("items.reference")
+      .execute();
+
+    return {
+      finishedAt: finish.finished_at.toISOString(),
+      finishedById: finish.user_id,
+      finishedByName: finish.display_name,
+      lines: lines.map((line) => ({
+        itemId: line.item_id,
+        itemReference: line.reference,
+        itemName: line.name,
+        unit: line.unit,
+        quantityUsed: line.used,
+        quantityPutBack: line.put_back,
+        quantityLeft: line.left,
+      })),
     };
   }
 

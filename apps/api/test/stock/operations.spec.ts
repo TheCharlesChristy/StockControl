@@ -10,8 +10,11 @@ import {
   receive,
   release,
   reserve,
+  reverseCollect,
   transfer,
+  undoRefusal,
   type ItemFacts,
+  type UndoableTransaction,
   type JobFacts,
   type LocationFacts,
   type ReservationFacts,
@@ -694,6 +697,83 @@ describe("closeJob", () => {
     if (!decision.ok) {
       expect(decision.error.code).toBe("JobNotOpen");
     }
+  });
+});
+
+describe("undoing a hand-over", () => {
+  const now = new Date("2026-12-07T10:00:30Z");
+  const original: UndoableTransaction = {
+    id: "tx-collect",
+    kind: "Collect",
+    itemId: item.id,
+    quantity: q("4"),
+    fromLocationId: storeA.id,
+    toLocationId: jobSite.id,
+    jobId: openJob.id,
+    reservationId: "res-1",
+    actorUserId: ACTOR,
+    occurredAt: new Date("2026-12-07T10:00:10Z"),
+  };
+  const undo = { now, actorUserId: ACTOR, seconds: 30, alreadyUndone: false };
+  const base = {
+    item,
+    job: openJob,
+    original,
+    source: storeA,
+    reservation: { ...openReservation("4", "4"), status: "Fulfilled" as const },
+    snapshot: snapshot([balance(storeA, "6"), balance(jobSite, "4")]),
+    undo,
+  };
+
+  it("sends the parts back where they came from and reopens a fulfilled reservation", () => {
+    const decision = expectAllowed(reverseCollect(base));
+
+    expect(decision.effect.levelChanges).toEqual([
+      { locationId: jobSite.id, delta: q("-4") },
+      { locationId: storeA.id, delta: q("4") },
+    ]);
+    expect(decision.effect.reservationUpdate).toEqual({
+      reservationId: "res-1",
+      quantityCollected: q("0"),
+      status: "Open",
+    });
+    expect(decision.effect.transaction).toMatchObject({
+      kind: "Reversal",
+      reversesTransactionId: "tx-collect",
+      fromLocationId: jobSite.id,
+      toLocationId: storeA.id,
+    });
+  });
+
+  it("refuses once the window has passed, from somebody else, or a second time", () => {
+    expectRefusal(
+      reverseCollect({ ...base, undo: { ...undo, now: new Date("2026-12-07T10:01:00Z") } }),
+      "UndoNotAllowed",
+    );
+    expectRefusal(
+      reverseCollect({ ...base, undo: { ...undo, actorUserId: "someone-else" } }),
+      "UndoNotAllowed",
+    );
+    expectRefusal(
+      reverseCollect({ ...base, undo: { ...undo, alreadyUndone: true } }),
+      "UndoNotAllowed",
+    );
+  });
+
+  it("refuses when the parts are no longer on site, or the job has closed", () => {
+    expectRefusal(
+      reverseCollect({ ...base, snapshot: snapshot([balance(storeA, "10")]) }),
+      "UndoNotAllowed",
+    );
+    expectRefusal(reverseCollect({ ...base, job: closedJob }), "JobNotOpen");
+  });
+
+  it("only undoes a hand-over, not some other kind of line", () => {
+    expectRefusal(
+      reverseCollect({ ...base, original: { ...original, kind: "Issue" } }),
+      "UndoNotAllowed",
+    );
+    expect(undoRefusal(original, undo)).toBeNull();
   });
 });
 

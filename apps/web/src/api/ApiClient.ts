@@ -1,5 +1,7 @@
 import type {
   AiStatusResponse,
+  BookOutResponse,
+  FinishJobRequest,
   AssistantActionView,
   AssistantConversationListResponse,
   AssistantConversationView,
@@ -483,8 +485,32 @@ export class ApiClient {
       readonly sourceLocationId: string;
       readonly quantity: string;
     },
-  ): Promise<StockOperationResponse> {
+  ): Promise<BookOutResponse> {
     return this.send("POST", `/jobs/${jobId}/book-out`, { body });
+  }
+
+  /** Takes back a book-out (or a take with no job) in the seconds after it was made. */
+  public undoBookOut(transactionIds: readonly string[]): Promise<StockOperationResponse> {
+    return this.send("POST", "/stock/undo-book-out", { body: { transactionIds } });
+  }
+
+  public putBack(
+    jobId: string,
+    body: {
+      readonly itemId: string;
+      readonly quantity: string;
+      readonly destinationLocationId: string;
+    },
+  ): Promise<StockOperationResponse> {
+    return this.send("POST", `/jobs/${jobId}/put-back`, { body });
+  }
+
+  public async finishJob(jobId: string, body: FinishJobRequest): Promise<JobDetailView> {
+    const { job } = await this.send<{ job: JobDetailView }>("POST", `/jobs/${jobId}/finish`, {
+      body,
+    });
+
+    return job;
   }
 
   public collect(

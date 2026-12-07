@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ItemDetailView, UserRole } from "@stockcontrol/contracts";
 import { MemoryRouter } from "react-router-dom";
@@ -155,6 +155,55 @@ describe("booking stock from a scan", () => {
       sourceLocationId: "location-1",
       quantity: "1",
     });
+  });
+
+  /*
+   * The server decides whether an undo is still allowed. The button is only a
+   * convenience for the seconds when it is, so it names the lines to take back
+   * and then says so plainly.
+   */
+  it("offers a short undo after booking out, and says when it has been taken back", async () => {
+    const requests: RecordedRequest[] = [];
+    renderPanel({
+      api: createFakeApiClient(
+        {
+          ...jobsOfMine,
+          "/jobs/job-1/book-out": { ...done, undoTransactionIds: ["t-0", "t-1"] },
+          "/stock/undo-book-out": done,
+        },
+        (request) => requests.push(request),
+      ),
+    });
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: /book out 1 to retail unit fit-out/iu }),
+    );
+    await userEvent.click(await screen.findByRole("button", { name: /^Undo \(\d+s\)$/u }));
+
+    expect(await screen.findByText("Taken back")).toBeVisible();
+    expect(requests.find((request) => request.path === "/stock/undo-book-out")?.body).toEqual({
+      transactionIds: ["t-0", "t-1"],
+    });
+  });
+
+  it("names the one line to take back when stock was taken with no job", async () => {
+    const requests: RecordedRequest[] = [];
+    renderPanel({
+      api: createFakeApiClient(
+        { ...jobsOfMine, "/stock/issue": done, "/stock/undo-book-out": done },
+        (request) => requests.push(request),
+      ),
+    });
+
+    await userEvent.click(await screen.findByRole("button", { name: "No job" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^take 1/iu }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Undo/u }));
+
+    await waitFor(() =>
+      expect(requests.find((request) => request.path === "/stock/undo-book-out")?.body).toEqual({
+        transactionIds: ["t-1"],
+      }),
+    );
   });
 
   it("will not guess which job when the engineer is on several or none", async () => {

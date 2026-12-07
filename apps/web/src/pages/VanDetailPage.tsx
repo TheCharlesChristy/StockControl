@@ -102,7 +102,6 @@ export function VanDetailPage(): ReactElement {
 
       <Stack direction="row" spacing={1} sx={{ mb: 2 }} flexWrap="wrap" useFlexGap>
         {!van.isActive && <Chip color="default" label="Retired" />}
-        <Chip variant="outlined" X />
         <Chip
           variant="outlined"
           color={van.belowLevelCount > 0 ? "warning" : "default"}

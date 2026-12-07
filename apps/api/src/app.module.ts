@@ -53,6 +53,7 @@ import { ItemImportController } from "./inventory/item-import.controller";
 import { ItemImportService } from "./inventory/item-import.service";
 import { VansController } from "./vans/vans.controller";
 import { VansService } from "./vans/vans.service";
+import { JobStockService } from "./inventory/job-stock.service";
 import { StockService } from "./inventory/stock.service";
 import { IssuesController } from "./issues/issues.controller";
 import { IssuesService } from "./issues/issues.service";
@@ -180,6 +181,11 @@ const providers: Provider[] = [
     provide: API_TOKENS.stockService,
     useFactory: (database: Database) => new StockService(database),
     inject: [SYSTEM_TOKENS.database],
+  },
+  {
+    provide: API_TOKENS.jobStockService,
+    useFactory: (database: Database, stock: StockService) => new JobStockService(database, stock),
+    inject: [SYSTEM_TOKENS.database, API_TOKENS.stockService],
   },
   {
     provide: API_TOKENS.catalogueService,

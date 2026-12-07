@@ -1,5 +1,9 @@
-import type { ItemDetailView, StockOperationResponse } from "@stockcontrol/contracts";
-import { resourceUnavailable, validationFailed } from "@stockcontrol/contracts";
+import type {
+  BookOutResponse,
+  ItemDetailView,
+  StockOperationResponse,
+} from "@stockcontrol/contracts";
+import { resourceUnavailable, undoWindowSeconds, validationFailed } from "@stockcontrol/contracts";
 import { ApplicationFailureException } from "@stockcontrol/platform";
 import type { StockControlDatabase } from "@stockcontrol/platform-database";
 import type { Kysely } from "kysely";
@@ -276,7 +280,7 @@ export class StockService {
     );
   }
 
-  public async bookToJob(command: BookToJobCommand): Promise<StockOperationResponse> {
+  public async bookToJob(command: BookToJobCommand): Promise<BookOutResponse> {
     return this.database.transaction().execute((tx) => this.bookToJobInTransaction(tx, command));
   }
 
@@ -290,7 +294,9 @@ export class StockService {
   public async bookToJobInTransaction(
     tx: StockTransaction,
     command: BookToJobCommand,
-  ): Promise<StockOperationResponse> {
+  ): Promise<BookOutResponse> {
+    const startedAt = this.now();
+    const transactionIds: string[] = [];
     const open = await tx
       .withSchema("stockcontrol")
       .selectFrom("reservations")
@@ -323,6 +329,7 @@ export class StockService {
         sourceLocationId: command.sourceLocationId,
         quantity: take,
       });
+      transactionIds.push(last.transactionId);
       remaining = subtract(remaining, take);
 
       if (!isPositive(remaining)) break;
@@ -334,6 +341,7 @@ export class StockService {
         quantity: remaining,
         fromVan,
       });
+      transactionIds.push(reserved.transactionId);
 
       if (reserved.reservationId === null) {
         throw new ApplicationFailureException(
@@ -348,6 +356,7 @@ export class StockService {
         sourceLocationId: command.sourceLocationId,
         quantity: remaining,
       });
+      transactionIds.push(last.transactionId);
     }
 
     if (last === undefined) {
@@ -356,7 +365,11 @@ export class StockService {
       );
     }
 
-    return last;
+    return {
+      ...last,
+      undoTransactionIds: transactionIds,
+      undoableUntil: new Date(startedAt.getTime() + undoWindowSeconds * 1_000).toISOString(),
+    };
   }
 
   public async release(command: ReleaseCommand): Promise<StockOperationResponse> {

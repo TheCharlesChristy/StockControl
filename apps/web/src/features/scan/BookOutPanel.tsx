@@ -12,8 +12,9 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import type { ItemDetailView, JobSummaryView } from "@stockcontrol/contracts";
-import { useCallback, useState, type ReactElement } from "react";
+import type { BookOutResponse, ItemDetailView, JobSummaryView } from "@stockcontrol/contracts";
+import { undoWindowSeconds } from "@stockcontrol/contracts";
+import { useCallback, useEffect, useState, type ReactElement } from "react";
 
 import { ApiError } from "../../api/ApiClient";
 import { useApi, useResource } from "../../api/ApiContext";
@@ -47,6 +48,50 @@ export function rememberRecentItem(item: { readonly id: string; readonly name: s
 export function forgetRecentItems(): void {
   recentItems = [];
   lastJobId = null;
+}
+
+/**
+ * The seconds left to undo, counted from when the answer arrived rather than
+ * from the server's clock, so a phone with the wrong time still gets the
+ * window it was promised. The server enforces its own limit regardless; this
+ * only decides whether the button is worth showing.
+ */
+function useSecondsLeft(startedAt: number): number {
+  const [now, setNow] = useState(startedAt);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 500);
+
+    return () => window.clearInterval(timer);
+  }, []);
+
+  return Math.max(0, Math.ceil((startedAt + undoWindowSeconds * 1_000 - now) / 1_000));
+}
+
+function UndoButton({
+  startedAt,
+  busy,
+  onUndo,
+}: {
+  readonly startedAt: number;
+  readonly busy: boolean;
+  readonly onUndo: () => void;
+}): ReactElement | null {
+  const secondsLeft = useSecondsLeft(startedAt);
+
+  if (secondsLeft === 0) return null;
+
+  return (
+    <Button
+      color="warning"
+      variant="outlined"
+      onClick={onUndo}
+      disabled={busy}
+      sx={{ minHeight: 48 }}
+    >
+      {busy ? "Undoing…" : `Undo (${String(secondsLeft)}s)`}
+    </Button>
+  );
 }
 
 const roundQuantity = (value: number): string => String(Math.round(value * 1000) / 1000);
@@ -108,6 +153,9 @@ export function BookOutPanel({
     readonly quantity: string;
     readonly jobName: string | null;
     readonly stillHeld: string;
+    readonly undoIds: readonly string[];
+    readonly bookedAt: number;
+    readonly undone: boolean;
   } | null>(null);
 
   const loadJobs = useCallback(
@@ -155,6 +203,11 @@ export function BookOutPanel({
           stillHeld:
             result.item.balances.find((balance) => balance.locationId === source.locationId)
               ?.quantity ?? "0",
+          undoIds: (result as Partial<BookOutResponse>).undoTransactionIds ?? [
+            result.transactionId,
+          ],
+          bookedAt: Date.now(),
+          undone: false,
         });
       })
       .catch((caught: unknown) => {
@@ -164,6 +217,41 @@ export function BookOutPanel({
       })
       .finally(() => setSaving(false));
   };
+
+  const undo = (): void => {
+    if (booked === null) return;
+
+    setSaving(true);
+    setError(null);
+
+    void api
+      .undoBookOut(booked.undoIds)
+      .then(() => setBooked({ ...booked, undone: true }))
+      .catch((caught: unknown) => {
+        setError(
+          caught instanceof ApiError ? caught.message : "Could not reach StockControl. Try again.",
+        );
+      })
+      .finally(() => setSaving(false));
+  };
+
+  if (booked !== null && booked.undone) {
+    return (
+      <Stack spacing={1.5} alignItems="center" role="status" sx={{ textAlign: "center" }}>
+        <CheckCircleRounded color="success" sx={{ fontSize: 40 }} />
+        <Typography variant="h3" component="p">
+          Taken back
+        </Typography>
+        <Typography variant="body2" color="text.secondary">
+          {formatQuantity(booked.quantity)} {item.name} went back to{" "}
+          {source?.locationName ?? "where it came from"}. Nothing is booked.
+        </Typography>
+        <Button variant="contained" onClick={onScanNext} sx={{ width: "100%", minHeight: 48 }}>
+          Scan next
+        </Button>
+      </Stack>
+    );
+  }
 
   if (booked !== null) {
     return (
@@ -177,6 +265,12 @@ export function BookOutPanel({
           {source?.locationName ?? "The store"} now holds {formatQuantity(booked.stillHeld)}{" "}
           {item.unit}
         </Typography>
+        {error !== null && (
+          <Alert severity="error" role="alert" sx={{ width: "100%" }}>
+            {error}
+          </Alert>
+        )}
+        <UndoButton startedAt={booked.bookedAt} busy={saving} onUndo={undo} />
         <Stack direction="row" spacing={1} sx={{ width: "100%" }}>
           <Button variant="outlined" onClick={onOpenItem} sx={{ flex: 1, minHeight: 48 }}>
             Open item page

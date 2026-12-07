@@ -9,6 +9,7 @@ export const transactionKinds = [
   "Reserve",
   "Collect",
   "Release",
+  "Reversal",
 ] as const;
 export type TransactionKind = (typeof transactionKinds)[number];
 
@@ -163,4 +164,21 @@ export interface StockOperationResponse {
   readonly transactionId: string;
   /** The reservation the operation created, touched, or null when none. */
   readonly reservationId: string | null;
+}
+
+/** How long after booking stock out the person who did it can take it back. */
+export const undoWindowSeconds = 30;
+
+/**
+ * A book-out can be several ledger lines (use up an old reservation, reserve the
+ * rest, hand it over), so undoing it names all of them together.
+ */
+export interface BookOutResponse extends StockOperationResponse {
+  readonly undoTransactionIds: readonly string[];
+  /** After this moment the server refuses the undo, whatever the screen says. */
+  readonly undoableUntil: string;
+}
+
+export interface UndoBookOutRequest {
+  readonly transactionIds: readonly string[];
 }

@@ -98,6 +98,8 @@ export const testJob: JobDetailView = {
   assignees: [{ userId: "test-engineer", displayName: "Sam Field", role: "Engineer" }],
   createdAt: "2026-07-20T09:00:00.000Z",
   closedAt: null,
+  finishedAt: null,
+  finish: null,
   reservations: [
     {
       id: "reservation-1",

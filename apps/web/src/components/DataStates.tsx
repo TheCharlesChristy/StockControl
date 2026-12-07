@@ -22,6 +22,7 @@ export const transactionKindLabels: Readonly<Record<TransactionKind, string>> = 
   Reserve: "Reserve",
   Collect: "Collected to site",
   Release: "Reservation released",
+  Reversal: "Undone",
 };
 
 /** What a kind of place is called beside a balance. */

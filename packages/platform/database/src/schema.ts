@@ -41,7 +41,7 @@ export type MapStatus = "Active" | "Archived";
 export type JobStatus = "Open" | "Closed";
 export type ReservationStatus = "Open" | "Fulfilled" | "Released";
 export type TransactionKind =
-  "Receive" | "Issue" | "Transfer" | "Adjust" | "Reserve" | "Collect" | "Release";
+  "Receive" | "Issue" | "Transfer" | "Adjust" | "Reserve" | "Collect" | "Release" | "Reversal";
 
 export interface UsersTable {
   readonly id: ImmutableColumn<string>;
@@ -332,6 +332,23 @@ export interface VanAssignmentsTable {
   readonly assigned_at: GeneratedImmutableColumn<Date>;
 }
 
+/** An engineer's "this job is done", waiting for the office to close it. */
+export interface JobFinishesTable {
+  readonly id: ImmutableColumn<string>;
+  readonly job_id: ImmutableColumn<string>;
+  readonly finished_by_user_id: ImmutableColumn<string>;
+  readonly finished_at: GeneratedImmutableColumn<Date>;
+}
+
+/** What became of each part on site when the job was finished. */
+export interface JobFinishLinesTable {
+  readonly finish_id: ImmutableColumn<string>;
+  readonly item_id: ImmutableColumn<string>;
+  readonly quantity_used: ImmutableColumn<string>;
+  readonly quantity_put_back: ImmutableColumn<string>;
+  readonly quantity_left: ImmutableColumn<string>;
+}
+
 /** How much of a part a van should usually hold. Configuration, not history. */
 export interface VanLevelsTable {
   readonly van_location_id: ImmutableColumn<string>;
@@ -373,6 +390,8 @@ export interface TransactionsTable {
   readonly job_id: ImmutableColumn<string | null>;
   readonly reservation_id: ImmutableColumn<string | null>;
   readonly reason: ImmutableColumn<string | null>;
+  /** Set on a Reversal: the earlier line it undoes. At most one Reversal per line. */
+  readonly reverses_transaction_id: ImmutableColumn<string | null>;
   readonly actor_user_id: ImmutableColumn<string>;
   readonly occurred_at: GeneratedImmutableColumn<Date>;
 }
@@ -621,6 +640,8 @@ export interface StockControlDatabase {
   readonly user_profile_photos: UserProfilePhotosTable;
   readonly van_assignments: VanAssignmentsTable;
   readonly van_levels: VanLevelsTable;
+  readonly job_finishes: JobFinishesTable;
+  readonly job_finish_lines: JobFinishLinesTable;
   readonly item_photos: ItemPhotosTable;
   readonly migration_integrity: MigrationIntegrityTable;
   readonly mcp_command_receipts: McpCommandReceiptsTable;

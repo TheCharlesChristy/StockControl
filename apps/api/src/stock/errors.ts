@@ -14,7 +14,8 @@ export type StockErrorCode =
   | "ReservationNotOpen"
   | "NothingOutstanding"
   | "CollectionExceedsOutstanding"
-  | "AdjustmentMatchesCount";
+  | "AdjustmentMatchesCount"
+  | "UndoNotAllowed";
 
 export interface StockError {
   readonly code: StockErrorCode;
@@ -94,3 +95,5 @@ export const adjustmentMatchesCount = (counted: Quantity): StockError =>
     "AdjustmentMatchesCount",
     `The counted quantity already matches the recorded ${formatQuantityCompact(counted)}.`,
   );
+
+export const undoNotAllowed = (message: string): StockError => error("UndoNotAllowed", message);

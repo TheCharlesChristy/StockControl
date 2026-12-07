@@ -26,6 +26,7 @@ import {
 import type {
   ItemDetailView,
   JobDetailView,
+  LocationBalanceView,
   LocationView,
   ReservationView,
 } from "@stockcontrol/contracts";
@@ -48,6 +49,7 @@ import {
 import { ReserveDialog } from "../components/ReserveDialog";
 import { StockOperationDialog } from "../components/StockOperationDialog";
 import { ItemAvatar } from "../components/ItemAvatar";
+import { FinishJobDialog, PutBackDialog } from "./jobs/JobStockDialogs";
 import { decimalInputSlotProps } from "../components/decimal-input";
 
 function asApiError(caught: unknown): ApiError {
@@ -396,6 +398,8 @@ export function JobDetailPage(): ReactElement {
     readonly siteLocationId: string;
   } | null>(null);
   const [returnError, setReturnError] = useState<string | null>(null);
+  const [puttingBack, setPuttingBack] = useState<LocationBalanceView | null>(null);
+  const [finishing, setFinishing] = useState(false);
 
   const startReturn = (itemId: string, siteLocationId: string): void => {
     setReturnError(null);
@@ -466,6 +470,11 @@ export function JobDetailPage(): ReactElement {
                     Reserve for this job
                   </Button>
                 )}
+                {data.status === "Open" && canCollect && data.finish === null && (
+                  <Button variant="outlined" onClick={() => setFinishing(true)}>
+                    Finish job
+                  </Button>
+                )}
                 {data.status === "Open" && canManageJobs && (
                   <Button
                     variant="outlined"
@@ -485,6 +494,39 @@ export function JobDetailPage(): ReactElement {
             {closeError !== undefined && (
               <Alert severity="error" role="alert">
                 {closeError.message}
+              </Alert>
+            )}
+
+            {data.status === "Open" && data.finish !== null && (
+              <Alert
+                severity="success"
+                data-testid="ready-to-close"
+                action={
+                  canManageJobs ? (
+                    <Button
+                      color="inherit"
+                      size="small"
+                      onClick={() => setConfirmingClose(true)}
+                      disabled={closing}
+                    >
+                      Close job
+                    </Button>
+                  ) : undefined
+                }
+              >
+                <strong>Ready to close.</strong> {data.finish.finishedByName} finished this job on{" "}
+                {formatDateTime(data.finish.finishedAt)}.
+                {data.finish.lines.length > 0 && (
+                  <>
+                    {" "}
+                    {data.finish.lines
+                      .map(
+                        (line) =>
+                          `${line.itemName}: ${formatQuantity(line.quantityUsed)} used, ${formatQuantity(line.quantityPutBack)} put back, ${formatQuantity(line.quantityLeft)} left`,
+                      )
+                      .join(" · ")}
+                  </>
+                )}
               </Alert>
             )}
 
@@ -632,7 +674,8 @@ export function JobDetailPage(): ReactElement {
                       <TableRow>
                         <TableCell>Item</TableCell>
                         <TableCell align="right">Quantity</TableCell>
-                        {data.status === "Closed" && canManageStock && <TableCell />}
+                        {((data.status === "Closed" && canManageStock) ||
+                          (data.status === "Open" && canCollect)) && <TableCell />}
                       </TableRow>
                     </TableHead>
                     <TableBody>
@@ -643,6 +686,19 @@ export function JobDetailPage(): ReactElement {
                             {formatQuantity(balance.quantity)}
                             {balance.unit === undefined ? "" : ` ${balance.unit}`}
                           </TableCell>
+                          {data.status === "Open" && canCollect && (
+                            <TableCell align="right">
+                              {balance.itemId !== undefined && (
+                                <Button
+                                  size="small"
+                                  sx={{ minHeight: 44 }}
+                                  onClick={() => setPuttingBack(balance)}
+                                >
+                                  Put back
+                                </Button>
+                              )}
+                            </TableCell>
+                          )}
                           {data.status === "Closed" && canManageStock && (
                             <TableCell align="right">
                               {balance.itemId !== undefined && (
@@ -761,6 +817,27 @@ export function JobDetailPage(): ReactElement {
               onClose={() => setReturning(null)}
               onCompleted={() => {
                 setReturning(null);
+                void job.reload();
+              }}
+            />
+          )}
+          {puttingBack !== null && data !== undefined && (
+            <PutBackDialog
+              job={data}
+              balance={puttingBack}
+              onClose={() => setPuttingBack(null)}
+              onDone={() => {
+                setPuttingBack(null);
+                void job.reload();
+              }}
+            />
+          )}
+          {finishing && data !== undefined && (
+            <FinishJobDialog
+              job={data}
+              onClose={() => setFinishing(false)}
+              onDone={() => {
+                setFinishing(false);
                 void job.reload();
               }}
             />

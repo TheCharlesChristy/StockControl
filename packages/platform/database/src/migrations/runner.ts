@@ -35,6 +35,9 @@ export const RUNTIME_TABLE_PRIVILEGES = Object.freeze({
   // Assignments are replaced as a set and a level is dropped when it is cleared, so both delete.
   van_assignments: ["select", "insert", "delete"],
   van_levels: ["select", "insert", "update", "delete"],
+  // A finished job is recorded once and never changed, like the ledger lines it sits beside.
+  job_finishes: ["select", "insert"],
+  job_finish_lines: ["select", "insert"],
   item_photos: ["select", "insert", "update", "delete"],
   /*
    * Assisted stock capture. Delete is granted where a row is temporary

@@ -291,6 +291,7 @@ export async function applyEffect(
       job_id: effect.transaction.jobId,
       reservation_id: reservationId,
       reason: effect.transaction.reason,
+      reverses_transaction_id: effect.transaction.reversesTransactionId ?? null,
       actor_user_id: effect.transaction.actorUserId,
       occurred_at: occurredAt,
     })

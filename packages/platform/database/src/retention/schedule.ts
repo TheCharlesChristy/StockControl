@@ -263,6 +263,11 @@ export const RETENTION_RULES: readonly RetentionRule[] = Object.freeze([
  * row would quietly falsify a count. Erasure at the six-year boundary is a
  * reviewed manual operation, not a nightly job.
  *
+ * `job_finishes` and its lines are the same kind of record as a reservation:
+ * part of a job's own history, kept for as long as the job and its ledger lines
+ * are. They name who said a job was done, which is already in the ledger beside
+ * the movements they made.
+ *
  * `users` is not aged out either. A leaver is deactivated, which ends their
  * access immediately; the row survives because the ledger points at it.
  * `docs/legal/retention-schedule.md` records both positions.
