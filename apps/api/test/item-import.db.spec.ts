@@ -110,6 +110,8 @@ describe("importing a parts list", () => {
       "van_assignments",
       "van_levels",
       "locations",
+      "alerts",
+      "alert_preferences",
       "sessions",
       "users",
     ] as const) {

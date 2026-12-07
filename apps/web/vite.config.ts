@@ -51,8 +51,8 @@ export default defineConfig(({ mode }) => {
         /* Ratchet floors, not targets — see apps/api/vitest.config.ts. */
         thresholds: {
           branches: 74,
-          functions: 72,
-          lines: 80,
+          functions: 73,
+          lines: 81,
           statements: 80,
         },
       },

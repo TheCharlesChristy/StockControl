@@ -131,6 +131,8 @@ describe("booking stock to a job from where it sits", () => {
       "van_levels",
       "locations",
       "jobs",
+      "alerts",
+      "alert_preferences",
       "sessions",
       "users",
     ] as const) {

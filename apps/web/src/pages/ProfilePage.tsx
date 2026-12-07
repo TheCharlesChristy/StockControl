@@ -1,3 +1,4 @@
+import { AlertSettings } from "./profile/AlertSettings";
 import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded";
 import DownloadRounded from "@mui/icons-material/DownloadRounded";
 import LockResetRounded from "@mui/icons-material/LockResetRounded";
@@ -204,6 +205,8 @@ export function ProfilePage(): ReactElement {
             Change password
           </Button>
         </Stack>
+        <Divider sx={{ my: 3 }} />
+        <AlertSettings />
         <Divider sx={{ my: 3 }} />
         <Stack
           spacing={1}

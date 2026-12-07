@@ -109,6 +109,8 @@ describe.sequential("reading the AI usage ledger from PostgreSQL", () => {
 
   afterAll(async () => {
     await schema().deleteFrom("ai_usage_events").where("actor_user_id", "=", userId).execute();
+    await schema().deleteFrom("alert_preferences").execute();
+    await schema().deleteFrom("alerts").execute();
     await schema().deleteFrom("users").where("id", "=", userId).execute();
     await runtime.destroy();
     await migrator.destroy();

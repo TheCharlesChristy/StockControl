@@ -10,6 +10,7 @@ import { ApplicationFailureException } from "@stockcontrol/platform";
 import type { StockControlDatabase } from "@stockcontrol/platform-database";
 import type { Kysely } from "kysely";
 
+import { officeUserIds, raiseAlert } from "../persistence/alerts-store";
 import {
   lockItemSnapshot,
   lockReservation,
@@ -471,5 +472,30 @@ export class JobStockService {
     if (lines.length > 0) {
       await tx.withSchema(SCHEMA).insertInto("job_finish_lines").values(lines).execute();
     }
+
+    const finisher = await tx
+      .withSchema(SCHEMA)
+      .selectFrom("users")
+      .select("display_name")
+      .where("id", "=", command.actorUserId)
+      .executeTakeFirst();
+    const details = await tx
+      .withSchema(SCHEMA)
+      .selectFrom("jobs")
+      .select(["number", "name"])
+      .where("id", "=", job.id)
+      .executeTakeFirst();
+
+    await raiseAlert(
+      tx,
+      await officeUserIds(tx),
+      {
+        kind: "JobFinished",
+        title: `${details?.number ?? "A job"} is ready to close`,
+        body: `${finisher?.display_name ?? "An engineer"} finished ${details?.name ?? "the job"}.`,
+        link: `/jobs/${job.id}`,
+      },
+      this.now(),
+    );
   }
 }

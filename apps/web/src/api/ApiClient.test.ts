@@ -2,6 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { ApiClient, ApiError } from "./ApiClient";
 
+const urlOf = (input: RequestInfo | URL): string =>
+  typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+
 const clientReturning = (response: Response): ApiClient =>
   new ApiClient(() => Promise.resolve(response));
 
@@ -145,5 +148,74 @@ describe("ApiClient assistant stream", () => {
 
     expect(seen?.credentials).toBe("include");
     expect((seen?.headers as Record<string, string>).Accept).toBe("text/event-stream");
+  });
+});
+
+/*
+ * Each call names the right address and verb and sends what it was given. These
+ * are the calls behind vans, undo, put back, finishing a job and alerts, where a
+ * wrong path would fail only at a stockroom door and not in any screen test that
+ * stubs the client.
+ */
+describe("ApiClient calls for vans, undo, finishing a job and alerts", () => {
+  const body = {
+    van: { id: "van-1" },
+    vans: [],
+    job: { id: "job-1" },
+    alerts: [],
+    unreadCount: 0,
+    preferences: [],
+  };
+
+  const calls: { readonly method: string; readonly url: string; readonly body: unknown }[] = [];
+  const client = new ApiClient((url, init) => {
+    calls.push({
+      method: init?.method ?? "GET",
+      url: urlOf(url),
+      body: typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined,
+    });
+
+    return Promise.resolve(
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+  });
+
+  it("sends each one to its own route", async () => {
+    await client.undoBookOut(["t-1", "t-2"]);
+    await client.putBack("job-1", { itemId: "i", quantity: "2", destinationLocationId: "l" });
+    await client.finishJob("job-1", { lines: [{ itemId: "i", used: "1", putBack: "0" }] });
+    await client.listAlerts();
+    await client.markAlertsRead();
+    await client.markAlertsRead(["a-1"]);
+    await client.getAlertPreferences();
+    await client.setAlertPreference("LowStock", false);
+    await client.getVan("van-1");
+    await client.createVan({ name: "Van 2" });
+    await client.updateVan("van-1", { name: "Renamed" });
+    await client.setVanDrivers("van-1", ["u-1"]);
+    await client.setVanLevels("van-1", [{ itemId: "i", level: "4" }]);
+
+    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
+      "POST /api/v1/stock/undo-book-out",
+      "POST /api/v1/jobs/job-1/put-back",
+      "POST /api/v1/jobs/job-1/finish",
+      "GET /api/v1/alerts",
+      "POST /api/v1/alerts/read",
+      "POST /api/v1/alerts/read",
+      "GET /api/v1/alerts/preferences",
+      "PUT /api/v1/alerts/preferences",
+      "GET /api/v1/vans/van-1",
+      "POST /api/v1/vans",
+      "PATCH /api/v1/vans/van-1",
+      "PUT /api/v1/vans/van-1/drivers",
+      "PUT /api/v1/vans/van-1/levels",
+    ]);
+    expect(calls[0]?.body).toEqual({ transactionIds: ["t-1", "t-2"] });
+    expect(calls[4]?.body).toEqual({});
+    expect(calls[5]?.body).toEqual({ ids: ["a-1"] });
+    expect(calls[7]?.body).toEqual({ preferences: [{ kind: "LowStock", enabled: false }] });
   });
 });

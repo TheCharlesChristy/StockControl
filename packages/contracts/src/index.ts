@@ -1,4 +1,5 @@
 export * from "./ai";
+export * from "./alerts";
 export * from "./assistant";
 export * from "./application-failures";
 export * from "./auth";

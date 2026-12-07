@@ -12,6 +12,7 @@ export const API_TOKENS = {
   sessionService: Symbol("auth.session-service"),
   stockRequestsService: Symbol("requests.stock-requests-service"),
   stockService: Symbol("inventory.stock-service"),
+  alertsService: Symbol("alerts.service"),
   jobStockService: Symbol("inventory.job-stock-service"),
   usersService: Symbol("users.service"),
   locationsService: Symbol("locations.service"),

@@ -349,6 +349,30 @@ export interface JobFinishLinesTable {
   readonly quantity_left: ImmutableColumn<string>;
 }
 
+export type AlertKind =
+  "NewRequest" | "LowStock" | "VanBelowLevel" | "JobFinished" | "RequestDecided";
+
+/** A message to one person, shown in the app and kept for a short while. */
+export interface AlertsTable {
+  readonly id: ImmutableColumn<string>;
+  readonly user_id: ImmutableColumn<string>;
+  readonly kind: ImmutableColumn<AlertKind>;
+  readonly title: ImmutableColumn<string>;
+  readonly body: ImmutableColumn<string>;
+  readonly link: ImmutableColumn<string>;
+  readonly dedupe_key: ImmutableColumn<string | null>;
+  readonly created_at: GeneratedImmutableColumn<Date>;
+  readonly read_at: Date | null;
+}
+
+/** A switch somebody has changed. No row means the alert is on. */
+export interface AlertPreferencesTable {
+  readonly user_id: ImmutableColumn<string>;
+  readonly kind: ImmutableColumn<AlertKind>;
+  readonly enabled: boolean;
+  readonly updated_at: Generated<Date>;
+}
+
 /** How much of a part a van should usually hold. Configuration, not history. */
 export interface VanLevelsTable {
   readonly van_location_id: ImmutableColumn<string>;
@@ -642,6 +666,8 @@ export interface StockControlDatabase {
   readonly van_levels: VanLevelsTable;
   readonly job_finishes: JobFinishesTable;
   readonly job_finish_lines: JobFinishLinesTable;
+  readonly alerts: AlertsTable;
+  readonly alert_preferences: AlertPreferencesTable;
   readonly item_photos: ItemPhotosTable;
   readonly migration_integrity: MigrationIntegrityTable;
   readonly mcp_command_receipts: McpCommandReceiptsTable;

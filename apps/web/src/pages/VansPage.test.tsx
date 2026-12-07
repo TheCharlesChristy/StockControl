@@ -178,3 +178,73 @@ describe("a van's own page", () => {
     expect(screen.getByRole("button", { name: "Retire this van" })).toBeVisible();
   });
 });
+
+describe("what the office can change on a van", () => {
+  const officeServed = {
+    ...served,
+    "/users": {
+      users: [
+        { id: "user-engineer", displayName: "Sam Field", role: "Engineer", isActive: true },
+        { id: "user-two", displayName: "Pat Fixer", role: "Engineer", isActive: true },
+      ],
+    },
+    "/vans/van-1/drivers": { van: detail },
+    "/vans/van-1/levels": { van: detail },
+  };
+
+  it("saves who drives it", async () => {
+    const recorded: RecordedRequest[] = [];
+    renderVans("Office", officeServed, recorded);
+    await userEvent.click(await screen.findByRole("link", { name: "Van 1" }));
+
+    await userEvent.click(await screen.findByRole("button", { name: "Drivers" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(await within(dialog).findByRole("checkbox", { name: "Pat Fixer" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save drivers" }));
+
+    await waitFor(() =>
+      expect(recorded.find((request) => request.path === "/vans/van-1/drivers")?.body).toEqual({
+        userIds: ["user-engineer", "user-two"],
+      }),
+    );
+    expect(await screen.findByText("Drivers saved.")).toBeVisible();
+  });
+
+  it("changes a usual level and saves the lot", async () => {
+    const recorded: RecordedRequest[] = [];
+    renderVans("Office", officeServed, recorded);
+    await userEvent.click(await screen.findByRole("link", { name: "Van 1" }));
+
+    await userEvent.click(await screen.findByRole("button", { name: "Usual levels" }));
+    const dialog = await screen.findByRole("dialog");
+    const valve = within(dialog).getByRole("textbox", {
+      name: "Usual level of 22mm isolating valve",
+    });
+    await userEvent.clear(valve);
+    await userEvent.type(valve, "10");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save levels" }));
+
+    await waitFor(() =>
+      expect(recorded.find((request) => request.path === "/vans/van-1/levels")?.body).toMatchObject(
+        {
+          levels: expect.arrayContaining([{ itemId: "item-valve", level: "10" }]),
+        },
+      ),
+    );
+  });
+
+  it("retires a van with one press", async () => {
+    const recorded: RecordedRequest[] = [];
+    renderVans("Office", { ...officeServed, "/vans/van-1": { van: detail } }, recorded);
+    await userEvent.click(await screen.findByRole("link", { name: "Van 1" }));
+
+    await userEvent.click(await screen.findByRole("button", { name: "Retire this van" }));
+
+    await waitFor(() =>
+      expect(
+        recorded.find((request) => request.method === "PATCH" && request.path === "/vans/van-1")
+          ?.body,
+      ).toEqual({ isActive: false }),
+    );
+  });
+});

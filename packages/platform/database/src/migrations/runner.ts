@@ -38,6 +38,9 @@ export const RUNTIME_TABLE_PRIVILEGES = Object.freeze({
   // A finished job is recorded once and never changed, like the ledger lines it sits beside.
   job_finishes: ["select", "insert"],
   job_finish_lines: ["select", "insert"],
+  // Reading marks an alert read, so it updates; the retention job deletes under the migrator role.
+  alerts: ["select", "insert", "update"],
+  alert_preferences: ["select", "insert", "update"],
   item_photos: ["select", "insert", "update", "delete"],
   /*
    * Assisted stock capture. Delete is granted where a row is temporary

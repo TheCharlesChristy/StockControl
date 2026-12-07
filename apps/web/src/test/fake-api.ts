@@ -415,6 +415,23 @@ export function createFakeApiClient(
     if (path === "/items/lookup" || path.startsWith("/items/")) {
       return Promise.resolve(jsonResponse({ item: testItemDetail }));
     }
+    if (path === "/alerts") {
+      return Promise.resolve(jsonResponse({ alerts: [], unreadCount: 0 }));
+    }
+    if (path === "/alerts/preferences") {
+      return Promise.resolve(
+        jsonResponse({
+          preferences: [
+            {
+              kind: "RequestDecided",
+              label: "My request is decided",
+              description: "When the office approves or turns down something you asked for.",
+              enabled: true,
+            },
+          ],
+        }),
+      );
+    }
     if (path === "/locations") {
       return Promise.resolve(jsonResponse(locations));
     }

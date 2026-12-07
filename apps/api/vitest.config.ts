@@ -56,6 +56,15 @@ export default defineConfig({
         // the SQL they write.
         "src/inventory/catalogue-writer.ts",
         "src/inventory/stock-writer.ts",
+        // Same reasoning: undo, put-back and finishing a job are several
+        // locked writes in one transaction, and what matters (a second undo
+        // refused by the unique index, a finish that rolls back whole) is
+        // what PostgreSQL does. test/job-stock.db.spec.ts proves it, and the
+        // rules themselves are unit-tested in stock/operations.ts.
+        "src/inventory/job-stock.service.ts",
+        // Raises alerts inside the caller's transaction after a stock change;
+        // test/alerts.db.spec.ts proves who is told and who is not.
+        "src/persistence/alerts-store.ts",
         // MCP persistence services are exercised by the real-PostgreSQL
         // integration suites; their query-builder branches do not provide
         // useful signal in the unit runner's coverage report.

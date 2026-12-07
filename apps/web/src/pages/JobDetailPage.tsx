@@ -508,6 +508,7 @@ export function JobDetailPage(): ReactElement {
                       size="small"
                       onClick={() => setConfirmingClose(true)}
                       disabled={closing}
+                      sx={{ whiteSpace: "nowrap" }}
                     >
                       Close job
                     </Button>
@@ -821,7 +822,7 @@ export function JobDetailPage(): ReactElement {
               }}
             />
           )}
-          {puttingBack !== null && data !== undefined && (
+          {puttingBack !== null && (
             <PutBackDialog
               job={data}
               balance={puttingBack}
@@ -832,7 +833,7 @@ export function JobDetailPage(): ReactElement {
               }}
             />
           )}
-          {finishing && data !== undefined && (
+          {finishing && (
             <FinishJobDialog
               job={data}
               onClose={() => setFinishing(false)}

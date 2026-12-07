@@ -42,6 +42,7 @@ import {
   stockRequestBatchesMigrationIntegrity,
 } from "./0017-stock-request-batches";
 import { vansMigration, vansMigrationIntegrity } from "./0018-vans";
+import { alertsMigration, alertsMigrationIntegrity } from "./0020-alerts";
 import {
   undoAndJobFinishMigration,
   undoAndJobFinishMigrationIntegrity,
@@ -68,6 +69,7 @@ export const MIGRATION_NAMES = [
   "0017_stock_request_batches",
   "0018_vans",
   "0019_undo_and_job_finish",
+  "0020_alerts",
 ] as const;
 
 const migrations: Readonly<Record<(typeof MIGRATION_NAMES)[number], Migration>> = Object.freeze({
@@ -90,6 +92,7 @@ const migrations: Readonly<Record<(typeof MIGRATION_NAMES)[number], Migration>> 
   "0017_stock_request_batches": stockRequestBatchesMigration,
   "0018_vans": vansMigration,
   "0019_undo_and_job_finish": undoAndJobFinishMigration,
+  "0020_alerts": alertsMigration,
 });
 
 export const MIGRATION_INTEGRITY_MANIFEST = Object.freeze({
@@ -112,6 +115,7 @@ export const MIGRATION_INTEGRITY_MANIFEST = Object.freeze({
   "0017_stock_request_batches": stockRequestBatchesMigrationIntegrity,
   "0018_vans": vansMigrationIntegrity,
   "0019_undo_and_job_finish": undoAndJobFinishMigrationIntegrity,
+  "0020_alerts": alertsMigrationIntegrity,
 }) satisfies Readonly<Record<(typeof MIGRATION_NAMES)[number], MigrationIntegrityDescriptor>>;
 
 export class StockControlMigrationProvider implements MigrationProvider {

@@ -9,9 +9,22 @@ import type { StockTransaction } from "../persistence/stock-store";
 
 import type { StockService } from "../inventory/stock.service";
 import { listStockRequests, type StockRequestQuery } from "../persistence/read-models";
-import { parseQuantity, type Quantity } from "../stock/quantity";
+import { raiseAlert, officeUserIds } from "../persistence/alerts-store";
+import {
+  formatQuantityCompact,
+  parseQuantity,
+  quantityFromDatabase,
+  type Quantity,
+} from "../stock/quantity";
 
 const SCHEMA = "stockcontrol" as const;
+
+const requestTarget = (view: StockRequestView): string =>
+  view.jobNumber !== null
+    ? ` for job ${view.jobNumber}`
+    : view.vanName !== null
+      ? ` for ${view.vanName}`
+      : "";
 
 export interface NewStockRequest {
   readonly requestedByUserId: string;
@@ -127,7 +140,24 @@ export class StockRequestsService {
       })
       .execute();
 
-    return this.requireView(database, id);
+    const view = await this.requireView(database, id);
+
+    /* A basket raises one alert for all its lines, from `createBasket`. */
+    if (input.batchId === undefined) {
+      await raiseAlert(
+        database,
+        await officeUserIds(database),
+        {
+          kind: "NewRequest",
+          title: `New request from ${view.requestedByName}`,
+          body: `${formatQuantityCompact(quantity)} ${view.unit} of ${view.itemName}${requestTarget(view)}.`,
+          link: "/requests",
+        },
+        new Date(),
+      );
+    }
+
+    return view;
   }
 
   /**
@@ -173,6 +203,25 @@ export class StockRequestsService {
             note: input.note,
             batchId,
           }),
+        );
+      }
+
+      const first = created[0];
+
+      if (first !== undefined) {
+        await raiseAlert(
+          tx,
+          await officeUserIds(tx),
+          {
+            kind: "NewRequest",
+            title: `New request from ${first.requestedByName}`,
+            body:
+              created.length === 1
+                ? `${formatQuantityCompact(quantityFromDatabase(first.quantity))} ${first.unit} of ${first.itemName}${requestTarget(first)}.`
+                : `${String(created.length)} parts${requestTarget(first)}, starting with ${first.itemName}.`,
+            link: "/requests",
+          },
+          new Date(),
         );
       }
 
@@ -228,7 +277,13 @@ export class StockRequestsService {
       .where("id", "=", request.id)
       .execute();
 
-    return this.requireView(database, request.id);
+    const view = await this.requireView(database, request.id);
+    await this.tellRequester(database, request.requested_by_user_id, decision, {
+      title: "Your request was approved",
+      body: `${formatQuantityCompact(parsed)} ${view.unit} of ${view.itemName}${requestTarget(view)}.`,
+    });
+
+    return view;
   }
 
   public async reject(decision: Decision): Promise<StockRequestView> {
@@ -260,7 +315,30 @@ export class StockRequestsService {
       .where("id", "=", request.id)
       .execute();
 
-    return this.requireView(database, request.id);
+    const view = await this.requireView(database, request.id);
+    await this.tellRequester(database, request.requested_by_user_id, decision, {
+      title: "Your request was turned down",
+      body: `${view.itemName}${requestTarget(view)}: ${decision.decisionNote}`,
+    });
+
+    return view;
+  }
+
+  /** Not worth an alert when somebody decides their own request. */
+  private async tellRequester(
+    database: StockTransaction,
+    requesterId: string,
+    decision: Decision,
+    message: { readonly title: string; readonly body: string },
+  ): Promise<void> {
+    if (requesterId === decision.decidedByUserId) return;
+
+    await raiseAlert(
+      database,
+      [requesterId],
+      { kind: "RequestDecided", ...message, link: "/requests" },
+      new Date(),
+    );
   }
 
   /** Only the person who raised a request may withdraw it, and only while it waits. */

@@ -216,6 +216,8 @@ describe("assisted stock capture", () => {
     await schema().deleteFrom("van_levels").execute();
     await schema().deleteFrom("locations").execute();
     await schema().deleteFrom("sessions").execute();
+    await schema().deleteFrom("alert_preferences").execute();
+    await schema().deleteFrom("alerts").execute();
     await schema().deleteFrom("users").execute();
 
     app = await createApiApplication();
@@ -292,6 +294,8 @@ describe("assisted stock capture", () => {
     await schema().deleteFrom("items").where("id", "in", [activeItemId, archivedItemId]).execute();
     await schema().deleteFrom("locations").where("id", "=", locationId).execute();
     await schema().deleteFrom("sessions").where("user_id", "in", actorIds).execute();
+    await schema().deleteFrom("alert_preferences").execute();
+    await schema().deleteFrom("alerts").execute();
     await schema().deleteFrom("users").where("id", "in", actorIds).execute();
 
     await migrator.destroy();

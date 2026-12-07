@@ -143,6 +143,8 @@ describe("vans", () => {
       "job_assignments",
       "locations",
       "jobs",
+      "alerts",
+      "alert_preferences",
       "sessions",
       "users",
     ] as const) {

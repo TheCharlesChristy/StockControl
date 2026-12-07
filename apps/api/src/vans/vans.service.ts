@@ -442,7 +442,7 @@ export class VansService {
           })),
         partsCount: holdings.size,
         belowLevelCount: below.length,
-        lastTopUpAt: last === undefined || last === null ? null : new Date(last).toISOString(),
+        lastTopUpAt: last === undefined ? null : new Date(last).toISOString(),
       };
     });
   }

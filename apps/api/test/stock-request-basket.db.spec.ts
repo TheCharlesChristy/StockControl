@@ -134,6 +134,8 @@ describe("asking for several parts at once", () => {
       "van_levels",
       "locations",
       "jobs",
+      "alerts",
+      "alert_preferences",
       "sessions",
       "users",
     ] as const) {

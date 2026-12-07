@@ -4,6 +4,7 @@ import type { STOCKCONTROL_SCHEMA, StockControlDatabase } from "@stockcontrol/pl
 import { sql, type Kysely, type Transaction } from "kysely";
 
 import type { ItemStockSnapshot, LocationBalance } from "../stock/availability";
+import { raiseStockAlerts } from "./alerts-store";
 import type {
   ItemFacts,
   JobFacts,
@@ -296,6 +297,8 @@ export async function applyEffect(
       occurred_at: occurredAt,
     })
     .execute();
+
+  await raiseStockAlerts(tx, effect, occurredAt);
 
   return { transactionId, reservationId: reservationId ?? null };
 }

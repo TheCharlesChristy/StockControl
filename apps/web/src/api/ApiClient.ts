@@ -1,5 +1,8 @@
 import type {
   AiStatusResponse,
+  AlertKind,
+  AlertListResponse,
+  AlertPreferencesResponse,
   BookOutResponse,
   FinishJobRequest,
   AssistantActionView,
@@ -601,6 +604,27 @@ export class ApiClient {
     });
 
     return vans;
+  }
+
+  public listAlerts(signal?: AbortSignal): Promise<AlertListResponse> {
+    return this.send("GET", "/alerts", { ...(signal === undefined ? {} : { signal }) });
+  }
+
+  /** Marks the named alerts read, or all of them when none are named. */
+  public markAlertsRead(ids?: readonly string[]): Promise<AlertListResponse> {
+    return this.send("POST", "/alerts/read", { body: ids === undefined ? {} : { ids } });
+  }
+
+  public getAlertPreferences(signal?: AbortSignal): Promise<AlertPreferencesResponse> {
+    return this.send("GET", "/alerts/preferences", {
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
+
+  public setAlertPreference(kind: AlertKind, enabled: boolean): Promise<AlertPreferencesResponse> {
+    return this.send("PUT", "/alerts/preferences", {
+      body: { preferences: [{ kind, enabled }] },
+    });
   }
 
   public async getVan(id: string, signal?: AbortSignal): Promise<VanDetailView> {

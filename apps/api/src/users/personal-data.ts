@@ -216,6 +216,18 @@ export const PERSONAL_DATA_SOURCES: readonly PersonalDataSource[] = Object.freez
     orderBy: "occurred_at",
   },
   {
+    label: "Alerts sent to you",
+    table: "alerts",
+    scope: { kind: "direct", columns: ["user_id"] },
+    orderBy: "created_at",
+  },
+  {
+    label: "Your alert settings",
+    table: "alert_preferences",
+    scope: { kind: "direct", columns: ["user_id"] },
+    orderBy: "updated_at",
+  },
+  {
     label: "Your assistant chats",
     table: "assistant_conversations",
     scope: { kind: "direct", columns: ["user_id"] },
