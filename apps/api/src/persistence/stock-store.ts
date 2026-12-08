@@ -77,6 +77,23 @@ export async function loadLocationFacts(
       };
 }
 
+/**
+ * Takes the job's row lock before anything reads its status. A reserve takes it
+ * shared and closing takes it exclusive, so a reservation can no longer slip in
+ * just after a close has released a job's reservations and leave an Open
+ * reservation on a Closed job, which nobody could collect and only a manual
+ * release would clear. Only these two take it, and each takes it before any
+ * reservation or item lock, so it cannot form a cycle with collect or release.
+ */
+export async function lockJobRow(
+  tx: StockTransaction,
+  jobId: string,
+  mode: "share" | "update",
+): Promise<void> {
+  const row = tx.withSchema(SCHEMA).selectFrom("jobs").select("id").where("id", "=", jobId);
+  await (mode === "update" ? row.forUpdate() : row.forShare()).executeTakeFirst();
+}
+
 export async function loadJobFacts(
   tx: StockTransaction,
   jobId: string,
@@ -156,6 +173,7 @@ export async function lockItemSnapshot(
       "locations.code as code",
       "locations.name as name",
       "locations.kind as kind",
+      "locations.is_active as is_active",
     ])
     .where("stock_levels.item_id", "=", itemId)
     .orderBy("locations.code")
@@ -178,6 +196,12 @@ export async function lockItemSnapshot(
     locationCode: row.code,
     kind: row.kind,
     quantity: quantityFromDatabase(row.quantity),
+    /*
+     * Without this a reserve counted stock in an archived store as free (the
+     * screens did not), so a person could reserve stock that a later collect
+     * refused, because nothing may be taken from an inactive location.
+     */
+    isActive: row.is_active,
   }));
 
   return {

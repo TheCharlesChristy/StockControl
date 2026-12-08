@@ -12,6 +12,7 @@ import { findItemDetail, type ItemDetailOptions } from "../persistence/read-mode
 import {
   applyEffect,
   lockItemSnapshot,
+  lockJobRow,
   lockReservation,
   type StockTransaction,
 } from "../persistence/stock-store";
@@ -218,6 +219,7 @@ export class StockService {
     tx: StockTransaction,
     command: ReserveCommand,
   ): Promise<StockOperationResponse> {
+    await lockJobRow(tx, command.jobId, "share");
     const item = await requireItem(tx, command.itemId);
     const job = await requireJob(tx, command.jobId);
     const snapshot = await lockItemSnapshot(tx, item.id);
@@ -414,6 +416,7 @@ export class StockService {
     actorUserId: string,
     jobId: string,
   ): Promise<{ readonly jobId: string; readonly releasedReservationCount: number }> {
+    await lockJobRow(tx, jobId, "update");
     const job = await requireJob(tx, jobId);
     const open = await tx
       .withSchema("stockcontrol")
