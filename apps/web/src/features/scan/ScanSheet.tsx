@@ -103,7 +103,8 @@ export function ScanSheet({
   const navigate = useNavigate();
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
-  const { features } = useAuth();
+  const { features, user } = useAuth();
+  const userId = user?.id;
   const canManageStock = useCapability("manageStock");
   const canIssue = useCapability("issue");
   const canAddItem = features.stockCapture && canManageStock;
@@ -230,7 +231,7 @@ export function ScanSheet({
       const matched = (item: ItemDetailView): void => {
         if (receiving === undefined) {
           if (canIssue) {
-            rememberRecentItem(item);
+            rememberRecentItem(userId, item);
             dispatch({ type: "ItemFound", item });
             return;
           }
@@ -292,7 +293,7 @@ export function ScanSheet({
         lookupInFlightRef.current = false;
       }
     },
-    [api, canIssue, finish, keepGoing, navigate, receiving],
+    [api, canIssue, finish, keepGoing, navigate, receiving, userId],
   );
 
   /*
@@ -531,7 +532,7 @@ export function ScanSheet({
       void api
         .getItem(itemId)
         .then((item) => {
-          rememberRecentItem(item);
+          rememberRecentItem(userId, item);
           dispatch({ type: "ItemFound", item });
         })
         .catch(() => {
@@ -539,7 +540,7 @@ export function ScanSheet({
           dispatch({ type: "StartOver" });
         });
     },
-    [api],
+    [api, userId],
   );
 
   const handleManualSubmit = (event: FormEvent<HTMLFormElement>): void => {

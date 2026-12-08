@@ -139,6 +139,12 @@ describe("finding a job when there are many open", () => {
   });
 
   afterAll(async () => {
+    /*
+     * Left behind, these stop whichever spec runs next from clearing the users
+     * it finds, and the order specs run in is not fixed, so the failure came and
+     * went from one run to the next.
+     */
+    await schema().deleteFrom("job_assignments").execute();
     await app.close();
     await migrator.destroy();
   });

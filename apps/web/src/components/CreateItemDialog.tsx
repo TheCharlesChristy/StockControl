@@ -127,7 +127,7 @@ export function CreateItemDialog({
             <TextField
               label="Usual cost per unit (£)"
               value={unitCost}
-              onChange={(event) => setUnitCost(event.target.value)}
+              onChange={(event) => setUnitCost(decimalText(event.target.value))}
               disabled={submitting}
               slotProps={decimalInputSlotProps}
               error={error?.fieldError("unitCost") !== undefined}

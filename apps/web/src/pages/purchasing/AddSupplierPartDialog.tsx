@@ -20,7 +20,7 @@ import type { ApiError } from "../../api/ApiClient";
 import { useApi, useResource } from "../../api/ApiContext";
 import { asApiError } from "../../api/as-api-error";
 import { formatQuantity } from "../../components/DataStates";
-import { decimalInputSlotProps } from "../../components/decimal-input";
+import { decimalInputSlotProps, decimalText } from "../../components/decimal-input";
 import { useDebouncedValue } from "../../hooks/use-debounced-value";
 
 /**
@@ -118,7 +118,7 @@ export function AddSupplierPartDialog({
             <TextField
               label="Pack size"
               value={packSize}
-              onChange={(event) => setPackSize(event.target.value)}
+              onChange={(event) => setPackSize(decimalText(event.target.value))}
               disabled={saving}
               slotProps={decimalInputSlotProps}
               error={error?.fieldError("packSize") !== undefined}
@@ -130,7 +130,7 @@ export function AddSupplierPartDialog({
             <TextField
               label="Typical price each (£)"
               value={unitPrice}
-              onChange={(event) => setUnitPrice(event.target.value)}
+              onChange={(event) => setUnitPrice(decimalText(event.target.value))}
               disabled={saving}
               slotProps={decimalInputSlotProps}
               error={error?.fieldError("unitPrice") !== undefined}

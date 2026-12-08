@@ -442,6 +442,7 @@ export class AiClient {
         : AbortSignal.any([controller.signal, request.signal]);
     const cancelled = (): boolean => request.signal?.aborted === true && !controller.signal.aborted;
 
+    const stoppedBeforeSending = request.signal?.aborted === true;
     let response: Response;
     try {
       response = await this.fetchImpl(`${this.configuration.baseUrl}/responses`, {
@@ -455,7 +456,16 @@ export class AiClient {
       });
     } catch {
       clearTimeout(timer);
-      await record("failed", none, null);
+      /*
+       * A non-streaming call, which is every photograph read, gets no answer
+       * and no headers until the model has finished, so a timeout here is the
+       * usual way a billed call ends. Recording it as free let the monthly cap
+       * undercount. A stop or a deadline is estimated like one that fails
+       * mid-answer; "could not be reached" and "stopped before it was sent" are
+       * not, because nothing reached the provider to bill.
+       */
+      const mayHaveBeenBilled = !stoppedBeforeSending && (cancelled() || controller.signal.aborted);
+      await record("failed", mayHaveBeenBilled ? estimateInterruptedUsage(request) : none, null);
       if (cancelled()) {
         throw new AiError("ai.cancelled", "The request was stopped before the provider answered.");
       }

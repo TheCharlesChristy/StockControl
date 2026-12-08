@@ -222,6 +222,8 @@ describe("undo, put back and finishing a job", () => {
     await schema().deleteFrom("job_events").execute();
     await schema().deleteFrom("job_finish_lines").execute();
     await schema().deleteFrom("job_finishes").execute();
+    /* Left behind, it stops a later spec clearing the users it created. */
+    await schema().deleteFrom("job_assignments").execute();
     await app.close();
     await migrator.destroy();
   });
