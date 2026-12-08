@@ -38,6 +38,8 @@ export const RUNTIME_TABLE_PRIVILEGES = Object.freeze({
   // A finished job is recorded once and never changed, like the ledger lines it sits beside.
   job_finishes: ["select", "insert"],
   job_finish_lines: ["select", "insert"],
+  // Sign-off, send-back and reopen are new rows, so the record of who did which cannot be rewritten.
+  job_events: ["select", "insert"],
   // Reading marks an alert read, so it updates; the retention job deletes under the migrator role.
   alerts: ["select", "insert", "update"],
   alert_preferences: ["select", "insert", "update"],

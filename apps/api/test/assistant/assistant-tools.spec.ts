@@ -79,4 +79,18 @@ describe("what the assistant sends the provider about people", () => {
     expect(text).toContain("15mm elbow");
     expect(text).toContain("Approved");
   });
+
+  /*
+   * The name list had to be extended by hand when the finish record arrived:
+   * get_job returns who finished a job, and it went out until this was added.
+   */
+  it("does not send who finished a job", () => {
+    const text = serialiseResult({
+      id: "j1",
+      finish: { finishedAt: "2026-12-08T09:00:00Z", finishedByName: "Pat Lee", finishedById: "u9" },
+    });
+
+    expect(text).not.toMatch(/Pat Lee|u9/u);
+    expect(text).toContain("finishedAt");
+  });
 });

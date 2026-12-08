@@ -548,6 +548,22 @@ export class ApiClient {
     return this.send("POST", `/jobs/${jobId}/put-back`, { body });
   }
 
+  public async sendJobBack(jobId: string, reason: string): Promise<JobDetailView> {
+    const { job } = await this.send<{ job: JobDetailView }>("POST", `/jobs/${jobId}/send-back`, {
+      body: { reason },
+    });
+
+    return job;
+  }
+
+  public async reopenJob(jobId: string, reason: string): Promise<JobDetailView> {
+    const { job } = await this.send<{ job: JobDetailView }>("POST", `/jobs/${jobId}/reopen`, {
+      body: { reason },
+    });
+
+    return job;
+  }
+
   public async finishJob(jobId: string, body: FinishJobRequest): Promise<JobDetailView> {
     const { job } = await this.send<{ job: JobDetailView }>("POST", `/jobs/${jobId}/finish`, {
       body,

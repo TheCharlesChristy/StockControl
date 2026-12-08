@@ -146,6 +146,9 @@ const PERSON_NAME_KEYS: ReadonlySet<string> = new Set([
   "createdByName",
   "displayName",
   "username",
+  /* A finished job names who finished it; get_job returns that record. */
+  "finishedByName",
+  "finishedById",
 ]);
 
 export const trimForModel = (value: unknown, depth = 0): unknown => {

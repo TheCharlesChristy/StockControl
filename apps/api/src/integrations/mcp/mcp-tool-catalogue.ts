@@ -1549,6 +1549,7 @@ const jobDetailSchema = {
   properties: {
     ...jobSchema.properties,
     finish: { type: ["object", "null"] },
+    events: { type: "array", items: { type: "object" } },
     costing: jobCostingSchema,
     reservations: { type: "array", items: reservationSchema },
     jobSiteStock: { type: "array", items: locationBalanceSchema },
@@ -1557,6 +1558,7 @@ const jobDetailSchema = {
   required: [
     ...jobSchema.required,
     "finish",
+    "events",
     "costing",
     "reservations",
     "jobSiteStock",

@@ -113,6 +113,7 @@ describe("item costs and what a job cost", () => {
       "stock_recognition_images",
       "stock_recognition_sessions",
       "stock_capture_batches",
+      "job_events",
       "job_finish_lines",
       "job_finishes",
       "transactions",
@@ -185,9 +186,11 @@ describe("item costs and what a job cost", () => {
       customer: "Jones",
     });
     jobId = created.body.job.id;
+    await call(office, "POST", `/jobs/${jobId}/assignments`, { userId: engineer.id });
   });
 
   afterAll(async () => {
+    await schema().deleteFrom("job_events").execute();
     await schema().deleteFrom("job_finish_lines").execute();
     await schema().deleteFrom("job_finishes").execute();
     await app.close();

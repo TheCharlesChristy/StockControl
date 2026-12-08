@@ -26,8 +26,8 @@ export interface JobSummaryView {
   readonly createdAt: string;
   readonly closedAt: string | null;
   /**
-   * When an engineer said the work was done. A job that is finished but still
-   * Open is waiting for the office to close it.
+   * When the current finish was recorded. A job that is finished but still
+   * Open is waiting for the office to sign it off.
    */
   readonly finishedAt: string | null;
 }
@@ -60,11 +60,40 @@ export interface JobFinishLineView {
   readonly quantityLeft: string;
 }
 
+/**
+ * Where a finish stands: Waiting while the job is open and the office has not
+ * looked, SignedOff once the job is closed. A finish that was sent back or
+ * reopened is no longer the job's current one and shows only as history.
+ */
+export const jobFinishStatuses = ["Waiting", "SignedOff"] as const;
+export type JobFinishStatus = (typeof jobFinishStatuses)[number];
+
 export interface JobFinishView {
+  readonly status: JobFinishStatus;
   readonly finishedAt: string;
   readonly finishedById: string;
   readonly finishedByName: string;
+  /** Null until signed off, and for a job closed before sign-offs were recorded. */
+  readonly signedOff: { readonly at: string; readonly actorName: string } | null;
   readonly lines: readonly JobFinishLineView[];
+}
+
+export const jobEventKinds = ["SignedOff", "SentBack", "Reopened"] as const;
+export type JobEventKind = (typeof jobEventKinds)[number];
+
+/** One thing the office did about a finish or a closed job, newest first. */
+export interface JobEventView {
+  readonly kind: JobEventKind;
+  readonly at: string;
+  readonly actorName: string;
+  readonly note: string | null;
+}
+
+/** The longest reason a person may give for sending a job back or reopening it. */
+export const jobEventNoteMaxLength = 500;
+
+export interface JobEventRequest {
+  readonly reason: string;
 }
 
 /** One part used on a job, at the cost it had when it was used. */
@@ -98,8 +127,10 @@ export interface JobCostingView {
 export interface JobDetailView extends JobSummaryView {
   /** Null for an engineer. */
   readonly costing: JobCostingView | null;
-  /** Null until somebody finishes the job. */
+  /** The current finish; null until somebody finishes the job, and again once it is sent back or reopened. */
   readonly finish: JobFinishView | null;
+  /** Sign-offs, send-backs and reopenings, newest first. */
+  readonly events: readonly JobEventView[];
   readonly reservations: readonly ReservationView[];
   /** Stock currently sitting at the job site, which closing does not move. */
   readonly jobSiteStock: readonly LocationBalanceView[];

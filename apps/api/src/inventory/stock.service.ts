@@ -8,6 +8,7 @@ import { ApplicationFailureException } from "@stockcontrol/platform";
 import type { StockControlDatabase } from "@stockcontrol/platform-database";
 import type { Kysely } from "kysely";
 
+import { currentFinish, recordJobEvent } from "../persistence/job-events-store";
 import { findItemDetail, type ItemDetailOptions } from "../persistence/read-models";
 import {
   applyEffect,
@@ -299,6 +300,12 @@ export class StockService {
   ): Promise<BookOutResponse> {
     const startedAt = this.now();
     const transactionIds: string[] = [];
+    /*
+     * The job lock goes first, before the reservations: closing a job takes the
+     * job exclusively and then its reservations, and this took them the other
+     * way round, so a booking and a close on one job could deadlock.
+     */
+    await lockJobRow(tx, command.jobId, "share");
     const open = await tx
       .withSchema("stockcontrol")
       .selectFrom("reservations")
@@ -459,6 +466,23 @@ export class StockService {
       .set({ status: "Closed", closed_at: now, updated_at: now })
       .where("id", "=", jobId)
       .execute();
+
+    /*
+     * Closing a finished job is the office's sign-off, and is recorded as such
+     * wherever the close came from. A job closed without a finish has nothing
+     * to sign off.
+     */
+    const finish = await currentFinish(tx, jobId);
+
+    if (finish !== undefined) {
+      await recordJobEvent(tx, {
+        jobId,
+        finishId: finish.id,
+        kind: "SignedOff",
+        byUserId: actorUserId,
+        note: null,
+      });
+    }
 
     return { jobId, releasedReservationCount: decision.releases.length };
   }

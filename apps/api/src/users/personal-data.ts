@@ -120,6 +120,12 @@ export const PERSONAL_DATA_SOURCES: readonly PersonalDataSource[] = Object.freez
     orderBy: "finished_at",
   },
   {
+    label: "Jobs you signed off, sent back or reopened",
+    table: "job_events",
+    scope: { kind: "direct", columns: ["by_user_id"] },
+    orderBy: "created_at",
+  },
+  {
     label: "Purchase orders you raised",
     table: "purchase_orders",
     scope: { kind: "direct", columns: ["created_by_user_id"] },

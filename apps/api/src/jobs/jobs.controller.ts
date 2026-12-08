@@ -6,13 +6,24 @@ import type {
   JobStatus,
   StockOperationResponse,
 } from "@stockcontrol/contracts";
-import { jobStatuses, validationFailed } from "@stockcontrol/contracts";
+import {
+  jobEventNoteMaxLength,
+  jobStatuses,
+  roleHasCapability,
+  validationFailed,
+} from "@stockcontrol/contracts";
 import { ApplicationFailureException } from "@stockcontrol/platform";
 import type { FastifyRequest } from "fastify";
 
 import { API_TOKENS } from "../api.tokens";
 import { canViewAllActivity, currentUser, requireCapability } from "../auth/request-context";
-import { bodyOf, optionalText, requireText, singleQueryValue } from "../inventory/request-parsing";
+import {
+  bodyOf,
+  optionalText,
+  requireBoundedText,
+  requireText,
+  singleQueryValue,
+} from "../inventory/request-parsing";
 import type { JobStockService } from "../inventory/job-stock.service";
 import { requireQuantity, type StockService } from "../inventory/stock.service";
 import type { JobDetailOptions, JobsService } from "./jobs.service";
@@ -233,9 +244,10 @@ export class JobsController {
   }
 
   /**
-   * Engineers say a job is done; only the office closes it. Finishing issues
-   * what was used and puts back what is going back, so it needs both of the
-   * capabilities those movements need.
+   * An assigned engineer, or the office on their behalf, says a job is done;
+   * only the office signs it off by closing it. Finishing issues what was used
+   * and puts back what is going back, so it needs both of the capabilities
+   * those movements need.
    */
   @Post("jobs/:id/finish")
   public async finish(
@@ -258,6 +270,7 @@ export class JobsController {
       actorUserId: user.id,
       scopeActivityToActor: !canViewAllActivity(request),
       jobId: id,
+      onlyIfAssigned: !roleHasCapability(user.role, "manageJobs"),
       destinationLocationId: optionalText(body, "destinationLocationId") ?? null,
       lines: lines.map((line: unknown) => {
         const entry = bodyOf(line);
@@ -268,6 +281,41 @@ export class JobsController {
           putBack: requireText(entry, "putBack", "a quantity to put back"),
         };
       }),
+    });
+
+    return { job: await this.jobs.detail(id, viewerOf(request)) };
+  }
+
+  /** The office says a finish is not right; the engineer is told and can finish again. */
+  @Post("jobs/:id/send-back")
+  public async sendBack(
+    @Req() request: FastifyRequest,
+    @Param("id") id: string,
+    @Body() rawBody: unknown,
+  ): Promise<JobResponse> {
+    const user = requireCapability(request, "manageJobs");
+
+    await this.jobStock.sendBack({
+      actorUserId: user.id,
+      jobId: id,
+      reason: requireBoundedText(bodyOf(rawBody), "reason", "a reason", jobEventNoteMaxLength),
+    });
+
+    return { job: await this.jobs.detail(id, viewerOf(request)) };
+  }
+
+  @Post("jobs/:id/reopen")
+  public async reopen(
+    @Req() request: FastifyRequest,
+    @Param("id") id: string,
+    @Body() rawBody: unknown,
+  ): Promise<JobResponse> {
+    const user = requireCapability(request, "manageJobs");
+
+    await this.jobStock.reopen({
+      actorUserId: user.id,
+      jobId: id,
+      reason: requireBoundedText(bodyOf(rawBody), "reason", "a reason", jobEventNoteMaxLength),
     });
 
     return { job: await this.jobs.detail(id, viewerOf(request)) };

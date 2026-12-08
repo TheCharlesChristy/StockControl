@@ -84,6 +84,7 @@ export async function loadLocationFacts(
  * reservation on a Closed job, which nobody could collect and only a manual
  * release would clear. Only these two take it, and each takes it before any
  * reservation or item lock, so it cannot form a cycle with collect or release.
+ * That holds for book-out, undo and finish too: each takes the job first.
  */
 export async function lockJobRow(
   tx: StockTransaction,

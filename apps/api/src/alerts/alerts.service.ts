@@ -40,9 +40,19 @@ const KINDS: Readonly<Record<AlertKind, KindInfo>> = {
     roles: ["Office", "Admin"],
   },
   JobFinished: {
-    label: "A job is ready to close",
+    label: "A job is ready to sign off",
     description: "When an engineer finishes a job and it is waiting for you.",
     roles: ["Office", "Admin"],
+  },
+  JobSentBack: {
+    label: "My finished job is sent back",
+    description: "When the office says a job you finished needs another look.",
+    roles: ["Engineer", "Office", "Admin"],
+  },
+  JobReopened: {
+    label: "A job I worked on is reopened",
+    description: "When the office reopens a closed job you were assigned to or finished.",
+    roles: ["Engineer", "Office", "Admin"],
   },
   RequestDecided: {
     label: "My request is decided",

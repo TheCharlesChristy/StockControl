@@ -284,6 +284,10 @@ export const RETENTION_RULES: readonly RetentionRule[] = Object.freeze([
  * are. They name who said a job was done, which is already in the ledger beside
  * the movements they made.
  *
+ * `job_events` (sign-off, send back, reopen) is part of the same history and is
+ * kept with it; a reopened job's earlier finish would otherwise lose the reason
+ * it was reopened.
+ *
  * `purchase_orders` and its lines are a supplier relationship's accounting
  * record: what the business ordered and at what price, which is what an
  * invoice is checked against and what ends up in the ledger's costs. They name

@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import type {
   JobCostingView,
   JobDetailView,
+  JobEventView,
   JobFinishView,
   JobSummaryView,
 } from "@stockcontrol/contracts";
@@ -59,7 +60,6 @@ export class JobsService {
       .withSchema(SCHEMA)
       .selectFrom("jobs")
       .innerJoin("locations", "locations.job_id", "jobs.id")
-      .leftJoin("job_finishes", "job_finishes.job_id", "jobs.id")
       .leftJoin("reservations", (join) =>
         join.onRef("reservations.job_id", "=", "jobs.id").on("reservations.status", "=", "Open"),
       );
@@ -114,7 +114,18 @@ export class JobsService {
         "jobs.created_at as created_at",
         "jobs.closed_at as closed_at",
         "locations.id as job_site_location_id",
-        "job_finishes.finished_at as finished_at",
+        /*
+         * A subquery rather than a join: a job can have several finishes over
+         * its life, and joining them would repeat the job once for each.
+         */
+        sql<Date | null>`(
+          select max(f.finished_at)
+          from ${sql.table(`${SCHEMA}.job_finishes`)} as f
+          where f.job_id = jobs.id and not exists (
+            select 1 from ${sql.table(`${SCHEMA}.job_events`)} as e
+            where e.finish_id = f.id and e.kind in ('SentBack', 'Reopened')
+          )
+        )`.as("finished_at"),
         builder.fn.count<string>("reservations.id").as("open_reservations"),
       ])
       .groupBy([
@@ -126,7 +137,6 @@ export class JobsService {
         "jobs.created_at",
         "jobs.closed_at",
         "locations.id",
-        "job_finishes.finished_at",
       ])
       .$if(filter.mineFirstFor !== undefined, (builder) =>
         builder.orderBy(
@@ -158,7 +168,7 @@ export class JobsService {
       assignees: assignees.get(row.id) ?? [],
       createdAt: row.created_at.toISOString(),
       closedAt: row.closed_at?.toISOString() ?? null,
-      finishedAt: row.finished_at?.toISOString() ?? null,
+      finishedAt: row.finished_at === null ? null : new Date(row.finished_at).toISOString(),
     }));
   }
 
@@ -174,7 +184,7 @@ export class JobsService {
       );
     }
 
-    const [reservations, siteStock, transactions, finish, costing] = await Promise.all([
+    const [reservations, siteStock, transactions, finish, events, costing] = await Promise.all([
       listReservationsForJob(this.database, jobId),
       jobSiteStock(this.database, summary.jobSiteLocationId),
       listTransactions(this.database, {
@@ -183,13 +193,15 @@ export class JobsService {
         offset: 0,
         ...(viewer.scopeActivityToViewer ? { actorUserId: viewer.viewerUserId } : {}),
       }),
-      this.finishOf(jobId),
+      this.finishOf(jobId, summary.status),
+      this.eventsOf(jobId),
       viewer.scopeActivityToViewer ? null : this.costingOf(jobId, summary.jobSiteLocationId),
     ]);
 
     return {
       ...summary,
       finish,
+      events,
       costing,
       reservations,
       jobSiteStock: siteStock,
@@ -273,7 +285,15 @@ export class JobsService {
     };
   }
 
-  private async finishOf(jobId: string): Promise<JobFinishView | null> {
+  /**
+   * The job's current finish: the newest one that has not been sent back or
+   * reopened. Open means the office has yet to sign it off, Closed means it
+   * has been.
+   */
+  private async finishOf(
+    jobId: string,
+    jobStatus: "Open" | "Closed",
+  ): Promise<JobFinishView | null> {
     const finish = await this.database
       .withSchema(SCHEMA)
       .selectFrom("job_finishes")
@@ -285,9 +305,33 @@ export class JobsService {
         "users.display_name as display_name",
       ])
       .where("job_finishes.job_id", "=", jobId)
+      .where((builder) =>
+        builder.not(
+          builder.exists(
+            builder
+              .selectFrom("job_events")
+              .select("job_events.id")
+              .whereRef("job_events.finish_id", "=", "job_finishes.id")
+              .where("job_events.kind", "in", ["SentBack", "Reopened"]),
+          ),
+        ),
+      )
+      .orderBy("job_finishes.finished_at", "desc")
+      .limit(1)
       .executeTakeFirst();
 
     if (finish === undefined) return null;
+
+    const signedOff = await this.database
+      .withSchema(SCHEMA)
+      .selectFrom("job_events")
+      .innerJoin("users", "users.id", "job_events.by_user_id")
+      .select(["job_events.created_at as at", "users.display_name as display_name"])
+      .where("job_events.finish_id", "=", finish.id)
+      .where("job_events.kind", "=", "SignedOff")
+      .orderBy("job_events.created_at", "desc")
+      .limit(1)
+      .executeTakeFirst();
 
     const lines = await this.database
       .withSchema(SCHEMA)
@@ -307,9 +351,14 @@ export class JobsService {
       .execute();
 
     return {
+      status: jobStatus === "Open" ? "Waiting" : "SignedOff",
       finishedAt: finish.finished_at.toISOString(),
       finishedById: finish.user_id,
       finishedByName: finish.display_name,
+      signedOff:
+        signedOff === undefined
+          ? null
+          : { at: signedOff.at.toISOString(), actorName: signedOff.display_name },
       lines: lines.map((line) => ({
         itemId: line.item_id,
         itemReference: line.reference,
@@ -320,6 +369,30 @@ export class JobsService {
         quantityLeft: line.left,
       })),
     };
+  }
+
+  private async eventsOf(jobId: string): Promise<readonly JobEventView[]> {
+    const rows = await this.database
+      .withSchema(SCHEMA)
+      .selectFrom("job_events")
+      .innerJoin("users", "users.id", "job_events.by_user_id")
+      .select([
+        "job_events.kind as kind",
+        "job_events.created_at as at",
+        "job_events.note as note",
+        "users.display_name as display_name",
+      ])
+      .where("job_events.job_id", "=", jobId)
+      .orderBy("job_events.created_at", "desc")
+      .orderBy("job_events.id")
+      .execute();
+
+    return rows.map((row) => ({
+      kind: row.kind,
+      at: row.at.toISOString(),
+      actorName: row.display_name,
+      note: row.note,
+    }));
   }
 
   /** Creating a job also creates the one job-site location it owns. */

@@ -5,14 +5,16 @@ import type {
   StockOperationResponse,
   UndoBookOutRequest,
 } from "@stockcontrol/contracts";
-import { undoWindowSeconds, validationFailed } from "@stockcontrol/contracts";
+import { permissionDenied, undoWindowSeconds, validationFailed } from "@stockcontrol/contracts";
 import { ApplicationFailureException } from "@stockcontrol/platform";
 import type { StockControlDatabase } from "@stockcontrol/platform-database";
 import type { Kysely } from "kysely";
 
 import { officeUserIds, raiseAlert } from "../persistence/alerts-store";
+import { currentFinish, recordJobEvent } from "../persistence/job-events-store";
 import {
   lockItemSnapshot,
+  lockJobRow,
   lockReservation,
   type StockTransaction,
 } from "../persistence/stock-store";
@@ -54,6 +56,12 @@ export interface UndoBookOutCommand extends ActorCommand {
   readonly transactionIds: UndoBookOutRequest["transactionIds"];
 }
 
+export interface JobEventCommand {
+  readonly actorUserId: string;
+  readonly jobId: string;
+  readonly reason: string;
+}
+
 export interface PutBackCommand extends ActorCommand {
   readonly jobId: string;
   readonly itemId: string;
@@ -63,6 +71,11 @@ export interface PutBackCommand extends ActorCommand {
 
 export interface FinishJobCommand extends ActorCommand {
   readonly jobId: string;
+  /**
+   * An engineer may only finish a job they are assigned to; the office finishes
+   * on an engineer's behalf. The caller decides which this is, from the role.
+   */
+  readonly onlyIfAssigned: boolean;
   readonly destinationLocationId: string | null;
   readonly lines: FinishJobRequest["lines"];
 }
@@ -170,6 +183,13 @@ export class JobStockService {
     ) {
       throw stockFailure(undoNotAllowed("Only a booking out can be undone here."));
     }
+
+    /*
+     * The job comes before any reservation, as it does in closing a job. Undoing
+     * a collect can reopen a reservation, and without this an undo racing a
+     * close could leave an Open reservation on a Closed job.
+     */
+    await lockJobRow(tx, [...jobIds][0] ?? "", "share");
 
     /* Reservation locks first and in id order, as everywhere else. */
     const locked = new Map<string, Awaited<ReturnType<typeof lockReservation>>>();
@@ -340,27 +360,168 @@ export class JobStockService {
    * closes one, because closing releases what nobody collected.
    */
   public async finish(command: FinishJobCommand): Promise<void> {
-    try {
-      await this.database.transaction().execute((tx) => this.finishInTransaction(tx, command));
-    } catch (error: unknown) {
-      if ((error as { readonly code?: string }).code === "23505") {
+    await this.database.transaction().execute((tx) => this.finishInTransaction(tx, command));
+  }
+
+  /**
+   * The office says a finish is not right. The finish stays on file as history,
+   * the engineer is told why, and the job can be finished again. Nothing the
+   * finish booked is undone: those are ledger lines, and what is still on site
+   * is what the next finish will ask about.
+   */
+  public async sendBack(command: JobEventCommand): Promise<void> {
+    await this.database.transaction().execute(async (tx) => {
+      await lockJobRow(tx, command.jobId, "update");
+      const job = await requireJob(tx, command.jobId);
+
+      if (job.status !== "Open") {
         throw new ApplicationFailureException(
-          validationFailed({ jobId: ["That job has already been marked as finished."] }),
+          validationFailed({ jobId: ["That job is closed. Reopen it first."] }),
         );
       }
 
-      throw error;
-    }
+      const finish = await currentFinish(tx, job.id);
+
+      if (finish === undefined) {
+        throw new ApplicationFailureException(
+          validationFailed({
+            jobId: ["That job has not been finished, so there is nothing to send back."],
+          }),
+        );
+      }
+
+      await recordJobEvent(tx, {
+        jobId: job.id,
+        finishId: finish.id,
+        kind: "SentBack",
+        byUserId: command.actorUserId,
+        note: command.reason,
+      });
+      await raiseAlert(
+        tx,
+        [finish.finishedByUserId].filter((id) => id !== command.actorUserId),
+        {
+          kind: "JobSentBack",
+          title: `${job.number} was sent back`,
+          body: `${await this.nameOf(tx, command.actorUserId)} says: ${command.reason}`,
+          link: `/jobs/${job.id}`,
+        },
+        this.now(),
+      );
+    });
+  }
+
+  /**
+   * Opens a closed job again. Reservations that closing released stay released
+   * and the stock already used or put back stays as the ledger has it, so the
+   * job carries on from where it is: the engineer books out what they need and
+   * finishes again, which starts a new finish for sign-off.
+   */
+  public async reopen(command: JobEventCommand): Promise<void> {
+    await this.database.transaction().execute(async (tx) => {
+      await lockJobRow(tx, command.jobId, "update");
+      const job = await requireJob(tx, command.jobId);
+
+      if (job.status !== "Closed") {
+        throw new ApplicationFailureException(
+          validationFailed({ jobId: ["That job is already open."] }),
+        );
+      }
+
+      const finish = await currentFinish(tx, job.id);
+      const now = this.now();
+
+      await recordJobEvent(tx, {
+        jobId: job.id,
+        finishId: finish?.id ?? null,
+        kind: "Reopened",
+        byUserId: command.actorUserId,
+        note: command.reason,
+      });
+      await tx
+        .withSchema(SCHEMA)
+        .updateTable("jobs")
+        .set({ status: "Open", closed_at: null, updated_at: now })
+        .where("id", "=", job.id)
+        .execute();
+
+      const assigned = await tx
+        .withSchema(SCHEMA)
+        .selectFrom("job_assignments")
+        .innerJoin("users", "users.id", "job_assignments.user_id")
+        .select("users.id as id")
+        .where("job_assignments.job_id", "=", job.id)
+        .where("users.is_active", "=", true)
+        .execute();
+      const told = new Set([
+        ...assigned.map((row) => row.id),
+        ...(finish === undefined ? [] : [finish.finishedByUserId]),
+      ]);
+      told.delete(command.actorUserId);
+
+      await raiseAlert(
+        tx,
+        [...told],
+        {
+          kind: "JobReopened",
+          title: `${job.number} was reopened`,
+          body: `${await this.nameOf(tx, command.actorUserId)} says: ${command.reason}`,
+          link: `/jobs/${job.id}`,
+        },
+        now,
+      );
+    });
+  }
+
+  private async nameOf(tx: StockTransaction, userId: string): Promise<string> {
+    const user = await tx
+      .withSchema(SCHEMA)
+      .selectFrom("users")
+      .select("display_name")
+      .where("id", "=", userId)
+      .executeTakeFirst();
+
+    return user?.display_name ?? "The office";
   }
 
   private async finishInTransaction(
     tx: StockTransaction,
     command: FinishJobCommand,
   ): Promise<void> {
+    /*
+     * Exclusive, not shared: "one current finish per job" is kept by this lock,
+     * so two finishes cannot both pass the check below, and a close that is
+     * part-way through completes first so this then sees Closed.
+     */
+    await lockJobRow(tx, command.jobId, "update");
     const job = await requireJob(tx, command.jobId);
 
     if (job.status !== "Open") {
       throw new ApplicationFailureException(validationFailed({ jobId: ["That job is closed."] }));
+    }
+
+    if (command.onlyIfAssigned) {
+      const assignment = await tx
+        .withSchema(SCHEMA)
+        .selectFrom("job_assignments")
+        .select("user_id")
+        .where("job_id", "=", job.id)
+        .where("user_id", "=", command.actorUserId)
+        .executeTakeFirst();
+
+      if (assignment === undefined) {
+        throw new ApplicationFailureException(
+          permissionDenied({ detail: "Only an engineer assigned to this job can finish it." }),
+        );
+      }
+    }
+
+    if ((await currentFinish(tx, job.id)) !== undefined) {
+      throw new ApplicationFailureException(
+        validationFailed({
+          jobId: ["That job has already been finished and is waiting for the office."],
+        }),
+      );
     }
 
     const onSite = await tx
@@ -491,7 +652,7 @@ export class JobStockService {
       await officeUserIds(tx),
       {
         kind: "JobFinished",
-        title: `${details?.number ?? "A job"} is ready to close`,
+        title: `${details?.number ?? "A job"} is ready to sign off`,
         body: `${finisher?.display_name ?? "An engineer"} finished ${details?.name ?? "the job"}.`,
         link: `/jobs/${job.id}`,
       },
