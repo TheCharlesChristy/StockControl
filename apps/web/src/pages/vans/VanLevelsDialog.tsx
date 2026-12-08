@@ -22,7 +22,7 @@ import type { ApiError } from "../../api/ApiClient";
 import { useApi, useResource } from "../../api/ApiContext";
 import { asApiError } from "../../api/as-api-error";
 import { formatQuantity } from "../../components/DataStates";
-import { decimalInputSlotProps } from "../../components/decimal-input";
+import { decimalInputSlotProps, decimalText } from "../../components/decimal-input";
 import { useDebouncedValue } from "../../hooks/use-debounced-value";
 
 interface LevelRow {
@@ -127,7 +127,7 @@ export function VanLevelsDialog({ van, onClose, onSaved }: VanLevelsDialogProps)
                   setRows((current) =>
                     current.map((candidate) =>
                       candidate.itemId === row.itemId
-                        ? { ...candidate, level: event.target.value }
+                        ? { ...candidate, level: decimalText(event.target.value) }
                         : candidate,
                     ),
                   )

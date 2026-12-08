@@ -34,21 +34,48 @@ const NO_JOB = "none";
  * promises nothing is kept on the device beyond what it lists, so there is
  * deliberately no storage here: a reload forgets, which is the right amount of
  * memory for "the job I have been working on this hour".
+ *
+ * It belongs to whoever was signed in. Signing out does not reload the page, so
+ * on a phone passed between people the next person would otherwise find the last
+ * person's job already chosen, one tap from booking stock to it. Asking for it
+ * as anybody else empties it first.
  */
-let lastJob: JobSummaryView | null = null;
-let recentItems: readonly { readonly id: string; readonly name: string }[] = [];
+const memory: {
+  owner: string | null;
+  lastJob: JobSummaryView | null;
+  recentItems: readonly { readonly id: string; readonly name: string }[];
+} = { owner: null, lastJob: null, recentItems: [] };
 
-export function rememberRecentItem(item: { readonly id: string; readonly name: string }): void {
-  recentItems = [
+function memoryOf(userId: string | undefined): typeof memory {
+  /* Nobody known yet, as while the session loads: show nothing and keep what is held. */
+  if (userId === undefined) return { owner: null, lastJob: null, recentItems: [] };
+
+  if (memory.owner !== userId) {
+    memory.owner = userId;
+    memory.lastJob = null;
+    memory.recentItems = [];
+  }
+
+  return memory;
+}
+
+export function rememberRecentItem(
+  userId: string | undefined,
+  item: { readonly id: string; readonly name: string },
+): void {
+  const mine = memoryOf(userId);
+
+  mine.recentItems = [
     { id: item.id, name: item.name },
-    ...recentItems.filter((entry) => entry.id !== item.id),
+    ...mine.recentItems.filter((entry) => entry.id !== item.id),
   ].slice(0, 5);
 }
 
 /** For tests, which share the module between cases. */
 export function forgetRecentItems(): void {
-  recentItems = [];
-  lastJob = null;
+  memory.owner = null;
+  memory.lastJob = null;
+  memory.recentItems = [];
 }
 
 /**
@@ -118,6 +145,7 @@ export function BookOutPanel({
 }: BookOutPanelProps): ReactElement {
   const api = useApi();
   const { user } = useAuth();
+  const { lastJob, recentItems } = memoryOf(user?.id);
 
   /*
    * Stock can come off a shelf or out of a van the person is allowed to use.
@@ -204,7 +232,7 @@ export function BookOutPanel({
 
     void run
       .then((result) => {
-        if (selectedJob !== undefined) lastJob = selectedJob;
+        if (selectedJob !== undefined) memoryOf(user?.id).lastJob = selectedJob;
         setBooked({
           quantity,
           jobName: selectedJob?.name ?? null,

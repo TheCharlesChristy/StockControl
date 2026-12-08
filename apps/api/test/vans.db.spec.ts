@@ -269,6 +269,28 @@ describe("vans", () => {
     expect(await levelAt(jobSiteId)).toBe("2.000");
   });
 
+  /*
+   * Found in the 8 Dec review: the van pages refused a colleague's van, but the
+   * item page listed what every van held, so the rule could be walked around.
+   */
+  it("tells an engineer how many are in vans but only which van if they drive it", async () => {
+    const seen = async (actor: Actor): Promise<{ inVans: string; vans: string[] }> => {
+      const response = await send<{
+        item: { inVans: string; balances: { kind: string; locationId: string }[] };
+      }>(actor, "GET", `/items/${itemId}`);
+      return {
+        inVans: response.body.item.inVans,
+        vans: response.body.item.balances
+          .filter((balance) => balance.kind === "Van")
+          .map((balance) => balance.locationId),
+      };
+    };
+
+    expect(await seen(engineer)).toMatchObject({ vans: [vanId] });
+    expect(await seen(otherEngineer)).toEqual({ inVans: "4.000", vans: [] });
+    expect((await seen(office)).vans).toEqual([vanId]);
+  });
+
   it("refuses an engineer who does not drive the van", async () => {
     const response = await post(otherEngineer, `/jobs/${jobId}/book-out`, {
       itemId,

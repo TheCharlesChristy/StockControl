@@ -197,6 +197,8 @@ describe("in-app alerts", () => {
     await schema().deleteFrom("job_finishes").execute();
     await schema().deleteFrom("van_levels").execute();
     await schema().deleteFrom("van_assignments").execute();
+    /* Left behind, it stops a later spec clearing the users it created. */
+    await schema().deleteFrom("job_assignments").execute();
     await app.close();
     await migrator.destroy();
   });

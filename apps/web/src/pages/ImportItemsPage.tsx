@@ -30,6 +30,7 @@ import { Link as RouterLink } from "react-router-dom";
 
 import { ApiError } from "../api/ApiClient";
 import { useApi } from "../api/ApiContext";
+import { decodeCsvBytes } from "../csv-decode";
 import { useCapability } from "../auth/useCapability";
 import { downloadCsv, toCsv } from "../csv";
 import { PageHeader } from "../components/DataStates";
@@ -126,7 +127,8 @@ export function ImportItemsPage(): ReactElement {
     setFileName(file.name);
 
     void file
-      .text()
+      .arrayBuffer()
+      .then(decodeCsvBytes)
       .then(async (text) => {
         setCsv(text);
         setPreview(await api.previewItemImport(text));

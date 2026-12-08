@@ -22,7 +22,7 @@ import type { ApiError } from "../../api/ApiClient";
 import { useApi } from "../../api/ApiContext";
 import { asApiError } from "../../api/as-api-error";
 import { formatQuantity } from "../../components/DataStates";
-import { decimalInputSlotProps } from "../../components/decimal-input";
+import { decimalInputSlotProps, decimalText } from "../../components/decimal-input";
 
 interface VanRestockDialogProps {
   readonly van: VanDetailView;
@@ -49,7 +49,8 @@ export function VanRestockDialog({ van, onClose, onSent }: VanRestockDialogProps
   const [sending, setSending] = useState(false);
 
   const kept = below.filter((line) => !dropped.has(line.itemId));
-  const complete = kept.length > 0 && kept.every((line) => Number(quantities[line.itemId]) > 0);
+  const complete =
+    kept.length > 0 && kept.every((line) => Number(decimalText(quantities[line.itemId] ?? "")) > 0);
 
   const send = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
@@ -113,7 +114,10 @@ export function VanRestockDialog({ van, onClose, onSent }: VanRestockDialogProps
                   label={`Qty (${line.unit})`}
                   value={quantities[line.itemId] ?? ""}
                   onChange={(event) =>
-                    setQuantities((current) => ({ ...current, [line.itemId]: event.target.value }))
+                    setQuantities((current) => ({
+                      ...current,
+                      [line.itemId]: decimalText(event.target.value),
+                    }))
                   }
                   slotProps={{
                     htmlInput: {

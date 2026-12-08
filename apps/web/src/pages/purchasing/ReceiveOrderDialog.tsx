@@ -18,7 +18,7 @@ import type { ApiError } from "../../api/ApiClient";
 import { useApi, useResource } from "../../api/ApiContext";
 import { asApiError } from "../../api/as-api-error";
 import { ErrorState, formatQuantity, LoadingRows } from "../../components/DataStates";
-import { decimalInputSlotProps } from "../../components/decimal-input";
+import { decimalInputSlotProps, decimalText } from "../../components/decimal-input";
 import { formatPounds } from "../../money";
 
 /**
@@ -132,7 +132,10 @@ export function ReceiveOrderDialog({
                 label={`Arrived (${line.unit})`}
                 value={quantities[line.itemId] ?? ""}
                 onChange={(event) =>
-                  setQuantities((current) => ({ ...current, [line.itemId]: event.target.value }))
+                  setQuantities((current) => ({
+                    ...current,
+                    [line.itemId]: decimalText(event.target.value),
+                  }))
                 }
                 disabled={saving}
                 slotProps={decimalInputSlotProps}
@@ -144,7 +147,10 @@ export function ReceiveOrderDialog({
                 value={prices[line.itemId] ?? ""}
                 placeholder={line.unitPrice === null ? "" : formatPounds(line.unitPrice).slice(1)}
                 onChange={(event) =>
-                  setPrices((current) => ({ ...current, [line.itemId]: event.target.value }))
+                  setPrices((current) => ({
+                    ...current,
+                    [line.itemId]: decimalText(event.target.value),
+                  }))
                 }
                 disabled={saving}
                 slotProps={{ ...decimalInputSlotProps, inputLabel: { shrink: true } }}

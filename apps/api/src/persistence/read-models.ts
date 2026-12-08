@@ -202,6 +202,31 @@ async function openReservedFor(
   return reserved;
 }
 
+async function withoutOthersVans(
+  database: Database,
+  rows: readonly BalanceRow[],
+  userId: string,
+): Promise<readonly BalanceRow[]> {
+  const vans = rows.filter((row) => row.kind === "Van");
+
+  if (vans.length === 0) return rows;
+
+  const driven = await database
+    .withSchema(SCHEMA)
+    .selectFrom("van_assignments")
+    .select("van_location_id")
+    .where("user_id", "=", userId)
+    .where(
+      "van_location_id",
+      "in",
+      vans.map((row) => row.location_id),
+    )
+    .execute();
+  const mine = new Set(driven.map((row) => row.van_location_id));
+
+  return rows.filter((row) => row.kind !== "Van" || mine.has(row.location_id));
+}
+
 function toBalanceView(row: BalanceRow): LocationBalanceView {
   return {
     locationId: row.location_id,
@@ -415,6 +440,14 @@ export async function findItemDetail(
     photosFor(database, [itemId]),
   ]);
   const balanceRows = balances.get(itemId) ?? [];
+  /*
+   * An engineer is told how many are in vans but not which van holds them: what
+   * is in a colleague's van is theirs to see only if they drive it, as on the
+   * van pages. The totals above are still worked out from every balance.
+   */
+  const visibleBalances = options.scopeActivityToViewer
+    ? await withoutOthersVans(database, balanceRows, options.viewerUserId)
+    : balanceRows;
   const summary = summarise(
     item,
     balanceRows,
@@ -426,7 +459,7 @@ export async function findItemDetail(
   return {
     ...summary,
     cost: options.scopeActivityToViewer ? null : costOfItem(item, summary.onHand),
-    balances: balanceRows.map(toBalanceView),
+    balances: visibleBalances.map(toBalanceView),
     recentTransactions: transactions.rows,
     photos: photos.get(itemId) ?? [],
   };

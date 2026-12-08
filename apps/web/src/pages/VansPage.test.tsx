@@ -151,6 +151,36 @@ describe("the vans page for an engineer", () => {
     expect(await screen.findByText(/Sent to the office/u)).toBeVisible();
   });
 
+  /*
+   * A phone set to a comma-decimal language types "1,5" from its keypad. The
+   * Send button used to stay disabled for it with no message.
+   */
+  it("accepts a comma as the decimal point in a quantity", async () => {
+    const recorded: RecordedRequest[] = [];
+    renderVans("Engineer", { ...served, "/stock-requests/basket": { requests: [] } }, recorded);
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Ask the office to restock \(2 lines\)/u }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    const valve = within(dialog).getByRole("textbox", { name: "Quantity of 22mm isolating valve" });
+    await userEvent.clear(valve);
+    await userEvent.type(valve, "1,5");
+
+    expect(valve).toHaveValue("1.5");
+    const send = within(dialog).getByRole("button", { name: /Send to the office/u });
+    expect(send).toBeEnabled();
+    await userEvent.click(send);
+
+    await waitFor(() =>
+      expect(
+        recorded.find((request) => request.path === "/stock-requests/basket")?.body,
+      ).toMatchObject({
+        lines: expect.arrayContaining([{ itemId: "item-valve", quantity: "1.5" }]) as unknown,
+      }),
+    );
+  });
+
   it("says plainly when no van is assigned", async () => {
     renderVans("Engineer", { "/vans": { vans: [] } });
 

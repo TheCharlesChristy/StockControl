@@ -369,6 +369,36 @@ describe("the AI client", () => {
     expect(records[0]?.outcome).toBe("failed");
   });
 
+  /*
+   * A photograph read is not streamed, so nothing comes back until the model
+   * has finished and a timeout is the usual way a billed call ends. It used to
+   * be recorded at nothing, so the monthly cap read lower than the real bill.
+   */
+  it("counts a call that timed out waiting for the answer at its estimated input cost", async () => {
+    const { client, records } = harness(respectingAbort, { timeoutMilliseconds: 5 });
+
+    await expect(client.complete(request)).rejects.toMatchObject({ code: "ai.timed_out" });
+
+    expect(records[0]?.inputTokens).toBeGreaterThan(0);
+    expect(records[0]?.estimatedCostMicroUsd).toBeGreaterThan(0);
+  });
+
+  it("does not count a provider that could not be reached, or a stop before anything was sent", async () => {
+    const unreachable = harness(() => Promise.reject(new Error("connect ECONNREFUSED")));
+    await expect(unreachable.client.complete(request)).rejects.toMatchObject({
+      code: "ai.unreachable",
+    });
+    expect(unreachable.records[0]?.inputTokens).toBe(0);
+
+    const controller = new AbortController();
+    controller.abort();
+    const stopped = harness(respectingAbort);
+    await expect(
+      stopped.client.complete({ ...request, signal: controller.signal }),
+    ).rejects.toMatchObject({ code: "ai.cancelled" });
+    expect(stopped.records[0]?.inputTokens).toBe(0);
+  });
+
   it("rejects an answer that is not JSON", async () => {
     const { client, records } = harness(() =>
       Promise.resolve(new Response("<html>", { status: 200 })),

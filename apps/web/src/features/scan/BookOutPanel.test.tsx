@@ -372,13 +372,25 @@ describe("booking stock from a scan", () => {
   });
 
   it("offers the items just scanned so the next one is a tap away", async () => {
-    rememberRecentItem({ id: "item-2", name: "22mm tee" });
+    rememberRecentItem("user-engineer", { id: "item-2", name: "22mm tee" });
     const onPickRecent = vi.fn();
     renderPanel({ onPickRecent });
 
     await userEvent.click(await screen.findByRole("button", { name: "22mm tee" }));
 
     expect(onPickRecent).toHaveBeenCalledWith("item-2");
+  });
+
+  /*
+   * Signing out does not reload the page. Without this the next person on a
+   * shared phone found the last person's job already chosen for booking out.
+   */
+  it("forgets what the last person scanned when somebody else is signed in", async () => {
+    rememberRecentItem("someone-else", { id: "item-2", name: "22mm tee" });
+    renderPanel();
+
+    await screen.findByRole("button", { name: /book out 1 to/iu });
+    expect(screen.queryByRole("button", { name: "22mm tee" })).toBeNull();
   });
 
   it("returns to the camera for the next scan once the booking is made", async () => {

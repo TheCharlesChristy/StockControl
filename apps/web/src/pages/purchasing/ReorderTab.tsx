@@ -22,7 +22,7 @@ import type { ApiError } from "../../api/ApiClient";
 import { useApi, useResource } from "../../api/ApiContext";
 import { asApiError } from "../../api/as-api-error";
 import { EmptyState, ErrorState, formatQuantity, LoadingRows } from "../../components/DataStates";
-import { decimalInputSlotProps } from "../../components/decimal-input";
+import { decimalInputSlotProps, decimalText } from "../../components/decimal-input";
 import { PhoneList, PhoneListItem } from "../../components/PhoneList";
 import { usePhone } from "../../components/usePhone";
 import { formatPounds } from "../../money";
@@ -172,7 +172,10 @@ export function ReorderTab(): ReactElement {
                         label="Order"
                         value={typed[line.itemId] ?? formatQuantity(line.quantity)}
                         onChange={(event) =>
-                          setTyped((current) => ({ ...current, [line.itemId]: event.target.value }))
+                          setTyped((current) => ({
+                            ...current,
+                            [line.itemId]: decimalText(event.target.value),
+                          }))
                         }
                         disabled={unticked.has(line.itemId)}
                         slotProps={{
@@ -254,7 +257,7 @@ export function ReorderTab(): ReactElement {
                             onChange={(event) =>
                               setTyped((current) => ({
                                 ...current,
-                                [line.itemId]: event.target.value,
+                                [line.itemId]: decimalText(event.target.value),
                               }))
                             }
                             disabled={unticked.has(line.itemId)}
