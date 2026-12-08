@@ -35,13 +35,13 @@ export interface MigrationIntegrityTable {
 }
 
 export type UserRole = "Engineer" | "Office" | "Admin";
-export type LocationKind = "Store" | "JobSite";
+export type LocationKind = "Store" | "JobSite" | "Van";
 export type MapBackgroundKind = "Blank" | "FloorPlan";
 export type MapStatus = "Active" | "Archived";
 export type JobStatus = "Open" | "Closed";
 export type ReservationStatus = "Open" | "Fulfilled" | "Released";
 export type TransactionKind =
-  "Receive" | "Issue" | "Transfer" | "Adjust" | "Reserve" | "Collect" | "Release";
+  "Receive" | "Issue" | "Transfer" | "Adjust" | "Reserve" | "Collect" | "Release" | "Reversal";
 
 export interface UsersTable {
   readonly id: ImmutableColumn<string>;
@@ -289,6 +289,12 @@ export interface ItemsTable {
   readonly barcode: string | null;
   readonly part_number: string | null;
   readonly low_stock_threshold: string | null;
+  /** What the office says it usually costs, in pounds. */
+  readonly unit_cost: string | null;
+  /** What the last order cost, written when an order is received. */
+  readonly last_paid_cost: string | null;
+  readonly last_paid_reference: string | null;
+  readonly last_paid_at: Date | null;
   readonly is_active: Generated<boolean>;
   readonly created_at: GeneratedImmutableColumn<Date>;
   readonly updated_at: Generated<Date>;
@@ -324,6 +330,109 @@ export interface JobAssignmentsTable {
   readonly assigned_at: GeneratedImmutableColumn<Date>;
 }
 
+/** Who drives a van. Two people can share one. */
+export interface VanAssignmentsTable {
+  readonly van_location_id: ImmutableColumn<string>;
+  readonly user_id: ImmutableColumn<string>;
+  readonly assigned_by_user_id: ImmutableColumn<string>;
+  readonly assigned_at: GeneratedImmutableColumn<Date>;
+}
+
+/** An engineer's "this job is done", waiting for the office to close it. */
+export interface JobFinishesTable {
+  readonly id: ImmutableColumn<string>;
+  readonly job_id: ImmutableColumn<string>;
+  readonly finished_by_user_id: ImmutableColumn<string>;
+  readonly finished_at: GeneratedImmutableColumn<Date>;
+}
+
+/** What became of each part on site when the job was finished. */
+export interface JobFinishLinesTable {
+  readonly finish_id: ImmutableColumn<string>;
+  readonly item_id: ImmutableColumn<string>;
+  readonly quantity_used: ImmutableColumn<string>;
+  readonly quantity_put_back: ImmutableColumn<string>;
+  readonly quantity_left: ImmutableColumn<string>;
+}
+
+export type PurchaseOrderStatus = "Draft" | "Sent" | "PartReceived" | "Received" | "Cancelled";
+
+/** Somebody a part is bought from. A business contact, not a member of staff. */
+export interface SuppliersTable {
+  readonly id: ImmutableColumn<string>;
+  readonly name: string;
+  readonly contact_name: string | null;
+  readonly email: string | null;
+  readonly phone: string | null;
+  readonly notes: string | null;
+  readonly is_active: Generated<boolean>;
+  readonly created_at: GeneratedImmutableColumn<Date>;
+  readonly updated_at: Generated<Date>;
+}
+
+/** What a supplier sells: the pack it comes in and a typical price. */
+export interface SupplierItemsTable {
+  readonly supplier_id: ImmutableColumn<string>;
+  readonly item_id: ImmutableColumn<string>;
+  readonly pack_size: string;
+  readonly unit_price: string | null;
+  readonly supplier_reference: string | null;
+}
+
+export interface PurchaseOrdersTable {
+  readonly id: ImmutableColumn<string>;
+  readonly reference: ImmutableColumn<string>;
+  readonly supplier_id: ImmutableColumn<string>;
+  readonly status: PurchaseOrderStatus;
+  readonly expected_on: string | null;
+  readonly note: string | null;
+  readonly created_by_user_id: ImmutableColumn<string>;
+  readonly created_at: GeneratedImmutableColumn<Date>;
+  readonly sent_at: Date | null;
+  readonly updated_at: Generated<Date>;
+}
+
+export interface PurchaseOrderLinesTable {
+  readonly id: ImmutableColumn<string>;
+  readonly order_id: ImmutableColumn<string>;
+  readonly item_id: ImmutableColumn<string>;
+  readonly quantity_ordered: string;
+  readonly quantity_received: Generated<string>;
+  readonly unit_price: string | null;
+}
+
+export type AlertKind =
+  "NewRequest" | "LowStock" | "VanBelowLevel" | "JobFinished" | "RequestDecided";
+
+/** A message to one person, shown in the app and kept for a short while. */
+export interface AlertsTable {
+  readonly id: ImmutableColumn<string>;
+  readonly user_id: ImmutableColumn<string>;
+  readonly kind: ImmutableColumn<AlertKind>;
+  readonly title: ImmutableColumn<string>;
+  readonly body: ImmutableColumn<string>;
+  readonly link: ImmutableColumn<string>;
+  readonly dedupe_key: ImmutableColumn<string | null>;
+  readonly created_at: GeneratedImmutableColumn<Date>;
+  readonly read_at: Date | null;
+}
+
+/** A switch somebody has changed. No row means the alert is on. */
+export interface AlertPreferencesTable {
+  readonly user_id: ImmutableColumn<string>;
+  readonly kind: ImmutableColumn<AlertKind>;
+  readonly enabled: boolean;
+  readonly updated_at: Generated<Date>;
+}
+
+/** How much of a part a van should usually hold. Configuration, not history. */
+export interface VanLevelsTable {
+  readonly van_location_id: ImmutableColumn<string>;
+  readonly item_id: ImmutableColumn<string>;
+  readonly level: string;
+  readonly updated_at: Generated<Date>;
+}
+
 /** Demand that has been asked for. It changes no stock level until approved. */
 export interface StockRequestsTable {
   readonly id: ImmutableColumn<string>;
@@ -338,6 +447,10 @@ export interface StockRequestsTable {
   readonly decided_at: Date | null;
   readonly decision_note: string | null;
   readonly reservation_id: string | null;
+  /** Set when the request is to top up a van; approving it moves stock there. */
+  readonly van_id: ImmutableColumn<string | null>;
+  /** Requests raised together in one basket share this; a lone request has none. */
+  readonly batch_id: ImmutableColumn<string | null>;
   readonly created_at: GeneratedImmutableColumn<Date>;
   readonly updated_at: Generated<Date>;
 }
@@ -353,6 +466,10 @@ export interface TransactionsTable {
   readonly job_id: ImmutableColumn<string | null>;
   readonly reservation_id: ImmutableColumn<string | null>;
   readonly reason: ImmutableColumn<string | null>;
+  /** Set on a Reversal: the earlier line it undoes. At most one Reversal per line. */
+  readonly reverses_transaction_id: ImmutableColumn<string | null>;
+  /** The part's cost at the time of the movement; null means no cost was known. */
+  readonly unit_cost: ImmutableColumn<string | null>;
   readonly actor_user_id: ImmutableColumn<string>;
   readonly occurred_at: GeneratedImmutableColumn<Date>;
 }
@@ -599,6 +716,16 @@ export interface StockControlDatabase {
   readonly map_edit_events: MapEditEventsTable;
   readonly floor_plan_documents: FloorPlanDocumentsTable;
   readonly user_profile_photos: UserProfilePhotosTable;
+  readonly van_assignments: VanAssignmentsTable;
+  readonly van_levels: VanLevelsTable;
+  readonly job_finishes: JobFinishesTable;
+  readonly job_finish_lines: JobFinishLinesTable;
+  readonly alerts: AlertsTable;
+  readonly alert_preferences: AlertPreferencesTable;
+  readonly suppliers: SuppliersTable;
+  readonly supplier_items: SupplierItemsTable;
+  readonly purchase_orders: PurchaseOrdersTable;
+  readonly purchase_order_lines: PurchaseOrderLinesTable;
   readonly item_photos: ItemPhotosTable;
   readonly migration_integrity: MigrationIntegrityTable;
   readonly mcp_command_receipts: McpCommandReceiptsTable;

@@ -1,16 +1,19 @@
 import { Body, Controller, Delete, Get, Inject, Param, Post, Query, Req } from "@nestjs/common";
 import type {
+  BookOutResponse,
   JobListResponse,
   JobResponse,
   JobStatus,
   StockOperationResponse,
 } from "@stockcontrol/contracts";
-import { jobStatuses } from "@stockcontrol/contracts";
+import { jobStatuses, validationFailed } from "@stockcontrol/contracts";
+import { ApplicationFailureException } from "@stockcontrol/platform";
 import type { FastifyRequest } from "fastify";
 
 import { API_TOKENS } from "../api.tokens";
 import { canViewAllActivity, currentUser, requireCapability } from "../auth/request-context";
-import { bodyOf, optionalText, requireText } from "../inventory/request-parsing";
+import { bodyOf, optionalText, requireText, singleQueryValue } from "../inventory/request-parsing";
+import type { JobStockService } from "../inventory/job-stock.service";
 import { requireQuantity, type StockService } from "../inventory/stock.service";
 import type { JobDetailOptions, JobsService } from "./jobs.service";
 
@@ -22,21 +25,43 @@ function viewerOf(request: FastifyRequest): JobDetailOptions {
   };
 }
 
+/** A picker asks for a handful; nobody needs a hundred rows in one answer, so the ceiling is generous but fixed. */
+const MAX_JOB_PAGE = 50;
+
+function pageSizeOf(value: string): number {
+  const size = Number(value);
+
+  if (!Number.isInteger(size) || size < 1 || size > MAX_JOB_PAGE) {
+    throw new ApplicationFailureException(
+      validationFailed({ limit: [`Ask for between 1 and ${MAX_JOB_PAGE} jobs.`] }),
+    );
+  }
+
+  return size;
+}
+
 @Controller()
 export class JobsController {
   public constructor(
     @Inject(API_TOKENS.jobsService) private readonly jobs: JobsService,
     @Inject(API_TOKENS.stockService) private readonly stock: StockService,
+    @Inject(API_TOKENS.jobStockService) private readonly jobStock: JobStockService,
   ) {}
 
   @Get("jobs")
   public async list(
     @Req() request: FastifyRequest,
-    @Query("status") status?: string,
-    @Query("search") search?: string,
-    @Query("assignedTo") assignedTo?: string,
+    @Query("status") rawStatus?: unknown,
+    @Query("search") rawSearch?: unknown,
+    @Query("assignedTo") rawAssignedTo?: unknown,
+    @Query("limit") rawLimit?: unknown,
+    @Query("mineFirst") rawMineFirst?: unknown,
   ): Promise<JobListResponse> {
     requireCapability(request, "view");
+    const status = singleQueryValue(rawStatus, "status");
+    const search = singleQueryValue(rawSearch, "search");
+    const assignedTo = singleQueryValue(rawAssignedTo, "assignedTo");
+    const limit = singleQueryValue(rawLimit, "limit");
     const filter = (jobStatuses as readonly string[]).includes(status ?? "")
       ? (status as JobStatus)
       : undefined;
@@ -46,6 +71,10 @@ export class JobsController {
         status: filter,
         search,
         ...(assignedTo === undefined || assignedTo.length === 0 ? {} : { assignedTo }),
+        ...(limit === undefined ? {} : { limit: pageSizeOf(limit) }),
+        ...(singleQueryValue(rawMineFirst, "mineFirst") === "true"
+          ? { mineFirstFor: currentUser(request).id }
+          : {}),
       }),
     };
   }
@@ -133,6 +162,115 @@ export class JobsController {
       itemId: requireText(body, "itemId", "an item to reserve"),
       quantity: requireQuantity(requireText(body, "quantity", "a quantity")),
     });
+  }
+
+  /**
+   * Book stock to a job from where it sits: reserve what is not already
+   * reserved, then collect it all, in one step. Both capabilities are required
+   * because it does both things, so a role that could do only one cannot use
+   * this to do the other.
+   */
+  @Post("jobs/:id/book-out")
+  public async bookOut(
+    @Req() request: FastifyRequest,
+    @Param("id") id: string,
+    @Body() rawBody: unknown,
+  ): Promise<BookOutResponse> {
+    requireCapability(request, "reserve");
+    const user = requireCapability(request, "collect");
+    const body = bodyOf(rawBody);
+
+    return this.stock.bookToJob({
+      actorUserId: user.id,
+      scopeActivityToActor: !canViewAllActivity(request),
+      jobId: id,
+      itemId: requireText(body, "itemId", "an item"),
+      sourceLocationId: requireText(body, "sourceLocationId", "the location to take it from"),
+      quantity: requireQuantity(requireText(body, "quantity", "a quantity")),
+    });
+  }
+
+  /** Takes back a book-out within seconds of making it, by the person who made it. */
+  @Post("stock/undo-book-out")
+  public async undoBookOut(
+    @Req() request: FastifyRequest,
+    @Body() rawBody: unknown,
+  ): Promise<StockOperationResponse> {
+    const user = requireCapability(request, "collect");
+    const body = bodyOf(rawBody);
+    const ids: unknown = body["transactionIds"];
+
+    if (!Array.isArray(ids) || ids.length === 0 || ids.some((id) => typeof id !== "string")) {
+      throw new ApplicationFailureException(
+        validationFailed({ transactionIds: ["Say which booking to undo."] }),
+      );
+    }
+
+    return this.jobStock.undoBookOut({
+      actorUserId: user.id,
+      scopeActivityToActor: !canViewAllActivity(request),
+      transactionIds: ids as readonly string[],
+    });
+  }
+
+  @Post("jobs/:id/put-back")
+  public async putBack(
+    @Req() request: FastifyRequest,
+    @Param("id") id: string,
+    @Body() rawBody: unknown,
+  ): Promise<StockOperationResponse> {
+    const user = requireCapability(request, "collect");
+    const body = bodyOf(rawBody);
+
+    return this.jobStock.putBack({
+      actorUserId: user.id,
+      scopeActivityToActor: !canViewAllActivity(request),
+      jobId: id,
+      itemId: requireText(body, "itemId", "an item"),
+      quantity: requireQuantity(requireText(body, "quantity", "a quantity")),
+      destinationLocationId: requireText(body, "destinationLocationId", "where to put it back"),
+    });
+  }
+
+  /**
+   * Engineers say a job is done; only the office closes it. Finishing issues
+   * what was used and puts back what is going back, so it needs both of the
+   * capabilities those movements need.
+   */
+  @Post("jobs/:id/finish")
+  public async finish(
+    @Req() request: FastifyRequest,
+    @Param("id") id: string,
+    @Body() rawBody: unknown,
+  ): Promise<JobResponse> {
+    requireCapability(request, "issue");
+    const user = requireCapability(request, "collect");
+    const body = bodyOf(rawBody);
+    const lines: unknown = body["lines"];
+
+    if (!Array.isArray(lines)) {
+      throw new ApplicationFailureException(
+        validationFailed({ lines: ["Say what happened to each part on site."] }),
+      );
+    }
+
+    await this.jobStock.finish({
+      actorUserId: user.id,
+      scopeActivityToActor: !canViewAllActivity(request),
+      jobId: id,
+      destinationLocationId: optionalText(body, "destinationLocationId") ?? null,
+      lines: lines.map((line: unknown) => {
+        const entry = bodyOf(line);
+
+        return {
+          itemId: requireText(entry, "itemId", "an item"),
+          used: requireText(entry, "used", "a quantity used"),
+          putBack: requireText(entry, "putBack", "a quantity to put back"),
+        };
+      }),
+    });
+
+    return { job: await this.jobs.detail(id, viewerOf(request)) };
   }
 
   @Post("reservations/:id/collect")

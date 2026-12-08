@@ -1289,6 +1289,7 @@ const itemSummarySchema = {
     onHand: { type: "string" },
     inStores: { type: "string" },
     atJobSites: { type: "string" },
+    inVans: { type: "string" },
     reserved: { type: "string" },
     reservedForYou: { type: "string" },
     available: { type: "string" },
@@ -1307,6 +1308,7 @@ const itemSummarySchema = {
     "onHand",
     "inStores",
     "atJobSites",
+    "inVans",
     "reserved",
     "reservedForYou",
     "available",
@@ -1348,7 +1350,7 @@ const transactionSchema = {
     id: idSchema,
     kind: {
       type: "string",
-      enum: ["Receive", "Issue", "Transfer", "Adjust", "Reserve", "Collect", "Release"],
+      enum: ["Receive", "Issue", "Transfer", "Adjust", "Reserve", "Collect", "Release", "Reversal"],
     },
     itemId: idSchema,
     itemReference: { type: "string" },
@@ -1383,16 +1385,31 @@ const transactionSchema = {
   ],
 } as const;
 
+/** Null for an engineer: costs are business data the server withholds from them. */
+const itemCostSchema = {
+  type: ["object", "null"],
+  additionalProperties: false,
+  properties: {
+    unitCost: { type: ["string", "null"] },
+    lastPaidCost: { type: ["string", "null"] },
+    lastPaidReference: { type: ["string", "null"] },
+    lastPaidAt: { type: ["string", "null"] },
+    effectiveCost: { type: ["string", "null"] },
+    stockWorth: { type: ["string", "null"] },
+  },
+} as const;
+
 const itemDetailSchema = {
   type: "object",
   additionalProperties: false,
   properties: {
     ...itemSummarySchema.properties,
+    cost: itemCostSchema,
     balances: { type: "array", items: locationBalanceSchema },
     recentTransactions: { type: "array", items: transactionSchema },
     photos: { type: "array", items: itemPhotoSchema },
   },
-  required: [...itemSummarySchema.required, "balances", "recentTransactions", "photos"],
+  required: [...itemSummarySchema.required, "cost", "balances", "recentTransactions", "photos"],
 } as const;
 
 const locationSchema = {
@@ -1450,6 +1467,7 @@ const jobSchema = {
     assignees: { type: "array", items: jobAssigneeSchema },
     createdAt: { type: "string", format: "date-time" },
     closedAt: { type: ["string", "null"], format: "date-time" },
+    finishedAt: { type: ["string", "null"], format: "date-time" },
   },
   required: [
     "id",
@@ -1462,6 +1480,7 @@ const jobSchema = {
     "assignees",
     "createdAt",
     "closedAt",
+    "finishedAt",
   ],
 } as const;
 
@@ -1513,16 +1532,36 @@ const dashboardReservationSchema = {
   required: [...reservationSchema.required, "jobId", "jobNumber", "jobName"],
 } as const;
 
+const jobCostingSchema = {
+  type: ["object", "null"],
+  additionalProperties: false,
+  properties: {
+    materialsUsed: { type: "string" },
+    stillOnSite: { type: "string" },
+    partsWithoutCost: { type: "integer" },
+    lines: { type: "array", items: { type: "object" } },
+  },
+} as const;
+
 const jobDetailSchema = {
   type: "object",
   additionalProperties: false,
   properties: {
     ...jobSchema.properties,
+    finish: { type: ["object", "null"] },
+    costing: jobCostingSchema,
     reservations: { type: "array", items: reservationSchema },
     jobSiteStock: { type: "array", items: locationBalanceSchema },
     recentTransactions: { type: "array", items: transactionSchema },
   },
-  required: [...jobSchema.required, "reservations", "jobSiteStock", "recentTransactions"],
+  required: [
+    ...jobSchema.required,
+    "finish",
+    "costing",
+    "reservations",
+    "jobSiteStock",
+    "recentTransactions",
+  ],
 } as const;
 
 const stockRequestSchema = {

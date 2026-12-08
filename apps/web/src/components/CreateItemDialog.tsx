@@ -35,6 +35,7 @@ export function CreateItemDialog({
   const [barcode, setBarcode] = useState(item?.barcode ?? "");
   const [partNumber, setPartNumber] = useState(item?.partNumber ?? "");
   const [threshold, setThreshold] = useState(item?.lowStockThreshold ?? "");
+  const [unitCost, setUnitCost] = useState(item?.cost?.unitCost ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<ApiError | undefined>(undefined);
 
@@ -49,6 +50,7 @@ export function CreateItemDialog({
       barcode: barcode.trim().length === 0 ? null : barcode,
       partNumber: partNumber.trim().length === 0 ? null : partNumber,
       lowStockThreshold: threshold.trim().length === 0 ? null : threshold,
+      unitCost: unitCost.trim().length === 0 ? null : unitCost.trim(),
     };
 
     void (item === undefined ? api.createItem(fields) : api.updateItem(item.id, fields))
@@ -120,6 +122,18 @@ export function CreateItemDialog({
               helperText={
                 error?.fieldError("lowStockThreshold") ??
                 "Optional. Below this, the item is flagged on the dashboard."
+              }
+            />
+            <TextField
+              label="Usual cost per unit (£)"
+              value={unitCost}
+              onChange={(event) => setUnitCost(event.target.value)}
+              disabled={submitting}
+              slotProps={decimalInputSlotProps}
+              error={error?.fieldError("unitCost") !== undefined}
+              helperText={
+                error?.fieldError("unitCost") ??
+                "Optional. Used to value stock and price jobs; engineers never see it."
               }
             />
           </Stack>

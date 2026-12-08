@@ -114,6 +114,24 @@ export const PERSONAL_DATA_SOURCES: readonly PersonalDataSource[] = Object.freez
     orderBy: "assigned_at",
   },
   {
+    label: "Jobs you marked as finished",
+    table: "job_finishes",
+    scope: { kind: "direct", columns: ["finished_by_user_id"] },
+    orderBy: "finished_at",
+  },
+  {
+    label: "Purchase orders you raised",
+    table: "purchase_orders",
+    scope: { kind: "direct", columns: ["created_by_user_id"] },
+    orderBy: "created_at",
+  },
+  {
+    label: "Vans you drive",
+    table: "van_assignments",
+    scope: { kind: "direct", columns: ["user_id", "assigned_by_user_id"] },
+    orderBy: "assigned_at",
+  },
+  {
     label: "Changes you made to a map",
     table: "map_edit_events",
     scope: { kind: "direct", columns: ["actor_user_id"] },
@@ -202,6 +220,18 @@ export const PERSONAL_DATA_SOURCES: readonly PersonalDataSource[] = Object.freez
     table: "ai_usage_events",
     scope: { kind: "direct", columns: ["actor_user_id"] },
     orderBy: "occurred_at",
+  },
+  {
+    label: "Alerts sent to you",
+    table: "alerts",
+    scope: { kind: "direct", columns: ["user_id"] },
+    orderBy: "created_at",
+  },
+  {
+    label: "Your alert settings",
+    table: "alert_preferences",
+    scope: { kind: "direct", columns: ["user_id"] },
+    orderBy: "updated_at",
   },
   {
     label: "Your assistant chats",

@@ -6,6 +6,7 @@ import type { STOCKCONTROL_SCHEMA, StockControlDatabase } from "@stockcontrol/pl
 import { sql, type Transaction } from "kysely";
 
 import { parseQuantity } from "../stock/quantity";
+import { parseMoney } from "../stock/money";
 
 const SCHEMA: typeof STOCKCONTROL_SCHEMA = "stockcontrol";
 
@@ -26,6 +27,8 @@ export interface CreateItemInput {
   readonly barcode: string | null;
   readonly partNumber: string | null;
   readonly lowStockThreshold: string | null;
+  /** What the shop usually pays, in pounds; left out when nobody has said. */
+  readonly unitCost?: string | null | undefined;
 }
 
 export interface CreatedItem {
@@ -35,6 +38,17 @@ export interface CreatedItem {
 interface PostgresError {
   readonly constraint?: string;
   readonly code?: string;
+}
+
+/** A cost is pounds with at most four decimals; anything else would be rounded silently. */
+export function requireValidMoney(value: string | null | undefined): void {
+  if (value !== undefined && value !== null && parseMoney(value) === null) {
+    throw new ApplicationFailureException(
+      validationFailed({
+        unitCost: ["Enter a cost in pounds, for example 4.50, or leave it blank."],
+      }),
+    );
+  }
 }
 
 export function duplicateOrRethrow(
@@ -93,6 +107,8 @@ export async function createItemInTransaction(
     );
   }
 
+  requireValidMoney(input.unitCost);
+
   const id = randomUUID();
   let reference = input.reference;
 
@@ -113,6 +129,7 @@ export async function createItemInTransaction(
         barcode: input.barcode,
         part_number: input.partNumber,
         low_stock_threshold: input.lowStockThreshold,
+        unit_cost: input.unitCost ?? null,
         is_active: true,
       })
       .execute();

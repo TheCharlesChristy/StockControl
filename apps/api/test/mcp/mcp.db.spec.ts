@@ -136,6 +136,8 @@ describe.sequential("MCP persistence against PostgreSQL", () => {
       await schema().deleteFrom("mcp_tool_calls").where("id", "in", callIds).execute();
     }
     await schema().deleteFrom("oauth_grants").where("id", "in", grantIds).execute();
+    await schema().deleteFrom("alert_preferences").execute();
+    await schema().deleteFrom("alerts").execute();
     await schema().deleteFrom("users").where("id", "in", userIds).execute();
     await runtime.destroy();
     await migrator.destroy();

@@ -39,8 +39,17 @@ import {
 } from "../components/DataStates";
 import { InventoryTable } from "../components/InventoryTable";
 import { ItemAvatar } from "../components/ItemAvatar";
+import { SetupChecklist } from "../components/SetupChecklist";
+import { StockLevelChip } from "../components/StockLevelChip";
 import { StockRequestList } from "../components/StockRequestList";
 import { touchLinkSx } from "../components/touch";
+
+/** "today", "yesterday" or "9 days ago": how long ago a job closed, in a stockroom's words. */
+function daysAgo(iso: string): string {
+  const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
+
+  return days <= 0 ? "today" : days === 1 ? "yesterday" : `${String(days)} days ago`;
+}
 
 interface PanelProps {
   readonly title: string;
@@ -262,9 +271,12 @@ function OfficeDashboard({
    * capability rather than on which branch rendered us.
    */
   const canReview = useCapability("reviewStockRequests");
+  const canPurchase = useCapability("managePurchasing");
 
   return (
     <Stack spacing={3}>
+      <SetupChecklist setup={data.setup} />
+
       <StatTileGrid helpTarget="dashboard-stats">
         <StatTile label="Items in catalogue" value={String(data.counts.items)} tone="primary" />
         <StatTile label="Open jobs" value={String(data.counts.openJobs)} />
@@ -297,8 +309,47 @@ function OfficeDashboard({
         </Alert>
       )}
 
+      {data.closedJobsWithStock.length > 0 && (
+        <Panel
+          title="Stock left on closed jobs"
+          icon={<WarningAmberRounded fontSize="small" color="warning" />}
+          dataHelpTarget="closed-job-stock"
+        >
+          <List disablePadding>
+            {data.closedJobsWithStock.map((job) => (
+              <ListItem
+                key={job.jobId}
+                divider
+                secondaryAction={
+                  <Button
+                    component={RouterLink}
+                    to={`/jobs/${job.jobId}`}
+                    size="small"
+                    sx={{ minHeight: 44 }}
+                  >
+                    Return it
+                  </Button>
+                }
+              >
+                <ListItemText
+                  primary={`${job.number} ${job.name}`}
+                  secondary={`${job.closedAt === null ? "Closed" : `Closed ${daysAgo(job.closedAt)}`} · ${String(job.itemCount)} ${job.itemCount === 1 ? "item" : "items"} still at the site`}
+                />
+              </ListItem>
+            ))}
+          </List>
+        </Panel>
+      )}
+
       <Panel
         title="Low on stock"
+        action={
+          canPurchase && data.lowStock.length > 0 ? (
+            <Button component={RouterLink} to="/purchasing?tab=reorder" size="small">
+              Turn into orders
+            </Button>
+          ) : undefined
+        }
         icon={
           <WarningAmberRounded
             fontSize="small"
@@ -331,9 +382,9 @@ function OfficeDashboard({
                 {/*
                  * A state, not an instruction. "Reorder" reads as a button that
                  * places an order, and nothing here does that — this is the same
-                 * condition the inventory table flags, so it wears the same word.
+                 * condition the inventory table flags, so it wears the same chip.
                  */}
-                <Chip label="Low" size="small" color="warning" variant="outlined" />
+                <StockLevelChip item={item} />
               </ListItem>
             ))}
           </List>

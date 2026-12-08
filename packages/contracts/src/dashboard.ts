@@ -28,11 +28,23 @@ export interface EngineerDashboardResponse {
   readonly myRequests: readonly StockRequestView[];
 }
 
+/** A closed job that still has stock sitting at its site, which closing does not move. */
+export interface ClosedJobStockView {
+  readonly jobId: string;
+  readonly number: string;
+  readonly name: string;
+  readonly closedAt: string | null;
+  /** How many different items are left there. */
+  readonly itemCount: number;
+}
+
 export interface OfficeDashboardResponse {
   readonly role: "Office" | "Admin";
   /** Items whose available quantity has fallen below their threshold. */
   readonly lowStock: readonly ItemSummaryView[];
   readonly upcomingJobs: readonly JobSummaryView[];
+  /** The oldest first, because they are the likeliest to have been forgotten. */
+  readonly closedJobsWithStock: readonly ClosedJobStockView[];
   readonly openReservations: readonly DashboardReservationView[];
   readonly myReservations: readonly DashboardReservationView[];
   readonly pendingRequests: readonly StockRequestView[];
@@ -42,6 +54,17 @@ export interface OfficeDashboardResponse {
     readonly openJobs: number;
     readonly openReservations: number;
     readonly pendingRequests: number;
+  };
+  /**
+   * Which first-day jobs are already done, so Overview can show a short
+   * checklist to a new installation and then stop. Derived from the data, so
+   * there is nothing to keep in step.
+   */
+  readonly setup: {
+    readonly hasStore: boolean;
+    readonly hasItems: boolean;
+    readonly hasStock: boolean;
+    readonly hasTeammate: boolean;
   };
 }
 

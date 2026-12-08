@@ -39,6 +39,7 @@ export const testItem: ItemSummaryView = {
   onHand: "420.000",
   inStores: "400.000",
   atJobSites: "20.000",
+  inVans: "0.000",
   reserved: "50.000",
   reservedForYou: "30.000",
   available: "350.000",
@@ -84,6 +85,7 @@ export const testItemDetail: ItemDetailView = {
   ],
   recentTransactions: [testTransaction],
   photos: [],
+  cost: null,
 };
 
 export const testJob: JobDetailView = {
@@ -97,6 +99,9 @@ export const testJob: JobDetailView = {
   assignees: [{ userId: "test-engineer", displayName: "Sam Field", role: "Engineer" }],
   createdAt: "2026-07-20T09:00:00.000Z",
   closedAt: null,
+  finishedAt: null,
+  finish: null,
+  costing: null,
   reservations: [
     {
       id: "reservation-1",
@@ -145,6 +150,9 @@ export const testStockRequest: StockRequestView = {
   decidedByName: null,
   decisionNote: null,
   reservationId: null,
+  vanId: null,
+  vanName: null,
+  batchId: null,
   createdAt: "2026-07-28T09:00:00.000Z",
   decidedAt: null,
 };
@@ -169,6 +177,8 @@ export const officeDashboard: OfficeDashboardResponse = {
   pendingRequests: [testStockRequest],
   recentTransactions: [testTransaction],
   counts: { items: 235, openJobs: 3, openReservations: 18, pendingRequests: 1 },
+  setup: { hasStore: true, hasItems: true, hasStock: true, hasTeammate: true },
+  closedJobsWithStock: [],
 };
 
 export const engineerDashboard: EngineerDashboardResponse = {
@@ -406,6 +416,23 @@ export function createFakeApiClient(
     }
     if (path === "/items/lookup" || path.startsWith("/items/")) {
       return Promise.resolve(jsonResponse({ item: testItemDetail }));
+    }
+    if (path === "/alerts") {
+      return Promise.resolve(jsonResponse({ alerts: [], unreadCount: 0 }));
+    }
+    if (path === "/alerts/preferences") {
+      return Promise.resolve(
+        jsonResponse({
+          preferences: [
+            {
+              kind: "RequestDecided",
+              label: "My request is decided",
+              description: "When the office approves or turns down something you asked for.",
+              enabled: true,
+            },
+          ],
+        }),
+      );
     }
     if (path === "/locations") {
       return Promise.resolve(jsonResponse(locations));

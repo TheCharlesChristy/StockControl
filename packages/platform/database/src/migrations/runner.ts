@@ -32,6 +32,20 @@ export const RUNTIME_TABLE_PRIVILEGES = Object.freeze({
   map_edit_events: ["select", "insert"],
   floor_plan_documents: ["select", "insert"],
   user_profile_photos: ["select", "insert", "update", "delete"],
+  // Assignments are replaced as a set and a level is dropped when it is cleared, so both delete.
+  van_assignments: ["select", "insert", "delete"],
+  van_levels: ["select", "insert", "update", "delete"],
+  // A finished job is recorded once and never changed, like the ledger lines it sits beside.
+  job_finishes: ["select", "insert"],
+  job_finish_lines: ["select", "insert"],
+  // Reading marks an alert read, so it updates; the retention job deletes under the migrator role.
+  alerts: ["select", "insert", "update"],
+  alert_preferences: ["select", "insert", "update"],
+  // Orders are edited while they are drafts and never removed; a draft's lines are replaced as a set.
+  suppliers: ["select", "insert", "update"],
+  supplier_items: ["select", "insert", "update", "delete"],
+  purchase_orders: ["select", "insert", "update"],
+  purchase_order_lines: ["select", "insert", "update", "delete"],
   item_photos: ["select", "insert", "update", "delete"],
   /*
    * Assisted stock capture. Delete is granted where a row is temporary

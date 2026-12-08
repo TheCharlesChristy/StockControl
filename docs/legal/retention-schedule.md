@@ -14,12 +14,15 @@ they are what they are.
 | Record                                                            | Kept for  | Why that long                                                                                                                                                           |
 | ----------------------------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Stock movements (`transactions`)                                  | 6 years   | Accounting records. HMRC's six-year rule for business records sets this, not us.                                                                                        |
+| Finished-job records (`job_finishes`, `job_finish_lines`)         | 6 years   | Part of the job's own history: who said a job was done and what was left on site. Kept with the stock movements beside it.                                              |
+| Purchase orders (`purchase_orders`, `purchase_order_lines`)       | 6 years   | Accounting records: what was ordered, from whom, at what price, and who raised it. Kept with the stock movements their receipts created.                                |
 | User accounts (`users`)                                           | See below | Held while the ledger that points at them is held.                                                                                                                      |
 | Assistant activity (`mcp_*`)                                      | 12 months | Long enough to investigate a disputed action. Committed to in ADR 0010.                                                                                                 |
 | Assistant grant history (`oauth_grant_events`)                    | 12 months | Same window; it is the record of who connected what.                                                                                                                    |
 | Map edits (`map_edit_events`)                                     | 12 months | Operational history. A year covers "who moved this and when" and no business need runs past it.                                                                         |
 | AI usage log (`ai_usage_events`)                                  | 12 months | Who sent an AI message, when, and what it cost. No prompt or photograph is kept.                                                                                        |
 | Assistant chats (`assistant_conversations`, `assistant_messages`) | 90 days   | What a person and the assistant said. Private to that person, and a chat is only useful while it is being picked up again. Photographs sent in a chat are never stored. |
+| In-app alerts (`alerts`)                                          | 90 days   | A short message that something needed looking at. The request, job or stock level it names is its own record.                                                           |
 | Assistant proposed changes (`assistant_actions`)                  | 12 months | The record of a change the assistant proposed and whether it was confirmed. Kept with the audit window, not the chat window, because it explains a stock movement.      |
 | Capture session working state                                     | 90 days   | The receipt is in `transactions`; this is the working-out. A quarter covers a disputed count.                                                                           |
 | Capture photographs (object storage)                              | ≤ 30 days | Enforced separately by the worker's expiry sweep, against `delete_after`.                                                                                               |
@@ -88,7 +91,7 @@ costs one query per table.
 ## Changing a window
 
 The windows are environment variables — `RETENTION_AUDIT_DAYS`,
-`RETENTION_CAPTURE_DAYS` and `RETENTION_CHAT_DAYS`. A malformed value is refused rather than defaulted,
+`RETENTION_CAPTURE_DAYS`, `RETENTION_CHAT_DAYS` and `RETENTION_ALERT_DAYS`. A malformed value is refused rather than defaulted,
 because a job that reports success while keeping records for a period nobody
 chose is worse than one that fails.
 

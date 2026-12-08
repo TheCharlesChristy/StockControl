@@ -36,6 +36,8 @@ import {
   type ReactElement,
 } from "react";
 
+import { useSearchParams } from "react-router-dom";
+
 import { ApiError } from "../api/ApiClient";
 import { useApi, useResource } from "../api/ApiContext";
 import { useCapability } from "../auth/useCapability";
@@ -121,8 +123,14 @@ export function LocationsPage(): ReactElement {
   const isDesktop = useMediaQuery((theme: Theme) => theme.breakpoints.up("md"));
   const [mapId, setMapId] = useState<string | null>(null);
   const [editor, dispatch] = useReducer(editorReducer, initialEditor);
-  const [query, setQuery] = useState("");
-  const [searchOpen, setSearchOpen] = useState(false);
+  /*
+   * The header search sends people here with `?find=`, so the map opens already
+   * searching for the place they picked.
+   */
+  const [searchParams] = useSearchParams();
+  const initialFind = searchParams.get("find") ?? "";
+  const [query, setQuery] = useState(initialFind);
+  const [searchOpen, setSearchOpen] = useState(initialFind !== "");
   const debouncedQuery = useDebouncedValue(query.trim(), SEARCH_DEBOUNCE_MS);
   const [editing, setEditing] = useState(false);
   const [colourByStock, setColourByStock] = useState(true);

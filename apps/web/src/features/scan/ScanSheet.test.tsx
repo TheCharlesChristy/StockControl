@@ -169,13 +169,14 @@ describe("what a photo leads to", () => {
 
   /* The whole point of pressing the shutter: a code comes off the photo, the
    * catalogue knows it, and the person is looking at the item. */
-  it("goes to the item when the photo carries a code the catalogue knows", async () => {
+  it("shows the item when the photo carries a code the catalogue knows", async () => {
     const user = userEvent.setup();
     renderSheet({ barcodeProvider: decodes(testItemDetail.barcode ?? "") });
 
     await pressShutter(user);
 
-    expect(await screen.findByText("The item page")).toBeInTheDocument();
+    expect(await screen.findByText(testItemDetail.name)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /open item page/iu })).toBeInTheDocument();
   });
 
   it("says so when the photo held no code at all", async () => {
@@ -477,13 +478,14 @@ describe("typing a code", () => {
     vi.clearAllMocks();
   });
 
-  it("goes to the item a typed code names", async () => {
+  it("opens the item page from the sheet when the person wants the whole record", async () => {
     const user = userEvent.setup();
     zxing.decodeFromConstraints.mockRejectedValue(new Error("no camera"));
     renderSheet();
 
     await user.type(await screen.findByLabelText(/item code or barcode/iu), "ITM-0001");
     await user.click(screen.getByRole("button", { name: /find item/iu }));
+    await user.click(await screen.findByRole("button", { name: /open item page/iu }));
 
     expect(await screen.findByText("The item page")).toBeInTheDocument();
   });

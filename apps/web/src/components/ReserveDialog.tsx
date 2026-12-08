@@ -12,12 +12,13 @@ import {
   Typography,
 } from "@mui/material";
 import type { ItemSummaryView, JobSummaryView } from "@stockcontrol/contracts";
-import { useCallback, useEffect, useState, type FormEvent, type ReactElement } from "react";
+import { useEffect, useState, type FormEvent, type ReactElement } from "react";
 
 import { ApiError } from "../api/ApiClient";
-import { useApi, useResource } from "../api/ApiContext";
+import { useApi } from "../api/ApiContext";
 import { formatQuantity } from "./DataStates";
 import { ItemAvatar } from "./ItemAvatar";
+import { JobSearchField } from "./JobSearchField";
 import { decimalInputSlotProps, decimalText } from "./decimal-input";
 
 /** Each dialog is mounted only while open, so no field ever needs resetting. */
@@ -37,12 +38,6 @@ export function ReserveDialog({
   const [options, setOptions] = useState<readonly ItemSummaryView[]>([]);
   const [selected, setSelected] = useState<ItemSummaryView | null>(item ?? null);
   const [selectedJob, setSelectedJob] = useState<JobSummaryView | null>(job ?? null);
-  const loadJobs = useCallback(
-    (signal: AbortSignal) =>
-      job === undefined ? api.listJobs({ status: "Open" }, signal) : Promise.resolve(undefined),
-    [api, job],
-  );
-  const jobs = useResource(loadJobs);
   const [quantity, setQuantity] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<ApiError | undefined>(undefined);
@@ -106,24 +101,14 @@ export function ReserveDialog({
               </Typography>
             )}
             {job === undefined && (
-              <Autocomplete
-                options={jobs.data?.jobs ?? []}
+              <JobSearchField
+                label="Job"
                 value={selectedJob}
-                onChange={(_, next) => setSelectedJob(next)}
-                getOptionLabel={(option) => `${option.number} — ${option.name}`}
-                isOptionEqualToValue={(option, value) => option.id === value.id}
-                loading={jobs.status === "loading"}
+                onChange={setSelectedJob}
+                placeholder="Job number, address or customer"
+                required
+                autoFocus
                 disabled={submitting}
-                renderInput={(params) => (
-                  <TextField
-                    {...params}
-                    required
-                    autoFocus
-                    label="Job"
-                    error={jobs.status === "error"}
-                    helperText={jobs.error?.message}
-                  />
-                )}
               />
             )}
             {item === undefined && (

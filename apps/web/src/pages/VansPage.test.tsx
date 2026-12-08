@@ -1,0 +1,250 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { VanDetailView, VanSummaryView } from "@stockcontrol/contracts";
+import type { UserRole } from "@stockcontrol/contracts";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { describe, expect, it } from "vitest";
+
+import { StockControlProviders } from "../app/App";
+import { createStubAuthClient } from "../test/auth";
+import { createFakeApiClient, type RecordedRequest } from "../test/fake-api";
+import { VanDetailPage } from "./VanDetailPage";
+import { VansPage } from "./VansPage";
+
+const summary: VanSummaryView = {
+  id: "van-1",
+  code: "VAN-1",
+  name: "Van 1",
+  isActive: true,
+  drivers: [{ userId: "user-engineer", displayName: "Sam Field" }],
+  partsCount: 3,
+  belowLevelCount: 2,
+  lastTopUpAt: "2026-12-01T09:00:00.000Z",
+};
+
+const detail: VanDetailView = {
+  ...summary,
+  lines: [
+    {
+      itemId: "item-valve",
+      itemReference: "ITM-0101",
+      itemName: "22mm isolating valve",
+      unit: "ea",
+      quantity: "2.000",
+      level: "8.000",
+      shortfall: "6.000",
+      belowLevel: true,
+    },
+    {
+      itemId: "item-filter",
+      itemReference: "ITM-0102",
+      itemName: "Boiler filter",
+      unit: "ea",
+      quantity: "0.000",
+      level: "3.000",
+      shortfall: "3.000",
+      belowLevel: true,
+    },
+    {
+      itemId: "item-tape",
+      itemReference: "ITM-0103",
+      itemName: "PTFE tape",
+      unit: "ea",
+      quantity: "18.000",
+      level: "20.000",
+      shortfall: "0.000",
+      belowLevel: false,
+    },
+  ],
+};
+
+function renderVans(
+  role: UserRole,
+  overrides: Readonly<Record<string, unknown>>,
+  recorded: RecordedRequest[] = [],
+): void {
+  render(
+    <StockControlProviders
+      authClient={createStubAuthClient({ role })}
+      apiClient={createFakeApiClient(overrides, (request) => recorded.push(request))}
+    >
+      <MemoryRouter initialEntries={["/vans"]}>
+        <Routes>
+          <Route path="/vans" element={<VansPage />} />
+          <Route path="/vans/:vanId" element={<VanDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    </StockControlProviders>,
+  );
+}
+
+const served = { "/vans": { vans: [summary] }, "/vans/van-1": { van: detail } };
+
+describe("the vans page for the office", () => {
+  it("lists each van with who drives it and how many parts are below level", async () => {
+    renderVans("Office", served);
+
+    const table = await screen.findByRole("table", { name: "Vans" });
+    const row = within(table).getByText("Van 1").closest("tr") as HTMLElement;
+
+    expect(within(row).getByText("Sam Field")).toBeVisible();
+    expect(within(row).getByText("2")).toBeVisible();
+    expect(within(row).getByRole("link", { name: "Van 1" })).toHaveAttribute("href", "/vans/van-1");
+  });
+
+  it("creates a van from a name and opens it", async () => {
+    const recorded: RecordedRequest[] = [];
+    renderVans("Office", { ...served, "/vans": { vans: [summary], van: detail } }, recorded);
+
+    await userEvent.click(await screen.findByRole("button", { name: "New van" }));
+    await userEvent.type(screen.getByLabelText(/Van name/u), "Van 2");
+    await userEvent.click(screen.getByRole("button", { name: "Create van" }));
+
+    await waitFor(() =>
+      expect(recorded.find((request) => request.method === "POST")?.body).toMatchObject({
+        name: "Van 2",
+      }),
+    );
+  });
+
+  it("offers a first van when there are none", async () => {
+    renderVans("Admin", { "/vans": { vans: [] } });
+
+    expect(await screen.findByText("No vans yet")).toBeVisible();
+  });
+});
+
+describe("the vans page for an engineer", () => {
+  it("shows what the van is short of, with the gap to its usual level", async () => {
+    renderVans("Engineer", served);
+
+    expect(await screen.findByRole("heading", { name: "My van" })).toBeVisible();
+    expect(await screen.findByText("22mm isolating valve")).toBeVisible();
+    expect(screen.getByText("+6")).toBeVisible();
+    expect(screen.getByText("+3")).toBeVisible();
+    expect(screen.queryByText("PTFE tape")).toBeNull();
+    expect(screen.queryByRole("button", { name: "New van" })).toBeNull();
+  });
+
+  it("sends the gaps as one request for the van, with quantities and lines they changed", async () => {
+    const recorded: RecordedRequest[] = [];
+    renderVans("Engineer", { ...served, "/stock-requests/basket": { requests: [] } }, recorded);
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Ask the office to restock \(2 lines\)/u }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    const valve = within(dialog).getByRole("textbox", { name: "Quantity of 22mm isolating valve" });
+    await userEvent.clear(valve);
+    await userEvent.type(valve, "4");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Leave out Boiler filter" }));
+    await userEvent.click(
+      within(dialog).getByRole("button", { name: /Send to the office \(1\)/u }),
+    );
+
+    await waitFor(() =>
+      expect(recorded.find((request) => request.path === "/stock-requests/basket")?.body).toEqual({
+        vanId: "van-1",
+        lines: [{ itemId: "item-valve", quantity: "4" }],
+      }),
+    );
+    expect(await screen.findByText(/Sent to the office/u)).toBeVisible();
+  });
+
+  it("says plainly when no van is assigned", async () => {
+    renderVans("Engineer", { "/vans": { vans: [] } });
+
+    expect(await screen.findByText("No van is assigned to you")).toBeVisible();
+  });
+});
+
+describe("a van's own page", () => {
+  it("shows the engineer what it holds against what it should", async () => {
+    renderVans("Engineer", served);
+    await userEvent.click(await screen.findByRole("link", { name: "Everything in it" }));
+
+    const table = await screen.findByRole("table", { name: "Parts in this van" });
+    expect(within(table).getByText("PTFE tape")).toBeVisible();
+    expect(within(table).getByText("Needs 6")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Usual levels" })).toBeNull();
+  });
+
+  it("gives the office the controls for drivers and usual levels", async () => {
+    renderVans("Office", served);
+    await userEvent.click(await screen.findByRole("link", { name: "Van 1" }));
+
+    expect(await screen.findByRole("button", { name: "Drivers" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Usual levels" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Retire this van" })).toBeVisible();
+  });
+});
+
+describe("what the office can change on a van", () => {
+  const officeServed = {
+    ...served,
+    "/users": {
+      users: [
+        { id: "user-engineer", displayName: "Sam Field", role: "Engineer", isActive: true },
+        { id: "user-two", displayName: "Pat Fixer", role: "Engineer", isActive: true },
+      ],
+    },
+    "/vans/van-1/drivers": { van: detail },
+    "/vans/van-1/levels": { van: detail },
+  };
+
+  it("saves who drives it", async () => {
+    const recorded: RecordedRequest[] = [];
+    renderVans("Office", officeServed, recorded);
+    await userEvent.click(await screen.findByRole("link", { name: "Van 1" }));
+
+    await userEvent.click(await screen.findByRole("button", { name: "Drivers" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(await within(dialog).findByRole("checkbox", { name: "Pat Fixer" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save drivers" }));
+
+    await waitFor(() =>
+      expect(recorded.find((request) => request.path === "/vans/van-1/drivers")?.body).toEqual({
+        userIds: ["user-engineer", "user-two"],
+      }),
+    );
+    expect(await screen.findByText("Drivers saved.")).toBeVisible();
+  });
+
+  it("changes a usual level and saves the lot", async () => {
+    const recorded: RecordedRequest[] = [];
+    renderVans("Office", officeServed, recorded);
+    await userEvent.click(await screen.findByRole("link", { name: "Van 1" }));
+
+    await userEvent.click(await screen.findByRole("button", { name: "Usual levels" }));
+    const dialog = await screen.findByRole("dialog");
+    const valve = within(dialog).getByRole("textbox", {
+      name: "Usual level of 22mm isolating valve",
+    });
+    await userEvent.clear(valve);
+    await userEvent.type(valve, "10");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save levels" }));
+
+    await waitFor(() =>
+      expect(recorded.find((request) => request.path === "/vans/van-1/levels")?.body).toMatchObject(
+        {
+          levels: expect.arrayContaining([{ itemId: "item-valve", level: "10" }]),
+        },
+      ),
+    );
+  });
+
+  it("retires a van with one press", async () => {
+    const recorded: RecordedRequest[] = [];
+    renderVans("Office", { ...officeServed, "/vans/van-1": { van: detail } }, recorded);
+    await userEvent.click(await screen.findByRole("link", { name: "Van 1" }));
+
+    await userEvent.click(await screen.findByRole("button", { name: "Retire this van" }));
+
+    await waitFor(() =>
+      expect(
+        recorded.find((request) => request.method === "PATCH" && request.path === "/vans/van-1")
+          ?.body,
+      ).toEqual({ isActive: false }),
+    );
+  });
+});

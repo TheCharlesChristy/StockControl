@@ -13,13 +13,22 @@ import { ApplicationErrorBoundary } from "./ErrorBoundaries";
 /**
  * Printing an item page should produce a label, not a screenshot of the app.
  * Printing an item page shows only its dedicated label block.
+ *
+ * A page carrying `.print-report` (a report, a purchase order, a job's costing)
+ * is the opposite: it prints as itself, without the menu and without buttons,
+ * because a stockroom prints those to file or to hand to somebody. The label
+ * rule is scoped to pages that have a label, so the two do not fight.
  */
 const printStyles = (
   <GlobalStyles
     styles={{
       "@media print": {
         "header, nav, .no-print, .MuiAppBar-root, .MuiDrawer-root": { display: "none !important" },
-        "body *": { visibility: "hidden !important" },
+        "body:has(.print-label) *": { visibility: "hidden !important" },
+        "body:has(.print-report) .MuiButton-root, body:has(.print-report) .MuiIconButton-root": {
+          display: "none !important",
+        },
+        "body:has(.print-report) .MuiPaper-root": { boxShadow: "none !important" },
         ".print-label, .print-label *": { visibility: "visible !important" },
         main: { paddingTop: "0 !important", marginLeft: "0 !important" },
         ".print-only": { display: "block !important" },

@@ -397,6 +397,52 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
     );
   }
 
+  if (path.startsWith("/purchasing")) {
+    return content(
+      "Purchasing",
+      "Turn what is running low into orders, send them from your own email, and receive deliveries into stock.",
+      [
+        guidedStep(
+          "Start from what is low",
+          "The Reorder tab lists every part below its minimum, grouped by who sells it. The quantity fills the gap, less anything already on order, rounded up to whole packs. Untick a part to leave it off, then create the draft orders.",
+        ),
+        guidedStep(
+          "Send it yourself",
+          "StockControl never contacts a supplier. Open a draft, check it, download the CSV or print it, send it from your own email, then press Mark as sent.",
+        ),
+        guidedStep(
+          "Receive what arrives",
+          "On the order, press Receive delivery. Enter what actually came and what you paid each. Stock goes into the store you choose and the price becomes the part's last-paid cost.",
+        ),
+        guidedStep(
+          "Tell it who sells what",
+          "On the Suppliers tab, open a supplier and add the parts they sell, with the pack size and a typical price. Without that a low part shows under “No supplier set”.",
+        ),
+      ],
+    );
+  }
+
+  if (path.startsWith("/reports")) {
+    return content(
+      "Reports",
+      "Complete tables you can download as CSV or print. Opening a report changes nothing.",
+      [
+        guidedStep(
+          "Choose the dates",
+          "Job materials, Usage and Movements take a start and end date. They start with the last 90 days.",
+        ),
+        guidedStep(
+          "A part with no cost is flagged",
+          "Anything with no usual cost and no last-paid cost is left out of a total and says so, rather than being counted as free.",
+        ),
+        guidedStep(
+          "Download or print",
+          "Download CSV gives every row, not just the ones on screen, with the totals as the last line. Print gives a clean page without the menu.",
+        ),
+      ],
+    );
+  }
+
   if (path === "/assistant") {
     return content(
       "Assistant",

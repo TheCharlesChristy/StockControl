@@ -40,6 +40,7 @@ import { CreateItemDialog } from "../components/CreateItemDialog";
 import {
   ErrorState,
   formatDateTime,
+  balanceKindLabel,
   formatQuantity,
   LoadingRows,
   PageHeader,
@@ -47,6 +48,7 @@ import {
   StatTileGrid,
   transactionKindLabels,
 } from "../components/DataStates";
+import { formatPounds } from "../money";
 import { ItemQrCode } from "../components/ItemQrCode";
 import { ItemAvatar } from "../components/ItemAvatar";
 import { ImagePreview } from "../components/ImagePreview";
@@ -501,6 +503,13 @@ function ItemDetailPageContent(): ReactElement {
                 value={`${formatQuantity(data.atJobSites)} ${data.unit}`}
                 caption="Already collected to site"
               />
+              {Number(data.inVans) > 0 && (
+                <StatTile
+                  label="In vans"
+                  value={`${formatQuantity(data.inVans)} ${data.unit}`}
+                  caption="With engineers, not available to reserve"
+                />
+              )}
               <StatTile
                 label="Committed to jobs"
                 value={`${formatQuantity(data.reserved)} ${data.unit}`}
@@ -548,10 +557,10 @@ function ItemDetailPageContent(): ReactElement {
                                   {balance.locationCode}
                                 </Typography>
                                 <Chip
-                                  label={balance.kind === "Store" ? "Store" : "Job site"}
+                                  label={balanceKindLabel(balance.kind)}
                                   size="small"
                                   variant="outlined"
-                                  color={balance.kind === "Store" ? "default" : "secondary"}
+                                  color={balance.kind === "JobSite" ? "secondary" : "default"}
                                 />
                               </Stack>
                               <Typography variant="body2" color="text.secondary">
@@ -564,7 +573,7 @@ function ItemDetailPageContent(): ReactElement {
                           </Stack>
                           {canManageStock &&
                             data.isActive &&
-                            balance.kind === "Store" &&
+                            balance.kind !== "JobSite" &&
                             Number(balance.quantity) > 0 && (
                               <Button
                                 variant="outlined"
@@ -605,10 +614,10 @@ function ItemDetailPageContent(): ReactElement {
                             </TableCell>
                             <TableCell>
                               <Chip
-                                label={balance.kind === "Store" ? "Store" : "Job site"}
+                                label={balanceKindLabel(balance.kind)}
                                 size="small"
                                 variant="outlined"
-                                color={balance.kind === "Store" ? "default" : "secondary"}
+                                color={balance.kind === "JobSite" ? "secondary" : "default"}
                               />
                             </TableCell>
                             <TableCell align="right">
@@ -616,7 +625,7 @@ function ItemDetailPageContent(): ReactElement {
                             </TableCell>
                             {canManageStock && data.isActive && (
                               <TableCell>
-                                {balance.kind === "Store" && Number(balance.quantity) > 0 && (
+                                {balance.kind !== "JobSite" && Number(balance.quantity) > 0 && (
                                   <Button
                                     size="small"
                                     onClick={() => {
@@ -637,68 +646,127 @@ function ItemDetailPageContent(): ReactElement {
                 )}
               </Paper>
 
-              <Paper
-                variant="outlined"
-                className="print-label"
-                data-help-target="item-scan"
-                sx={{ p: 3, width: { xs: "100%", md: 260 }, flexShrink: 0 }}
-              >
-                <Box className="no-print">
-                  <Typography variant="h3" component="h2" sx={{ mb: 2 }}>
-                    Scan
-                  </Typography>
-                  <ItemQrCode reference={data.reference} url={window.location.href} />
-                  {isValidEan13(data.barcode) && (
-                    <Box sx={{ mt: 2, pt: 2, borderTop: "1px solid", borderColor: "divider" }}>
-                      <Typography variant="caption" display="block" textAlign="center">
-                        Barcode
-                      </Typography>
-                      <ItemBarcode value={data.barcode} />
-                    </Box>
-                  )}
-                  <Typography
-                    variant="body2"
-                    color="text.secondary"
-                    sx={{ mt: 2, textAlign: "center" }}
-                  >
-                    Point a phone camera at the QR code or barcode to identify this item.
-                  </Typography>
-                  <Button
-                    fullWidth
+              <Stack spacing={3} sx={{ width: { xs: "100%", md: 260 }, flexShrink: 0 }}>
+                {data.cost !== null && (
+                  <Paper
                     variant="outlined"
-                    startIcon={<PrintRounded />}
-                    onClick={() => window.print()}
-                    sx={{ mt: 2 }}
+                    className="no-print"
+                    data-help-target="item-cost"
+                    sx={{ p: 3 }}
                   >
-                    Print label
-                  </Button>
-                </Box>
-                <Box
-                  className="print-only"
-                  sx={{ display: "none" }}
-                  aria-label="Printable item label"
+                    <Typography variant="h3" component="h2" sx={{ mb: 2 }}>
+                      Cost
+                    </Typography>
+                    <Stack spacing={1.25}>
+                      <Stack direction="row" justifyContent="space-between" spacing={2}>
+                        <Typography color="text.secondary">Usual cost</Typography>
+                        <Typography sx={{ fontWeight: 700 }}>
+                          {data.cost.unitCost === null
+                            ? "Not set"
+                            : formatPounds(data.cost.unitCost)}
+                        </Typography>
+                      </Stack>
+                      <Stack direction="row" justifyContent="space-between" spacing={2}>
+                        <Typography color="text.secondary">Last paid</Typography>
+                        <Typography sx={{ fontWeight: 700, textAlign: "right" }}>
+                          {data.cost.lastPaidCost === null
+                            ? "Not yet"
+                            : `${formatPounds(data.cost.lastPaidCost)}${
+                                data.cost.lastPaidReference === null
+                                  ? ""
+                                  : ` (${data.cost.lastPaidReference})`
+                              }`}
+                        </Typography>
+                      </Stack>
+                      <Stack direction="row" justifyContent="space-between" spacing={2}>
+                        <Typography color="text.secondary">Stock worth</Typography>
+                        <Typography sx={{ fontWeight: 700, textAlign: "right" }}>
+                          {data.cost.stockWorth === null
+                            ? "No cost yet"
+                            : `${formatPounds(data.cost.stockWorth)} for ${formatQuantity(data.onHand)}`}
+                        </Typography>
+                      </Stack>
+                    </Stack>
+                    {data.cost.effectiveCost === null && (
+                      <Alert severity="warning" sx={{ mt: 2 }}>
+                        This part has no cost yet, so jobs that use it show it as "No cost yet"
+                        instead of counting it as free.
+                      </Alert>
+                    )}
+                    {canManageCatalogue && (
+                      <Button
+                        size="small"
+                        onClick={() => setEditing(true)}
+                        sx={{ mt: 1.5, ml: -1 }}
+                      >
+                        Edit usual cost
+                      </Button>
+                    )}
+                  </Paper>
+                )}
+                <Paper
+                  variant="outlined"
+                  className="print-label"
+                  data-help-target="item-scan"
+                  sx={{ p: 3, width: "100%" }}
                 >
-                  <Typography component="p" className="print-name">
-                    {data.name}
-                  </Typography>
-                  <Typography component="p" className="print-reference">
-                    {data.reference}
-                  </Typography>
-                  <Box className="print-qr">
-                    <ItemQrCode
-                      reference={data.reference}
-                      url={window.location.href}
-                      size={166}
-                      showReference={false}
-                    />
+                  <Box className="no-print">
+                    <Typography variant="h3" component="h2" sx={{ mb: 2 }}>
+                      Scan
+                    </Typography>
+                    <ItemQrCode reference={data.reference} url={window.location.href} />
+                    {isValidEan13(data.barcode) && (
+                      <Box sx={{ mt: 2, pt: 2, borderTop: "1px solid", borderColor: "divider" }}>
+                        <Typography variant="caption" display="block" textAlign="center">
+                          Barcode
+                        </Typography>
+                        <ItemBarcode value={data.barcode} />
+                      </Box>
+                    )}
+                    <Typography
+                      variant="body2"
+                      color="text.secondary"
+                      sx={{ mt: 2, textAlign: "center" }}
+                    >
+                      Point a phone camera at the QR code or barcode to identify this item.
+                    </Typography>
+                    <Button
+                      fullWidth
+                      variant="outlined"
+                      startIcon={<PrintRounded />}
+                      onClick={() => window.print()}
+                      sx={{ mt: 2 }}
+                    >
+                      Print label
+                    </Button>
                   </Box>
-                  {isValidEan13(data.barcode) && (
-                    <Box className="print-barcode">
-                      <ItemBarcode value={data.barcode} />
+                  <Box
+                    className="print-only"
+                    sx={{ display: "none" }}
+                    aria-label="Printable item label"
+                  >
+                    <Typography component="p" className="print-name">
+                      {data.name}
+                    </Typography>
+                    <Typography component="p" className="print-reference">
+                      {data.reference}
+                    </Typography>
+                    <Box className="print-qr">
+                      <ItemQrCode
+                        reference={data.reference}
+                        url={window.location.href}
+                        size={166}
+                        showReference={false}
+                      />
                     </Box>
-                  )}
-                </Box>
-              </Paper>
+                    {isValidEan13(data.barcode) && (
+                      <Box className="print-barcode">
+                        <ItemBarcode value={data.barcode} />
+                      </Box>
+                    )}
+                  </Box>
+                </Paper>
+              </Stack>
             </Stack>
 
             <Paper variant="outlined" className="no-print" data-help-target="item-transactions">

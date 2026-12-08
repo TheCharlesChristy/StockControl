@@ -10,6 +10,7 @@ import type { AuthClient, SessionOutcome, SignInCredentials } from "../auth/auth
 import {
   createFakeApiClient,
   engineerDashboard,
+  testItem,
   testItemDetail,
   testJob,
   testMap,
@@ -113,6 +114,38 @@ describe("dashboard", () => {
     expect(screen.getByRole("heading", { name: "Stock requests" })).toBeInTheDocument();
     expect(screen.getByText(/REQ-0001/u)).toBeInTheDocument();
     expect(screen.getByText(/30 ea remaining to collect for J-1001/u)).toBeInTheDocument();
+  });
+
+  it("lists closed jobs that still have stock at the site, oldest first, and links to each", async () => {
+    renderScreen(<DashboardPage />, {
+      api: createFakeApiClient({
+        "/dashboard": {
+          ...officeDashboard,
+          closedJobsWithStock: [
+            {
+              jobId: "job-9",
+              number: "J-0900",
+              name: "Old kitchen refit",
+              closedAt: "2026-06-01T09:00:00.000Z",
+              itemCount: 3,
+            },
+          ],
+        },
+      }),
+    });
+
+    expect(await screen.findByRole("heading", { name: "Stock left on closed jobs" })).toBeVisible();
+    expect(screen.getByText(/J-0900 Old kitchen refit/u)).toBeVisible();
+    expect(screen.getByText(/3 items still at the site/u)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Return it" })).toHaveAttribute("href", "/jobs/job-9");
+  });
+
+  it("leaves the closed-jobs card out when nothing was left behind", async () => {
+    renderScreen(<DashboardPage />);
+
+    await screen.findByRole("heading", { name: /Good to see you/u });
+
+    expect(screen.queryByRole("heading", { name: "Stock left on closed jobs" })).toBeNull();
   });
 
   /*
@@ -406,6 +439,39 @@ describe("job detail", () => {
     expect(within(row).getByText("50 ea")).toBeInTheDocument();
     expect(within(row).getByText("20 ea")).toBeInTheDocument();
     expect(within(row).getByText("30 ea")).toBeInTheDocument();
+  });
+
+  /*
+   * Closing a job leaves its leftovers at the site on purpose; this is the way
+   * back to a store, started from the site so nobody has to remember where.
+   */
+  it("lets Office return leftovers from a closed job to a store, starting at the site", async () => {
+    const user = userEvent.setup();
+    renderScreen(<JobDetailPage />, {
+      ...options,
+      api: createFakeApiClient({
+        [`/jobs/${testJob.id}`]: {
+          job: {
+            ...testJob,
+            status: "Closed",
+            closedAt: "2026-07-25T09:00:00.000Z",
+            jobSiteStock: [
+              { ...testJob.jobSiteStock[0]!, itemId: testItem.id, quantity: "20.000" },
+            ],
+          },
+        },
+      }),
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Return to a store" }));
+
+    expect(await screen.findByRole("dialog", { name: /Transfer/u })).toBeVisible();
+  });
+
+  it("does not offer the return to an Engineer, or on a job that is still open", async () => {
+    renderScreen(<JobDetailPage />, { ...options, role: "Engineer" });
+    await screen.findByRole("heading", { name: testJob.name });
+    expect(screen.queryByRole("button", { name: "Return to a store" })).toBeNull();
   });
 
   it("warns that closing leaves job-site stock where it is", async () => {

@@ -9,10 +9,18 @@ import { LegalFrame } from "../legal/LegalFrame";
 import { canAccessNavigationItem, navigationItems } from "../navigation";
 import { AssistantPage } from "../features/assistant/AssistantPage";
 import { DashboardPage } from "../pages/DashboardPage";
+import { ImportItemsPage } from "../pages/ImportItemsPage";
 import { InventoryPage } from "../pages/InventoryPage";
 import { ItemDetailPage } from "../pages/ItemDetailPage";
 import { JobDetailPage } from "../pages/JobDetailPage";
 import { JobsPage } from "../pages/JobsPage";
+import { PurchaseOrderPage } from "../pages/purchasing/PurchaseOrderPage";
+import { PurchasingPage } from "../pages/purchasing/PurchasingPage";
+import { SupplierPage } from "../pages/purchasing/SupplierPage";
+import { ReportPage } from "../pages/reports/ReportPage";
+import { ReportsPage } from "../pages/reports/ReportsPage";
+import { VanDetailPage } from "../pages/VanDetailPage";
+import { VansPage } from "../pages/VansPage";
 import { RequestsPage } from "../pages/RequestsPage";
 import { ChangePasswordPage } from "../pages/ChangePasswordPage";
 import { ProfilePage } from "../pages/ProfilePage";
@@ -128,6 +136,14 @@ export function AppRoutes(): ReactElement {
                 </Guarded>
               }
             />
+            <Route
+              path="/inventory/import"
+              element={
+                <Guarded path="/inventory">
+                  <ImportItemsPage />
+                </Guarded>
+              }
+            />
             <Route path="/inventory/:itemId" element={<ItemDetailPage />} />
             <Route
               path="/stock-capture"
@@ -150,6 +166,48 @@ export function AppRoutes(): ReactElement {
             <Route path="/ai" element={<Navigate to="/assistant" replace />} />
             <Route path="/jobs" element={<JobsPage />} />
             <Route path="/jobs/:jobId" element={<JobDetailPage />} />
+            <Route path="/vans" element={<VansPage />} />
+            <Route path="/vans/:vanId" element={<VanDetailPage />} />
+            <Route
+              path="/purchasing"
+              element={
+                <Guarded path="/purchasing">
+                  <PurchasingPage />
+                </Guarded>
+              }
+            />
+            <Route
+              path="/purchasing/orders/:orderId"
+              element={
+                <Guarded path="/purchasing">
+                  <PurchaseOrderPage />
+                </Guarded>
+              }
+            />
+            <Route
+              path="/purchasing/suppliers/:supplierId"
+              element={
+                <Guarded path="/purchasing">
+                  <SupplierPage />
+                </Guarded>
+              }
+            />
+            <Route
+              path="/reports"
+              element={
+                <Guarded path="/reports">
+                  <ReportsPage />
+                </Guarded>
+              }
+            />
+            <Route
+              path="/reports/:reportId"
+              element={
+                <Guarded path="/reports">
+                  <ReportPage />
+                </Guarded>
+              }
+            />
             <Route
               path="/requests"
               element={

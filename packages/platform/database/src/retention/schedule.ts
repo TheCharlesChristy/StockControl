@@ -19,6 +19,8 @@ export interface RetentionWindows {
   readonly captureDays: number;
   /** What a person typed to the assistant, and what it answered. */
   readonly chatDays: number;
+  /** In-app alerts, which are read once and then only clutter. */
+  readonly alertDays: number;
 }
 
 /** Twelve months, which is what ADR 0010 commits to for assistant activity. */
@@ -39,10 +41,18 @@ export const DEFAULT_CAPTURE_DAYS = 90;
  */
 export const DEFAULT_CHAT_DAYS = 90;
 
+/**
+ * Ninety days. An alert says "look at this now"; the thing it pointed at (a
+ * request, a job, a stock level) is its own record. What stays is a short
+ * sentence naming a person or a part, which is no use once it has been read.
+ */
+export const DEFAULT_ALERT_DAYS = 90;
+
 export const DEFAULT_RETENTION_WINDOWS: RetentionWindows = Object.freeze({
   auditDays: DEFAULT_AUDIT_DAYS,
   captureDays: DEFAULT_CAPTURE_DAYS,
   chatDays: DEFAULT_CHAT_DAYS,
+  alertDays: DEFAULT_ALERT_DAYS,
 });
 
 /**
@@ -186,6 +196,12 @@ export const RETENTION_RULES: readonly RetentionRule[] = Object.freeze([
     reason: "A chat nobody has added to for a quarter is not a record anyone needs to keep.",
   },
   {
+    table: "alerts",
+    window: "alertDays",
+    scope: { kind: "own", column: "created_at" },
+    reason: "A message that said something needed looking at; the thing itself is its own record.",
+  },
+  {
     table: "assistant_actions",
     window: "auditDays",
     scope: { kind: "own", column: "created_at" },
@@ -263,6 +279,21 @@ export const RETENTION_RULES: readonly RetentionRule[] = Object.freeze([
  * row would quietly falsify a count. Erasure at the six-year boundary is a
  * reviewed manual operation, not a nightly job.
  *
+ * `job_finishes` and its lines are the same kind of record as a reservation:
+ * part of a job's own history, kept for as long as the job and its ledger lines
+ * are. They name who said a job was done, which is already in the ledger beside
+ * the movements they made.
+ *
+ * `purchase_orders` and its lines are a supplier relationship's accounting
+ * record: what the business ordered and at what price, which is what an
+ * invoice is checked against and what ends up in the ledger's costs. They name
+ * who raised the order, which is also in `transactions` beside the receipt.
+ * `suppliers` and `supplier_items` are business contacts and price lists, not
+ * records of anyone's activity, so they have no clock either.
+ *
+ * `alert_preferences` is a person's own settings, not a record of activity, so
+ * it has no clock; it goes only with the account it belongs to.
+ *
  * `users` is not aged out either. A leaver is deactivated, which ends their
  * access immediately; the row survives because the ledger points at it.
  * `docs/legal/retention-schedule.md` records both positions.
@@ -311,6 +342,7 @@ export const loadRetentionWindows = (
   auditDays: readWindow(environment, "RETENTION_AUDIT_DAYS", DEFAULT_AUDIT_DAYS),
   captureDays: readWindow(environment, "RETENTION_CAPTURE_DAYS", DEFAULT_CAPTURE_DAYS),
   chatDays: readWindow(environment, "RETENTION_CHAT_DAYS", DEFAULT_CHAT_DAYS),
+  alertDays: readWindow(environment, "RETENTION_ALERT_DAYS", DEFAULT_ALERT_DAYS),
 });
 
 /** The parent kinds a `parent`-scoped rule can follow. */

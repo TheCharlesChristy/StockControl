@@ -10,11 +10,16 @@ import {
   Link,
   List,
   ListItem,
+  MenuItem,
   Stack,
   TextField,
   Typography,
 } from "@mui/material";
-import type { StockRequestStatus, StockRequestView } from "@stockcontrol/contracts";
+import type {
+  LocationBalanceView,
+  StockRequestStatus,
+  StockRequestView,
+} from "@stockcontrol/contracts";
 import { useState, type ReactElement } from "react";
 import { Link as RouterLink } from "react-router-dom";
 
@@ -73,11 +78,41 @@ export function StockRequestList({
   const [error, setError] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
   const [withdrawal, setWithdrawal] = useState<StockRequestView | null>(null);
+  /*
+   * A van top-up is approved by moving the parts out of a store, so the office
+   * is asked which one. Only stores that hold some of the part are offered.
+   */
+  const [sources, setSources] = useState<readonly LocationBalanceView[]>([]);
+  const [sourceId, setSourceId] = useState("");
+  const [loadingSources, setLoadingSources] = useState(false);
 
   const open = (request: StockRequestView, kind: "approve" | "reject"): void => {
     setDialog({ request, kind });
     setQuantity(request.quantity);
     setNote("");
+    setSources([]);
+    setSourceId("");
+
+    if (kind === "approve" && request.vanId !== null) {
+      setLoadingSources(true);
+      api
+        .getItem(request.itemId)
+        .then((item) => {
+          const stores = item.balances
+            .filter((balance) => balance.kind === "Store" && Number(balance.quantity) > 0)
+            .sort((left, right) => Number(right.quantity) - Number(left.quantity));
+          setSources(stores);
+          setSourceId(stores[0]?.locationId ?? "");
+        })
+        .catch((cause: unknown) =>
+          setError(
+            cause instanceof ApiError
+              ? cause
+              : new ApiError(0, "network.unreachable", "Could not reach StockControl."),
+          ),
+        )
+        .finally(() => setLoadingSources(false));
+    }
     setError(null);
   };
 
@@ -99,6 +134,9 @@ export function StockRequestList({
         ? api.approveStockRequest(dialog.request.id, {
             quantity,
             decisionNote: note.length === 0 ? null : note,
+            ...(dialog.request.vanId !== null && sourceId !== ""
+              ? { sourceLocationId: sourceId }
+              : {}),
           })
         : api.rejectStockRequest(dialog.request.id, note);
 
@@ -137,6 +175,104 @@ export function StockRequestList({
       .finally(() => setBusy(false));
   };
 
+  /*
+   * Lines raised in one basket are shown as one ask. A group is kept where its
+   * first line sits in the list, so the queue's own order is untouched.
+   */
+  const groups: StockRequestView[][] = [];
+  const byBatch = new Map<string, StockRequestView[]>();
+
+  for (const request of requests) {
+    const existing = request.batchId === null ? undefined : byBatch.get(request.batchId);
+
+    if (existing !== undefined) {
+      existing.push(request);
+      continue;
+    }
+
+    const group = [request];
+    groups.push(group);
+    if (request.batchId !== null) byBatch.set(request.batchId, group);
+  }
+
+  const renderRow = (request: StockRequestView, inGroup: boolean): ReactElement => (
+    <ListItem
+      key={request.id}
+      divider={!inGroup}
+      sx={{ display: "block", py: inGroup ? 1.25 : 2, ...(inGroup ? { px: 0 } : {}) }}
+    >
+      <Stack
+        direction={{ xs: "column", sm: "row" }}
+        spacing={1}
+        justifyContent="space-between"
+        alignItems={{ xs: "flex-start", sm: "center" }}
+      >
+        <Box>
+          <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: "wrap" }}>
+            <Chip
+              label={STATUS_LABELS[request.status]}
+              size="small"
+              color={STATUS_COLOURS[request.status]}
+              variant="outlined"
+            />
+            <Stack direction="row" spacing={1} alignItems="center">
+              <ItemAvatar name={request.itemName} photoUrl={request.itemPhotoUrl} size={32} />
+              <Link component={RouterLink} to={`/inventory/${request.itemId}`} underline="hover">
+                {request.itemReference} — {request.itemName}
+              </Link>
+            </Stack>
+            <Typography component="span" sx={{ fontWeight: 700 }}>
+              {formatQuantity(request.quantity)} {request.unit}
+            </Typography>
+          </Stack>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            {request.reference}
+            {!inGroup && ` · ${request.requestedByName} · ${formatDateTime(request.createdAt)}`}
+            {!inGroup &&
+              request.jobNumber !== null &&
+              ` · for ${request.jobNumber} ${request.jobName}`}
+            {!inGroup && request.vanName !== null && ` · top-up for ${request.vanName}`}
+          </Typography>
+          {!inGroup && request.note !== null && (
+            <Typography variant="body2" sx={{ mt: 0.5 }}>
+              “{request.note}”
+            </Typography>
+          )}
+          {request.decisionNote !== null && (
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              {request.decidedByName}: {request.decisionNote}
+            </Typography>
+          )}
+        </Box>
+
+        {reservationPath(request) !== null && (
+          <Button component={RouterLink} to={reservationPath(request)!} size="small">
+            View reservation
+          </Button>
+        )}
+        {request.status === "Pending" && (
+          <Stack direction="row" spacing={1}>
+            {canReview && (
+              <>
+                <Button size="small" variant="contained" onClick={() => open(request, "approve")}>
+                  Approve
+                </Button>
+                <Button size="small" onClick={() => open(request, "reject")}>
+                  Reject
+                </Button>
+              </>
+            )}
+            {user?.id === request.requestedById && (
+              <Button size="small" disabled={busy} onClick={() => setWithdrawal(request)}>
+                Withdraw request
+              </Button>
+            )}
+          </Stack>
+        )}
+      </Stack>
+    </ListItem>
+  );
+
   return (
     <>
       {error !== null && dialog === null && (
@@ -156,84 +292,38 @@ export function StockRequestList({
         </Alert>
       )}
       <List disablePadding sx={requests.length === 0 ? { display: "none" } : undefined}>
-        {requests.map((request) => (
-          <ListItem key={request.id} divider sx={{ display: "block", py: 2 }}>
-            <Stack
-              direction={{ xs: "column", sm: "row" }}
-              spacing={1}
-              justifyContent="space-between"
-              alignItems={{ xs: "flex-start", sm: "center" }}
-            >
-              <Box>
-                <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: "wrap" }}>
-                  <Chip
-                    label={STATUS_LABELS[request.status]}
-                    size="small"
-                    color={STATUS_COLOURS[request.status]}
-                    variant="outlined"
-                  />
-                  <Stack direction="row" spacing={1} alignItems="center">
-                    <ItemAvatar name={request.itemName} photoUrl={request.itemPhotoUrl} size={32} />
-                    <Link
-                      component={RouterLink}
-                      to={`/inventory/${request.itemId}`}
-                      underline="hover"
-                    >
-                      {request.itemReference} — {request.itemName}
-                    </Link>
-                  </Stack>
-                  <Typography component="span" sx={{ fontWeight: 700 }}>
-                    {formatQuantity(request.quantity)} {request.unit}
-                  </Typography>
-                </Stack>
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                  {request.reference} · {request.requestedByName} ·{" "}
-                  {formatDateTime(request.createdAt)}
-                  {request.jobNumber !== null && ` · for ${request.jobNumber} ${request.jobName}`}
-                </Typography>
-                {request.note !== null && (
-                  <Typography variant="body2" sx={{ mt: 0.5 }}>
-                    “{request.note}”
-                  </Typography>
-                )}
-                {request.decisionNote !== null && (
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                    {request.decidedByName}: {request.decisionNote}
-                  </Typography>
-                )}
-              </Box>
+        {groups.map((group) => {
+          const [first] = group;
 
-              {reservationPath(request) !== null && (
-                <Button component={RouterLink} to={reservationPath(request)!} size="small">
-                  View reservation
-                </Button>
+          if (first === undefined) return null;
+          if (group.length === 1) return renderRow(first, false);
+
+          return (
+            <ListItem
+              key={first.batchId ?? first.id}
+              divider
+              sx={{ display: "block", py: 2 }}
+              data-testid="request-basket"
+            >
+              <Typography sx={{ fontWeight: 700 }}>
+                {first.requestedByName} asked for {group.length} parts
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                {formatDateTime(first.createdAt)}
+                {first.jobNumber !== null && ` · for ${first.jobNumber} ${first.jobName}`}
+                {first.vanName !== null && ` · top-up for ${first.vanName}`}
+              </Typography>
+              {first.note !== null && (
+                <Typography variant="body2" sx={{ mt: 0.5 }}>
+                  “{first.note}”
+                </Typography>
               )}
-              {request.status === "Pending" && (
-                <Stack direction="row" spacing={1}>
-                  {canReview && (
-                    <>
-                      <Button
-                        size="small"
-                        variant="contained"
-                        onClick={() => open(request, "approve")}
-                      >
-                        Approve
-                      </Button>
-                      <Button size="small" onClick={() => open(request, "reject")}>
-                        Reject
-                      </Button>
-                    </>
-                  )}
-                  {user?.id === request.requestedById && (
-                    <Button size="small" disabled={busy} onClick={() => setWithdrawal(request)}>
-                      Withdraw request
-                    </Button>
-                  )}
-                </Stack>
-              )}
-            </Stack>
-          </ListItem>
-        ))}
+              <List disablePadding sx={{ mt: 1, pl: 2, borderLeft: 3, borderColor: "divider" }}>
+                {group.map((request) => renderRow(request, true))}
+              </List>
+            </ListItem>
+          );
+        })}
       </List>
 
       <Dialog open={dialog !== null} onClose={close} fullWidth maxWidth="xs">
@@ -250,13 +340,41 @@ export function StockRequestList({
                   value={quantity}
                   onChange={(event) => setQuantity(decimalText(event.target.value))}
                   helperText={
-                    dialog.request.jobNumber === null
-                      ? "No job was named, so this records the decision without reserving anything."
-                      : `Approving reserves this against ${dialog.request.jobNumber}.`
+                    dialog.request.vanName !== null
+                      ? `Approving moves this into ${dialog.request.vanName} from the store below.`
+                      : dialog.request.jobNumber === null
+                        ? "No job was named, so this records the decision without reserving anything."
+                        : `Approving reserves this against ${dialog.request.jobNumber}.`
                   }
                   error={error?.fieldError("quantity") !== undefined}
                   fullWidth
                 />
+                {dialog.request.vanId !== null && (
+                  <TextField
+                    select
+                    required
+                    label="Take the parts from"
+                    value={sourceId}
+                    onChange={(event) => setSourceId(event.target.value)}
+                    error={error?.fieldError("sourceLocationId") !== undefined}
+                    helperText={
+                      error?.fieldError("sourceLocationId") ??
+                      (loadingSources
+                        ? "Finding the stores that hold it…"
+                        : sources.length === 0
+                          ? "No store holds any of this part right now."
+                          : undefined)
+                    }
+                    fullWidth
+                  >
+                    {sources.map((store) => (
+                      <MenuItem key={store.locationId} value={store.locationId}>
+                        {store.locationName} ({formatQuantity(store.quantity)} {dialog.request.unit}
+                        )
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
                 <TextField
                   label="Note (optional)"
                   value={note}
@@ -294,7 +412,11 @@ export function StockRequestList({
           <Button
             variant="contained"
             onClick={submit}
-            disabled={busy || (dialog?.kind === "reject" && note.trim().length === 0)}
+            disabled={
+              busy ||
+              (dialog?.kind === "reject" && note.trim().length === 0) ||
+              (dialog?.kind === "approve" && dialog.request.vanId !== null && sourceId === "")
+            }
           >
             {dialog?.kind === "approve" ? "Approve" : "Reject"}
           </Button>

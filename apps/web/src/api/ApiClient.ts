@@ -1,5 +1,10 @@
 import type {
   AiStatusResponse,
+  AlertKind,
+  AlertListResponse,
+  AlertPreferencesResponse,
+  BookOutResponse,
+  FinishJobRequest,
   AssistantActionView,
   AssistantConversationListResponse,
   AssistantConversationView,
@@ -10,18 +15,22 @@ import type {
   CreateItemRequest,
   CreateJobRequest,
   CreateMapRequest,
+  CreateStockRequestBasketRequest,
   CreateStockRequestRequest,
   CreateUserRequest,
   DashboardResponse,
   ImageUploadRequest,
   IssueReportingConfigurationResponse,
   ItemDetailView,
+  ItemImportPreview,
+  ItemImportResult,
   ItemListResponse,
   JobDetailView,
   JobListResponse,
   JobStatus,
   LocationListResponse,
   StockOperationResponse,
+  StockRequestBasketResponse,
   StockRequestListResponse,
   StockRequestStatus,
   StockRequestView,
@@ -30,6 +39,11 @@ import type {
   UpdateUserRequest,
   UserActivityResponse,
   UserListResponse,
+  VanDetailView,
+  VanLevelInput,
+  VanListResponse,
+  VanResponse,
+  VanSummaryView,
   UserView,
   LocationSearchResult,
   MapSummaryView,
@@ -57,6 +71,26 @@ import type {
   McpConnectionListResponse,
   BillingAiResponse,
   BillingRailwayResponse,
+  CreatePurchaseOrderRequest,
+  ReportId,
+  ReportQuery,
+  ReportSummary,
+  ReportView,
+  CreateSupplierRequest,
+  OrderSuggestionsResponse,
+  PurchaseOrderDetailView,
+  PurchaseOrderListResponse,
+  PurchaseOrderResponse,
+  PurchaseOrderStatus,
+  PurchaseOrderSummaryView,
+  ReceiveAgainstOrderRequest,
+  SetSupplierItemRequest,
+  SupplierDetailView,
+  SupplierListResponse,
+  SupplierResponse,
+  SupplierView,
+  UpdatePurchaseOrderRequest,
+  UpdateSupplierRequest,
 } from "@stockcontrol/contracts";
 
 /**
@@ -323,6 +357,15 @@ export class ApiClient {
     return item;
   }
 
+  /** Reads the whole spreadsheet and says what importing it would do. Saves nothing. */
+  public previewItemImport(csv: string): Promise<ItemImportPreview> {
+    return this.send<ItemImportPreview>("POST", "/items/import/preview", { body: { csv } });
+  }
+
+  public importItems(csv: string): Promise<ItemImportResult> {
+    return this.send<ItemImportResult>("POST", "/items/import", { body: { csv } });
+  }
+
   public async updateItem(id: string, body: UpdateItemRequest): Promise<ItemDetailView> {
     const { item } = await this.send<{ item: ItemDetailView }>("PATCH", `/items/${id}`, { body });
 
@@ -421,6 +464,9 @@ export class ApiClient {
       readonly status?: JobStatus | undefined;
       readonly search?: string | undefined;
       readonly assignedTo?: string | undefined;
+      readonly limit?: number | undefined;
+      /** "true" puts the signed-in person's own jobs first, before any limit is applied. */
+      readonly mineFirst?: "true" | undefined;
     } = {},
     signal?: AbortSignal,
   ): Promise<JobListResponse> {
@@ -472,6 +518,42 @@ export class ApiClient {
     body: { readonly itemId: string; readonly quantity: string },
   ): Promise<StockOperationResponse> {
     return this.send("POST", `/jobs/${jobId}/reservations`, { body });
+  }
+
+  /** Reserves what is not yet reserved and collects it all, in one step. */
+  public bookOut(
+    jobId: string,
+    body: {
+      readonly itemId: string;
+      readonly sourceLocationId: string;
+      readonly quantity: string;
+    },
+  ): Promise<BookOutResponse> {
+    return this.send("POST", `/jobs/${jobId}/book-out`, { body });
+  }
+
+  /** Takes back a book-out (or a take with no job) in the seconds after it was made. */
+  public undoBookOut(transactionIds: readonly string[]): Promise<StockOperationResponse> {
+    return this.send("POST", "/stock/undo-book-out", { body: { transactionIds } });
+  }
+
+  public putBack(
+    jobId: string,
+    body: {
+      readonly itemId: string;
+      readonly quantity: string;
+      readonly destinationLocationId: string;
+    },
+  ): Promise<StockOperationResponse> {
+    return this.send("POST", `/jobs/${jobId}/put-back`, { body });
+  }
+
+  public async finishJob(jobId: string, body: FinishJobRequest): Promise<JobDetailView> {
+    const { job } = await this.send<{ job: JobDetailView }>("POST", `/jobs/${jobId}/finish`, {
+      body,
+    });
+
+    return job;
   }
 
   public collect(
@@ -531,6 +613,19 @@ export class ApiClient {
     return request;
   }
 
+  /** Several parts at once. Each becomes its own request, tied by a shared id. */
+  public async createStockRequestBasket(
+    body: CreateStockRequestBasketRequest,
+  ): Promise<readonly StockRequestView[]> {
+    const { requests } = await this.send<StockRequestBasketResponse>(
+      "POST",
+      "/stock-requests/basket",
+      { body },
+    );
+
+    return requests;
+  }
+
   public reportIssue(body: ReportIssueRequest): Promise<ReportIssueResponse> {
     return this.send("POST", "/issues", { body });
   }
@@ -543,9 +638,246 @@ export class ApiClient {
     });
   }
 
+  public async listVans(signal?: AbortSignal): Promise<readonly VanSummaryView[]> {
+    const { vans } = await this.send<VanListResponse>("GET", "/vans", {
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return vans;
+  }
+
+  public listAlerts(signal?: AbortSignal): Promise<AlertListResponse> {
+    return this.send("GET", "/alerts", { ...(signal === undefined ? {} : { signal }) });
+  }
+
+  /** Marks the named alerts read, or all of them when none are named. */
+  public markAlertsRead(ids?: readonly string[]): Promise<AlertListResponse> {
+    return this.send("POST", "/alerts/read", { body: ids === undefined ? {} : { ids } });
+  }
+
+  public getAlertPreferences(signal?: AbortSignal): Promise<AlertPreferencesResponse> {
+    return this.send("GET", "/alerts/preferences", {
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
+
+  public setAlertPreference(kind: AlertKind, enabled: boolean): Promise<AlertPreferencesResponse> {
+    return this.send("PUT", "/alerts/preferences", {
+      body: { preferences: [{ kind, enabled }] },
+    });
+  }
+
+  public async getVan(id: string, signal?: AbortSignal): Promise<VanDetailView> {
+    const { van } = await this.send<VanResponse>("GET", `/vans/${id}`, {
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return van;
+  }
+
+  public async createVan(body: {
+    readonly name: string;
+    readonly copyLevelsFromVanId?: string | null;
+  }): Promise<VanDetailView> {
+    const { van } = await this.send<VanResponse>("POST", "/vans", { body });
+
+    return van;
+  }
+
+  public async updateVan(
+    id: string,
+    body: { readonly name?: string; readonly isActive?: boolean },
+  ): Promise<VanDetailView> {
+    const { van } = await this.send<VanResponse>("PATCH", `/vans/${id}`, { body });
+
+    return van;
+  }
+
+  public async setVanDrivers(id: string, userIds: readonly string[]): Promise<VanDetailView> {
+    const { van } = await this.send<VanResponse>("PUT", `/vans/${id}/drivers`, {
+      body: { userIds },
+    });
+
+    return van;
+  }
+
+  public async listReports(signal?: AbortSignal): Promise<readonly ReportSummary[]> {
+    const { reports } = await this.send<{ reports: readonly ReportSummary[] }>("GET", "/reports", {
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return reports;
+  }
+
+  public async runReport(
+    id: ReportId,
+    query: ReportQuery = {},
+    signal?: AbortSignal,
+  ): Promise<ReportView> {
+    const { report } = await this.send<{ report: ReportView }>("GET", `/reports/${id}`, {
+      query: { ...query },
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return report;
+  }
+
+  public async listSuppliers(signal?: AbortSignal): Promise<readonly SupplierView[]> {
+    const { suppliers } = await this.send<SupplierListResponse>("GET", "/suppliers", {
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return suppliers;
+  }
+
+  public async getSupplier(id: string, signal?: AbortSignal): Promise<SupplierDetailView> {
+    const { supplier } = await this.send<SupplierResponse>("GET", `/suppliers/${id}`, {
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return supplier;
+  }
+
+  public async createSupplier(body: CreateSupplierRequest): Promise<SupplierDetailView> {
+    const { supplier } = await this.send<SupplierResponse>("POST", "/suppliers", { body });
+
+    return supplier;
+  }
+
+  public async updateSupplier(
+    id: string,
+    body: UpdateSupplierRequest,
+  ): Promise<SupplierDetailView> {
+    const { supplier } = await this.send<SupplierResponse>("PATCH", `/suppliers/${id}`, { body });
+
+    return supplier;
+  }
+
+  public async setSupplierItem(
+    supplierId: string,
+    itemId: string,
+    body: SetSupplierItemRequest,
+  ): Promise<SupplierDetailView> {
+    const { supplier } = await this.send<SupplierResponse>(
+      "PUT",
+      `/suppliers/${supplierId}/items/${itemId}`,
+      { body },
+    );
+
+    return supplier;
+  }
+
+  public async removeSupplierItem(supplierId: string, itemId: string): Promise<SupplierDetailView> {
+    const { supplier } = await this.send<SupplierResponse>(
+      "DELETE",
+      `/suppliers/${supplierId}/items/${itemId}`,
+    );
+
+    return supplier;
+  }
+
+  public getOrderSuggestions(signal?: AbortSignal): Promise<OrderSuggestionsResponse> {
+    return this.send("GET", "/purchasing/suggestions", {
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
+
+  public async listPurchaseOrders(
+    query: { readonly status?: PurchaseOrderStatus; readonly supplierId?: string } = {},
+    signal?: AbortSignal,
+  ): Promise<readonly PurchaseOrderSummaryView[]> {
+    const { orders } = await this.send<PurchaseOrderListResponse>("GET", "/purchase-orders", {
+      query,
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return orders;
+  }
+
+  public async getPurchaseOrder(
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<PurchaseOrderDetailView> {
+    const { order } = await this.send<PurchaseOrderResponse>("GET", `/purchase-orders/${id}`, {
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return order;
+  }
+
+  public async createPurchaseOrder(
+    body: CreatePurchaseOrderRequest,
+  ): Promise<PurchaseOrderDetailView> {
+    const { order } = await this.send<PurchaseOrderResponse>("POST", "/purchase-orders", { body });
+
+    return order;
+  }
+
+  /** One draft per supplier in a single step. */
+  public async createPurchaseOrders(
+    orders: readonly CreatePurchaseOrderRequest[],
+  ): Promise<readonly PurchaseOrderSummaryView[]> {
+    const response = await this.send<PurchaseOrderListResponse>("POST", "/purchase-orders/batch", {
+      body: { orders },
+    });
+
+    return response.orders;
+  }
+
+  public async updatePurchaseOrder(
+    id: string,
+    body: UpdatePurchaseOrderRequest,
+  ): Promise<PurchaseOrderDetailView> {
+    const { order } = await this.send<PurchaseOrderResponse>("PATCH", `/purchase-orders/${id}`, {
+      body,
+    });
+
+    return order;
+  }
+
+  public async markPurchaseOrderSent(id: string): Promise<PurchaseOrderDetailView> {
+    const { order } = await this.send<PurchaseOrderResponse>("POST", `/purchase-orders/${id}/send`);
+
+    return order;
+  }
+
+  public async cancelPurchaseOrder(id: string): Promise<PurchaseOrderDetailView> {
+    const { order } = await this.send<PurchaseOrderResponse>(
+      "POST",
+      `/purchase-orders/${id}/cancel`,
+    );
+
+    return order;
+  }
+
+  public async receivePurchaseOrder(
+    id: string,
+    body: ReceiveAgainstOrderRequest,
+  ): Promise<PurchaseOrderDetailView> {
+    const { order } = await this.send<PurchaseOrderResponse>(
+      "POST",
+      `/purchase-orders/${id}/receive`,
+      { body },
+    );
+
+    return order;
+  }
+
+  public async setVanLevels(id: string, levels: readonly VanLevelInput[]): Promise<VanDetailView> {
+    const { van } = await this.send<VanResponse>("PUT", `/vans/${id}/levels`, {
+      body: { levels },
+    });
+
+    return van;
+  }
+
   public async approveStockRequest(
     id: string,
-    body: { readonly quantity?: string; readonly decisionNote?: string | null } = {},
+    body: {
+      readonly quantity?: string;
+      readonly decisionNote?: string | null;
+      readonly sourceLocationId?: string;
+    } = {},
   ): Promise<StockRequestView> {
     const { request } = await this.send<{ request: StockRequestView }>(
       "POST",

@@ -1,5 +1,9 @@
-import type { ItemDetailView, StockOperationResponse } from "@stockcontrol/contracts";
-import { validationFailed } from "@stockcontrol/contracts";
+import type {
+  BookOutResponse,
+  ItemDetailView,
+  StockOperationResponse,
+} from "@stockcontrol/contracts";
+import { resourceUnavailable, undoWindowSeconds, validationFailed } from "@stockcontrol/contracts";
 import { ApplicationFailureException } from "@stockcontrol/platform";
 import type { StockControlDatabase } from "@stockcontrol/platform-database";
 import type { Kysely } from "kysely";
@@ -12,7 +16,14 @@ import {
   type StockTransaction,
 } from "../persistence/stock-store";
 import { adjust, closeJob, collect, issue, release, reserve, transfer } from "../stock/operations";
-import { parseQuantity, type Quantity } from "../stock/quantity";
+import {
+  greaterThan,
+  isPositive,
+  parseQuantity,
+  quantityFromDatabase,
+  subtract,
+  type Quantity,
+} from "../stock/quantity";
 import {
   commitDecision,
   notFound,
@@ -20,6 +31,7 @@ import {
   requireItem,
   requireJob,
   requireLocation,
+  requireVanAccess,
   stockFailure,
   viewerFor,
   type ActorCommand,
@@ -70,6 +82,8 @@ export interface ReserveCommand extends ActorCommand {
   readonly jobId: string;
   readonly itemId: string;
   readonly quantity: Quantity;
+  /** The stock is about to be handed over from a van, not a store. */
+  readonly fromVan?: boolean;
 }
 
 export interface CollectCommand extends ActorCommand {
@@ -81,6 +95,13 @@ export interface CollectCommand extends ActorCommand {
 export interface ReleaseCommand extends ActorCommand {
   readonly reservationId: string;
   readonly reason: string;
+}
+
+export interface BookToJobCommand extends ActorCommand {
+  readonly jobId: string;
+  readonly itemId: string;
+  readonly sourceLocationId: string;
+  readonly quantity: Quantity;
 }
 
 export class StockService {
@@ -110,6 +131,7 @@ export class StockService {
   ): Promise<StockOperationResponse> {
     const item = await requireItem(tx, command.itemId);
     const location = await requireLocation(tx, command.locationId);
+    await requireVanAccess(tx, location, command);
     const job = command.jobId === null ? null : await requireJob(tx, command.jobId);
     const snapshot = await lockItemSnapshot(tx, item.id);
 
@@ -140,6 +162,8 @@ export class StockService {
     const item = await requireItem(tx, command.itemId);
     const from = await requireLocation(tx, command.fromLocationId, "The source location");
     const to = await requireLocation(tx, command.toLocationId, "The destination location");
+    await requireVanAccess(tx, from, command);
+    await requireVanAccess(tx, to, command);
     const snapshot = await lockItemSnapshot(tx, item.id);
 
     return commitDecision(
@@ -206,6 +230,7 @@ export class StockService {
         quantity: command.quantity,
         snapshot,
         actorUserId: command.actorUserId,
+        ...(command.fromVan === true ? { fromVan: true } : {}),
       }),
       item.id,
       viewerFor(command),
@@ -235,6 +260,7 @@ export class StockService {
     const item = await requireItem(tx, reservation.itemId);
     const job = await requireJob(tx, reservation.jobId);
     const source = await requireLocation(tx, command.sourceLocationId, "The source location");
+    await requireVanAccess(tx, source, command);
     const snapshot = await lockItemSnapshot(tx, item.id);
 
     return commitDecision(
@@ -252,6 +278,98 @@ export class StockService {
       viewerFor(command),
       this.now(),
     );
+  }
+
+  public async bookToJob(command: BookToJobCommand): Promise<BookOutResponse> {
+    return this.database.transaction().execute((tx) => this.bookToJobInTransaction(tx, command));
+  }
+
+  /**
+   * What "book this out to the job" means for somebody standing at a shelf: use
+   * up whatever is already reserved for this job first, reserve only the
+   * shortfall, and hand all of it over from the chosen store. It is the same
+   * reserve and collect the job page offers, in one transaction, so a failure
+   * part-way (not enough available, say) leaves no reservation behind.
+   */
+  public async bookToJobInTransaction(
+    tx: StockTransaction,
+    command: BookToJobCommand,
+  ): Promise<BookOutResponse> {
+    const startedAt = this.now();
+    const transactionIds: string[] = [];
+    const open = await tx
+      .withSchema("stockcontrol")
+      .selectFrom("reservations")
+      .select(["id", "quantity_reserved", "quantity_collected"])
+      .where("job_id", "=", command.jobId)
+      .where("item_id", "=", command.itemId)
+      .where("status", "=", "Open")
+      .orderBy("created_at")
+      .forUpdate()
+      .execute();
+
+    const source = await requireLocation(tx, command.sourceLocationId, "The source location");
+    const fromVan = source.kind === "Van";
+    let remaining = command.quantity;
+    let last: StockOperationResponse | undefined;
+
+    for (const reservation of open) {
+      const outstanding = subtract(
+        quantityFromDatabase(reservation.quantity_reserved),
+        quantityFromDatabase(reservation.quantity_collected),
+      );
+
+      if (!isPositive(outstanding)) continue;
+
+      const take = greaterThan(outstanding, remaining) ? remaining : outstanding;
+      last = await this.collectInTransaction(tx, {
+        actorUserId: command.actorUserId,
+        scopeActivityToActor: command.scopeActivityToActor,
+        reservationId: reservation.id,
+        sourceLocationId: command.sourceLocationId,
+        quantity: take,
+      });
+      transactionIds.push(last.transactionId);
+      remaining = subtract(remaining, take);
+
+      if (!isPositive(remaining)) break;
+    }
+
+    if (isPositive(remaining)) {
+      const reserved = await this.reserveInTransaction(tx, {
+        ...command,
+        quantity: remaining,
+        fromVan,
+      });
+      transactionIds.push(reserved.transactionId);
+
+      if (reserved.reservationId === null) {
+        throw new ApplicationFailureException(
+          resourceUnavailable({ detail: "The reservation could not be read back." }),
+        );
+      }
+
+      last = await this.collectInTransaction(tx, {
+        actorUserId: command.actorUserId,
+        scopeActivityToActor: command.scopeActivityToActor,
+        reservationId: reserved.reservationId,
+        sourceLocationId: command.sourceLocationId,
+        quantity: remaining,
+      });
+      transactionIds.push(last.transactionId);
+    }
+
+    if (last === undefined) {
+      throw new ApplicationFailureException(
+        validationFailed({ quantity: ["Enter a quantity above zero."] }),
+      );
+    }
+
+    return {
+      ...last,
+      undoTransactionIds: transactionIds,
+      undoableUntil: new Date(startedAt.getTime() + undoWindowSeconds * 1_000).toISOString(),
+    };
   }
 
   public async release(command: ReleaseCommand): Promise<StockOperationResponse> {

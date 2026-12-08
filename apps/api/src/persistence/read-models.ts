@@ -1,5 +1,6 @@
 import type {
   DashboardReservationView,
+  ItemCostView,
   ItemDetailView,
   ItemPhotoView,
   ItemSummaryView,
@@ -16,6 +17,7 @@ import { sql, type Kysely, type Transaction } from "kysely";
 
 import { locationPaths, type PathRow } from "../locations/location-paths";
 import { calculateAvailability, type LocationBalance } from "../stock/availability";
+import { costOf, formatMoney } from "../stock/money";
 import {
   formatQuantity,
   quantityFromDatabase,
@@ -61,12 +63,34 @@ interface ItemRow {
   readonly is_active: boolean;
 }
 
+interface ItemCostRow {
+  readonly unit_cost: string | null;
+  readonly last_paid_cost: string | null;
+  readonly last_paid_reference: string | null;
+  readonly last_paid_at: Date | null;
+}
+
+/** Only for those who may see what parts cost: Office and Admin, not an engineer. */
+function costOfItem(row: ItemCostRow, onHand: string): ItemCostView {
+  const effective = row.unit_cost ?? row.last_paid_cost;
+
+  return {
+    unitCost: row.unit_cost,
+    lastPaidCost: row.last_paid_cost,
+    lastPaidReference: row.last_paid_reference,
+    lastPaidAt: row.last_paid_at?.toISOString() ?? null,
+    effectiveCost: effective,
+    stockWorth:
+      effective === null ? null : formatMoney(costOf(quantityFromDatabase(onHand), effective)),
+  };
+}
+
 interface BalanceRow {
   readonly item_id: string;
   readonly location_id: string;
   readonly code: string;
   readonly name: string;
-  readonly kind: "Store" | "JobSite";
+  readonly kind: "Store" | "JobSite" | "Van";
   readonly quantity: string;
   readonly is_active: boolean;
 }
@@ -222,6 +246,7 @@ function summarise(
     onHand: formatQuantity(availability.onHand),
     inStores: formatQuantity(availability.inStores),
     atJobSites: formatQuantity(availability.atJobSites),
+    inVans: formatQuantity(availability.inVans),
     reserved: formatQuantity(availability.reserved),
     reservedForYou: formatQuantity(reservedForViewer),
     available: formatQuantity(availability.available),
@@ -240,6 +265,16 @@ export async function listItems(
 
   if (query.activeOnly === true) {
     selection = selection.where("is_active", "=", true);
+  }
+
+  /*
+   * Paging happens in SQL but "below its minimum" is worked out afterwards, from
+   * balances. Without this, a caller asking for as many rows as there are parts
+   * with a minimum got the first that many parts by reference, which could be
+   * parts with no minimum at all, and the low ones were never looked at.
+   */
+  if (query.belowThresholdOnly === true) {
+    selection = selection.where("low_stock_threshold", "is not", null);
   }
 
   /*
@@ -337,9 +372,13 @@ export async function findItemDetail(
       "part_number",
       "low_stock_threshold",
       "is_active",
+      "unit_cost",
+      "last_paid_cost",
+      "last_paid_reference",
+      "last_paid_at",
     ])
     .where("id", "=", itemId)
-    .executeTakeFirst()) as ItemRow | undefined;
+    .executeTakeFirst()) as (ItemRow & ItemCostRow) | undefined;
 
   if (item === undefined) {
     return undefined;
@@ -358,15 +397,17 @@ export async function findItemDetail(
     photosFor(database, [itemId]),
   ]);
   const balanceRows = balances.get(itemId) ?? [];
+  const summary = summarise(
+    item,
+    balanceRows,
+    reserved.get(itemId) ?? ZERO,
+    reservedForViewer.get(itemId) ?? ZERO,
+    photos.get(itemId) ?? [],
+  );
 
   return {
-    ...summarise(
-      item,
-      balanceRows,
-      reserved.get(itemId) ?? ZERO,
-      reservedForViewer.get(itemId) ?? ZERO,
-      photos.get(itemId) ?? [],
-    ),
+    ...summary,
+    cost: options.scopeActivityToViewer ? null : costOfItem(item, summary.onHand),
     balances: balanceRows.map(toBalanceView),
     recentTransactions: transactions.rows,
     photos: photos.get(itemId) ?? [],
@@ -761,6 +802,7 @@ export async function listStockRequests(
     .innerJoin("users as requester", "requester.id", "stock_requests.requested_by_user_id")
     .leftJoin("users as decider", "decider.id", "stock_requests.decided_by_user_id")
     .leftJoin("jobs", "jobs.id", "stock_requests.job_id")
+    .leftJoin("locations as van", "van.id", "stock_requests.van_id")
     .leftJoin("item_photos", (join) =>
       join.onRef("item_photos.item_id", "=", "items.id").on("item_photos.display_order", "=", 0),
     );
@@ -795,12 +837,15 @@ export async function listStockRequests(
       "stock_requests.reference as reference",
       "stock_requests.item_id as item_id",
       "stock_requests.job_id as job_id",
+      "stock_requests.van_id as van_id",
+      "van.name as van_name",
       "stock_requests.quantity as quantity",
       "stock_requests.note as note",
       "stock_requests.status as status",
       "stock_requests.requested_by_user_id as requested_by_user_id",
       "stock_requests.decision_note as decision_note",
       "stock_requests.reservation_id as reservation_id",
+      "stock_requests.batch_id as batch_id",
       "stock_requests.created_at as created_at",
       "stock_requests.decided_at as decided_at",
       "items.reference as item_reference",
@@ -815,6 +860,8 @@ export async function listStockRequests(
     /* Pending first: the queue is the point of the screen. */
     .orderBy(sql`case when stock_requests.status = 'Pending' then 0 else 1 end`)
     .orderBy("stock_requests.created_at", "desc")
+    /* Lines of one basket share a timestamp; keep them in the order they were typed. */
+    .orderBy("stock_requests.reference")
     .limit(query.limit)
     .offset(query.offset)
     .execute();
@@ -832,6 +879,8 @@ export async function listStockRequests(
       jobId: row.job_id,
       jobNumber: row.job_number,
       jobName: row.job_name,
+      vanId: row.van_id,
+      vanName: row.van_name,
       quantity: row.quantity,
       note: row.note,
       status: row.status,
@@ -840,6 +889,7 @@ export async function listStockRequests(
       decidedByName: row.decided_by_name,
       decisionNote: row.decision_note,
       reservationId: row.reservation_id,
+      batchId: row.batch_id,
       createdAt: row.created_at.toISOString(),
       decidedAt: row.decided_at?.toISOString() ?? null,
     })),
@@ -857,6 +907,7 @@ export async function jobSiteStock(
     .innerJoin("items", "items.id", "stock_levels.item_id")
     .select([
       "stock_levels.location_id as location_id",
+      "stock_levels.item_id as item_id",
       "stock_levels.quantity as quantity",
       "locations.code as code",
       "locations.kind as kind",
@@ -876,5 +927,6 @@ export async function jobSiteStock(
     kind: row.kind,
     quantity: row.quantity,
     unit: row.item_unit,
+    itemId: row.item_id,
   }));
 }

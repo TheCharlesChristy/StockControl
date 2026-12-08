@@ -22,7 +22,13 @@ export const transactionKindLabels: Readonly<Record<TransactionKind, string>> = 
   Reserve: "Reserve",
   Collect: "Collected to site",
   Release: "Reservation released",
+  Reversal: "Undone",
 };
+
+/** What a kind of place is called beside a balance. */
+export function balanceKindLabel(kind: "Store" | "JobSite" | "Van"): string {
+  return kind === "Store" ? "Store" : kind === "Van" ? "Van" : "Job site";
+}
 
 /** Trims trailing zeros so a table reads "7" and "7.5", not "7.000". */
 export function formatQuantity(value: string): string {

@@ -132,6 +132,24 @@ export function optionalUuid(body: Body, field: string, label: string): string |
   return value.toLowerCase();
 }
 
+/**
+ * A query string can arrive as `?x=a&x=b`, which the framework hands over as an
+ * array even though the route declared a string. Anything but one plain value
+ * is refused rather than coerced, so a repeated parameter cannot slip past a
+ * length or format check that only makes sense for text.
+ */
+export function singleQueryValue(value: unknown, label: string): string | undefined {
+  if (value === undefined) return undefined;
+
+  if (typeof value !== "string") {
+    throw new ApplicationFailureException(
+      validationFailed({ [label]: [`Send one ${label} only.`] }),
+    );
+  }
+
+  return value;
+}
+
 /** Route parameters get the same treatment; a path segment is not a promise. */
 export function requireUuidParameter(value: string, label: string): string {
   if (!isUuid(value)) {

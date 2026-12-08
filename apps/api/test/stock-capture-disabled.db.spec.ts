@@ -67,6 +67,8 @@ describe("assisted stock capture, disabled", () => {
   afterAll(async () => {
     await app.close();
     await schema().deleteFrom("sessions").execute();
+    await schema().deleteFrom("alert_preferences").execute();
+    await schema().deleteFrom("alerts").execute();
     await schema().deleteFrom("users").where("username", "like", "capture-disabled.%").execute();
     await migrator.destroy();
   });
