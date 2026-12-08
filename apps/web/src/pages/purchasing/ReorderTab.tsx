@@ -23,6 +23,8 @@ import { useApi, useResource } from "../../api/ApiContext";
 import { asApiError } from "../../api/as-api-error";
 import { EmptyState, ErrorState, formatQuantity, LoadingRows } from "../../components/DataStates";
 import { decimalInputSlotProps } from "../../components/decimal-input";
+import { PhoneList, PhoneListItem } from "../../components/PhoneList";
+import { usePhone } from "../../components/usePhone";
 import { formatPounds } from "../../money";
 
 /**
@@ -32,6 +34,7 @@ import { formatPounds } from "../../money";
  */
 export function ReorderTab(): ReactElement {
   const api = useApi();
+  const phone = usePhone();
   const navigate = useNavigate();
   const load = useCallback((signal: AbortSignal) => api.getOrderSuggestions(signal), [api]);
   const suggestions = useResource(load);
@@ -130,90 +133,151 @@ export function ReorderTab(): ReactElement {
               </Button>
             </Alert>
           )}
-          <TableContainer>
-            <Table size="small" aria-label={`${group.supplierName ?? "Unsupplied"} parts to order`}>
-              <TableHead>
-                <TableRow>
-                  {group.supplierId !== null && <TableCell padding="checkbox" />}
-                  <TableCell>Part</TableCell>
-                  <TableCell align="right">Have</TableCell>
-                  <TableCell align="right">Level</TableCell>
-                  <TableCell align="right">On order</TableCell>
-                  <TableCell align="right">Order</TableCell>
-                  <TableCell align="right">Price</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {group.lines.map((line) => (
-                  <TableRow key={line.itemId}>
+          {phone ? (
+            <PhoneList label={`${group.supplierName ?? "Unsupplied"} parts to order`}>
+              {group.lines.map((line) => (
+                <PhoneListItem key={line.itemId}>
+                  <Stack direction="row" spacing={1} alignItems="flex-start" sx={{ p: 1.5 }}>
                     {group.supplierId !== null && (
-                      <TableCell padding="checkbox">
-                        <Checkbox
-                          checked={!unticked.has(line.itemId)}
-                          onChange={(event) =>
-                            setUnticked((current) => {
-                              const next = new Set(current);
-                              if (event.target.checked) next.delete(line.itemId);
-                              else next.add(line.itemId);
-                              return next;
-                            })
-                          }
-                          slotProps={{ input: { "aria-label": `Order ${line.itemName}` } }}
-                        />
-                      </TableCell>
+                      <Checkbox
+                        checked={!unticked.has(line.itemId)}
+                        onChange={(event) =>
+                          setUnticked((current) => {
+                            const next = new Set(current);
+                            if (event.target.checked) next.delete(line.itemId);
+                            else next.add(line.itemId);
+                            return next;
+                          })
+                        }
+                        slotProps={{ input: { "aria-label": `Order ${line.itemName}` } }}
+                        sx={{ p: 1, mt: -0.5 }}
+                      />
                     )}
-                    <TableCell>
-                      <Typography
-                        component={RouterLink}
-                        to={`/inventory/${line.itemId}`}
-                        sx={{ fontWeight: 700, color: "text.primary", textDecoration: "none" }}
-                      >
-                        {line.itemName}
+                    <Box sx={{ flex: 1, minWidth: 0 }}>
+                      <Typography sx={{ fontWeight: 700 }}>{line.itemName}</Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {line.itemReference} · have {formatQuantity(line.available)} of{" "}
+                        {formatQuantity(line.level)}
+                        {Number(line.onOrder) > 0 && ` · ${formatQuantity(line.onOrder)} on order`}
+                        {line.unitPrice !== null && ` · ${formatPounds(line.unitPrice)} each`}
                       </Typography>
-                      <Typography variant="caption" display="block" color="text.secondary">
-                        {line.itemReference}
-                        {Number(line.packSize) !== 1 &&
-                          ` · packs of ${formatQuantity(line.packSize)}`}
+                    </Box>
+                    {group.supplierId === null ? (
+                      <Typography sx={{ fontWeight: 700 }}>
+                        {formatQuantity(line.quantity)}
                       </Typography>
-                    </TableCell>
-                    <TableCell align="right">{formatQuantity(line.available)}</TableCell>
-                    <TableCell align="right">{formatQuantity(line.level)}</TableCell>
-                    <TableCell align="right">
-                      {Number(line.onOrder) > 0 ? formatQuantity(line.onOrder) : "–"}
-                    </TableCell>
-                    <TableCell align="right">
-                      {group.supplierId === null ? (
-                        formatQuantity(line.quantity)
-                      ) : (
-                        <TextField
-                          size="small"
-                          value={typed[line.itemId] ?? formatQuantity(line.quantity)}
-                          onChange={(event) =>
-                            setTyped((current) => ({
-                              ...current,
-                              [line.itemId]: event.target.value,
-                            }))
-                          }
-                          disabled={unticked.has(line.itemId)}
-                          slotProps={{
-                            ...decimalInputSlotProps,
-                            htmlInput: {
-                              ...decimalInputSlotProps.htmlInput,
-                              "aria-label": `Quantity of ${line.itemName}`,
-                            },
-                          }}
-                          sx={{ width: 90 }}
-                        />
-                      )}
-                    </TableCell>
-                    <TableCell align="right">
-                      {line.unitPrice === null ? "–" : formatPounds(line.unitPrice)}
-                    </TableCell>
+                    ) : (
+                      <TextField
+                        size="small"
+                        label="Order"
+                        value={typed[line.itemId] ?? formatQuantity(line.quantity)}
+                        onChange={(event) =>
+                          setTyped((current) => ({ ...current, [line.itemId]: event.target.value }))
+                        }
+                        disabled={unticked.has(line.itemId)}
+                        slotProps={{
+                          ...decimalInputSlotProps,
+                          htmlInput: {
+                            ...decimalInputSlotProps.htmlInput,
+                            "aria-label": `Quantity of ${line.itemName}`,
+                          },
+                        }}
+                        sx={{ width: 96 }}
+                      />
+                    )}
+                  </Stack>
+                </PhoneListItem>
+              ))}
+            </PhoneList>
+          ) : (
+            <TableContainer>
+              <Table
+                size="small"
+                aria-label={`${group.supplierName ?? "Unsupplied"} parts to order`}
+              >
+                <TableHead>
+                  <TableRow>
+                    {group.supplierId !== null && <TableCell padding="checkbox" />}
+                    <TableCell>Part</TableCell>
+                    <TableCell align="right">Have</TableCell>
+                    <TableCell align="right">Level</TableCell>
+                    <TableCell align="right">On order</TableCell>
+                    <TableCell align="right">Order</TableCell>
+                    <TableCell align="right">Price</TableCell>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TableContainer>
+                </TableHead>
+                <TableBody>
+                  {group.lines.map((line) => (
+                    <TableRow key={line.itemId}>
+                      {group.supplierId !== null && (
+                        <TableCell padding="checkbox">
+                          <Checkbox
+                            checked={!unticked.has(line.itemId)}
+                            onChange={(event) =>
+                              setUnticked((current) => {
+                                const next = new Set(current);
+                                if (event.target.checked) next.delete(line.itemId);
+                                else next.add(line.itemId);
+                                return next;
+                              })
+                            }
+                            slotProps={{ input: { "aria-label": `Order ${line.itemName}` } }}
+                          />
+                        </TableCell>
+                      )}
+                      <TableCell>
+                        <Typography
+                          component={RouterLink}
+                          to={`/inventory/${line.itemId}`}
+                          sx={{ fontWeight: 700, color: "text.primary", textDecoration: "none" }}
+                        >
+                          {line.itemName}
+                        </Typography>
+                        <Typography variant="caption" display="block" color="text.secondary">
+                          {line.itemReference}
+                          {Number(line.packSize) !== 1 &&
+                            ` · packs of ${formatQuantity(line.packSize)}`}
+                        </Typography>
+                      </TableCell>
+                      <TableCell align="right">{formatQuantity(line.available)}</TableCell>
+                      <TableCell align="right">{formatQuantity(line.level)}</TableCell>
+                      <TableCell align="right">
+                        {Number(line.onOrder) > 0 ? formatQuantity(line.onOrder) : "–"}
+                      </TableCell>
+                      <TableCell align="right">
+                        {group.supplierId === null ? (
+                          formatQuantity(line.quantity)
+                        ) : (
+                          <TextField
+                            size="small"
+                            value={typed[line.itemId] ?? formatQuantity(line.quantity)}
+                            onChange={(event) =>
+                              setTyped((current) => ({
+                                ...current,
+                                [line.itemId]: event.target.value,
+                              }))
+                            }
+                            disabled={unticked.has(line.itemId)}
+                            slotProps={{
+                              ...decimalInputSlotProps,
+                              htmlInput: {
+                                ...decimalInputSlotProps.htmlInput,
+                                "aria-label": `Quantity of ${line.itemName}`,
+                              },
+                            }}
+                            sx={{ width: 90 }}
+                          />
+                        )}
+                      </TableCell>
+                      <TableCell align="right">
+                        {line.unitPrice === null ? "–" : formatPounds(line.unitPrice)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
         </Paper>
       ))}
       <Box>

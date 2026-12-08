@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { roundUpToPacks } from "../../src/purchasing/purchasing.service";
 import { parseQuantity } from "../../src/stock/quantity";
 
-const q = (value: string) => parseQuantity(value)!;
+const q = (value: string): NonNullable<ReturnType<typeof parseQuantity>> => parseQuantity(value)!;
 
 describe("rounding an order up to whole packs", () => {
   /* The mockup's own case: 18 short, sold in twelves, is two packs. */

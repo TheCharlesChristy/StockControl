@@ -8,7 +8,7 @@ import type {
   UserRole,
 } from "@stockcontrol/contracts";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { StockControlProviders } from "../../app/App";
 import { navigationForUser } from "../../navigation";
@@ -218,6 +218,53 @@ describe("reordering what is low", () => {
     await waitFor(() =>
       expect(screen.getByTestId("where")).toHaveTextContent("/purchasing/orders/order-1"),
     );
+  });
+
+  describe("on a phone", () => {
+    beforeEach(() => {
+      window.matchMedia = vi.fn((query: string) => ({
+        matches: query.includes("max-width"),
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn((): boolean => false),
+      }));
+    });
+
+    /* The table was unreadable at phone width, so each part is its own row with the same controls. */
+    it("keeps the tick and quantity for each part", async () => {
+      const recorded: RecordedRequest[] = [];
+      renderAt(
+        "/purchasing",
+        "/purchasing?tab=reorder",
+        <PurchasingPage />,
+        {
+          "/purchasing/suggestions": suggestions,
+          "/purchase-orders/batch": { orders: [summary] },
+        },
+        recorded,
+      );
+
+      expect(await screen.findByText("No supplier set")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("checkbox", { name: "Order Flux 100g" }));
+      const quantity = screen.getByRole("textbox", { name: "Quantity of 22mm isolating valve" });
+      await userEvent.clear(quantity);
+      await userEvent.type(quantity, "12");
+      await userEvent.click(screen.getByRole("button", { name: "Create 1 draft order" }));
+
+      await waitFor(() =>
+        expect(recorded.find((request) => request.path === "/purchase-orders/batch")?.body).toEqual(
+          {
+            orders: [
+              { supplierId: "supplier-1", lines: [{ itemId: "item-valve", quantity: "12" }] },
+            ],
+          },
+        ),
+      );
+    });
   });
 
   it("says so when nothing is low", async () => {

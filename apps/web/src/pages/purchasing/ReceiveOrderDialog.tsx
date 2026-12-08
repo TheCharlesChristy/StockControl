@@ -147,7 +147,7 @@ export function ReceiveOrderDialog({
                   setPrices((current) => ({ ...current, [line.itemId]: event.target.value }))
                 }
                 disabled={saving}
-                slotProps={decimalInputSlotProps}
+                slotProps={{ ...decimalInputSlotProps, inputLabel: { shrink: true } }}
                 sx={{ width: { sm: 130 } }}
               />
             </Stack>
