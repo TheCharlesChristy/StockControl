@@ -630,6 +630,52 @@ describe("assisted stock capture", () => {
       expect(jobs[0]?.max_attempts).toBe(1);
     });
 
+    /*
+     * Failure mode: Identify is a paid press with no limit but the monthly
+     * budget, so one person (or a stuck button) could use a whole month's
+     * credit before anybody else had a go. The count comes from the queue
+     * itself, so it survives a restart and cannot be reset from the browser.
+     */
+    it("refuses a press of Identify once the person has used their hour's allowance", async () => {
+      const batchId = await openBatch(office);
+      const { session } = await startSession(office, batchId, { photoCount: 1 });
+      await request(office, "POST", `/stock-capture/sessions/${session?.id}/uploads`, {
+        images: [validImage(1)],
+      });
+
+      for (let press = 0; press < 10; press += 1) {
+        await schema()
+          .insertInto("stock_recognition_jobs")
+          .values({
+            id: randomUUID(),
+            session_id: session?.id ?? "",
+            job_type: "Recognize",
+            payload_version: 1,
+            payload: JSON.stringify({}),
+            deduplication_key: `limit-test:${randomUUID()}`,
+            max_attempts: 1,
+          })
+          .execute();
+      }
+
+      const refused = await request(
+        office,
+        "POST",
+        `/stock-capture/sessions/${session?.id}/uploads/complete`,
+      );
+      expect(refused.status).toBe(503);
+      expect(JSON.stringify(refused.body)).toContain("ai.person_limit_hour");
+      expect(JSON.stringify(refused.body)).toContain("or type what the item is");
+
+      // Nothing was queued by the refused press, and nobody else is affected.
+      const queued = await schema()
+        .selectFrom("stock_recognition_sessions")
+        .select("status")
+        .where("id", "=", session?.id ?? "")
+        .executeTakeFirstOrThrow();
+      expect(queued.status).toBe("AwaitingUpload");
+    });
+
     it("hides another actor's session behind a not-found", async () => {
       const batchId = await openBatch(office);
       const { session } = await startSession(office, batchId, { photoCount: 1 });

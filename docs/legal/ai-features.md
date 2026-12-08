@@ -20,6 +20,15 @@ AI work. The rules below exist to keep it small.
 
 ## Rules
 
+0. **Each person has a limit as well as the installation.** The monthly budget
+   (`AI_MONTHLY_BUDGET_USD`) stops a bill; per-person limits stop one person or
+   a stuck button using it all. Defaults: Identify 10 an hour and 50 a day;
+   Assistant 30 an hour and 150 a day. Set with `AI_IDENTIFY_PER_HOUR`,
+   `AI_IDENTIFY_PER_DAY`, `AI_ASSISTANT_PER_HOUR` and `AI_ASSISTANT_PER_DAY`.
+   Identify is counted from the capture queue, so a restart does not reset it.
+   The Assistant is counted in the API's memory, so a restart does. A refusal says
+   how long to wait and what to do instead.
+
 1. **Every call that sends data to the provider is started by a person pressing
    Send (or another explicit button).** Nothing runs in the background, on a timer or on page load, and
    there is no automatic retry loop that spends money or sends data again. This

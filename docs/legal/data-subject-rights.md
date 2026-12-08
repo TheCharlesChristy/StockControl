@@ -78,7 +78,12 @@ Rarely available here, and the reasons are good ones.
 - **An account with activity** cannot. The database refuses it, deliberately —
   every table recording what a person did references the user row with
   `on delete restrict`. Deactivate instead, which ends their access
-  immediately.
+  immediately and deletes their email address and profile photograph. Their
+  name stays on the ledger until six years after their last record, when the
+  nightly retention job replaces it with "Former employee" and the account can
+  never be switched back on. Where somebody asks for erasure sooner, the answer
+  for the name is Article 17(3)(b), and the email and photograph have already
+  gone.
 - **Stock movements** are retained under Article 17(3)(b) — processing
   necessary for compliance with a legal obligation, here the six-year
   accounting requirement. This is a lawful refusal, not a technical excuse.

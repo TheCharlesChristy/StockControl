@@ -56,6 +56,10 @@ export interface UsersTable {
   readonly must_change_password: Generated<boolean>;
   readonly password_changed_at: Date | null;
   readonly is_active: Generated<boolean>;
+  /** When the account was last switched off; null while it is active. */
+  readonly deactivated_at: Date | null;
+  /** Set once the retention job has replaced the person's details with a placeholder. */
+  readonly anonymised_at: Date | null;
   readonly created_at: GeneratedImmutableColumn<Date>;
   readonly updated_at: Generated<Date>;
 }

@@ -123,7 +123,8 @@ assessment has to be redone — free-text fields are where this goes wrong.
 Note that `jobs.customer` frequently holds the name and implied address of a
 domestic customer, which is personal data about somebody who is not a member of
 staff. It is held under Article 6(1)(b) as part of performing that customer's
-job, and it falls under the same six-year accounting retention. The business owes
+job, and it falls under the same six-year accounting retention, after which the
+nightly retention job replaces it with "Customer name removed". The business owes
 those customers a notice too — see the
 [customer notice template](./customer-privacy-notice-template.md).
 

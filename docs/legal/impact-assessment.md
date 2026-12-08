@@ -35,11 +35,12 @@ Alternatives considered:
 - **Do not record the person.** Rejected. It removes the ability to resolve a
   discrepancy at all, and makes the ledger useless for the accounting purpose
   it also serves.
-- **Record the person, but delete it sooner than the quantities.** Attractive,
-  and not currently possible: the ledger is append-only and `stock_levels` is
-  derived from it. Recorded in the [retention
-  schedule](./retention-schedule.md#two-things-this-job-deliberately-does-not-delete)
-  as the question to answer when the six-year boundary first falls due.
+- **Record the person, but delete it sooner than the quantities.** Not done:
+  the accounting obligation is itemised and names who did what for six years.
+  What is done is to anonymise at the end of the six years. The ledger rows
+  stay and the quantities with them, and a leaver's name is replaced with
+  "Former employee"; see the [retention
+  schedule](./retention-schedule.md#what-happens-at-six-years-anonymise-do-not-delete).
 - **Aggregate rather than itemise.** Rejected. The accounting obligation is
   itemised.
 

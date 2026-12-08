@@ -101,14 +101,15 @@ make any decision about you automatically.
 
 ### How long it is kept
 
-|                                     |                                                                                                                                                                                                                                        |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Stock movements                     | Six years. They are the company's accounting records, and the law sets that period, not us.                                                                                                                                            |
-| Your Assistant chats                | Ninety days, or sooner if you delete them.                                                                                                                                                                                             |
-| Assistant activity and map changes  | Twelve months, then deleted automatically.                                                                                                                                                                                             |
-| Photographs taken to identify stock | Within thirty days at the latest, and usually as soon as the session finishes.                                                                                                                                                         |
-| Sign-in sessions                    | Removed once they expire.                                                                                                                                                                                                              |
-| Your account                        | Kept while you work here. When you leave it is switched off, which ends your access at once. The account itself stays for as long as the stock records that point at it, because removing it would break the record of who moved what. |
+|                                     |                                                                                                                                                                                                                                                                                                                   |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stock movements                     | Six years. They are the company's accounting records, and the law sets that period, not us.                                                                                                                                                                                                                       |
+| Your Assistant chats                | Ninety days, or sooner if you delete them.                                                                                                                                                                                                                                                                        |
+| Assistant activity and map changes  | Twelve months, then deleted automatically.                                                                                                                                                                                                                                                                        |
+| Photographs taken to identify stock | Within thirty days at the latest, and usually as soon as the session finishes.                                                                                                                                                                                                                                    |
+| Sign-in sessions                    | Removed once they expire.                                                                                                                                                                                                                                                                                         |
+| Your account                        | Kept while you work here. When you leave it is switched off, which ends your access at once and deletes your email address and profile photograph. Your name stays beside the stock you moved, because those records have to be kept, and six years after your last record it is replaced with "Former employee". |
+| Customer names on jobs              | Six years after the job is closed, the customer's name is removed. The job and its stock movements stay.                                                                                                                                                                                                          |
 
 ### Who else sees it
 
@@ -158,7 +159,8 @@ movement, so the record stays honest.
 
 **Deletion.** Your account can be removed if it has no stock activity against
 it. Where it has, the movements have to stay for the six years above, and the
-account stays with them.
+account stays with them. When you leave, your email address and photograph are
+deleted at once, and your name is replaced after the six years.
 
 **To object, or to restrict how it is used.** Say so, and it has to be
 considered. You will get a reason either way.
