@@ -96,16 +96,18 @@ describe("the alerts service", () => {
     await expect(service.markRead("u-1", undefined)).resolves.toBeUndefined();
   });
 
-  it("offers an engineer only the alert about their own requests, on unless switched off", async () => {
+  it("offers an engineer only the alerts about their own requests and jobs, on unless switched off", async () => {
     const engineer = await new AlertsService(databaseReturning([])).preferences("u-1", "Engineer");
     expect(engineer.preferences.map((entry) => [entry.kind, entry.enabled])).toEqual([
       ["RequestDecided", true],
+      ["JobSentBack", true],
+      ["JobReopened", true],
     ]);
 
     const office = await new AlertsService(
       databaseReturning([{ kind: "LowStock", enabled: false }]),
     ).preferences("u-2", "Office");
-    expect(office.preferences).toHaveLength(5);
+    expect(office.preferences).toHaveLength(7);
     expect(office.preferences.find((entry) => entry.kind === "LowStock")?.enabled).toBe(false);
     expect(office.preferences.find((entry) => entry.kind === "NewRequest")?.enabled).toBe(true);
   });
@@ -127,7 +129,11 @@ describe("the alerts service", () => {
       { kind: "RequestDecided", enabled: false },
     ]);
 
-    expect(result.preferences).toMatchObject([{ kind: "RequestDecided", enabled: false }]);
+    expect(result.preferences).toMatchObject([
+      { kind: "RequestDecided", enabled: false },
+      { kind: "JobSentBack", enabled: true },
+      { kind: "JobReopened", enabled: true },
+    ]);
   });
 });
 
