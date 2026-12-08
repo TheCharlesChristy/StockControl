@@ -6,9 +6,13 @@ import { STOCKCONTROL_SCHEMA, type StockControlDatabase } from "../schema";
 
 import {
   DEFAULT_RETENTION_WINDOWS,
+  FORMER_EMPLOYEE_NAME,
+  FORMER_USERNAME_PREFIX,
+  REMOVED_CUSTOMER_NAME,
   RETENTION_RULES,
   cutoffFor,
   loadRetentionWindows,
+  recordKeepingCutoff,
   type RetentionExecutor,
   type RetentionParent,
   type RetentionRule,
@@ -153,11 +157,21 @@ export interface RetentionTableResult {
   readonly rows: number;
 }
 
+/** What the six-year step made anonymous. Rows are updated, never removed. */
+export interface AnonymisationResult {
+  readonly cutoff: string;
+  /** Leavers whose name, username and settings were replaced. */
+  readonly users: number;
+  /** Closed jobs whose customer name was replaced. */
+  readonly jobCustomers: number;
+}
+
 export interface RetentionRunResult {
   readonly dryRun: boolean;
   readonly windows: RetentionWindows;
   readonly ranAt: string;
   readonly tables: readonly RetentionTableResult[];
+  readonly anonymised: AnonymisationResult;
   readonly totalRows: number;
 }
 
@@ -245,6 +259,171 @@ const deleteExpired = async (
 };
 
 /**
+ * Users who left more than six years ago and have not appeared on any
+ * six-year record since. "Since" matters: somebody who was deactivated in 2020
+ * after moving stock in 2019 is still named on a ledger line that has to be
+ * kept until 2025, and making them anonymous in 2026 is right, but making
+ * them anonymous because their account is old, while they appear on a
+ * movement from last year, would not be.
+ *
+ * A profile photograph that is somehow still there holds the row back, the
+ * same way an undeleted capture photograph does: the object is in storage,
+ * where this job cannot reach it, so the row that points at it stays until an
+ * Admin has removed it.
+ */
+const anonymisableUserIds = (
+  executor: RetentionExecutor,
+  cutoff: Date,
+): SelectQueryBuilder<StockControlDatabase, "users", { id: string }> => {
+  const database = withSchema(executor);
+
+  return database
+    .selectFrom("users")
+    .select("users.id")
+    .where("users.is_active", "=", false)
+    .where("users.anonymised_at", "is", null)
+    .where(sql<Date>`coalesce(users.deactivated_at, users.updated_at)`, "<", cutoff)
+    .where((eb) =>
+      eb.not(
+        eb.or([
+          eb.exists(
+            database
+              .selectFrom("transactions")
+              .select(sql.lit(1).as("present"))
+              .where("transactions.actor_user_id", "=", eb.ref("users.id"))
+              .where("transactions.occurred_at", ">=", cutoff),
+          ),
+          eb.exists(
+            database
+              .selectFrom("job_finishes")
+              .select(sql.lit(1).as("present"))
+              .where("job_finishes.finished_by_user_id", "=", eb.ref("users.id"))
+              .where("job_finishes.finished_at", ">=", cutoff),
+          ),
+          eb.exists(
+            database
+              .selectFrom("job_events")
+              .select(sql.lit(1).as("present"))
+              .where("job_events.by_user_id", "=", eb.ref("users.id"))
+              .where("job_events.created_at", ">=", cutoff),
+          ),
+          eb.exists(
+            database
+              .selectFrom("purchase_orders")
+              .select(sql.lit(1).as("present"))
+              .where("purchase_orders.created_by_user_id", "=", eb.ref("users.id"))
+              .where("purchase_orders.created_at", ">=", cutoff),
+          ),
+          eb.exists(
+            database
+              .selectFrom("reservations")
+              .select(sql.lit(1).as("present"))
+              .where("reservations.created_by_user_id", "=", eb.ref("users.id"))
+              .where("reservations.created_at", ">=", cutoff),
+          ),
+          eb.exists(
+            database
+              .selectFrom("stock_requests")
+              .select(sql.lit(1).as("present"))
+              .where((inner) =>
+                inner.or([
+                  inner("stock_requests.requested_by_user_id", "=", eb.ref("users.id")),
+                  inner("stock_requests.decided_by_user_id", "=", eb.ref("users.id")),
+                ]),
+              )
+              .where("stock_requests.created_at", ">=", cutoff),
+          ),
+          eb.exists(
+            database
+              .selectFrom("user_profile_photos")
+              .select(sql.lit(1).as("present"))
+              .where("user_profile_photos.user_id", "=", eb.ref("users.id")),
+          ),
+        ]),
+      ),
+    );
+};
+
+/**
+ * The six-year end of the stock ledger. Nothing in it is deleted: a count is
+ * only true if every movement is still there. What goes is whatever made a
+ * line about a person — a leaver's name, and the name of the customer a closed
+ * job was for — so that what remains is quantities, places and dates.
+ *
+ * A closed job is aged on its own closing date. Its stock movements may be a
+ * little older than that and are kept regardless; the customer's name is the
+ * only part of the job that was ever about a person.
+ *
+ * Runs in the same transaction as the deletes, so one failure rolls back the
+ * whole night rather than leaving half a policy applied.
+ */
+const anonymiseExpiredRecords = async (
+  transaction: Kysely<StockControlDatabase>,
+  cutoff: Date,
+  dryRun: boolean,
+  now: Date,
+): Promise<AnonymisationResult> => {
+  const database = withSchema(transaction);
+  const userIds = (await anonymisableUserIds(transaction, cutoff).execute()).map((row) => row.id);
+
+  const staleJobs = database
+    .selectFrom("jobs")
+    .where("jobs.status", "=", "Closed")
+    .where("jobs.closed_at", "<", cutoff)
+    .where("jobs.customer", "<>", REMOVED_CUSTOMER_NAME);
+
+  if (dryRun) {
+    const jobs = await staleJobs
+      .select((builder) => builder.fn.countAll<string>().as("total"))
+      .executeTakeFirstOrThrow();
+
+    return {
+      cutoff: cutoff.toISOString(),
+      users: userIds.length,
+      jobCustomers: Number(jobs.total),
+    };
+  }
+
+  if (userIds.length > 0) {
+    /*
+     * Settings that only mean something for a person are deleted; the user row
+     * itself stays, because the ledger points at it. The username is made
+     * unique from the id rather than numbered, so two runs cannot disagree
+     * about who is "former-2", and it stays inside the 32 characters the
+     * column allows. The password hash is replaced with something no password
+     * can match, not left behind as a crackable remnant of who the person was.
+     */
+    await database.deleteFrom("alert_preferences").where("user_id", "in", userIds).execute();
+    await database
+      .updateTable("users")
+      .set({
+        username: sql<string>`${FORMER_USERNAME_PREFIX} || left(replace(id::text, '-', ''), 24)`,
+        display_name: FORMER_EMPLOYEE_NAME,
+        email: null,
+        password_hash: "!",
+        anonymised_at: now,
+        updated_at: now,
+      })
+      .where("id", "in", userIds)
+      .execute();
+  }
+
+  const jobs = await database
+    .updateTable("jobs")
+    .set({ customer: REMOVED_CUSTOMER_NAME })
+    .where("status", "=", "Closed")
+    .where("closed_at", "<", cutoff)
+    .where("customer", "<>", REMOVED_CUSTOMER_NAME)
+    .executeTakeFirst();
+
+  return {
+    cutoff: cutoff.toISOString(),
+    users: userIds.length,
+    jobCustomers: Number(jobs.numUpdatedRows),
+  };
+};
+
+/**
  * Applies the retention schedule.
  *
  * Runs under the migrator role, not the API's. The audit tables are
@@ -265,7 +444,7 @@ export const runRetention = async (
   const now = options.now ?? new Date();
   const dryRun = options.dryRun ?? false;
 
-  const tables = await database.transaction().execute(async (transaction) => {
+  const { tables, anonymised } = await database.transaction().execute(async (transaction) => {
     const results: RetentionTableResult[] = [];
 
     for (const rule of RETENTION_RULES) {
@@ -282,7 +461,10 @@ export const runRetention = async (
       });
     }
 
-    return results;
+    return {
+      tables: results,
+      anonymised: await anonymiseExpiredRecords(transaction, recordKeepingCutoff(now), dryRun, now),
+    };
   });
 
   return {
@@ -290,7 +472,11 @@ export const runRetention = async (
     windows,
     ranAt: now.toISOString(),
     tables,
-    totalRows: tables.reduce((total, table) => total + table.rows, 0),
+    anonymised,
+    totalRows:
+      tables.reduce((total, table) => total + table.rows, 0) +
+      anonymised.users +
+      anonymised.jobCustomers,
   };
 };
 

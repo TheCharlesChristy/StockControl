@@ -39,8 +39,9 @@ You cannot change your own role.
 2. Read the confirmation.
 3. Select **Disable** or **Enable**.
 
-Disabling ends the person’s active sessions immediately and blocks new sign-ins. Their stock history,
-reservations, and requests remain intact. You cannot disable yourself.
+Disabling ends the person’s active sessions immediately and blocks new sign-ins, and deletes their
+email address and profile photograph. Their stock history, reservations, and requests remain intact,
+and their name stays on them for six years. You cannot disable yourself.
 
 For a person with existing stock history, disable the account rather than deleting it. Use [User details](user-details.md)
 for the deletion rules.

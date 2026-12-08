@@ -7,6 +7,14 @@ import {
 import { ApplicationFailureException } from "@stockcontrol/platform";
 import { AiError, type AiClient, type AiRequest, type AiResponse } from "@stockcontrol/platform-ai";
 
+import {
+  DAY_MILLISECONDS,
+  DEFAULT_AI_PERSON_LIMITS,
+  HOUR_MILLISECONDS,
+  personLimitFailure,
+  type PersonLimit,
+} from "./person-limits";
+
 /*
  * Every AI call in the API goes through here, which is what lets the rules
  * about money live in one place:
@@ -109,6 +117,7 @@ export class AiGateway {
   public constructor(
     private readonly client: AiClient | undefined,
     private readonly now: () => number = () => Date.now(),
+    private readonly limit: PersonLimit = DEFAULT_AI_PERSON_LIMITS.assistant,
   ) {}
 
   public async status(): Promise<AiStatusResponse> {
@@ -178,17 +187,37 @@ export class AiGateway {
     }
 
     const now = this.now();
-    const recent = (this.presses.get(actorId) ?? []).filter(
-      (moment) => now - moment < WINDOW_MILLISECONDS,
+    /*
+     * Kept in memory on purpose. Counting stored chat messages instead would
+     * let somebody reset their allowance by deleting their chats, and this
+     * file is the one place every press passes through. The cost is that a
+     * restart forgives the hour and the day; the monthly budget is what still
+     * holds across one.
+     */
+    const today = (this.presses.get(actorId) ?? []).filter(
+      (moment) => now - moment < DAY_MILLISECONDS,
     );
+    const refused = personLimitFailure(
+      this.limit,
+      {
+        lastHour: today.filter((moment) => now - moment < HOUR_MILLISECONDS).length,
+        lastDay: today.length,
+      },
+      { what: "used the assistant", instead: "or look it up yourself in the app." },
+    );
+    if (refused !== undefined) {
+      this.presses.set(actorId, today);
+      throw refused;
+    }
+    const recent = today.filter((moment) => now - moment < WINDOW_MILLISECONDS);
     if (recent.length >= MAX_PRESSES_PER_MINUTE) {
-      this.presses.set(actorId, recent);
+      this.presses.set(actorId, today);
       throw unavailable(
         "ai.slow_down",
         "That is a lot of AI messages in a minute. Wait a little before sending another.",
       );
     }
-    this.presses.set(actorId, [...recent, now]);
+    this.presses.set(actorId, [...today, now]);
     this.inFlight.add(actorId);
   }
 }

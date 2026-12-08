@@ -28,6 +28,9 @@ In **Details**, an Admin can change:
 Select **Save changes**. Profile photos can be added with **Choose photo** or removed with **Remove**.
 
 Changing a person’s role or disabling them affects access immediately. Their history is not rewritten.
+Disabling also deletes their email address and profile photograph, and the page warns you before you
+save. Their name stays beside the stock they moved. Six years after their last record it becomes
+“Former employee”, and that account can no longer be switched back on.
 
 ## Review activity
 

@@ -48,6 +48,28 @@ export const DEFAULT_CHAT_DAYS = 90;
  */
 export const DEFAULT_ALERT_DAYS = 90;
 
+/**
+ * Six years, which is HMRC's period for business records and so how long the
+ * stock ledger and the people named on it are kept. Fixed rather than an
+ * environment variable: it is a legal minimum, not a preference, and a window
+ * somebody could shorten by typing a number is a way to destroy records the
+ * company is obliged to hold.
+ */
+export const RECORD_KEEPING_YEARS = 6;
+
+/** The moment before which a six-year record is out of its retention period. */
+export const recordKeepingCutoff = (now: Date): Date => {
+  const cutoff = new Date(now.getTime());
+  cutoff.setUTCFullYear(cutoff.getUTCFullYear() - RECORD_KEEPING_YEARS);
+  return cutoff;
+};
+
+/** What a person's name becomes once the records naming them have outlived their reason. */
+export const FORMER_EMPLOYEE_NAME = "Former employee";
+export const FORMER_USERNAME_PREFIX = "former-";
+/** What a closed job's customer becomes. The job, its number and its stock movements stay. */
+export const REMOVED_CUSTOMER_NAME = "Customer name removed";
+
 export const DEFAULT_RETENTION_WINDOWS: RetentionWindows = Object.freeze({
   auditDays: DEFAULT_AUDIT_DAYS,
   captureDays: DEFAULT_CAPTURE_DAYS,
@@ -270,14 +292,17 @@ export const RETENTION_RULES: readonly RetentionRule[] = Object.freeze([
 ]);
 
 /*
- * Deliberately absent, and for the same reason both times.
+ * Deliberately absent from the list above, and for the same reason each time:
+ * nothing is deleted from them.
  *
  * `transactions` is the stock ledger. It is a business record the company has
  * to keep for six years, and it is also the record of who moved what — so it
  * is monitoring data that cannot just be aged out on a twelve-month clock. It
  * is append-only by grant, `stock_levels` is derived from it, and deleting a
- * row would quietly falsify a count. Erasure at the six-year boundary is a
- * reviewed manual operation, not a nightly job.
+ * row would quietly falsify a count. At the six-year boundary the rows stay
+ * and the people on them go: `anonymiseExpiredRecords` in `purge.ts` replaces
+ * a leaver's name and a closed job's customer, which removes what is personal
+ * and leaves the quantities that make the count true.
  *
  * `job_finishes` and its lines are the same kind of record as a reservation:
  * part of a job's own history, kept for as long as the job and its ledger lines
@@ -298,8 +323,10 @@ export const RETENTION_RULES: readonly RetentionRule[] = Object.freeze([
  * `alert_preferences` is a person's own settings, not a record of activity, so
  * it has no clock; it goes only with the account it belongs to.
  *
- * `users` is not aged out either. A leaver is deactivated, which ends their
- * access immediately; the row survives because the ledger points at it.
+ * `users` is not deleted either. A leaver is deactivated, which ends their
+ * access and removes their email address and photograph at once; the row
+ * survives, still named, because the ledger points at it, and is made
+ * anonymous six years after their last record.
  * `docs/legal/retention-schedule.md` records both positions.
  */
 

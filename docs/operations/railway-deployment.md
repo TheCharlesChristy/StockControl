@@ -99,6 +99,23 @@ On the retention job:
 | `RETENTION_CHAT_DAYS`    | `90`    | Assistant chats (what was said, not changes) |
 | `RETENTION_ALERT_DAYS`   | `90`    | In-app alerts                                |
 
+The same job also makes records anonymous after six years (a leaver's name, a
+closed job's customer). That period is fixed, not a variable, because it is the
+legal minimum. `--dry-run` reports how many would be changed.
+
+Per-person limits on the paid AI buttons are variables on the `api` service,
+and are all optional:
+
+| Variable                | Default | What it governs                            |
+| ----------------------- | ------- | ------------------------------------------ |
+| `AI_IDENTIFY_PER_HOUR`  | `10`    | Identify presses per person per hour       |
+| `AI_IDENTIFY_PER_DAY`   | `50`    | Identify presses per person per 24 hours   |
+| `AI_ASSISTANT_PER_HOUR` | `30`    | Assistant messages per person per hour     |
+| `AI_ASSISTANT_PER_DAY`  | `150`   | Assistant messages per person per 24 hours |
+
+A value that is not a whole number above zero stops the API starting, rather
+than being replaced by a default.
+
 **Schedule a daily Railway cron service** from
 `/infra/railway/retain.railway.json` (`RUNTIME_TARGET=api`, cron schedule
 `0 3 * * *`), with the migrator credential — not on the `api` service. Its
