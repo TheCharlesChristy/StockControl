@@ -299,6 +299,12 @@ export class StockService {
   ): Promise<BookOutResponse> {
     const startedAt = this.now();
     const transactionIds: string[] = [];
+    /*
+     * The job lock goes first, before the reservations: closing a job takes the
+     * job exclusively and then its reservations, and this took them the other
+     * way round, so a booking and a close on one job could deadlock.
+     */
+    await lockJobRow(tx, command.jobId, "share");
     const open = await tx
       .withSchema("stockcontrol")
       .selectFrom("reservations")

@@ -13,6 +13,7 @@ import type { Kysely } from "kysely";
 import { officeUserIds, raiseAlert } from "../persistence/alerts-store";
 import {
   lockItemSnapshot,
+  lockJobRow,
   lockReservation,
   type StockTransaction,
 } from "../persistence/stock-store";
@@ -170,6 +171,13 @@ export class JobStockService {
     ) {
       throw stockFailure(undoNotAllowed("Only a booking out can be undone here."));
     }
+
+    /*
+     * The job comes before any reservation, as it does in closing a job. Undoing
+     * a collect can reopen a reservation, and without this an undo racing a
+     * close could leave an Open reservation on a Closed job.
+     */
+    await lockJobRow(tx, [...jobIds][0] ?? "", "share");
 
     /* Reservation locks first and in id order, as everywhere else. */
     const locked = new Map<string, Awaited<ReturnType<typeof lockReservation>>>();
@@ -357,6 +365,8 @@ export class JobStockService {
     tx: StockTransaction,
     command: FinishJobCommand,
   ): Promise<void> {
+    /* Shared, so a close that is part-way through finishes first and this then sees Closed. */
+    await lockJobRow(tx, command.jobId, "share");
     const job = await requireJob(tx, command.jobId);
 
     if (job.status !== "Open") {

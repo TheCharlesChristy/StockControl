@@ -49,6 +49,10 @@ import {
   undoAndJobFinishMigration,
   undoAndJobFinishMigrationIntegrity,
 } from "./0019-undo-and-job-finish";
+import {
+  transferDestinationIndexMigration,
+  transferDestinationIndexMigrationIntegrity,
+} from "./0023-transfer-destination-index";
 import type { MigrationIntegrityDescriptor } from "./integrity";
 
 export const MIGRATION_NAMES = [
@@ -74,6 +78,7 @@ export const MIGRATION_NAMES = [
   "0020_alerts",
   "0021_costs",
   "0022_purchasing",
+  "0023_transfer_destination_index",
 ] as const;
 
 const migrations: Readonly<Record<(typeof MIGRATION_NAMES)[number], Migration>> = Object.freeze({
@@ -99,6 +104,7 @@ const migrations: Readonly<Record<(typeof MIGRATION_NAMES)[number], Migration>> 
   "0020_alerts": alertsMigration,
   "0021_costs": costsMigration,
   "0022_purchasing": purchasingMigration,
+  "0023_transfer_destination_index": transferDestinationIndexMigration,
 });
 
 export const MIGRATION_INTEGRITY_MANIFEST = Object.freeze({
@@ -124,6 +130,7 @@ export const MIGRATION_INTEGRITY_MANIFEST = Object.freeze({
   "0020_alerts": alertsMigrationIntegrity,
   "0021_costs": costsMigrationIntegrity,
   "0022_purchasing": purchasingMigrationIntegrity,
+  "0023_transfer_destination_index": transferDestinationIndexMigrationIntegrity,
 }) satisfies Readonly<Record<(typeof MIGRATION_NAMES)[number], MigrationIntegrityDescriptor>>;
 
 export class StockControlMigrationProvider implements MigrationProvider {
