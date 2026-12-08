@@ -35,6 +35,7 @@ import {
   requireText,
   requireUuid,
   requireUuidParameter,
+  singleQueryValue,
   type Body as RequestBody,
 } from "../inventory/request-parsing";
 import type { PurchasingService } from "./purchasing.service";
@@ -224,10 +225,13 @@ export class PurchasingController {
   @Get("purchase-orders")
   public async listOrders(
     @Req() request: FastifyRequest,
-    @Query("status") status?: string,
-    @Query("supplierId") supplierId?: string,
+    @Query("status") rawStatus?: unknown,
+    @Query("supplierId") rawSupplierId?: unknown,
   ): Promise<PurchaseOrderListResponse> {
     requireCapability(request, "managePurchasing");
+
+    const status = singleQueryValue(rawStatus, "status");
+    const supplierId = singleQueryValue(rawSupplierId, "supplierId");
 
     return {
       orders: await this.purchasing.listOrders({

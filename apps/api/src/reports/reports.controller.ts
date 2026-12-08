@@ -6,7 +6,7 @@ import type { FastifyRequest } from "fastify";
 
 import { API_TOKENS } from "../api.tokens";
 import { currentUser, requireCapability } from "../auth/request-context";
-import { requireUuidParameter } from "../inventory/request-parsing";
+import { requireUuidParameter, singleQueryValue } from "../inventory/request-parsing";
 import type { ReportsService } from "./reports.service";
 
 export const REPORT_SUMMARIES: readonly ReportSummary[] = [
@@ -75,11 +75,15 @@ export class ReportsController {
   public async run(
     @Req() request: FastifyRequest,
     @Param("id") id: string,
-    @Query("from") from?: string,
-    @Query("to") to?: string,
-    @Query("locationId") locationId?: string,
+    @Query("from") rawFrom?: unknown,
+    @Query("to") rawTo?: unknown,
+    @Query("locationId") rawLocationId?: unknown,
   ): Promise<{ readonly report: ReportView }> {
     requireCapability(request, "viewReports");
+
+    const from = singleQueryValue(rawFrom, "from");
+    const to = singleQueryValue(rawTo, "to");
+    const locationId = singleQueryValue(rawLocationId, "locationId");
 
     if ([from, to].some((value) => value !== undefined && value.length > 10)) {
       throw new ApplicationFailureException(validationFailed({ from: ["Choose a date."] }));

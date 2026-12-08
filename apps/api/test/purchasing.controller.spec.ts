@@ -161,6 +161,16 @@ describe("purchasing routes", () => {
     );
   });
 
+  /* `?status=Sent&status=Sent` reaches a handler as an array; CodeQL flagged the reports route for trusting it as text. */
+  it("refuses a query value that was sent twice", async () => {
+    const { service } = fakeService();
+    const controller = new PurchasingController(service);
+
+    await expect(
+      controller.listOrders(requestFor("Office"), ["Sent", "Draft"]),
+    ).rejects.toBeInstanceOf(ApplicationFailureException);
+  });
+
   it("needs both purchasing and stock rights to receive a delivery", async () => {
     const { service, calls } = fakeService();
     const controller = new PurchasingController(service);
@@ -254,6 +264,9 @@ describe("report routes", () => {
     );
     await expect(
       controller.run(office, "stock-value", undefined, undefined, "not-an-id"),
+    ).rejects.toBeInstanceOf(ApplicationFailureException);
+    await expect(
+      controller.run(office, "usage", ["2026-10-01", "2026-10-02"]),
     ).rejects.toBeInstanceOf(ApplicationFailureException);
   });
 });
