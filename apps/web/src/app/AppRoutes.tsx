@@ -17,6 +17,8 @@ import { JobsPage } from "../pages/JobsPage";
 import { PurchaseOrderPage } from "../pages/purchasing/PurchaseOrderPage";
 import { PurchasingPage } from "../pages/purchasing/PurchasingPage";
 import { SupplierPage } from "../pages/purchasing/SupplierPage";
+import { ReportPage } from "../pages/reports/ReportPage";
+import { ReportsPage } from "../pages/reports/ReportsPage";
 import { VanDetailPage } from "../pages/VanDetailPage";
 import { VansPage } from "../pages/VansPage";
 import { RequestsPage } from "../pages/RequestsPage";
@@ -187,6 +189,22 @@ export function AppRoutes(): ReactElement {
               element={
                 <Guarded path="/purchasing">
                   <SupplierPage />
+                </Guarded>
+              }
+            />
+            <Route
+              path="/reports"
+              element={
+                <Guarded path="/reports">
+                  <ReportsPage />
+                </Guarded>
+              }
+            />
+            <Route
+              path="/reports/:reportId"
+              element={
+                <Guarded path="/reports">
+                  <ReportPage />
                 </Guarded>
               }
             />

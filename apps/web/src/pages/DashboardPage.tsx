@@ -271,6 +271,7 @@ function OfficeDashboard({
    * capability rather than on which branch rendered us.
    */
   const canReview = useCapability("reviewStockRequests");
+  const canPurchase = useCapability("managePurchasing");
 
   return (
     <Stack spacing={3}>
@@ -342,6 +343,13 @@ function OfficeDashboard({
 
       <Panel
         title="Low on stock"
+        action={
+          canPurchase && data.lowStock.length > 0 ? (
+            <Button component={RouterLink} to="/purchasing?tab=reorder" size="small">
+              Turn into orders
+            </Button>
+          ) : undefined
+        }
         icon={
           <WarningAmberRounded
             fontSize="small"

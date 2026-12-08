@@ -5,6 +5,7 @@ import ManageAccountsRounded from "@mui/icons-material/ManageAccountsRounded";
 import PlaylistAddCheckRounded from "@mui/icons-material/PlaylistAddCheckRounded";
 import ReceiptLongRounded from "@mui/icons-material/ReceiptLongRounded";
 import WorkOutlineRounded from "@mui/icons-material/WorkOutlineRounded";
+import AssessmentRounded from "@mui/icons-material/AssessmentRounded";
 import ShoppingCartRounded from "@mui/icons-material/ShoppingCartRounded";
 import PaymentsRounded from "@mui/icons-material/PaymentsRounded";
 import LocalShippingRounded from "@mui/icons-material/LocalShippingRounded";
@@ -118,6 +119,13 @@ export const navigationItems: readonly NavigationItem[] = [
     description: "Turn what is running low into orders, and receive deliveries into stock.",
     roles: ["Office", "Admin"],
     icon: ShoppingCartRounded,
+  },
+  {
+    path: "/reports",
+    label: "Reports",
+    description: "Stock value, job costs, usage and more, to download or print.",
+    roles: ["Office", "Admin"],
+    icon: AssessmentRounded,
   },
   {
     path: "/team",

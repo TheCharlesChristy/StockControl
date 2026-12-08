@@ -72,6 +72,10 @@ import type {
   BillingAiResponse,
   BillingRailwayResponse,
   CreatePurchaseOrderRequest,
+  ReportId,
+  ReportQuery,
+  ReportSummary,
+  ReportView,
   CreateSupplierRequest,
   OrderSuggestionsResponse,
   PurchaseOrderDetailView,
@@ -675,6 +679,27 @@ export class ApiClient {
     });
 
     return van;
+  }
+
+  public async listReports(signal?: AbortSignal): Promise<readonly ReportSummary[]> {
+    const { reports } = await this.send<{ reports: readonly ReportSummary[] }>("GET", "/reports", {
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return reports;
+  }
+
+  public async runReport(
+    id: ReportId,
+    query: ReportQuery = {},
+    signal?: AbortSignal,
+  ): Promise<ReportView> {
+    const { report } = await this.send<{ report: ReportView }>("GET", `/reports/${id}`, {
+      query: { ...query },
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return report;
   }
 
   public async listSuppliers(signal?: AbortSignal): Promise<readonly SupplierView[]> {

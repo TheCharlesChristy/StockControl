@@ -65,6 +65,15 @@ export default defineConfig({
         // Raises alerts inside the caller's transaction after a stock change;
         // test/alerts.db.spec.ts proves who is told and who is not.
         "src/persistence/alerts-store.ts",
+        // Purchasing and reports are queries and locked writes: receiving
+        // against an order must book stock, move a price and refuse a second
+        // receipt in one transaction, and a report is a sum over the ledger.
+        // test/purchasing.db.spec.ts and test/reports.db.spec.ts prove those
+        // against PostgreSQL, including two receipts racing; a mocked query
+        // builder would only repeat the SQL. The pack-rounding rule is pure
+        // and unit-tested on its own.
+        "src/purchasing/purchasing.service.ts",
+        "src/reports/reports.service.ts",
         // MCP persistence services are exercised by the real-PostgreSQL
         // integration suites; their query-builder branches do not provide
         // useful signal in the unit runner's coverage report.
@@ -90,7 +99,7 @@ export default defineConfig({
        */
       thresholds: {
         branches: 42,
-        functions: 43,
+        functions: 44,
         lines: 49,
         statements: 48,
       },

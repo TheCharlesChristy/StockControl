@@ -387,66 +387,22 @@ export class PurchasingService {
    * item no active supplier sells goes in a group of its own so it is not lost.
    */
   public async suggestions(viewerUserId: string): Promise<OrderSuggestionsResponse> {
-    const candidates = await this.database
-      .withSchema(SCHEMA)
-      .selectFrom("items")
-      .select("id")
-      .where("low_stock_threshold", "is not", null)
-      .where("is_active", "=", true)
-      .execute();
-
-    if (candidates.length === 0) return { groups: [] };
-
-    const { rows } = await listItems(this.database, {
-      limit: candidates.length,
-      offset: 0,
-      belowThresholdOnly: true,
-      viewerUserId,
-    });
-
-    if (rows.length === 0) return { groups: [] };
-
-    const ids = rows.map((row) => row.id);
-    const [onOrder, offers] = await Promise.all([
-      this.onOrderFor(this.database, ids),
-      this.cheapestSuppliers(ids),
-    ]);
-
     const groups = new Map<
       string | null,
       OrderSuggestionGroupView & { lines: OrderSuggestionLineView[] }
     >();
 
-    for (const row of rows) {
-      const level = quantityFromDatabase(row.lowStockThreshold ?? "0");
-      const available = quantityFromDatabase(row.available);
-      const ordered = onOrder.get(row.id) ?? ZERO;
-      const gap = subtract(subtract(level, available), ordered);
+    for (const entry of await this.lowStock(viewerUserId)) {
+      if (entry.covered) continue;
 
-      if (!isPositive(gap)) continue;
-
-      const offer = offers.get(row.id);
-      const pack = offer === undefined ? (1_000 as Quantity) : quantityFromDatabase(offer.packSize);
-      const key = offer?.supplierId ?? null;
-      const group = groups.get(key) ?? {
-        supplierId: key,
-        supplierName: offer?.supplierName ?? null,
+      const group = groups.get(entry.supplierId) ?? {
+        supplierId: entry.supplierId,
+        supplierName: entry.supplierName,
         lines: [],
       };
 
-      group.lines.push({
-        itemId: row.id,
-        itemReference: row.reference,
-        itemName: row.name,
-        unit: row.unit,
-        available: row.available,
-        level: row.lowStockThreshold ?? "0",
-        onOrder: formatQuantity(ordered),
-        packSize: formatQuantity(pack),
-        quantity: formatQuantity(roundUpToPacks(gap, pack)),
-        unitPrice: offer?.unitPrice ?? null,
-      });
-      groups.set(key, group);
+      group.lines.push(entry.line);
+      groups.set(entry.supplierId, group);
     }
 
     /* Named suppliers alphabetically, the "nobody sells these" group last. */
@@ -459,6 +415,73 @@ export class PurchasingService {
             : left.supplierName.localeCompare(right.supplierName),
       ),
     };
+  }
+
+  /**
+   * Every active part below its low-stock level and who sells it cheapest. A
+   * part whose gap is already covered by an open order is still returned, marked
+   * covered with a quantity of nothing, so the low-stock report can list it while
+   * the suggestions leave it out.
+   */
+  public async lowStock(viewerUserId: string): Promise<
+    readonly {
+      readonly supplierId: string | null;
+      readonly supplierName: string | null;
+      readonly covered: boolean;
+      readonly line: OrderSuggestionLineView;
+    }[]
+  > {
+    const candidates = await this.database
+      .withSchema(SCHEMA)
+      .selectFrom("items")
+      .select("id")
+      .where("low_stock_threshold", "is not", null)
+      .where("is_active", "=", true)
+      .execute();
+
+    if (candidates.length === 0) return [];
+
+    const { rows } = await listItems(this.database, {
+      limit: candidates.length,
+      offset: 0,
+      belowThresholdOnly: true,
+      viewerUserId,
+    });
+
+    if (rows.length === 0) return [];
+
+    const ids = rows.map((row) => row.id);
+    const [onOrder, offers] = await Promise.all([
+      this.onOrderFor(this.database, ids),
+      this.cheapestSuppliers(ids),
+    ]);
+
+    return rows.map((row) => {
+      const level = quantityFromDatabase(row.lowStockThreshold ?? "0");
+      const available = quantityFromDatabase(row.available);
+      const ordered = onOrder.get(row.id) ?? ZERO;
+      const gap = subtract(subtract(level, available), ordered);
+      const offer = offers.get(row.id);
+      const pack = offer === undefined ? (1_000 as Quantity) : quantityFromDatabase(offer.packSize);
+
+      return {
+        supplierId: offer?.supplierId ?? null,
+        supplierName: offer?.supplierName ?? null,
+        covered: !isPositive(gap),
+        line: {
+          itemId: row.id,
+          itemReference: row.reference,
+          itemName: row.name,
+          unit: row.unit,
+          available: row.available,
+          level: row.lowStockThreshold ?? "0",
+          onOrder: formatQuantity(ordered),
+          packSize: formatQuantity(pack),
+          quantity: isPositive(gap) ? formatQuantity(roundUpToPacks(gap, pack)) : "0",
+          unitPrice: offer?.unitPrice ?? null,
+        },
+      };
+    });
   }
 
   private async onOrderFor(
@@ -987,7 +1010,7 @@ export class PurchasingService {
     }
     if (filter.id !== undefined) query = query.where("purchase_orders.id", "=", filter.id);
 
-    return query.execute() as Promise<readonly OrderRow[]>;
+    return query.execute();
   }
 
   private summaryOf(row: OrderRow): PurchaseOrderSummaryView {

@@ -91,7 +91,7 @@ export function PurchaseOrderPage(): ReactElement {
   };
 
   return (
-    <Box>
+    <Box className="print-report">
       {order.status === "loading" && data === undefined && (
         <LoadingRows rows={5} label="Loading the order" />
       )}

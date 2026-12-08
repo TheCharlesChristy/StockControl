@@ -15,6 +15,7 @@ export * from "./locations";
 export * from "./jobs";
 export * from "./observability";
 export * from "./permissions";
+export * from "./reports";
 export * from "./purchasing";
 export * from "./stock-capture";
 export * from "./stock-requests";

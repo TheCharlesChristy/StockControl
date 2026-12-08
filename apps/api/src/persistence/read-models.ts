@@ -268,6 +268,16 @@ export async function listItems(
   }
 
   /*
+   * Paging happens in SQL but "below its minimum" is worked out afterwards, from
+   * balances. Without this, a caller asking for as many rows as there are parts
+   * with a minimum got the first that many parts by reference, which could be
+   * parts with no minimum at all, and the low ones were never looked at.
+   */
+  if (query.belowThresholdOnly === true) {
+    selection = selection.where("low_stock_threshold", "is not", null);
+  }
+
+  /*
    * Every word must match somewhere, not the whole phrase in one field. "22mm
    * elbow" has to find an item called "Elbow 22mm", and a stockroom types
    * words in whatever order they come to mind. `%` and `_` are escaped so a

@@ -143,10 +143,10 @@ const suggestions: OrderSuggestionsResponse = {
   ],
 };
 
-function Where(): null {
+function Where(): React.ReactElement {
   const location = useLocation();
-  document.body.dataset["where"] = `${location.pathname}${location.search}`;
-  return null;
+
+  return <output data-testid="where">{`${location.pathname}${location.search}`}</output>;
 }
 
 function renderAt(
@@ -215,7 +215,9 @@ describe("reordering what is low", () => {
         orders: [{ supplierId: "supplier-1", lines: [{ itemId: "item-valve", quantity: "12" }] }],
       }),
     );
-    await waitFor(() => expect(document.body.dataset["where"]).toBe("/purchasing/orders/order-1"));
+    await waitFor(() =>
+      expect(screen.getByTestId("where")).toHaveTextContent("/purchasing/orders/order-1"),
+    );
   });
 
   it("says so when nothing is low", async () => {
@@ -465,5 +467,179 @@ describe("a supplier", () => {
           ?.body,
       ).toMatchObject({ name: "City Plumbing" }),
     );
+  });
+});
+
+describe("changing a draft and sending it", () => {
+  it("edits the lines of a draft from the supplier's parts, then saves them", async () => {
+    const recorded: RecordedRequest[] = [];
+    renderAt(
+      "/purchasing/orders/:orderId",
+      "/purchasing/orders/order-1",
+      <PurchaseOrderPage />,
+      {
+        "/purchase-orders/order-1": { order: { ...order, status: "Draft" } },
+        "/suppliers/supplier-1": { supplier },
+      },
+      recorded,
+    );
+
+    await userEvent.click(await screen.findByRole("button", { name: "Edit order" }));
+    const dialog = await screen.findByRole("dialog");
+    const quantity = within(dialog).getAllByRole("textbox", { name: "Quantity (ea)" })[0]!;
+    expect(quantity).toHaveValue("24");
+    await userEvent.clear(quantity);
+    await userEvent.type(quantity, "12");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => {
+      const sent = recorded.find(
+        (request) => request.method === "PATCH" && request.path === "/purchase-orders/order-1",
+      );
+      expect(sent?.body).toMatchObject({
+        lines: [
+          { itemId: "item-valve", quantity: "12", unitPrice: "3.1000" },
+          { itemId: "item-filter", quantity: "6" },
+        ],
+      });
+    });
+  });
+
+  it("marks a draft as sent once it has gone out", async () => {
+    const recorded: RecordedRequest[] = [];
+    renderAt(
+      "/purchasing/orders/:orderId",
+      "/purchasing/orders/order-1",
+      <PurchaseOrderPage />,
+      {
+        "/purchase-orders/order-1": { order: { ...order, status: "Draft" } },
+        "/purchase-orders/order-1/send": { order },
+      },
+      recorded,
+    );
+
+    await userEvent.click(await screen.findByRole("button", { name: "Mark as sent" }));
+
+    await waitFor(() =>
+      expect(recorded.some((request) => request.path === "/purchase-orders/order-1/send")).toBe(
+        true,
+      ),
+    );
+  });
+
+  it("prints the order on request", async () => {
+    const print = vi.spyOn(window, "print").mockImplementation(() => undefined);
+    renderAt("/purchasing/orders/:orderId", "/purchasing/orders/order-1", <PurchaseOrderPage />, {
+      "/purchase-orders/order-1": { order },
+    });
+
+    await userEvent.click(await screen.findByRole("button", { name: "Print" }));
+
+    expect(print).toHaveBeenCalledOnce();
+  });
+});
+
+describe("keeping a supplier's list of parts", () => {
+  const setup = (
+    recorded: RecordedRequest[],
+    extra: Readonly<Record<string, unknown>> = {},
+  ): void =>
+    renderAt(
+      "/purchasing/suppliers/:supplierId",
+      "/purchasing/suppliers/supplier-1",
+      <SupplierPage />,
+      {
+        "/suppliers/supplier-1": { supplier },
+        "/purchase-orders": { orders: [] },
+        ...extra,
+      },
+      recorded,
+    );
+
+  it("adds a part found by searching, with its pack size and price", async () => {
+    const recorded: RecordedRequest[] = [];
+    setup(recorded, { "/suppliers/supplier-1/items/item-1": { supplier } });
+
+    await userEvent.click(await screen.findByRole("button", { name: "Add a part" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByRole("combobox", { name: /Part/u }), "bolt");
+    await userEvent.click(await screen.findByRole("option", { name: /zinc-plated hex bolt/u }));
+    const pack = within(dialog).getByRole("textbox", { name: "Pack size" });
+    await userEvent.clear(pack);
+    await userEvent.type(pack, "100");
+    await userEvent.type(
+      within(dialog).getByRole("textbox", { name: "Typical price each (£)" }),
+      "0.04",
+    );
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(
+        recorded.find(
+          (request) =>
+            request.method === "PUT" && request.path === "/suppliers/supplier-1/items/item-1",
+        )?.body,
+      ).toEqual({ packSize: "100", unitPrice: "0.04", supplierReference: null }),
+    );
+  });
+
+  it("changes the pack size and price of a part already listed", async () => {
+    const recorded: RecordedRequest[] = [];
+    setup(recorded, { "/suppliers/supplier-1/items/item-valve": { supplier } });
+
+    await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog");
+    const price = within(dialog).getByRole("textbox", { name: "Typical price each (£)" });
+    expect(price).toHaveValue("3.1000");
+    await userEvent.clear(price);
+    await userEvent.type(price, "3.4");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(
+        recorded.find(
+          (request) =>
+            request.method === "PUT" && request.path === "/suppliers/supplier-1/items/item-valve",
+        )?.body,
+      ).toEqual({ packSize: "12", unitPrice: "3.4", supplierReference: "SF-22" }),
+    );
+  });
+
+  it("archives a supplier and edits its details", async () => {
+    const recorded: RecordedRequest[] = [];
+    setup(recorded);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Archive this supplier" }));
+    await waitFor(() =>
+      expect(
+        recorded.find(
+          (request) => request.method === "PATCH" && request.path === "/suppliers/supplier-1",
+        )?.body,
+      ).toEqual({ isActive: false }),
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Edit details" }));
+    const dialog = await screen.findByRole("dialog");
+    const phone = within(dialog).getByRole("textbox", { name: "Phone" });
+    await userEvent.type(phone, "01632 960000");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() =>
+      expect(
+        recorded
+          .filter(
+            (request) => request.method === "PATCH" && request.path === "/suppliers/supplier-1",
+          )
+          .at(-1)?.body,
+      ).toMatchObject({ name: "Screwfix Trade", phone: "01632 960000" }),
+    );
+  });
+
+  it("offers to restore an archived supplier and will not start an order from it", async () => {
+    setup([], { "/suppliers/supplier-1": { supplier: { ...supplier, isActive: false } } });
+
+    expect(await screen.findByText(/left out of suggested orders/u)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "New order" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Restore" })).toBeInTheDocument();
   });
 });

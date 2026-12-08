@@ -52,7 +52,7 @@ export function JobCosting({
   };
 
   return (
-    <Stack spacing={2} data-help-target="job-costing">
+    <Stack spacing={2} data-help-target="job-costing" className="print-report">
       <StatTileGrid>
         <StatTile label="Materials used" value={formatPounds(costing.materialsUsed)} />
         <StatTile
