@@ -769,11 +769,43 @@ describe("users", () => {
     const cookie = `stockcontrol.session=${await sessionValueFor(username)}`;
     const actor: Actor = { id: userId, username, cookie };
 
+    await request(actor, "POST", "/auth/password", {
+      currentPassword: "another-long-password",
+      newPassword: "a-password-of-their-own",
+    });
     expect((await request(actor, "GET", "/items")).status).toBe(200);
 
     await request(admin, "PATCH", `/users/${userId}`, { isActive: false });
 
     expect((await request(actor, "GET", "/items")).status).toBe(401);
+  });
+
+  /*
+   * Failure mode: "must change password" was only a browser redirect, so a
+   * person holding an Admin-set password could use the whole API without ever
+   * choosing their own.
+   */
+  it("keeps an Admin-set temporary password to the password change until it is changed", async () => {
+    const username = `temporary.${Date.now()}`;
+    const created = await request(admin, "POST", "/users", {
+      username,
+      displayName: "Temporary",
+      role: "Office",
+      password: "another-long-password",
+    });
+    const userId = (created.body as { user: { id: string } }).user.id;
+    const cookie = `stockcontrol.session=${await sessionValueFor(username)}`;
+    const actor: Actor = { id: userId, username, cookie };
+
+    expect((await request(actor, "GET", "/items")).status).toBe(403);
+
+    const changed = await request(actor, "POST", "/auth/password", {
+      currentPassword: "another-long-password",
+      newPassword: "a-password-of-their-own",
+    });
+    expect(changed.status).toBeLessThan(300);
+
+    expect((await request(actor, "GET", "/items")).status).toBe(200);
   });
 
   it("will not let the last active Admin be demoted", async () => {

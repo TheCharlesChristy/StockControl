@@ -212,10 +212,9 @@ processing, rather than leaving the question open.
 6. **Build the rights-request log** (table, admin queue, due dates) once the
    current migrations have landed. Include it in the personal data export and
    the retention schedule at the same time.
-7. **Tighten the Content Security Policy.** `infra/railway/web-nginx.conf.template`
-   still allows connections to `*.storageapi.dev`, but uploads now go through the
-   same-origin API and the browser never contacts the storage provider. Removing
-   the allowance makes "the browser reaches no third party" enforced rather than
-   merely true. It is an infrastructure change, so it is left for a separate PR.
+7. **Tighten the Content Security Policy.** Done: the `*.storageapi.dev`
+   allowance is gone from the Railway Nginx template and the Ansible Caddyfile,
+   because uploads go through the same-origin API. "The browser reaches no third
+   party" is now enforced by the policy as well as true.
 8. **Review the DPIA and these pages** at least annually, or when an AI feature
    is added or changed. The `Last reviewed` date is on every page.
