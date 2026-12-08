@@ -9,7 +9,6 @@ import {
   DialogContent,
   DialogTitle,
   IconButton,
-  MenuItem,
   Stack,
   TextField,
   Typography,
@@ -26,6 +25,7 @@ import { useCallback, useState, type FormEvent, type ReactElement } from "react"
 
 import { ApiError } from "../api/ApiClient";
 import { useApi, useResource } from "../api/ApiContext";
+import { JobSearchField } from "./JobSearchField";
 import { formatQuantity } from "./DataStates";
 import { useDebouncedValue } from "../hooks/use-debounced-value";
 import { ItemAvatar } from "./ItemAvatar";
@@ -60,13 +60,8 @@ export function StockRequestDialog({
   const api = useApi();
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
-  const loadJobs = useCallback(
-    (signal: AbortSignal) => api.listJobs({ status: "Open" }, signal),
-    [api],
-  );
-  const jobs = useResource(loadJobs);
   const [lines, setLines] = useState<readonly RequestLine[]>([{ item, quantity: "" }]);
-  const [jobId, setJobId] = useState("");
+  const [job, setJob] = useState<JobSummaryView | null>(null);
   const [note, setNote] = useState("");
   const [error, setError] = useState<ApiError | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -91,7 +86,6 @@ export function StockRequestDialog({
   const searching =
     search.trim().length >= 2 && (search.trim() !== settledSearch || lookup.status === "loading");
 
-  const openJobs: readonly JobSummaryView[] = jobs.data?.jobs ?? [];
   const taken = new Set(lines.map((line) => line.item.id));
 
   const asApiError = (cause: unknown): ApiError =>
@@ -139,11 +133,10 @@ export function StockRequestDialog({
               : [{ item: found, quantity: formatQuantity(row.quantity) }];
           }),
         );
-        setJobId(
-          latest.jobId !== null && openJobs.some((job) => job.id === latest.jobId)
-            ? latest.jobId
-            : "",
-        );
+        /* The job may have closed since; a closed one is simply not carried over. */
+        const previousJob =
+          latest.jobId === null ? null : await api.getJob(latest.jobId).catch(() => null);
+        setJob(previousJob?.status === "Open" ? previousJob : null);
       })
       .catch((cause: unknown) => setError(asApiError(cause)))
       .finally(() => setRepeating(false));
@@ -155,7 +148,7 @@ export function StockRequestDialog({
     setError(null);
 
     const common = {
-      jobId: jobId.length === 0 ? null : jobId,
+      jobId: job?.id ?? null,
       note: note.length === 0 ? null : note,
     };
     const send =
@@ -193,25 +186,17 @@ export function StockRequestDialog({
         </DialogTitle>
         <DialogContent dividers>
           <Stack spacing={2}>
-            <TextField
-              select
+            <JobSearchField
               label="Where will you use it?"
-              value={jobId}
-              onChange={(event) => setJobId(event.target.value)}
+              value={job}
+              onChange={setJob}
+              placeholder="General stock request, or a job number, address or customer"
               error={error?.fieldError("jobId") !== undefined}
               helperText={
                 error?.fieldError("jobId") ??
                 "Choose a job if this is for a specific site. Otherwise it goes to the general stock queue."
               }
-              fullWidth
-            >
-              <MenuItem value="">General stock request</MenuItem>
-              {openJobs.map((job) => (
-                <MenuItem key={job.id} value={job.id}>
-                  {job.number} — {job.name}
-                </MenuItem>
-              ))}
-            </TextField>
+            />
 
             <Stack spacing={0} divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
               {lines.map((line, index) => (

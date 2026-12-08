@@ -38,6 +38,11 @@ export interface JobFilter {
   readonly jobId?: string | undefined;
   readonly limit?: number | undefined;
   readonly offset?: number | undefined;
+  /**
+   * Puts this person's own jobs first. It has to happen in the query: a picker
+   * that takes only the first few rows would otherwise cut their jobs off.
+   */
+  readonly mineFirstFor?: string | undefined;
 }
 
 export interface JobDetailOptions {
@@ -70,7 +75,8 @@ export class JobsService {
     const search = filter.search?.trim();
 
     if (search !== undefined && search.length > 0) {
-      const pattern = `%${search.toLowerCase()}%`;
+      /* A typed % or _ is a character to find, not a wildcard. */
+      const pattern = `%${search.toLowerCase().replace(/[\\%_]/gu, "\\$&")}%`;
       selection = selection.where((builder) =>
         builder.or([
           builder(sql<string>`lower(jobs.number)`, "like", pattern),
@@ -122,6 +128,15 @@ export class JobsService {
         "locations.id",
         "job_finishes.finished_at",
       ])
+      .$if(filter.mineFirstFor !== undefined, (builder) =>
+        builder.orderBy(
+          sql`exists (
+            select 1 from ${sql.table(`${SCHEMA}.job_assignments`)} as mine
+            where mine.job_id = jobs.id and mine.user_id = ${filter.mineFirstFor}
+          )`,
+          "desc",
+        ),
+      )
       .orderBy("jobs.number");
     if (filter.limit !== undefined) rowsQuery = rowsQuery.limit(filter.limit);
     if (filter.offset !== undefined) rowsQuery = rowsQuery.offset(filter.offset);

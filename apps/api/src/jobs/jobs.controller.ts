@@ -12,7 +12,7 @@ import type { FastifyRequest } from "fastify";
 
 import { API_TOKENS } from "../api.tokens";
 import { canViewAllActivity, currentUser, requireCapability } from "../auth/request-context";
-import { bodyOf, optionalText, requireText } from "../inventory/request-parsing";
+import { bodyOf, optionalText, requireText, singleQueryValue } from "../inventory/request-parsing";
 import type { JobStockService } from "../inventory/job-stock.service";
 import { requireQuantity, type StockService } from "../inventory/stock.service";
 import type { JobDetailOptions, JobsService } from "./jobs.service";
@@ -23,6 +23,21 @@ function viewerOf(request: FastifyRequest): JobDetailOptions {
     viewerUserId: currentUser(request).id,
     scopeActivityToViewer: !canViewAllActivity(request),
   };
+}
+
+/** A picker asks for a handful; nobody needs a hundred rows in one answer, so the ceiling is generous but fixed. */
+const MAX_JOB_PAGE = 50;
+
+function pageSizeOf(value: string): number {
+  const size = Number(value);
+
+  if (!Number.isInteger(size) || size < 1 || size > MAX_JOB_PAGE) {
+    throw new ApplicationFailureException(
+      validationFailed({ limit: [`Ask for between 1 and ${MAX_JOB_PAGE} jobs.`] }),
+    );
+  }
+
+  return size;
 }
 
 @Controller()
@@ -36,11 +51,17 @@ export class JobsController {
   @Get("jobs")
   public async list(
     @Req() request: FastifyRequest,
-    @Query("status") status?: string,
-    @Query("search") search?: string,
-    @Query("assignedTo") assignedTo?: string,
+    @Query("status") rawStatus?: unknown,
+    @Query("search") rawSearch?: unknown,
+    @Query("assignedTo") rawAssignedTo?: unknown,
+    @Query("limit") rawLimit?: unknown,
+    @Query("mineFirst") rawMineFirst?: unknown,
   ): Promise<JobListResponse> {
     requireCapability(request, "view");
+    const status = singleQueryValue(rawStatus, "status");
+    const search = singleQueryValue(rawSearch, "search");
+    const assignedTo = singleQueryValue(rawAssignedTo, "assignedTo");
+    const limit = singleQueryValue(rawLimit, "limit");
     const filter = (jobStatuses as readonly string[]).includes(status ?? "")
       ? (status as JobStatus)
       : undefined;
@@ -50,6 +71,10 @@ export class JobsController {
         status: filter,
         search,
         ...(assignedTo === undefined || assignedTo.length === 0 ? {} : { assignedTo }),
+        ...(limit === undefined ? {} : { limit: pageSizeOf(limit) }),
+        ...(singleQueryValue(rawMineFirst, "mineFirst") === "true"
+          ? { mineFirstFor: currentUser(request).id }
+          : {}),
       }),
     };
   }

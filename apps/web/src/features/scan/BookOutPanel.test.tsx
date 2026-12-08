@@ -214,6 +214,85 @@ describe("booking stock from a scan", () => {
     expect(await screen.findByRole("button", { name: /choose a job/iu })).toBeDisabled();
   });
 
+  describe("with many jobs open", () => {
+    const manyJobs = (count: number): (typeof secondJob)[] =>
+      Array.from({ length: count }, (_, index) => ({
+        ...secondJob,
+        id: `job-x${index}`,
+        number: `J-20${index}`,
+        name: `Mill Road ${index}`,
+      }));
+
+    /*
+     * A customer may have a hundred jobs open at once. The sheet must never ask
+     * for them all: buttons for this person's own jobs, and a capped search for
+     * the rest.
+     */
+    it("never asks for every job, and finds another one by searching", async () => {
+      const api = createFakeApiClient({ "/jobs/job-2/book-out": done });
+      const asked = vi.spyOn(api, "listJobs").mockImplementation((query = {}) =>
+        Promise.resolve({
+          jobs:
+            query.assignedTo !== undefined
+              ? [myJob]
+              : query.search === "hill"
+                ? [secondJob]
+                : manyJobs(3),
+        }),
+      );
+      renderPanel({ api });
+
+      await userEvent.click(await screen.findByRole("button", { name: "Find another job" }));
+      await userEvent.type(await screen.findByRole("textbox", { name: "Find a job" }), "hill");
+      await userEvent.click(await screen.findByRole("button", { name: /Hill St bathroom/u }));
+
+      expect(await screen.findByRole("button", { name: /^book out 1 to Hill St/iu })).toBeEnabled();
+      expect(asked.mock.calls.every(([query]) => query?.limit !== undefined)).toBe(true);
+      expect(asked).toHaveBeenCalledWith(
+        expect.objectContaining({ search: "hill", limit: 9, mineFirst: "true" }),
+        expect.anything(),
+      );
+    });
+
+    it("lists no more than eight and says to keep typing", async () => {
+      const api = createFakeApiClient();
+      vi.spyOn(api, "listJobs").mockImplementation((query = {}) =>
+        Promise.resolve({ jobs: query.assignedTo !== undefined ? [] : manyJobs(9) }),
+      );
+      renderPanel({ api });
+
+      await userEvent.click(await screen.findByRole("button", { name: "Find another job" }));
+
+      expect(await screen.findAllByRole("button", { name: /Mill Road/u })).toHaveLength(8);
+      expect(screen.getByText(/keep typing to narrow it down/iu)).toBeInTheDocument();
+    });
+
+    it("says so when nothing matches, and when the search itself fails", async () => {
+      const api = createFakeApiClient();
+      const asked = vi
+        .spyOn(api, "listJobs")
+        .mockImplementation((query = {}) =>
+          query.search === "boom"
+            ? Promise.reject(new Error("offline"))
+            : Promise.resolve({ jobs: [] }),
+        );
+      renderPanel({ api });
+
+      await userEvent.click(await screen.findByRole("button", { name: "Find another job" }));
+      const box = await screen.findByRole("textbox", { name: "Find a job" });
+      await userEvent.type(box, "zzz");
+      expect(await screen.findByText(/no open job matches “zzz”/iu)).toBeInTheDocument();
+
+      await userEvent.clear(box);
+      await userEvent.type(box, "boom");
+      expect(await screen.findByText(/jobs could not be loaded/iu)).toBeInTheDocument();
+      expect(asked).toHaveBeenCalled();
+
+      await userEvent.click(screen.getByRole("button", { name: "Close search" }));
+      expect(screen.queryByRole("textbox", { name: "Find a job" })).not.toBeInTheDocument();
+    });
+  });
+
   it("takes stock with no job when the person says so, as the item page does", async () => {
     const requests: RecordedRequest[] = [];
     renderPanel({

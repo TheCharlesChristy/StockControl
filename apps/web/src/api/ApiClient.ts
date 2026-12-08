@@ -447,6 +447,9 @@ export class ApiClient {
       readonly status?: JobStatus | undefined;
       readonly search?: string | undefined;
       readonly assignedTo?: string | undefined;
+      readonly limit?: number | undefined;
+      /** "true" puts the signed-in person's own jobs first, before any limit is applied. */
+      readonly mineFirst?: "true" | undefined;
     } = {},
     signal?: AbortSignal,
   ): Promise<JobListResponse> {

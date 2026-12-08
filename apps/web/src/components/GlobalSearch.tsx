@@ -96,7 +96,7 @@ export function GlobalSearch(): ReactElement {
       const needle = query.toLowerCase();
       const [items, jobs, places, users] = await Promise.all([
         api.listItems({ search: query, limit: RESULTS_PER_GROUP }, signal),
-        api.listJobs({ search: query }, signal),
+        api.listJobs({ search: query, limit: RESULTS_PER_GROUP }, signal),
         api.searchLocations(query, signal),
         canSeePeople ? api.listUsers(signal) : Promise.resolve(null),
       ]);

@@ -23,6 +23,7 @@ import { formatQuantity } from "../../components/DataStates";
 import { ItemAvatar } from "../../components/ItemAvatar";
 import { StockLevelChip } from "../../components/StockLevelChip";
 import { decimalInputSlotProps } from "../../components/decimal-input";
+import { JobFinder } from "./JobFinder";
 
 /** How many jobs get their own chip. The rest are one tap further, in a list. */
 const JOB_CHIPS = 3;
@@ -34,7 +35,7 @@ const NO_JOB = "none";
  * deliberately no storage here: a reload forgets, which is the right amount of
  * memory for "the job I have been working on this hour".
  */
-let lastJobId: string | null = null;
+let lastJob: JobSummaryView | null = null;
 let recentItems: readonly { readonly id: string; readonly name: string }[] = [];
 
 export function rememberRecentItem(item: { readonly id: string; readonly name: string }): void {
@@ -47,7 +48,7 @@ export function rememberRecentItem(item: { readonly id: string; readonly name: s
 /** For tests, which share the module between cases. */
 export function forgetRecentItems(): void {
   recentItems = [];
-  lastJobId = null;
+  lastJob = null;
 }
 
 /**
@@ -146,7 +147,9 @@ export function BookOutPanel({
 
   const [quantity, setQuantity] = useState("1");
   const [choice, setChoice] = useState<string | null>(null);
-  const [showAllJobs, setShowAllJobs] = useState(false);
+  const [finding, setFinding] = useState(false);
+  /* A job found by searching stays a button for the rest of this sheet, so the choice stays visible. */
+  const [picked, setPicked] = useState<JobSummaryView | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [booked, setBooked] = useState<{
@@ -158,28 +161,33 @@ export function BookOutPanel({
     readonly undone: boolean;
   } | null>(null);
 
-  const loadJobs = useCallback(
-    (signal: AbortSignal) => api.listJobs({ status: "Open" }, signal),
-    [api],
+  const userId = user?.id;
+  /* Only this person's own jobs, a few: everything else is a search away, so 100 open jobs cost nothing here. */
+  const loadMine = useCallback(
+    (signal: AbortSignal) =>
+      userId === undefined
+        ? Promise.resolve(undefined)
+        : api.listJobs({ status: "Open", assignedTo: userId, limit: JOB_CHIPS + 1 }, signal),
+    [api, userId],
   );
-  const jobsResource = useResource(loadJobs);
-  const jobs: readonly JobSummaryView[] = [...(jobsResource.data?.jobs ?? [])].sort(
-    (left, right) =>
-      Number(right.assignees.some((assignee) => assignee.userId === user?.id)) -
-      Number(left.assignees.some((assignee) => assignee.userId === user?.id)),
-  );
-  const mine = jobs.filter((job) => job.assignees.some((assignee) => assignee.userId === user?.id));
+  const jobsResource = useResource(loadMine);
+  const mine = jobsResource.data?.jobs ?? [];
 
   /*
    * The job to start on: the one just booked to, else the only one this person
    * is on, else nothing, so that booking to the wrong job needs a tap and not
    * booking to no job at all needs a decision.
    */
-  const preferred =
-    jobs.find((job) => job.id === lastJobId)?.id ?? (mine.length === 1 ? mine[0]?.id : undefined);
+  const preferred = lastJob?.id ?? (mine.length === 1 ? mine[0]?.id : undefined);
   const selected = choice ?? preferred ?? null;
-  const selectedJob = jobs.find((job) => job.id === selected);
-  const chipJobs = jobs.slice(0, JOB_CHIPS);
+  const chipJobs = [
+    ...new Map(
+      [...mine.slice(0, JOB_CHIPS), lastJob, picked]
+        .filter((job): job is JobSummaryView => job !== null)
+        .map((job) => [job.id, job] as const),
+    ).values(),
+  ];
+  const selectedJob = chipJobs.find((job) => job.id === selected);
   const quantityNumber = Number(quantity);
   const quantityValid = Number.isFinite(quantityNumber) && quantityNumber > 0;
 
@@ -196,7 +204,7 @@ export function BookOutPanel({
 
     void run
       .then((result) => {
-        if (selected !== NO_JOB) lastJobId = selected;
+        if (selectedJob !== undefined) lastJob = selectedJob;
         setBooked({
           quantity,
           jobName: selectedJob?.name ?? null,
@@ -334,14 +342,12 @@ export function BookOutPanel({
                     sx={{ minHeight: 36 }}
                   />
                 ))}
-                {jobs.length > JOB_CHIPS && (
-                  <Chip
-                    label="Other job"
-                    variant="outlined"
-                    onClick={() => setShowAllJobs(true)}
-                    sx={{ minHeight: 36 }}
-                  />
-                )}
+                <Chip
+                  label="Find another job"
+                  variant="outlined"
+                  onClick={() => setFinding(true)}
+                  sx={{ minHeight: 36 }}
+                />
                 <Chip
                   label="No job"
                   color={selected === NO_JOB ? "primary" : "default"}
@@ -350,21 +356,15 @@ export function BookOutPanel({
                 />
               </Stack>
             )}
-            {showAllJobs && (
-              <TextField
-                select
-                size="small"
-                label="Which job?"
-                value={selected !== null && selected !== NO_JOB ? selected : ""}
-                onChange={(event) => setChoice(event.target.value)}
-                sx={{ mt: 1 }}
-              >
-                {jobs.map((job) => (
-                  <MenuItem key={job.id} value={job.id}>
-                    {job.number} · {job.name}
-                  </MenuItem>
-                ))}
-              </TextField>
+            {finding && (
+              <JobFinder
+                onPick={(job) => {
+                  setPicked(job);
+                  setChoice(job.id);
+                  setFinding(false);
+                }}
+                onCancel={() => setFinding(false)}
+              />
             )}
             {jobsResource.status === "error" && (
               <Typography variant="body2" color="error">
