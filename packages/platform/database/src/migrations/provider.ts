@@ -53,6 +53,10 @@ import {
   transferDestinationIndexMigration,
   transferDestinationIndexMigrationIntegrity,
 } from "./0023-transfer-destination-index";
+import {
+  jobSignoffAndReopenMigration,
+  jobSignoffAndReopenMigrationIntegrity,
+} from "./0024-job-signoff-and-reopen";
 import type { MigrationIntegrityDescriptor } from "./integrity";
 
 export const MIGRATION_NAMES = [
@@ -79,6 +83,7 @@ export const MIGRATION_NAMES = [
   "0021_costs",
   "0022_purchasing",
   "0023_transfer_destination_index",
+  "0024_job_signoff_and_reopen",
 ] as const;
 
 const migrations: Readonly<Record<(typeof MIGRATION_NAMES)[number], Migration>> = Object.freeze({
@@ -105,6 +110,7 @@ const migrations: Readonly<Record<(typeof MIGRATION_NAMES)[number], Migration>> 
   "0021_costs": costsMigration,
   "0022_purchasing": purchasingMigration,
   "0023_transfer_destination_index": transferDestinationIndexMigration,
+  "0024_job_signoff_and_reopen": jobSignoffAndReopenMigration,
 });
 
 export const MIGRATION_INTEGRITY_MANIFEST = Object.freeze({
@@ -131,6 +137,7 @@ export const MIGRATION_INTEGRITY_MANIFEST = Object.freeze({
   "0021_costs": costsMigrationIntegrity,
   "0022_purchasing": purchasingMigrationIntegrity,
   "0023_transfer_destination_index": transferDestinationIndexMigrationIntegrity,
+  "0024_job_signoff_and_reopen": jobSignoffAndReopenMigrationIntegrity,
 }) satisfies Readonly<Record<(typeof MIGRATION_NAMES)[number], MigrationIntegrityDescriptor>>;
 
 export class StockControlMigrationProvider implements MigrationProvider {

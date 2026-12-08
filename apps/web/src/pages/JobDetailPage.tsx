@@ -26,6 +26,7 @@ import {
 import type {
   ItemDetailView,
   JobDetailView,
+  JobEventKind,
   LocationBalanceView,
   LocationView,
   ReservationView,
@@ -35,6 +36,7 @@ import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom
 
 import { ApiError } from "../api/ApiClient";
 import { useApi, useResource } from "../api/ApiContext";
+import { useAuth } from "../auth/AuthContext";
 import { useCapability } from "../auth/useCapability";
 import {
   ErrorState,
@@ -50,7 +52,7 @@ import { ReserveDialog } from "../components/ReserveDialog";
 import { StockOperationDialog } from "../components/StockOperationDialog";
 import { ItemAvatar } from "../components/ItemAvatar";
 import { JobCosting } from "./jobs/JobCosting";
-import { FinishJobDialog, PutBackDialog } from "./jobs/JobStockDialogs";
+import { FinishJobDialog, JobReasonDialog, PutBackDialog } from "./jobs/JobStockDialogs";
 import { decimalInputSlotProps, decimalText } from "../components/decimal-input";
 
 function asApiError(caught: unknown): ApiError {
@@ -436,6 +438,9 @@ function JobDetailPageContent(): ReactElement {
   const [returnError, setReturnError] = useState<string | null>(null);
   const [puttingBack, setPuttingBack] = useState<LocationBalanceView | null>(null);
   const [finishing, setFinishing] = useState(false);
+  const [sendingBack, setSendingBack] = useState(false);
+  const [reopening, setReopening] = useState(false);
+  const { user } = useAuth();
 
   const startReturn = (itemId: string, siteLocationId: string): void => {
     setReturnError(null);
@@ -473,6 +478,16 @@ function JobDetailPageContent(): ReactElement {
       .finally(() => setClosing(false));
   };
 
+  /*
+   * Presentation only: the server refuses an engineer who is not assigned. The
+   * office finishes on an engineer's behalf, so it sees the button on any job.
+   */
+  const canFinish =
+    data !== undefined &&
+    data.status === "Open" &&
+    data.finish === null &&
+    canCollect &&
+    (canManageJobs || data.assignees.some((person) => person.userId === user?.id));
   const openReservations = (data?.reservations ?? []).filter(
     (reservation) => reservation.status === "Open",
   );
@@ -506,7 +521,7 @@ function JobDetailPageContent(): ReactElement {
                     Reserve for this job
                   </Button>
                 )}
-                {data.status === "Open" && canCollect && data.finish === null && (
+                {canFinish && (
                   <Button variant="outlined" onClick={() => setFinishing(true)}>
                     Finish job
                   </Button>
@@ -519,7 +534,16 @@ function JobDetailPageContent(): ReactElement {
                     onClick={() => setConfirmingClose(true)}
                     disabled={closing}
                   >
-                    {closing ? "Closing…" : "Close job"}
+                    {closing
+                      ? "Closing…"
+                      : data.finish === null
+                        ? "Close job"
+                        : "Sign off and close"}
+                  </Button>
+                )}
+                {data.status === "Closed" && canManageJobs && (
+                  <Button variant="outlined" onClick={() => setReopening(true)}>
+                    Reopen job
                   </Button>
                 )}
               </Stack>
@@ -539,20 +563,31 @@ function JobDetailPageContent(): ReactElement {
                 data-testid="ready-to-close"
                 action={
                   canManageJobs ? (
-                    <Button
-                      color="inherit"
-                      size="small"
-                      onClick={() => setConfirmingClose(true)}
-                      disabled={closing}
-                      sx={{ whiteSpace: "nowrap" }}
-                    >
-                      Close job
-                    </Button>
+                    <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap">
+                      <Button
+                        color="inherit"
+                        size="small"
+                        onClick={() => setConfirmingClose(true)}
+                        disabled={closing}
+                        sx={{ whiteSpace: "nowrap" }}
+                      >
+                        Sign off and close
+                      </Button>
+                      <Button
+                        color="inherit"
+                        size="small"
+                        onClick={() => setSendingBack(true)}
+                        disabled={closing}
+                        sx={{ whiteSpace: "nowrap" }}
+                      >
+                        Send back
+                      </Button>
+                    </Stack>
                   ) : undefined
                 }
               >
-                <strong>Ready to close.</strong> {data.finish.finishedByName} finished this job on{" "}
-                {formatDateTime(data.finish.finishedAt)}.
+                <strong>Finished, waiting for sign-off.</strong> {data.finish.finishedByName}{" "}
+                finished this job on {formatDateTime(data.finish.finishedAt)}.
                 {data.finish.lines.length > 0 && (
                   <>
                     {" "}
@@ -567,6 +602,16 @@ function JobDetailPageContent(): ReactElement {
               </Alert>
             )}
 
+            {data.status === "Closed" && data.finish !== null && (
+              <Alert severity="info" data-testid="signed-off">
+                {data.finish.finishedByName} finished this job on{" "}
+                {formatDateTime(data.finish.finishedAt)}
+                {data.finish.signedOff === null
+                  ? "."
+                  : `, and ${data.finish.signedOff.actorName} signed it off on ${formatDateTime(data.finish.signedOff.at)}.`}
+              </Alert>
+            )}
+
             {data.status === "Open" && data.jobSiteStock.length > 0 && (
               <Alert severity="info">
                 {data.jobSiteStock.length} item
@@ -578,7 +623,11 @@ function JobDetailPageContent(): ReactElement {
             <StatTileGrid helpTarget="job-summary">
               <StatTile
                 label="Status"
-                value={data.status}
+                value={
+                  data.status === "Open" && data.finish !== null
+                    ? "Waiting for sign-off"
+                    : data.status
+                }
                 tone={data.status === "Open" ? "primary" : "neutral"}
                 caption={data.closedAt === null ? undefined : `Closed ${formatDate(data.closedAt)}`}
               />
@@ -587,6 +636,28 @@ function JobDetailPageContent(): ReactElement {
             </StatTileGrid>
 
             <AssigneesPanel job={data} canManage={canManageJobs} onChanged={job.reload} />
+
+            {data.events.length > 0 && (
+              <Paper variant="outlined" data-testid="job-history">
+                <Typography variant="h3" component="h2" sx={{ px: 2.5, py: 2 }}>
+                  History
+                </Typography>
+                <Divider />
+                <Stack
+                  component="ul"
+                  spacing={1.5}
+                  sx={{ m: 0, px: 2.5, py: 2, listStyle: "none" }}
+                >
+                  {data.events.map((event) => (
+                    <Typography component="li" key={`${event.kind}-${event.at}`}>
+                      <strong>{jobEventLabel(event.kind)}</strong> by {event.actorName} on{" "}
+                      {formatDateTime(event.at)}
+                      {event.note !== null && <>: “{event.note}”</>}
+                    </Typography>
+                  ))}
+                </Stack>
+              </Paper>
+            )}
 
             {data.costing !== null && <JobCosting costing={data.costing} jobNumber={data.number} />}
 
@@ -881,6 +952,34 @@ function JobDetailPageContent(): ReactElement {
               }}
             />
           )}
+          {sendingBack && (
+            <JobReasonDialog
+              title={`Send ${data.number} back`}
+              intro="The engineer who finished it is told why and can finish it again. Stock the finish already moved stays as it is."
+              confirmLabel="Send back"
+              busyLabel="Sending back…"
+              send={(reason) => api.sendJobBack(jobId, reason)}
+              onClose={() => setSendingBack(false)}
+              onDone={() => {
+                setSendingBack(false);
+                void job.reload();
+              }}
+            />
+          )}
+          {reopening && (
+            <JobReasonDialog
+              title={`Reopen ${data.number}`}
+              intro="The job goes back to Open. Stock already used or put back stays as recorded, and commitments released when it closed are not brought back."
+              confirmLabel="Reopen job"
+              busyLabel="Reopening…"
+              send={(reason) => api.reopenJob(jobId, reason)}
+              onClose={() => setReopening(false)}
+              onDone={() => {
+                setReopening(false);
+                void job.reload();
+              }}
+            />
+          )}
           {collecting !== null && (
             <CollectDialog
               reservation={collecting}
@@ -907,7 +1006,9 @@ function JobDetailPageContent(): ReactElement {
             fullWidth
             maxWidth="xs"
           >
-            <DialogTitle>Close {data.number}?</DialogTitle>
+            <DialogTitle>
+              {data.finish === null ? "Close" : "Sign off and close"} {data.number}?
+            </DialogTitle>
             <DialogContent>
               <DialogContentText>
                 {openReservations.length === 0
@@ -926,7 +1027,7 @@ function JobDetailPageContent(): ReactElement {
                 Cancel
               </Button>
               <Button variant="contained" color="warning" onClick={handleClose} disabled={closing}>
-                {closing ? "Closing…" : "Close job"}
+                {closing ? "Closing…" : data.finish === null ? "Close job" : "Sign off and close"}
               </Button>
             </DialogActions>
           </Dialog>
@@ -934,6 +1035,10 @@ function JobDetailPageContent(): ReactElement {
       )}
     </Box>
   );
+}
+
+function jobEventLabel(kind: JobEventKind): string {
+  return kind === "SignedOff" ? "Signed off" : kind === "SentBack" ? "Sent back" : "Reopened";
 }
 
 function formatDate(iso: string): string {

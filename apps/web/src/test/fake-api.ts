@@ -96,11 +96,12 @@ export const testJob: JobDetailView = {
   status: "Open",
   jobSiteLocationId: "location-job",
   openReservationCount: 1,
-  assignees: [{ userId: "test-engineer", displayName: "Sam Field", role: "Engineer" }],
+  assignees: [{ userId: "user-engineer", displayName: "Sam Field", role: "Engineer" }],
   createdAt: "2026-07-20T09:00:00.000Z",
   closedAt: null,
   finishedAt: null,
   finish: null,
+  events: [],
   costing: null,
   reservations: [
     {

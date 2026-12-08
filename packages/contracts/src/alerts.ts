@@ -8,6 +8,8 @@ export const alertKinds = [
   "VanBelowLevel",
   "JobFinished",
   "RequestDecided",
+  "JobSentBack",
+  "JobReopened",
 ] as const;
 export type AlertKind = (typeof alertKinds)[number];
 

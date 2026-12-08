@@ -10,7 +10,11 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import type { JobDetailView, LocationBalanceView } from "@stockcontrol/contracts";
+import {
+  jobEventNoteMaxLength,
+  type JobDetailView,
+  type LocationBalanceView,
+} from "@stockcontrol/contracts";
 import { useCallback, useState, type ReactElement } from "react";
 
 import type { ApiError } from "../../api/ApiClient";
@@ -354,6 +358,81 @@ export function FinishJobDialog({ job, onClose, onDone }: FinishJobDialogProps):
             {saving ? "Finishing…" : "Finish job"}
           </Button>
         )}
+      </DialogActions>
+    </Dialog>
+  );
+}
+
+interface JobReasonDialogProps {
+  readonly title: string;
+  readonly intro: string;
+  readonly confirmLabel: string;
+  readonly busyLabel: string;
+  readonly send: (reason: string) => Promise<unknown>;
+  readonly onClose: () => void;
+  readonly onDone: () => void;
+}
+
+/**
+ * Sending a finish back and reopening a job both ask for a written reason, as
+ * releasing a reservation does: the reason is what the engineer is told and
+ * what the next person reads in the job's history.
+ */
+export function JobReasonDialog({
+  title,
+  intro,
+  confirmLabel,
+  busyLabel,
+  send,
+  onClose,
+  onDone,
+}: JobReasonDialogProps): ReactElement {
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<ApiError | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const save = (): void => {
+    setSaving(true);
+    setError(null);
+
+    void send(reason.trim())
+      .then(onDone)
+      .catch((caught: unknown) => {
+        setError(asApiError(caught));
+        setSaving(false);
+      });
+  };
+
+  return (
+    <Dialog open onClose={saving ? undefined : onClose} fullWidth maxWidth="xs">
+      <DialogTitle>{title}</DialogTitle>
+      <DialogContent dividers>
+        <Stack spacing={2}>
+          <Typography>{intro}</Typography>
+          {error !== null && (
+            <Alert severity="error" role="alert">
+              {error.message}
+            </Alert>
+          )}
+          <TextField
+            label="Reason"
+            value={reason}
+            onChange={(event) => setReason(event.target.value)}
+            multiline
+            minRows={2}
+            required
+            fullWidth
+            slotProps={{ htmlInput: { maxLength: jobEventNoteMaxLength } }}
+          />
+        </Stack>
+      </DialogContent>
+      <DialogActions sx={{ px: 3, py: 2 }}>
+        <Button onClick={onClose} disabled={saving}>
+          Cancel
+        </Button>
+        <Button variant="contained" onClick={save} disabled={saving || reason.trim() === ""}>
+          {saving ? busyLabel : confirmLabel}
+        </Button>
       </DialogActions>
     </Dialog>
   );

@@ -146,6 +146,7 @@ describe("undo, put back and finishing a job", () => {
       "stock_recognition_images",
       "stock_recognition_sessions",
       "stock_capture_batches",
+      "job_events",
       "job_finish_lines",
       "job_finishes",
       "transactions",
@@ -213,10 +214,12 @@ describe("undo, put back and finishing a job", () => {
     const created = await post<JobResponse>(office, "/jobs", { name: "Elm Rd", customer: "Jones" });
     jobId = created.body.job.id;
     jobSiteId = created.body.job.jobSiteLocationId;
+    await post(office, `/jobs/${jobId}/assignments`, { userId: engineer.id });
   });
 
   afterAll(async () => {
     /* Other specs delete jobs and items, which these tables would otherwise block. */
+    await schema().deleteFrom("job_events").execute();
     await schema().deleteFrom("job_finish_lines").execute();
     await schema().deleteFrom("job_finishes").execute();
     await app.close();
@@ -427,14 +430,20 @@ describe("undo, put back and finishing a job", () => {
     const detail = await jobDetail(office);
     expect(detail.finish?.finishedByName).toContain("undo.engineer");
 
+    expect(detail.finish?.status).toBe("Waiting");
+    expect(detail.finish?.signedOff).toBeNull();
+
     const closed = await post<JobResponse>(office, `/jobs/${jobId}/close`, {});
     expect(closed.body.job.status).toBe("Closed");
-    expect(closed.body.job.finish).not.toBeNull();
+    expect(closed.body.job.finish).toMatchObject({ status: "SignedOff" });
+    expect(closed.body.job.finish?.signedOff?.actorName).toContain("(Office)");
+    expect(closed.body.job.events).toMatchObject([{ kind: "SignedOff", note: null }]);
   });
 
   it("only lets a job be finished once, and not with more than is on site", async () => {
     const created = await post<JobResponse>(office, "/jobs", { name: "Ash Rd", customer: "Lee" });
     const second = created.body.job;
+    await post(office, `/jobs/${second.id}/assignments`, { userId: engineer.id });
     await post(engineer, `/jobs/${second.id}/book-out`, {
       itemId,
       sourceLocationId: storeId,
@@ -459,5 +468,113 @@ describe("undo, put back and finishing a job", () => {
 
     const again = await post(engineer, `/jobs/${second.id}/finish`, { lines: [] });
     expect(again.status).toBe(422);
+  });
+
+  /*
+   * Finish is the one action here that cannot be done twice, so the first
+   * person to press it must not be able to lock out the engineer who did the job.
+   */
+  it("refuses an engineer who is not on the job, and lets the office finish for them", async () => {
+    const created = await post<JobResponse>(office, "/jobs", { name: "Fir Rd", customer: "Moss" });
+    const third = created.body.job;
+
+    const refused = await post(otherEngineer, `/jobs/${third.id}/finish`, { lines: [] });
+    expect(refused.status).toBe(403);
+    expect(
+      (await send<JobResponse>(office, "GET", `/jobs/${third.id}`)).body.job.finish,
+    ).toBeNull();
+
+    const onTheirBehalf = await post<JobResponse>(office, `/jobs/${third.id}/finish`, {
+      lines: [],
+    });
+    expect(onTheirBehalf.status, JSON.stringify(onTheirBehalf.body)).toBe(201);
+    expect(onTheirBehalf.body.job.finish?.status).toBe("Waiting");
+  });
+
+  it("sends a finish back with a reason, keeps it as history and lets the job be finished again", async () => {
+    const created = await post<JobResponse>(office, "/jobs", { name: "Gum Rd", customer: "Hale" });
+    const job = created.body.job;
+    await post(office, `/jobs/${job.id}/assignments`, { userId: engineer.id });
+    await post(engineer, `/jobs/${job.id}/book-out`, {
+      itemId,
+      sourceLocationId: storeId,
+      quantity: "3",
+    });
+    expect(
+      (
+        await post(engineer, `/jobs/${job.id}/finish`, {
+          lines: [{ itemId, used: "1", putBack: "0" }],
+        })
+      ).status,
+    ).toBe(201);
+
+    const noReason = await post(office, `/jobs/${job.id}/send-back`, { reason: "  " });
+    expect(noReason.status).toBe(422);
+    const byEngineer = await post(engineer, `/jobs/${job.id}/send-back`, { reason: "No" });
+    expect(byEngineer.status).toBe(403);
+
+    const sent = await post<JobResponse>(office, `/jobs/${job.id}/send-back`, {
+      reason: "Two valves are still on site",
+    });
+    expect(sent.status, JSON.stringify(sent.body)).toBe(201);
+    expect(sent.body.job.finish).toBeNull();
+    expect(sent.body.job.finishedAt).toBeNull();
+    expect(sent.body.job.events).toMatchObject([
+      { kind: "SentBack", note: "Two valves are still on site" },
+    ]);
+
+    /* What the first finish booked is history: the used valve stays issued. */
+    expect(await levelAt(job.jobSiteLocationId)).toBe("2.000");
+    const nothingToSendBack = await post(office, `/jobs/${job.id}/send-back`, { reason: "Again" });
+    expect(nothingToSendBack.status).toBe(422);
+
+    const again = await post<JobResponse>(engineer, `/jobs/${job.id}/finish`, {
+      destinationLocationId: storeId,
+      lines: [{ itemId, used: "0", putBack: "2" }],
+    });
+    expect(again.status, JSON.stringify(again.body)).toBe(201);
+    expect(again.body.job.finish?.lines).toMatchObject([{ quantityPutBack: "2.000" }]);
+    const doubled = await post(engineer, `/jobs/${job.id}/finish`, { lines: [] });
+    expect(doubled.status).toBe(422);
+  });
+
+  it("reopens a closed job, keeps its earlier finish as history and tells the engineer", async () => {
+    const created = await post<JobResponse>(office, "/jobs", { name: "Hazel Rd", customer: "Orr" });
+    const job = created.body.job;
+    await post(office, `/jobs/${job.id}/assignments`, { userId: engineer.id });
+    await post(engineer, `/jobs/${job.id}/finish`, { lines: [] });
+    await post(office, `/jobs/${job.id}/close`, {});
+
+    const refusedForEngineer = await post(engineer, `/jobs/${job.id}/reopen`, { reason: "Oops" });
+    expect(refusedForEngineer.status).toBe(403);
+    const noReason = await post(office, `/jobs/${job.id}/reopen`, {});
+    expect(noReason.status).toBe(422);
+
+    const reopened = await post<JobResponse>(office, `/jobs/${job.id}/reopen`, {
+      reason: "Customer called back",
+    });
+    expect(reopened.status, JSON.stringify(reopened.body)).toBe(201);
+    expect(reopened.body.job.status).toBe("Open");
+    expect(reopened.body.job.closedAt).toBeNull();
+    expect(reopened.body.job.finish).toBeNull();
+    expect(reopened.body.job.events.map((event) => event.kind)).toEqual(["Reopened", "SignedOff"]);
+
+    const alreadyOpen = await post(office, `/jobs/${job.id}/reopen`, { reason: "Again" });
+    expect(alreadyOpen.status).toBe(422);
+
+    /* A reopened job takes a new finish, which is waiting for sign-off again. */
+    const finishedAgain = await post<JobResponse>(engineer, `/jobs/${job.id}/finish`, {
+      lines: [],
+    });
+    expect(finishedAgain.body.job.finish?.status).toBe("Waiting");
+
+    const alerts = await send<{ alerts: { kind: string; body: string }[] }>(
+      engineer,
+      "GET",
+      "/alerts",
+    );
+    expect(alerts.body.alerts.find((alert) => alert.kind === "JobReopened")?.body).toContain(
+      "Customer called back",
+    );
   });
 });

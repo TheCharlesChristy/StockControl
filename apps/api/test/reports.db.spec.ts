@@ -120,6 +120,7 @@ describe("reports", () => {
       "purchase_orders",
       "supplier_items",
       "suppliers",
+      "job_events",
       "job_finish_lines",
       "job_finishes",
       "transactions",
@@ -219,6 +220,7 @@ describe("reports", () => {
   });
 
   afterAll(async () => {
+    await schema().deleteFrom("job_events").execute();
     await schema().deleteFrom("job_finish_lines").execute();
     await schema().deleteFrom("job_finishes").execute();
     await app.close();

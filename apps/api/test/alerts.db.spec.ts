@@ -132,6 +132,7 @@ describe("in-app alerts", () => {
       "stock_capture_batches",
       "alerts",
       "alert_preferences",
+      "job_events",
       "job_finish_lines",
       "job_finishes",
       "transactions",
@@ -191,6 +192,7 @@ describe("in-app alerts", () => {
   afterAll(async () => {
     await schema().deleteFrom("alert_preferences").execute();
     await schema().deleteFrom("alerts").execute();
+    await schema().deleteFrom("job_events").execute();
     await schema().deleteFrom("job_finish_lines").execute();
     await schema().deleteFrom("job_finishes").execute();
     await schema().deleteFrom("van_levels").execute();
@@ -274,11 +276,12 @@ describe("in-app alerts", () => {
 
   it("tells the office when an engineer finishes a job", async () => {
     const job = await post<JobResponse>(office, "/jobs", { name: "Cedar Rd", customer: "Park" });
+    await post(office, `/jobs/${job.body.job.id}/assignments`, { userId: engineer.id });
     await post(engineer, `/jobs/${job.body.job.id}/finish`, { lines: [] });
 
     const alert = (await alertsFor(office)).alerts.find((entry) => entry.kind === "JobFinished");
     expect(alert).toMatchObject({ link: `/jobs/${job.body.job.id}` });
-    expect(alert?.title).toContain("ready to close");
+    expect(alert?.title).toContain("ready to sign off");
   });
 
   it("lets a person mark their own alerts read and nobody else's", async () => {
@@ -306,6 +309,8 @@ describe("in-app alerts", () => {
       "VanBelowLevel",
       "JobFinished",
       "RequestDecided",
+      "JobSentBack",
+      "JobReopened",
     ]);
     expect(mine.body.preferences.every((entry) => entry.enabled)).toBe(true);
 
@@ -323,7 +328,11 @@ describe("in-app alerts", () => {
 
   it("only offers an engineer the alert about their own requests", async () => {
     const mine = await send<AlertPreferencesResponse>(engineer, "GET", "/alerts/preferences");
-    expect(mine.body.preferences.map((entry) => entry.kind)).toEqual(["RequestDecided"]);
+    expect(mine.body.preferences.map((entry) => entry.kind)).toEqual([
+      "RequestDecided",
+      "JobSentBack",
+      "JobReopened",
+    ]);
 
     const refused = await send(engineer, "PUT", "/alerts/preferences", {
       preferences: [{ kind: "NewRequest", enabled: false }],

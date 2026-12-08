@@ -19,6 +19,8 @@ const finishedJob: JobDetailView = {
   ...openJob,
   finishedAt: "2026-12-07T10:00:00.000Z",
   finish: {
+    status: "Waiting",
+    signedOff: null,
     finishedAt: "2026-12-07T10:00:00.000Z",
     finishedById: "user-engineer",
     finishedByName: "Sam Field",
@@ -147,9 +149,11 @@ describe("finishing a job", () => {
     renderJob("Office", finishedJob);
 
     const notice = await screen.findByTestId("ready-to-close");
-    expect(notice).toHaveTextContent(/Sam Field finished this job/u);
+    expect(notice).toHaveTextContent(/waiting for sign-off/u);
+    expect(notice).toHaveTextContent(/Sam Field\s+finished this job/u);
     expect(notice).toHaveTextContent(/Hex bolt: 4 used, 1 put back, 1 left/u);
-    expect(within(notice).getByRole("button", { name: "Close job" })).toBeVisible();
+    expect(within(notice).getByRole("button", { name: "Sign off and close" })).toBeVisible();
+    expect(within(notice).getByRole("button", { name: "Send back" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Finish job" })).toBeNull();
   });
 
@@ -158,5 +162,105 @@ describe("finishing a job", () => {
 
     await screen.findByRole("heading", { name: finishedJob.name });
     expect(screen.queryByRole("button", { name: "Finish job" })).toBeNull();
+  });
+});
+
+/*
+ * Presentation only, since the server refuses the same thing, but a button that
+ * is bound to be refused is a worse screen than no button.
+ */
+describe("who is offered Finish job", () => {
+  const notMine: JobDetailView = { ...openJob, assignees: [] };
+
+  it("does not offer an engineer a job they are not assigned to", async () => {
+    renderJob("Engineer", notMine);
+
+    await screen.findByRole("heading", { name: notMine.name });
+    expect(screen.queryByRole("button", { name: "Finish job" })).toBeNull();
+  });
+
+  it("lets the office finish a job on an engineer's behalf", async () => {
+    renderJob("Office", notMine);
+
+    expect(await screen.findByRole("button", { name: "Finish job" })).toBeVisible();
+  });
+});
+
+describe("sending a finish back", () => {
+  it("asks for a reason and sends it", async () => {
+    const recorded: RecordedRequest[] = [];
+    renderJob("Office", finishedJob, recorded, {
+      [`/jobs/${finishedJob.id}/send-back`]: { job: { ...openJob, events: [] } },
+    });
+
+    await userEvent.click(await screen.findByRole("button", { name: "Send back" }));
+    const dialog = await screen.findByRole("dialog");
+    const send = within(dialog).getByRole("button", { name: "Send back" });
+    expect(send).toBeDisabled();
+
+    await userEvent.type(within(dialog).getByRole("textbox", { name: /Reason/u }), "Bolts left");
+    await userEvent.click(send);
+
+    await waitFor(() =>
+      expect(recorded.find((request) => request.path.endsWith("/send-back"))?.body).toEqual({
+        reason: "Bolts left",
+      }),
+    );
+  });
+
+  it("does not offer an engineer the sign-off", async () => {
+    renderJob("Engineer", finishedJob);
+
+    const notice = await screen.findByTestId("ready-to-close");
+    expect(within(notice).queryByRole("button")).toBeNull();
+  });
+});
+
+describe("reopening a closed job", () => {
+  const closedJob: JobDetailView = {
+    ...finishedJob,
+    status: "Closed",
+    closedAt: "2026-12-08T09:00:00.000Z",
+    finish: {
+      ...finishedJob.finish!,
+      status: "SignedOff",
+      signedOff: { at: "2026-12-08T09:00:00.000Z", actorName: "Dana Office" },
+    },
+    events: [
+      { kind: "SignedOff", at: "2026-12-08T09:00:00.000Z", actorName: "Dana Office", note: null },
+    ],
+  };
+
+  it("shows who signed it off and offers Reopen job to the office only", async () => {
+    renderJob("Office", closedJob);
+
+    expect(await screen.findByTestId("signed-off")).toHaveTextContent(/Dana Office signed it off/u);
+    expect(screen.getByTestId("job-history")).toHaveTextContent(/Signed off by Dana Office/u);
+    expect(screen.getByRole("button", { name: "Reopen job" })).toBeVisible();
+  });
+
+  it("does not offer an engineer Reopen job", async () => {
+    renderJob("Engineer", closedJob);
+
+    await screen.findByRole("heading", { name: closedJob.name });
+    expect(screen.queryByRole("button", { name: "Reopen job" })).toBeNull();
+  });
+
+  it("asks for a reason and sends it", async () => {
+    const recorded: RecordedRequest[] = [];
+    renderJob("Office", closedJob, recorded, {
+      [`/jobs/${closedJob.id}/reopen`]: { job: openJob },
+    });
+
+    await userEvent.click(await screen.findByRole("button", { name: "Reopen job" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(within(dialog).getByRole("textbox", { name: /Reason/u }), "Called back");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Reopen job" }));
+
+    await waitFor(() =>
+      expect(recorded.find((request) => request.path.endsWith("/reopen"))?.body).toEqual({
+        reason: "Called back",
+      }),
+    );
   });
 });

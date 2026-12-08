@@ -346,6 +346,18 @@ export interface JobFinishesTable {
   readonly finished_at: GeneratedImmutableColumn<Date>;
 }
 
+/** Who signed a finish off, sent it back, or reopened a closed job, and why. */
+export interface JobEventsTable {
+  readonly id: ImmutableColumn<string>;
+  readonly job_id: ImmutableColumn<string>;
+  /** The finish this is about, when there was one. */
+  readonly finish_id: ImmutableColumn<string | null>;
+  readonly kind: ImmutableColumn<"SignedOff" | "SentBack" | "Reopened">;
+  readonly by_user_id: ImmutableColumn<string>;
+  readonly note: ImmutableColumn<string | null>;
+  readonly created_at: GeneratedImmutableColumn<Date>;
+}
+
 /** What became of each part on site when the job was finished. */
 export interface JobFinishLinesTable {
   readonly finish_id: ImmutableColumn<string>;
@@ -402,7 +414,13 @@ export interface PurchaseOrderLinesTable {
 }
 
 export type AlertKind =
-  "NewRequest" | "LowStock" | "VanBelowLevel" | "JobFinished" | "RequestDecided";
+  | "NewRequest"
+  | "LowStock"
+  | "VanBelowLevel"
+  | "JobFinished"
+  | "RequestDecided"
+  | "JobSentBack"
+  | "JobReopened";
 
 /** A message to one person, shown in the app and kept for a short while. */
 export interface AlertsTable {
@@ -720,6 +738,7 @@ export interface StockControlDatabase {
   readonly van_levels: VanLevelsTable;
   readonly job_finishes: JobFinishesTable;
   readonly job_finish_lines: JobFinishLinesTable;
+  readonly job_events: JobEventsTable;
   readonly alerts: AlertsTable;
   readonly alert_preferences: AlertPreferencesTable;
   readonly suppliers: SuppliersTable;
