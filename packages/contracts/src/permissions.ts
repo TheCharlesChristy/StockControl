@@ -22,6 +22,8 @@ export const capabilities = [
   "manageLocations",
   "viewBilling",
   "useAi",
+  "managePurchasing",
+  "viewReports",
 ] as const;
 
 export type Capability = (typeof capabilities)[number];
@@ -40,6 +42,12 @@ const engineer: readonly Capability[] = ["view", "issue", "reserve", "collect", 
 const office: readonly Capability[] = [
   ...engineer,
   "useAi",
+  /*
+   * Orders and reports carry prices and what the business spends, which an
+   * Engineer is not shown anywhere else either.
+   */
+  "managePurchasing",
+  "viewReports",
   "manageStock",
   "manageCatalogue",
   "manageJobs",

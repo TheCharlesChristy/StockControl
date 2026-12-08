@@ -71,6 +71,22 @@ import type {
   McpConnectionListResponse,
   BillingAiResponse,
   BillingRailwayResponse,
+  CreatePurchaseOrderRequest,
+  CreateSupplierRequest,
+  OrderSuggestionsResponse,
+  PurchaseOrderDetailView,
+  PurchaseOrderListResponse,
+  PurchaseOrderResponse,
+  PurchaseOrderStatus,
+  PurchaseOrderSummaryView,
+  ReceiveAgainstOrderRequest,
+  SetSupplierItemRequest,
+  SupplierDetailView,
+  SupplierListResponse,
+  SupplierResponse,
+  SupplierView,
+  UpdatePurchaseOrderRequest,
+  UpdateSupplierRequest,
 } from "@stockcontrol/contracts";
 
 /**
@@ -659,6 +675,147 @@ export class ApiClient {
     });
 
     return van;
+  }
+
+  public async listSuppliers(signal?: AbortSignal): Promise<readonly SupplierView[]> {
+    const { suppliers } = await this.send<SupplierListResponse>("GET", "/suppliers", {
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return suppliers;
+  }
+
+  public async getSupplier(id: string, signal?: AbortSignal): Promise<SupplierDetailView> {
+    const { supplier } = await this.send<SupplierResponse>("GET", `/suppliers/${id}`, {
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return supplier;
+  }
+
+  public async createSupplier(body: CreateSupplierRequest): Promise<SupplierDetailView> {
+    const { supplier } = await this.send<SupplierResponse>("POST", "/suppliers", { body });
+
+    return supplier;
+  }
+
+  public async updateSupplier(
+    id: string,
+    body: UpdateSupplierRequest,
+  ): Promise<SupplierDetailView> {
+    const { supplier } = await this.send<SupplierResponse>("PATCH", `/suppliers/${id}`, { body });
+
+    return supplier;
+  }
+
+  public async setSupplierItem(
+    supplierId: string,
+    itemId: string,
+    body: SetSupplierItemRequest,
+  ): Promise<SupplierDetailView> {
+    const { supplier } = await this.send<SupplierResponse>(
+      "PUT",
+      `/suppliers/${supplierId}/items/${itemId}`,
+      { body },
+    );
+
+    return supplier;
+  }
+
+  public async removeSupplierItem(supplierId: string, itemId: string): Promise<SupplierDetailView> {
+    const { supplier } = await this.send<SupplierResponse>(
+      "DELETE",
+      `/suppliers/${supplierId}/items/${itemId}`,
+    );
+
+    return supplier;
+  }
+
+  public getOrderSuggestions(signal?: AbortSignal): Promise<OrderSuggestionsResponse> {
+    return this.send("GET", "/purchasing/suggestions", {
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
+
+  public async listPurchaseOrders(
+    query: { readonly status?: PurchaseOrderStatus; readonly supplierId?: string } = {},
+    signal?: AbortSignal,
+  ): Promise<readonly PurchaseOrderSummaryView[]> {
+    const { orders } = await this.send<PurchaseOrderListResponse>("GET", "/purchase-orders", {
+      query,
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return orders;
+  }
+
+  public async getPurchaseOrder(
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<PurchaseOrderDetailView> {
+    const { order } = await this.send<PurchaseOrderResponse>("GET", `/purchase-orders/${id}`, {
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return order;
+  }
+
+  public async createPurchaseOrder(
+    body: CreatePurchaseOrderRequest,
+  ): Promise<PurchaseOrderDetailView> {
+    const { order } = await this.send<PurchaseOrderResponse>("POST", "/purchase-orders", { body });
+
+    return order;
+  }
+
+  /** One draft per supplier in a single step. */
+  public async createPurchaseOrders(
+    orders: readonly CreatePurchaseOrderRequest[],
+  ): Promise<readonly PurchaseOrderSummaryView[]> {
+    const response = await this.send<PurchaseOrderListResponse>("POST", "/purchase-orders/batch", {
+      body: { orders },
+    });
+
+    return response.orders;
+  }
+
+  public async updatePurchaseOrder(
+    id: string,
+    body: UpdatePurchaseOrderRequest,
+  ): Promise<PurchaseOrderDetailView> {
+    const { order } = await this.send<PurchaseOrderResponse>("PATCH", `/purchase-orders/${id}`, {
+      body,
+    });
+
+    return order;
+  }
+
+  public async markPurchaseOrderSent(id: string): Promise<PurchaseOrderDetailView> {
+    const { order } = await this.send<PurchaseOrderResponse>("POST", `/purchase-orders/${id}/send`);
+
+    return order;
+  }
+
+  public async cancelPurchaseOrder(id: string): Promise<PurchaseOrderDetailView> {
+    const { order } = await this.send<PurchaseOrderResponse>(
+      "POST",
+      `/purchase-orders/${id}/cancel`,
+    );
+
+    return order;
+  }
+
+  public async receivePurchaseOrder(
+    id: string,
+    body: ReceiveAgainstOrderRequest,
+  ): Promise<PurchaseOrderDetailView> {
+    const { order } = await this.send<PurchaseOrderResponse>(
+      "POST",
+      `/purchase-orders/${id}/receive`,
+      { body },
+    );
+
+    return order;
   }
 
   public async setVanLevels(id: string, levels: readonly VanLevelInput[]): Promise<VanDetailView> {

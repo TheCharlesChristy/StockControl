@@ -284,6 +284,13 @@ export const RETENTION_RULES: readonly RetentionRule[] = Object.freeze([
  * are. They name who said a job was done, which is already in the ledger beside
  * the movements they made.
  *
+ * `purchase_orders` and its lines are a supplier relationship's accounting
+ * record: what the business ordered and at what price, which is what an
+ * invoice is checked against and what ends up in the ledger's costs. They name
+ * who raised the order, which is also in `transactions` beside the receipt.
+ * `suppliers` and `supplier_items` are business contacts and price lists, not
+ * records of anyone's activity, so they have no clock either.
+ *
  * `alert_preferences` is a person's own settings, not a record of activity, so
  * it has no clock; it goes only with the account it belongs to.
  *

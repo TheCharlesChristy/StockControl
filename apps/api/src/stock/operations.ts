@@ -157,6 +157,8 @@ export interface ReceiveCommand {
   readonly actorUserId: string;
   /** The price paid per unit, when this receipt is against an order. */
   readonly unitCost?: string | undefined;
+  /** Why it came in, such as the order it was received against. */
+  readonly reason?: string | undefined;
 }
 
 /** Increases a store balance. Requirements section 4, Receive. */
@@ -182,7 +184,7 @@ export function receive(command: ReceiveCommand): StockDecision {
       toLocationId: command.location.id,
       jobId: null,
       reservationId: null,
-      reason: null,
+      reason: command.reason ?? null,
       actorUserId: command.actorUserId,
       ...(command.unitCost === undefined ? {} : { unitCost: command.unitCost }),
     },

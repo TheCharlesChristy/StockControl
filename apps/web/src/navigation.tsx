@@ -5,6 +5,7 @@ import ManageAccountsRounded from "@mui/icons-material/ManageAccountsRounded";
 import PlaylistAddCheckRounded from "@mui/icons-material/PlaylistAddCheckRounded";
 import ReceiptLongRounded from "@mui/icons-material/ReceiptLongRounded";
 import WorkOutlineRounded from "@mui/icons-material/WorkOutlineRounded";
+import ShoppingCartRounded from "@mui/icons-material/ShoppingCartRounded";
 import PaymentsRounded from "@mui/icons-material/PaymentsRounded";
 import LocalShippingRounded from "@mui/icons-material/LocalShippingRounded";
 import MapRounded from "@mui/icons-material/MapRounded";
@@ -110,6 +111,13 @@ export const navigationItems: readonly NavigationItem[] = [
     description: "See what each van holds and ask for it to be topped up.",
     roles: [],
     icon: LocalShippingRounded,
+  },
+  {
+    path: "/purchasing",
+    label: "Purchasing",
+    description: "Turn what is running low into orders, and receive deliveries into stock.",
+    roles: ["Office", "Admin"],
+    icon: ShoppingCartRounded,
   },
   {
     path: "/team",
