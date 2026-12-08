@@ -31,6 +31,7 @@ import type { Kysely } from "kysely";
 
 import { AiController } from "./ai/ai.controller";
 import { AssistantController } from "./assistant/assistant.controller";
+import { loadAiPersonLimits } from "./ai/person-limits";
 import { AssistantService } from "./assistant/assistant.service";
 import { AiGateway } from "./ai/ai-gateway";
 import { API_TOKENS } from "./api.tokens";
@@ -298,6 +299,8 @@ const providers: Provider[] = [
                 logger.warn(entry);
               },
             }),
+        undefined,
+        loadAiPersonLimits().assistant,
       );
     },
     inject: [SYSTEM_TOKENS.database, SYSTEM_TOKENS.logger],
@@ -378,7 +381,13 @@ const stockCaptureProviders: Provider[] = stockCaptureEnabled
       {
         provide: API_TOKENS.stockCaptureService,
         useFactory: (database: Database, configuration: StockCaptureConfiguration) =>
-          new StockCaptureService(database, configuration),
+          new StockCaptureService(
+            database,
+            configuration,
+            undefined,
+            undefined,
+            loadAiPersonLimits().identify,
+          ),
         inject: [SYSTEM_TOKENS.database, API_TOKENS.stockCaptureConfiguration],
       },
     ]

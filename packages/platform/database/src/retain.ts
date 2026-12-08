@@ -21,6 +21,7 @@ const main = async (): Promise<void> => {
         windows: result.windows,
         totalRows: result.totalRows,
         tables: result.tables,
+        anonymised: result.anonymised,
       })}\n`,
     );
   } catch (error: unknown) {

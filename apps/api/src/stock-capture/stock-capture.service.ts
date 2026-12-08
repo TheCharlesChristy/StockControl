@@ -30,6 +30,14 @@ import { ApplicationFailureException } from "@stockcontrol/platform";
 import type { Kysely, Transaction } from "kysely";
 
 import { createItemInTransaction } from "../inventory/catalogue-writer";
+import {
+  DAY_MILLISECONDS,
+  DEFAULT_AI_PERSON_LIMITS,
+  HOUR_MILLISECONDS,
+  personLimitFailure,
+  type PersonLimit,
+  type RecentUse,
+} from "../ai/person-limits";
 import { matchesStoredPhoto } from "../media/photos.service";
 import { requireQuantity } from "../inventory/stock.service";
 import { receiveInTransaction, requireLocation } from "../inventory/stock-writer";
@@ -142,6 +150,7 @@ export class StockCaptureService {
     private readonly configuration: StockCaptureConfiguration,
     private readonly storage: PresigningObjectStorage = new S3PrivateObjectStorage(),
     private readonly now: () => Date = () => new Date(),
+    private readonly limit: PersonLimit = DEFAULT_AI_PERSON_LIMITS.identify,
   ) {}
 
   /**
@@ -527,6 +536,20 @@ export class StockCaptureService {
       }
     }
 
+    /*
+     * Counted from the queue itself rather than from memory, so a deploy in the
+     * middle of the day does not hand everybody a fresh allowance. The job row
+     * exists the moment Identify is pressed, long before the provider is
+     * called, which is what makes this a limit on spending and not a report of
+     * it. Two presses landing in the same instant can both see room for one
+     * more; that overshoots by one, and the monthly budget is the backstop.
+     */
+    const refused = personLimitFailure(this.limit, await this.recentIdentifies(actorUserId), {
+      what: "pressed Identify",
+      instead: "or type what the item is.",
+    });
+    if (refused !== undefined) throw refused;
+
     const updated = await this.database.transaction().execute(async (tx) => {
       const moved = await tx
         .withSchema(SCHEMA)
@@ -565,6 +588,31 @@ export class StockCaptureService {
     }
 
     return this.presentSession(updated);
+  }
+
+  private async recentIdentifies(actorUserId: string): Promise<RecentUse> {
+    const now = this.now().getTime();
+    const row = await this.database
+      .withSchema(SCHEMA)
+      .selectFrom("stock_recognition_jobs")
+      .innerJoin(
+        "stock_recognition_sessions",
+        "stock_recognition_sessions.id",
+        "stock_recognition_jobs.session_id",
+      )
+      .select((eb) => [
+        eb.fn
+          .countAll<string>()
+          .filterWhere("stock_recognition_jobs.created_at", ">", new Date(now - HOUR_MILLISECONDS))
+          .as("last_hour"),
+        eb.fn.countAll<string>().as("last_day"),
+      ])
+      .where("stock_recognition_sessions.actor_user_id", "=", actorUserId)
+      .where("stock_recognition_jobs.job_type", "=", "Recognize")
+      .where("stock_recognition_jobs.created_at", ">", new Date(now - DAY_MILLISECONDS))
+      .executeTakeFirstOrThrow();
+
+    return { lastHour: Number(row.last_hour), lastDay: Number(row.last_day) };
   }
 
   /** Cancels uncommitted work and schedules the photographs for deletion. */

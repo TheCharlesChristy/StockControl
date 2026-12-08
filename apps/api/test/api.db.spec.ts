@@ -905,6 +905,95 @@ describe("users", () => {
   });
 
   /*
+   * Failure mode: a leaver's account was switched off but their email address
+   * and photograph stayed in the database for as long as the ledger did, which
+   * is six years of holding contact details that nothing could ever use.
+   */
+  it("removes a leaver's email address and photograph when the account is disabled", async () => {
+    const created = await request(admin, "POST", "/users", {
+      username: `leaver.${Date.now()}`,
+      email: "leaver@example.test",
+      displayName: "Leaving Person",
+      role: "Office",
+      password: "another-long-password",
+    });
+    const userId = (created.body as { user: { id: string } }).user.id;
+    await schema()
+      .insertInto("user_profile_photos")
+      .values({
+        id: randomUUID(),
+        user_id: userId,
+        object_key: `leaver/${userId}`,
+        original_file_name: "me.jpg",
+        media_type: "image/jpeg",
+        byte_length: 1,
+        sha256: "b".repeat(64),
+      })
+      .execute();
+
+    // Sending an address in the same request must not keep it.
+    const disabled = await request(admin, "PATCH", `/users/${userId}`, {
+      isActive: false,
+      email: "still@example.test",
+    });
+    expect(disabled.status).toBeLessThan(300);
+
+    const row = await schema()
+      .selectFrom("users")
+      .select(["display_name", "email", "deactivated_at"])
+      .where("id", "=", userId)
+      .executeTakeFirstOrThrow();
+    expect(row.email).toBeNull();
+    expect(row.deactivated_at).not.toBeNull();
+    // The name stays: the ledger has to say who moved stock.
+    expect(row.display_name).toBe("Leaving Person");
+    expect(
+      await schema()
+        .selectFrom("user_profile_photos")
+        .select("id")
+        .where("user_id", "=", userId)
+        .execute(),
+    ).toEqual([]);
+
+    const addBack = await request(admin, "PATCH", `/users/${userId}`, {
+      email: "again@example.test",
+    });
+    expect(addBack.status).toBe(422);
+    expect(JSON.stringify(addBack.body)).toContain("Switch the account back on");
+
+    const reactivated = await request(admin, "PATCH", `/users/${userId}`, { isActive: true });
+    expect(reactivated.status).toBeLessThan(300);
+    const back = await schema()
+      .selectFrom("users")
+      .select(["email", "deactivated_at"])
+      .where("id", "=", userId)
+      .executeTakeFirstOrThrow();
+    expect(back.email).toBeNull();
+    expect(back.deactivated_at).toBeNull();
+  });
+
+  it("will not switch an anonymised account back on", async () => {
+    const created = await request(admin, "POST", "/users", {
+      username: `former.${Date.now()}`,
+      displayName: "Made Anonymous",
+      role: "Office",
+      password: "another-long-password",
+    });
+    const userId = (created.body as { user: { id: string } }).user.id;
+    await request(admin, "PATCH", `/users/${userId}`, { isActive: false });
+    await schema()
+      .updateTable("users")
+      .set({ anonymised_at: new Date() })
+      .where("id", "=", userId)
+      .execute();
+
+    const response = await request(admin, "PATCH", `/users/${userId}`, { isActive: true });
+
+    expect(response.status).toBe(422);
+    expect(JSON.stringify(response.body)).toContain("Create a new account instead");
+  });
+
+  /*
    * Failure mode: "must change password" was only a browser redirect, so a
    * person holding an Admin-set password could use the whole API without ever
    * choosing their own.

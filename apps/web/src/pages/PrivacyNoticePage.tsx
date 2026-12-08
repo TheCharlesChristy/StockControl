@@ -129,7 +129,11 @@ export function PrivacyNoticePage(): ReactElement {
             ["Sign-in sessions", "Removed once they expire."],
             [
               "Your account",
-              "Kept while you work here. When you leave it is switched off, which ends your access at once. The account itself stays for as long as the stock records that point at it, because removing it would break the record of who moved what.",
+              "Kept while you work here. When you leave it is switched off, which ends your access at once and deletes your email address and profile photograph. Your name stays beside the stock you moved, because those records have to be kept, and six years after your last record it is replaced with “Former employee”.",
+            ],
+            [
+              "Customer names on jobs",
+              "Six years after a job is closed, the customer's name is removed from it. The job and its stock movements stay.",
             ],
           ]}
         />
@@ -199,7 +203,7 @@ export function PrivacyNoticePage(): ReactElement {
             ],
             [
               "Deletion",
-              "Your account can be removed if it has no stock activity against it. Where it has, the movements have to stay for the six years above, and the account stays with them.",
+              "Your account can be removed if it has no stock activity against it. Where it has, the movements have to stay for the six years above, and the account stays with them. When you leave, your email address and photograph are deleted at once, and your name is replaced after the six years.",
             ],
             [
               "To object, or to restrict how it is used",

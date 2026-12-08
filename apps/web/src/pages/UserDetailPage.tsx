@@ -115,6 +115,8 @@ function DetailsForm({
         isActive,
       })
       .then(() => {
+        /* The server has removed it, so the field must not go on showing it. */
+        if (!isActive) setEmail("");
         setSaved(true);
         onSaved();
       })
@@ -185,9 +187,16 @@ function DetailsForm({
             label="Work email (optional)"
             value={email}
             onChange={(event) => setEmail(event.target.value)}
-            disabled={saving}
+            disabled={saving || !isActive}
             error={error?.fieldError("email") !== undefined}
-            helperText={error?.fieldError("email") ?? "Clearing this removes the address."}
+            helperText={
+              error?.fieldError("email") ??
+              (isActive
+                ? "Clearing this removes the address."
+                : user.isActive
+                  ? "Removed when you save."
+                  : "Removed when the account was switched off. Switch it back on to add one.")
+            }
           />
           <TextField
             required
@@ -227,9 +236,17 @@ function DetailsForm({
             label="Account is active"
           />
           <Typography variant="body2" color="text.secondary">
-            Disabling an account ends its sessions immediately and blocks new sign-ins. The
-            person&rsquo;s history stays exactly where it is.
+            Disabling an account ends its sessions immediately and blocks new sign-ins, and deletes
+            the person&rsquo;s email address and profile photograph. Their name stays beside the
+            stock they moved, because those records have to be kept for six years. After that the
+            name is replaced with &ldquo;Former employee&rdquo;.
           </Typography>
+          {user.isActive && !isActive && (
+            <Alert severity="warning">
+              Saving will delete this person&rsquo;s email address and profile photograph. Switching
+              the account back on later will not bring them back.
+            </Alert>
+          )}
 
           <Box>
             <Button type="submit" variant="contained" disabled={saving}>
