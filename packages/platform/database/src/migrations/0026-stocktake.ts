@@ -29,8 +29,8 @@ const KINDS_BEFORE =
 const KINDS_AFTER = `${KINDS_BEFORE}, 'StocktakeReady'`;
 
 export const stocktakeMigrationDefinition = Object.freeze({
-  name: "0026_stocktake",
-  version: 26,
+  name: "0025_stocktake",
+  version: 25,
   upStatements: Object.freeze([
     `
       create table stockcontrol.stocktakes (

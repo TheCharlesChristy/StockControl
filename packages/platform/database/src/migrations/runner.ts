@@ -253,7 +253,6 @@ export const validateMigrationIntegrity = async (
     const actual = recordsByName.get(name);
 
     if (actual === undefined) {
-      console.error("DEBUG-INTEGRITY", JSON.stringify({ applied: state.applied.map((a) => a.name), integrity: state.integrity.map((i) => i.migration_name) }));
       throw new MigrationIntegrityError("ChecksumMissing", name);
     }
 
