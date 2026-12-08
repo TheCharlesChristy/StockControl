@@ -9,6 +9,7 @@ import type {
   AuthenticatedUser,
   SessionOutcome,
 } from "./auth-types";
+import { SESSION_EXPIRED_EVENT } from "../api/ApiClient";
 import { AuthProvider, useAuth } from "./AuthContext";
 
 type GetSession = AuthClient["getSession"];
@@ -184,6 +185,51 @@ describe("AuthProvider", () => {
       expect(statusText()).toBe("anonymous");
     });
     expect(harness.signOut).toHaveBeenCalledTimes(1);
+  });
+
+  /*
+   * Failure mode: the session was only looked at when the app opened, so one
+   * that expired mid-shift left the person in the app with an error on every
+   * click and no way back to the sign-in page.
+   */
+  it("goes back to anonymous when the API reports the session has ended", async () => {
+    let session: SessionOutcome | null = officeOutcome;
+    const harness = createAuthClient({ getSession: () => Promise.resolve(session) });
+    renderProbe(harness.client);
+    await waitFor(() => {
+      expect(statusText()).toBe("authenticated");
+    });
+
+    session = null;
+    act(() => {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    });
+
+    await waitFor(() => {
+      expect(statusText()).toBe("anonymous");
+    });
+  });
+
+  it("stays put when it cannot tell whether the session ended", async () => {
+    let offline = false;
+    const harness = createAuthClient({
+      getSession: () =>
+        offline ? Promise.reject(new Error("offline")) : Promise.resolve(officeOutcome),
+    });
+    renderProbe(harness.client);
+    await waitFor(() => {
+      expect(statusText()).toBe("authenticated");
+    });
+
+    offline = true;
+    act(() => {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    });
+
+    await waitFor(() => {
+      expect(harness.getSession).toHaveBeenCalledTimes(2);
+    });
+    expect(statusText()).toBe("authenticated");
   });
 
   it("requires a provider", () => {

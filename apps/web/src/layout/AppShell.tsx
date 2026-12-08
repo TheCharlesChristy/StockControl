@@ -3,6 +3,7 @@ import LogoutRounded from "@mui/icons-material/LogoutRounded";
 import MenuRounded from "@mui/icons-material/MenuRounded";
 import PrivacyTipRounded from "@mui/icons-material/PrivacyTipRounded";
 import {
+  Alert,
   AppBar,
   Avatar,
   Box,
@@ -16,6 +17,7 @@ import {
   ListItemIcon,
   ListItemText,
   ListSubheader,
+  Snackbar,
   Stack,
   Toolbar,
   Tooltip,
@@ -103,6 +105,7 @@ export function AppShell(): ReactElement | null {
   const navigate = useNavigate();
   const [mobileNavigationOpen, setMobileNavigationOpen] = useState(false);
   const [reportIssueOpen, setReportIssueOpen] = useState(false);
+  const [signOutFailed, setSignOutFailed] = useState(false);
   const loadIssueReporting = useCallback(
     (signal: AbortSignal) => api.issueReportingConfiguration(signal),
     [api],
@@ -153,9 +156,19 @@ export function AppShell(): ReactElement | null {
    * person happened to stop.
    */
   const handleSignOut = (): void => {
-    void signOut().finally(() => {
-      void navigate("/sign-in", { replace: true, state: null });
-    });
+    signOut().then(
+      () => {
+        void navigate("/sign-in", { replace: true, state: null });
+      },
+      () => {
+        /*
+         * The server never heard, so the session is still live. Going to the
+         * sign-in page anyway looked like signing out, then bounced straight
+         * back in: on a shared phone that left the next person in the account.
+         */
+        setSignOutFailed(true);
+      },
+    );
   };
 
   const roleNavigation = navigationForUser(user, features);
@@ -539,6 +552,17 @@ export function AppShell(): ReactElement | null {
       {issueReportingEnabled && reportIssueOpen && (
         <ReportIssueDialog page={location.pathname} onClose={() => setReportIssueOpen(false)} />
       )}
+      <Snackbar
+        open={signOutFailed}
+        autoHideDuration={8000}
+        onClose={() => setSignOutFailed(false)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+      >
+        <Alert severity="error" onClose={() => setSignOutFailed(false)}>
+          You are still signed in. StockControl could not be reached, so try signing out again when
+          you have a signal.
+        </Alert>
+      </Snackbar>
       <ConsoleErrorNotifications
         page={location.pathname}
         reportingEnabled={issueReportingEnabled}

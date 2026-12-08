@@ -16,7 +16,7 @@ import { useCallback, useState, type FormEvent, type ReactElement } from "react"
 import { ApiError } from "../api/ApiClient";
 import { useApi, useResource } from "../api/ApiContext";
 import { ItemAvatar } from "./ItemAvatar";
-import { decimalInputSlotProps } from "./decimal-input";
+import { decimalInputSlotProps, decimalText } from "./decimal-input";
 
 interface StockRequestDialogProps {
   readonly item: ItemDetailView;
@@ -88,7 +88,7 @@ export function StockRequestDialog({
               label={`Quantity (${item.unit})`}
               slotProps={decimalInputSlotProps}
               value={quantity}
-              onChange={(event) => setQuantity(event.target.value)}
+              onChange={(event) => setQuantity(decimalText(event.target.value))}
               required
               autoFocus
               error={error?.fieldError("quantity") !== undefined}

@@ -332,7 +332,19 @@ function PasswordReset({ user }: { readonly user: UserView }): ReactElement {
  * doing. The activity is the reason this screen exists — a role on its own does
  * not tell an Admin whether an account is still in use.
  */
+/*
+ * Keyed by the address so that going from one record to another starts a fresh
+ * page. The loader keeps what it last fetched on screen while it fetches, which
+ * is right for a refresh and wrong here: after scanning item B the page kept
+ * showing item A, with working buttons that posted stock against A.
+ */
 export function UserDetailPage(): ReactElement {
+  const { userId = "" } = useParams<{ userId: string }>();
+
+  return <UserDetailPageContent key={userId} />;
+}
+
+function UserDetailPageContent(): ReactElement {
   const api = useApi();
   const navigate = useNavigate();
   const { userId = "" } = useParams<{ userId: string }>();

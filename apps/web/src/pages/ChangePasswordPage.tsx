@@ -28,11 +28,18 @@ export function ChangePasswordPage(): ReactElement {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string | undefined>>({});
 
   const required = user?.mustChangePassword === true;
+  /* Shown while typing, so a half-typed confirmation is not called wrong. */
   const mismatch = confirmation.length > 0 && confirmation !== newPassword;
+  /*
+   * What blocks the press. The form skips browser validation, so an empty
+   * confirmation used to go through and save whatever was in the first box: a
+   * typo there locked a new starter out of the account they had just been given.
+   */
+  const unconfirmed = confirmation !== newPassword;
 
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
-    if (mismatch) return;
+    if (unconfirmed) return;
 
     setBusy(true);
     setError(undefined);
@@ -46,7 +53,13 @@ export function ChangePasswordPage(): ReactElement {
          * sent the user here reads it — so refresh before navigating or the
          * redirect bounces straight back.
          */
-        await refresh();
+        try {
+          await refresh();
+        } catch {
+          /* The change went through; only the page could not catch up with it. */
+          setError("Your password was changed. Reload this page to carry on.");
+          return;
+        }
         await navigate("/profile", { replace: true });
       })
       .catch((caught: unknown) => {
@@ -126,7 +139,7 @@ export function ChangePasswordPage(): ReactElement {
             />
 
             <Stack direction="row" spacing={1}>
-              <Button type="submit" variant="contained" disabled={busy || mismatch}>
+              <Button type="submit" variant="contained" disabled={busy || unconfirmed}>
                 {busy ? "Saving…" : "Change password"}
               </Button>
               {!required && (
