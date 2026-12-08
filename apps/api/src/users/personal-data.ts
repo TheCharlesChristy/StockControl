@@ -132,6 +132,26 @@ export const PERSONAL_DATA_SOURCES: readonly PersonalDataSource[] = Object.freez
     orderBy: "created_at",
   },
   {
+    label: "Stock counts you started, finished, posted or cancelled",
+    table: "stocktakes",
+    scope: {
+      kind: "direct",
+      columns: [
+        "started_by_user_id",
+        "finished_by_user_id",
+        "posted_by_user_id",
+        "cancelled_by_user_id",
+      ],
+    },
+    orderBy: "started_at",
+  },
+  {
+    label: "Items you counted in a stock count",
+    table: "stocktake_lines",
+    scope: { kind: "direct", columns: ["counted_by_user_id"] },
+    orderBy: "counted_at",
+  },
+  {
     label: "Vans you drive",
     table: "van_assignments",
     scope: { kind: "direct", columns: ["user_id", "assigned_by_user_id"] },

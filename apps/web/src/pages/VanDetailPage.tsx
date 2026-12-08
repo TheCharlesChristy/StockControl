@@ -15,6 +15,7 @@ import {
   LoadingRows,
   PageHeader,
 } from "../components/DataStates";
+import { UnderCountNotice } from "./stocktake/UnderCountNotice";
 import { VanDriversDialog } from "./vans/VanDriversDialog";
 import { VanLevelsDialog } from "./vans/VanLevelsDialog";
 import { VanLinesTable } from "./vans/VanLinesTable";
@@ -120,6 +121,8 @@ export function VanDetailPage(): ReactElement {
           }
         />
       </Stack>
+
+      <UnderCountNotice locationId={van.id} />
 
       {problem !== null && (
         <Alert severity="error" role="alert" sx={{ mb: 2 }} onClose={() => setProblem(null)}>

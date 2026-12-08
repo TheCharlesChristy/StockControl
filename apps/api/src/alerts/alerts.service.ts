@@ -44,6 +44,11 @@ const KINDS: Readonly<Record<AlertKind, KindInfo>> = {
     description: "When an engineer finishes a job and it is waiting for you.",
     roles: ["Office", "Admin"],
   },
+  StocktakeReady: {
+    label: "A stock count is ready to review",
+    description: "When a count of a store or van has been finished and is waiting for you.",
+    roles: ["Office", "Admin"],
+  },
   JobSentBack: {
     label: "My finished job is sent back",
     description: "When the office says a job you finished needs another look.",

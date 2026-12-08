@@ -295,6 +295,12 @@ export const RETENTION_RULES: readonly RetentionRule[] = Object.freeze([
  * `suppliers` and `supplier_items` are business contacts and price lists, not
  * records of anyone's activity, so they have no clock either.
  *
+ * `stocktakes` and its lines are the evidence behind an Adjust line: the count,
+ * the balance the ledger showed when each line was counted, and who counted
+ * and posted it. A count that was never posted is the same record of a
+ * discrepancy somebody found, so cancelled counts are kept with the rest and
+ * the six-year review covers them together.
+ *
  * `alert_preferences` is a person's own settings, not a record of activity, so
  * it has no clock; it goes only with the account it belongs to.
  *

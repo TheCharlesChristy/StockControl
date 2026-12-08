@@ -10,6 +10,7 @@ export const alertKinds = [
   "RequestDecided",
   "JobSentBack",
   "JobReopened",
+  "StocktakeReady",
 ] as const;
 export type AlertKind = (typeof alertKinds)[number];
 

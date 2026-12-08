@@ -73,6 +73,11 @@ export default defineConfig({
         // builder would only repeat the SQL. The pack-rounding rule is pure
         // and unit-tested on its own.
         "src/purchasing/purchasing.service.ts",
+        // A stocktake is locked writes and balance comparisons: a count that
+        // refuses a part booked after it was counted, posts as Adjust lines in
+        // one transaction or not at all, and never lets the counter post their
+        // own count. test/stocktake.db.spec.ts proves each against PostgreSQL.
+        "src/stocktake/stocktake.service.ts",
         "src/reports/reports.service.ts",
         // MCP persistence services are exercised by the real-PostgreSQL
         // integration suites; their query-builder branches do not provide
@@ -98,10 +103,10 @@ export default defineConfig({
        * config. Raise a floor whenever a change lifts the measured value.
        */
       thresholds: {
-        branches: 42,
-        functions: 44,
-        lines: 49,
-        statements: 48,
+        branches: 43,
+        functions: 45,
+        lines: 50,
+        statements: 49,
       },
     },
   },
