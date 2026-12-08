@@ -223,7 +223,19 @@ function ItemPhotoGallery({
   );
 }
 
+/*
+ * Keyed by the address so that going from one record to another starts a fresh
+ * page. The loader keeps what it last fetched on screen while it fetches, which
+ * is right for a refresh and wrong here: after scanning item B the page kept
+ * showing item A, with working buttons that posted stock against A.
+ */
 export function ItemDetailPage(): ReactElement {
+  const { itemId = "" } = useParams<{ itemId: string }>();
+
+  return <ItemDetailPageContent key={itemId} />;
+}
+
+function ItemDetailPageContent(): ReactElement {
   const api = useApi();
   const { user } = useAuth();
   const { itemId = "" } = useParams<{ itemId: string }>();

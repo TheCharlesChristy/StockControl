@@ -14,15 +14,15 @@ describe("CSV rendering", () => {
     );
   });
 
-  /*
-   * A name typed by a person can begin with a formula character, and a
-   * spreadsheet would run it. Plain negative numbers (a book-out as -5) must
-   * survive as numbers or every movement total breaks.
-   */
-  it("stops a spreadsheet running a cell that starts like a formula", () => {
-    expect(toCsv(["Name"], [['=HYPERLINK("x")'], ["@cmd"], ["+1 van"], ["-5"], ["-12.50"]])).toBe(
-      'Name\r\n"\'=HYPERLINK(""x"")"\r\n\'@cmd\r\n\'+1 van\r\n-5\r\n-12.50',
+  /* An item name read off a photograph is untrusted: opened in Excel it must not run. */
+  it("stops a cell that starts like a formula from running when the export is opened", () => {
+    expect(toCsv(["Name"], [['=HYPERLINK("http://x","y")'], ["+1+1"], ["-A1"], ["@SUM(A1)"]])).toBe(
+      'Name\r\n"\'=HYPERLINK(""http://x"",""y"")"\r\n\'+1+1\r\n\'-A1\r\n\'@SUM(A1)',
     );
+  });
+
+  it("keeps a negative or signed number a number", () => {
+    expect(toCsv(["Change"], [["-3"], ["+2.5"], ["12"]])).toBe("Change\r\n-3\r\n+2.5\r\n12");
   });
 
   it("leaves an ordinary value alone", () => {

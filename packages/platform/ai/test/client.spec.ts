@@ -556,6 +556,35 @@ describe("the AI client, streaming", () => {
     expect(records).toEqual([expect.objectContaining({ outcome: "failed" })]);
   });
 
+  // Failure mode: a cut-off call was recorded at zero, so repeated stops never
+  // moved the number the monthly cap reads, though the provider billed the input.
+  it("charges a cut-off stream for the input the provider already received", async () => {
+    const { client, records } = harness(() =>
+      Promise.resolve(streamResponse(sse({ type: "response.output_text.delta", delta: "half" }))),
+    );
+
+    await expect(
+      client.complete({
+        ...request,
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "text", text: "x".repeat(400) },
+              { type: "image_url", image_url: { url: "data:image/jpeg;base64,AAAA" } },
+            ],
+          },
+        ],
+        onTextDelta: () => undefined,
+      }),
+    ).rejects.toMatchObject({ code: "ai.invalid_response" });
+
+    expect(records).toEqual([
+      expect.objectContaining({ outcome: "failed", inputTokens: 100 + 1_600 }),
+    ]);
+    expect(records[0]?.estimatedCostMicroUsd).toBeGreaterThan(0);
+  });
+
   // Stop button: closing the browser connection must stop paying for the answer.
   it("stops when the caller aborts, and says it was cancelled rather than timed out", async () => {
     const controller = new AbortController();
@@ -587,6 +616,32 @@ describe("the monthly limit", () => {
 
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(records).toEqual([]);
+  });
+
+  // Failure mode: an unpriced model records every call at zero, so a cap that
+  // looked switched on could never trip.
+  it("refuses, before sending anything, when a limit is set but the model has no known price", async () => {
+    const fetchImpl = vi.fn(() => Promise.resolve(json(okBody)));
+    const { client } = harness(fetchImpl, {
+      monthlyBudgetMicroUsd: 1_000,
+      model: "some-model-nobody-priced",
+    });
+
+    await expect(client.complete(request)).rejects.toMatchObject({ code: "ai.budget_exhausted" });
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("allows an unlisted model when the operator supplied its prices", async () => {
+    const { client } = harness(() => Promise.resolve(json(okBody)), {
+      monthlyBudgetMicroUsd: 1_000_000,
+      model: "some-model-nobody-priced",
+      rateOverride: {
+        inputUsdPerMillion: 1,
+        cachedInputUsdPerMillion: 0.1,
+        outputUsdPerMillion: 2,
+      },
+    });
+    await expect(client.complete(request)).resolves.toBeDefined();
   });
 
   it("allows a call while there is room", async () => {

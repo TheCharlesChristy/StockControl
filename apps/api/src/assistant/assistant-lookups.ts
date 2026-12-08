@@ -36,7 +36,6 @@ export interface ChangeLookups {
   item(id: string): Promise<ItemName | undefined>;
   location(id: string): Promise<string | undefined>;
   job(id: string): Promise<string | undefined>;
-  user(id: string): Promise<string | undefined>;
   request(id: string): Promise<RequestFacts | undefined>;
   reservation(id: string): Promise<ReservationFacts | undefined>;
   /** What is recorded for an item in a location now, or undefined when none is. */
@@ -79,14 +78,6 @@ export const createChangeLookups = (database: Kysely<StockControlDatabase>): Cha
         .where("id", "=", id)
         .executeTakeFirst();
       return row === undefined ? undefined : sanitise(row.name, 80);
-    },
-    user: async (id) => {
-      const row = await schema()
-        .selectFrom("users")
-        .select("display_name")
-        .where("id", "=", id)
-        .executeTakeFirst();
-      return row === undefined ? undefined : sanitise(row.display_name, 80);
     },
     request: async (id) => {
       const row = await schema()

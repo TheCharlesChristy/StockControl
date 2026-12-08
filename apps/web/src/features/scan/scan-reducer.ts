@@ -41,7 +41,11 @@ export type ScanStage =
       readonly kind: "Unidentified";
       readonly code: string | null;
       readonly source: ScanSource;
-    };
+    }
+  /** The catalogue could not be asked (no signal, a server fault), which says
+   *  nothing about whether the code is known. Offered again, never turned into
+   *  "add it as a new item". */
+  | { readonly kind: "LookupUnavailable"; readonly code: string; readonly source: ScanSource };
 
 export interface ScanState {
   readonly stage: ScanStage;
@@ -78,6 +82,7 @@ export type ScanAction =
   | { readonly type: "LookupStarted"; readonly code: string }
   | { readonly type: "ItemFound"; readonly item: ItemDetailView }
   | { readonly type: "LookupFailed"; readonly code: string; readonly source: ScanSource }
+  | { readonly type: "LookupUnavailable"; readonly code: string; readonly source: ScanSource }
   | { readonly type: "PhotoDiscarded"; readonly ordinal: number }
   /** Back to the camera. `keepPhotos` separates "another angle of the same
    *  thing" from "that shot was no good". */
@@ -128,6 +133,12 @@ export function scanReducer(state: ScanState, action: ScanAction): ScanState {
       return {
         ...state,
         stage: { kind: "Unidentified", code: action.code, source: action.source },
+      };
+
+    case "LookupUnavailable":
+      return {
+        ...state,
+        stage: { kind: "LookupUnavailable", code: action.code, source: action.source },
       };
 
     case "PhotoDiscarded": {

@@ -51,6 +51,17 @@ const apiMatchingNothing = (): ApiClient =>
     ),
   );
 
+/** A server that cannot answer: nothing here says the code is unknown. */
+const apiFailing = (status: number): ApiClient =>
+  new ApiClient(() =>
+    Promise.resolve(
+      new Response("<html>Bad gateway</html>", {
+        status,
+        headers: { "content-type": "text/html" },
+      }),
+    ),
+  );
+
 interface RenderOptions {
   readonly role?: UserRole;
   readonly features?: SessionFeatures;
@@ -188,6 +199,46 @@ describe("what a photo leads to", () => {
     await pressShutter(user);
 
     expect(await screen.findByText(/NOT-IN-THE-CATALOGUE/u)).toBeInTheDocument();
+  });
+});
+
+/*
+ * Failure mode: every lookup failure was treated as "not recognised", so on a
+ * bad signal the sheet offered to catalogue an item that already existed, and
+ * Goods in filed the code as a brand-new line without a word.
+ */
+describe("when the catalogue cannot be asked", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.clearAllMocks();
+  });
+
+  it("says it could not check, and does not offer to add a new item", async () => {
+    const user = userEvent.setup();
+    renderSheet({ barcodeProvider: decodes("5010000000011"), api: apiFailing(502) });
+
+    await pressShutter(user);
+
+    expect(await screen.findByText(/could not be reached/iu)).toBeInTheDocument();
+    expect(screen.queryByText(/not recognised/iu)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /add .* new item/iu })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeInTheDocument();
+  });
+
+  it("does not file the code as a new Goods in line", async () => {
+    const user = userEvent.setup();
+    const receiving: ReceivingHandlers = {
+      onMatch: vi.fn(),
+      onCode: vi.fn(),
+      onPhotos: vi.fn(),
+    };
+    renderSheet({ barcodeProvider: decodes("5010000000011"), api: apiFailing(503), receiving });
+
+    await pressShutter(user);
+
+    expect(await screen.findByText(/could not reach stockcontrol/iu)).toBeInTheDocument();
+    expect(receiving.onCode).not.toHaveBeenCalled();
+    expect(receiving.onPhotos).not.toHaveBeenCalled();
   });
 });
 

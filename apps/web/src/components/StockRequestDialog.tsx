@@ -30,7 +30,7 @@ import { formatQuantity } from "./DataStates";
 import { useDebouncedValue } from "../hooks/use-debounced-value";
 import { ItemAvatar } from "./ItemAvatar";
 import { StockLevelChip } from "./StockLevelChip";
-import { decimalInputSlotProps } from "./decimal-input";
+import { decimalInputSlotProps, decimalText } from "./decimal-input";
 
 interface RequestLine {
   readonly item: ItemSummaryView;
@@ -96,7 +96,7 @@ export function StockRequestDialog({
   const setQuantity = (itemId: string, quantity: string): void =>
     setLines((current) =>
       current.map((line) =>
-        line.item.id === itemId ? { ...line, quantity: quantity.replace(",", ".") } : line,
+        line.item.id === itemId ? { ...line, quantity: decimalText(quantity) } : line,
       ),
     );
 

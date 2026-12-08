@@ -27,7 +27,7 @@ import { isStockCaptureEnabled } from "../stock-capture/capture-configuration";
 import { isMcpEnabled } from "../integrations/mcp/mcp-configuration";
 import { readSessionCookie } from "./auth.guard";
 import { hashPassword } from "./password";
-import { Public } from "./public.decorator";
+import { AllowDuringPasswordChange, Public } from "./public.decorator";
 import { currentUser, sessionOf } from "./request-context";
 import {
   SECURE_SESSION_COOKIE,
@@ -159,6 +159,7 @@ export class AuthController {
    * because somebody else may have had it actually takes the account back.
    */
   @Post("password")
+  @AllowDuringPasswordChange()
   @Header("cache-control", "no-store")
   public async changePassword(
     @Req() request: FastifyRequest,

@@ -13,7 +13,7 @@ import { useState, type FormEvent, type ReactElement } from "react";
 
 import { ApiError } from "../api/ApiClient";
 import { useApi } from "../api/ApiContext";
-import { decimalInputSlotProps } from "./decimal-input";
+import { decimalInputSlotProps, decimalText } from "./decimal-input";
 
 interface CreateItemDialogProps {
   readonly onClose: () => void;
@@ -115,7 +115,7 @@ export function CreateItemDialog({
             <TextField
               label="Low-stock minimum"
               value={threshold}
-              onChange={(event) => setThreshold(event.target.value)}
+              onChange={(event) => setThreshold(decimalText(event.target.value))}
               disabled={submitting}
               slotProps={decimalInputSlotProps}
               error={error?.fieldError("lowStockThreshold") !== undefined}

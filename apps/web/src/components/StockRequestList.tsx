@@ -28,7 +28,7 @@ import { useApi } from "../api/ApiContext";
 import { useAuth } from "../auth/AuthContext";
 import { formatDateTime, formatQuantity } from "./DataStates";
 import { ItemAvatar } from "./ItemAvatar";
-import { decimalInputSlotProps } from "./decimal-input";
+import { decimalInputSlotProps, decimalText } from "./decimal-input";
 
 function reservationPath(request: StockRequestView): string | null {
   return request.status === "Approved" && request.jobId !== null && request.reservationId !== null
@@ -338,7 +338,7 @@ export function StockRequestList({
                   label="Quantity to approve"
                   slotProps={decimalInputSlotProps}
                   value={quantity}
-                  onChange={(event) => setQuantity(event.target.value)}
+                  onChange={(event) => setQuantity(decimalText(event.target.value))}
                   helperText={
                     dialog.request.vanName !== null
                       ? `Approving moves this into ${dialog.request.vanName} from the store below.`

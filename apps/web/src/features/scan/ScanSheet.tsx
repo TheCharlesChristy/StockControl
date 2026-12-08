@@ -25,6 +25,7 @@ import {
 } from "react";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 
+import { ApiError } from "../../api/ApiClient";
 import { useApi, useResource } from "../../api/ApiContext";
 import { useAuth } from "../../auth/AuthContext";
 import { useCapability } from "../../auth/useCapability";
@@ -258,10 +259,25 @@ export function ScanSheet({
         }
 
         matched(await api.lookupItem(code));
-      } catch {
-        /* Every way of not finding it is the same answer to the person: this
-         * is not something StockControl can recognise on its own. The Goods in
-         * camera does not stop to say so: it keeps what it was shown. */
+      } catch (error: unknown) {
+        /*
+         * Only a "no such item" answer means the code is unknown. A timeout, a
+         * lost signal or a server fault says nothing about the code, and
+         * treating it as unknown offered to catalogue an item that already
+         * exists (and, in Goods in, filed the code as a brand-new line).
+         */
+        if (!(error instanceof ApiError && error.status === 404)) {
+          if (receiving === undefined) {
+            dispatch({ type: "LookupUnavailable", code, source });
+          } else {
+            dispatch({ type: "StartOver" });
+            handledCodeRef.current = null;
+            setFlash("Could not reach StockControl. Check your signal and scan that again.");
+          }
+          return;
+        }
+        /* The Goods in camera does not stop to say the code is unknown: it
+         * keeps what it was shown. */
         if (receiving === undefined) {
           dispatch({ type: "LookupFailed", code, source });
         } else if (shots.length > 0) {
@@ -563,7 +579,26 @@ export function ScanSheet({
   );
 
   const question =
-    stage.kind === "Unidentified" ? (
+    stage.kind === "LookupUnavailable" ? (
+      <Stack spacing={1.5} sx={{ p: 2 }}>
+        <Alert severity="warning">
+          StockControl could not be reached, so it could not check that code. This does not mean the
+          item is missing. Check your signal and try again.
+        </Alert>
+        <Stack direction="row" spacing={1}>
+          <Button
+            variant="contained"
+            onClick={() => {
+              const { code: unchecked, source } = stage;
+              void resolve(unchecked, source);
+            }}
+          >
+            Try again
+          </Button>
+          <Button onClick={() => reframe(false)}>Back to the camera</Button>
+        </Stack>
+      </Stack>
+    ) : stage.kind === "Unidentified" ? (
       <UnidentifiedPanel
         code={stage.code}
         photos={state.photos}

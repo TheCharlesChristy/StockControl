@@ -1,10 +1,10 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AuthenticatedSession, UserRole } from "@stockcontrol/contracts";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiClient } from "../api/ApiClient";
+import { ApiClient, ApiError } from "../api/ApiClient";
 import { StockControlProviders } from "../app/App";
 import type { AuthClient, SessionOutcome, SignInCredentials } from "../auth/auth-types";
 import {
@@ -248,6 +248,55 @@ describe("item detail", () => {
     expect(figure("Ready to use")).toBe("350 ea");
   });
 
+  /*
+   * Failure mode: scan item B from item A's page and the address changed while
+   * the page kept showing A, with working buttons that posted stock against A.
+   */
+  it("shows nothing of the previous item while the next one loads", async () => {
+    const api = createFakeApiClient();
+    const next = { ...testItemDetail, id: "next-item", name: "Second item" };
+    let release: (item: typeof next) => void = () => undefined;
+    const realGetItem = api.getItem.bind(api);
+    vi.spyOn(api, "getItem").mockImplementation((id, signal) =>
+      id === next.id
+        ? new Promise((resolve) => {
+            release = resolve;
+          })
+        : realGetItem(id, signal),
+    );
+
+    function GoToNext(): React.ReactElement {
+      const navigate = useNavigate();
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            void navigate(`/inventory/${next.id}`);
+          }}
+        >
+          Scan next
+        </button>
+      );
+    }
+
+    renderScreen(
+      <>
+        <ItemDetailPage />
+        <GoToNext />
+      </>,
+      { ...options, api },
+    );
+    await screen.findByRole("heading", { name: testItemDetail.name });
+
+    await userEvent.click(screen.getByRole("button", { name: "Scan next" }));
+
+    expect(screen.queryByRole("heading", { name: testItemDetail.name })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Receive stock/u })).not.toBeInTheDocument();
+
+    release(next);
+    expect(await screen.findByRole("heading", { name: "Second item" })).toBeInTheDocument();
+  });
+
   it("renders a QR code labelled with the item reference", async () => {
     renderScreen(<ItemDetailPage />, options);
 
@@ -270,6 +319,20 @@ describe("item detail", () => {
       route: `/inventory/${testItemDetail.id}?receive=1`,
     });
     expect(await screen.findByRole("dialog", { name: "Receive stock" })).toBeInTheDocument();
+  });
+
+  // Failure mode: a phone set to a comma-decimal language typed "1,5", which the
+  // server refused, for a number the person had entered correctly for their phone.
+  it("accepts a quantity typed with a decimal comma", async () => {
+    renderScreen(<ItemDetailPage />, {
+      path: "/inventory/:itemId",
+      route: `/inventory/${testItemDetail.id}?receive=1`,
+    });
+    const dialog = await screen.findByRole("dialog", { name: "Receive stock" });
+
+    await userEvent.type(within(dialog).getByLabelText(/Quantity/u), "1,5");
+
+    expect(within(dialog).getByLabelText(/Quantity/u)).toHaveValue("1.5");
   });
 
   it("starts a store correction with the selected location and previews its new count", async () => {
@@ -444,6 +507,24 @@ describe("job detail", () => {
     expect(within(dialog).getByLabelText(/Quantity/u)).toHaveValue("30");
   });
 
+  // Failure mode: a failed load of the item read as "No store is holding this
+  // item", telling the person the stock was not there when nothing had come back.
+  it("does not say no store holds the item when the stores could not be loaded", async () => {
+    const user = userEvent.setup();
+    const api = createFakeApiClient();
+    vi.spyOn(api, "getItem").mockRejectedValue(
+      new ApiError(502, "http.502", "StockControl is not responding properly at the moment."),
+    );
+    renderScreen(<JobDetailPage />, { ...options, api });
+
+    await screen.findByRole("heading", { name: testJob.name });
+    await user.click(screen.getByRole("button", { name: "Collect to site" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText(/could not be loaded/iu)).toBeInTheDocument();
+    expect(within(dialog).queryByText("No store is holding this item")).not.toBeInTheDocument();
+  });
+
   /*
    * Passing `inputMode` to a TextField as a plain prop puts it on the wrapping
    * <div>, where nothing reads it, so for a while every quantity box had the
@@ -462,7 +543,64 @@ describe("job detail", () => {
   });
 });
 
+describe("exporting a list", () => {
+  // Failure mode: a failed export did nothing at all, which reads as an export that worked.
+  it("says so when the activity export cannot be made", async () => {
+    const api = createFakeApiClient();
+    renderScreen(<TransactionsPage />, { api });
+    await screen.findByRole("table", { name: "Transaction log" });
+    vi.spyOn(api, "listTransactions").mockRejectedValue(new Error("offline"));
+
+    await userEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+
+    expect(await screen.findByText(/export could not be made/iu)).toBeInTheDocument();
+  });
+
+  it("says so when the inventory export cannot be made", async () => {
+    const api = createFakeApiClient();
+    renderScreen(<InventoryPage />, { api });
+    await screen.findAllByRole("heading", { name: "What you have, and where" });
+    vi.spyOn(api, "listItems").mockRejectedValue(new Error("offline"));
+
+    await userEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+
+    expect(await screen.findByText(/export could not be made/iu)).toBeInTheDocument();
+  });
+});
+
 describe("transactions", () => {
+  /*
+   * Failure mode: the day's bounds were built in UTC, so in British Summer Time
+   * "From 01/07" started at 01:00 and "To 01/07" ended at 00:59 the next
+   * morning, putting the first hour of every day on the wrong date.
+   */
+  it("filters a day from midnight to midnight where the person is, not in UTC", async () => {
+    const zone = process.env["TZ"];
+    process.env["TZ"] = "Europe/London";
+    try {
+      const api = createFakeApiClient();
+      const listed = vi.spyOn(api, "listTransactions");
+      renderScreen(<TransactionsPage />, {
+        api,
+        path: "/activity",
+        route: "/activity?from=01/07/2026&to=01/07/2026",
+      });
+
+      await waitFor(() => {
+        expect(listed).toHaveBeenCalledWith(
+          expect.objectContaining({
+            from: "2026-06-30T23:00:00.000Z",
+            to: "2026-07-01T22:59:59.999Z",
+          }),
+          expect.anything(),
+        );
+      });
+    } finally {
+      if (zone === undefined) delete process.env["TZ"];
+      else process.env["TZ"] = zone;
+    }
+  });
+
   it("lists the log with actor and reason columns", async () => {
     renderScreen(<TransactionsPage />);
 

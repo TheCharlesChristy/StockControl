@@ -19,7 +19,7 @@ import { useApi } from "../api/ApiContext";
 import { formatQuantity } from "./DataStates";
 import { ItemAvatar } from "./ItemAvatar";
 import { JobSearchField } from "./JobSearchField";
-import { decimalInputSlotProps } from "./decimal-input";
+import { decimalInputSlotProps, decimalText } from "./decimal-input";
 
 /** Each dialog is mounted only while open, so no field ever needs resetting. */
 export function ReserveDialog({
@@ -144,7 +144,7 @@ export function ReserveDialog({
               required
               label="Quantity"
               value={quantity}
-              onChange={(event) => setQuantity(event.target.value)}
+              onChange={(event) => setQuantity(decimalText(event.target.value))}
               disabled={submitting}
               slotProps={decimalInputSlotProps}
               error={error?.fieldError("quantity") !== undefined}

@@ -38,6 +38,7 @@ import {
   requireText,
 } from "./request-parsing";
 import { requireQuantity, type StockService } from "./stock.service";
+import { inlineDisposition } from "../media/content-disposition";
 
 /**
  * Who is looking, and whether they may see anyone else's activity. Requirements
@@ -70,7 +71,7 @@ export class InventoryController {
     const asset = await this.photos.itemPhoto(itemId, photoId);
     return reply
       .type(asset.mediaType)
-      .header("content-disposition", `inline; filename="${asset.fileName.replaceAll('"', "")}"`)
+      .header("content-disposition", inlineDisposition(asset.fileName))
       .header("cache-control", "private, max-age=60")
       .send(asset.bytes);
   }

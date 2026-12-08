@@ -4,22 +4,19 @@
  * filters — what you exported is what you were looking at.
  */
 
-/** A plain signed number such as -5 or -12.50, which a spreadsheet reads as a number, not a formula. */
-const PLAIN_NUMBER = /^[+-]?\d+(\.\d+)?$/u;
-
-/**
- * Spreadsheets run a cell that starts with = + - or @ as a formula. Item and
- * supplier names come from people, so one called =HYPERLINK(...) must open as
- * text. The leading apostrophe is the convention Excel and Sheets both hide.
+/*
+ * A spreadsheet runs a cell that starts with = + - @ as a formula. Item names
+ * and references can come from people and from AI reading a photograph, so a
+ * label that said =HYPERLINK(...) would execute when an office user opened the
+ * export. A leading apostrophe makes the cell plain text. Plain numbers are
+ * left alone: a "-3" adjustment must stay a number in the column it is in.
  */
-function neutralise(value: string): string {
-  return /^[=+\-@\t\r]/u.test(value) && !PLAIN_NUMBER.test(value) ? `'${value}` : value;
-}
+const STARTS_LIKE_FORMULA = /^[=+\-@\t\r]/u;
+const PLAIN_NUMBER = /^[+-]?\d+(?:\.\d+)?$/u;
 
 /** Anything containing a delimiter, a quote or a newline has to be quoted. */
 function escapeCell(raw: string): string {
-  const value = neutralise(raw);
-
+  const value = STARTS_LIKE_FORMULA.test(raw) && !PLAIN_NUMBER.test(raw) ? `'${raw}` : raw;
   return /[",\r\n]/u.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 }
 

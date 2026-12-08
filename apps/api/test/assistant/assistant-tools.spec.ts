@@ -1,11 +1,25 @@
 import { describe, expect, it } from "vitest";
 
-import { toolsForRole } from "../../src/assistant/assistant-tools";
+import { systemPrompt } from "../../src/assistant/assistant-prompt";
+import { serialiseResult, toolsForRole } from "../../src/assistant/assistant-tools";
 
 const namesFor = (role: "Admin" | "Engineer" | "Office", stockCapture: boolean): string[] =>
   toolsForRole(role, stockCapture).map((tool) => tool.name);
 
 describe("the assistant's tool list", () => {
+  /*
+   * The AI notice promises that no staff name reaches the provider. Assigning a
+   * person to a job needs names, so the assistant has no tool for it at all.
+   */
+  it("has no tool that lists people or assigns them to a job", () => {
+    for (const role of ["Admin", "Office"] as const) {
+      const names = namesFor(role, true);
+      expect(names).not.toContain("list_users");
+      expect(names).not.toContain("assign_job");
+      expect(names).not.toContain("unassign_job");
+    }
+  });
+
   /*
    * The queue only exists when assisted stock capture is switched on. Offering
    * the tool anyway would have the assistant answer "nothing is waiting" about
@@ -34,5 +48,35 @@ describe("the assistant's tool list", () => {
     expect(namesFor("Office", false)).toEqual(
       expect.arrayContaining(["stock_overview", "search_items", "receive_stock"]),
     );
+  });
+});
+
+/*
+ * Failure mode: the AI notice says no display name goes to the provider, but
+ * the prompt named the person and activity results carried every actor's name.
+ */
+describe("what the assistant sends the provider about people", () => {
+  it("names nobody in the standing instructions", () => {
+    const prompt = systemPrompt({ role: "Office" }, new Date("2026-12-06T10:00:00Z"));
+    expect(prompt).toContain("Office role");
+  });
+
+  it("drops the names of the people who did things from tool results", () => {
+    const text = serialiseResult({
+      transactions: [
+        { kind: "Issue", quantity: "2", actorName: "Dana Smith", itemName: "15mm elbow" },
+      ],
+      request: { requestedByName: "Sam Jones", decidedByName: "Dana Smith", status: "Approved" },
+      assignee: {
+        id: "u1",
+        displayName: "Sam Jones",
+        username: "sam.jones",
+        email: "s@example.com",
+      },
+    });
+
+    expect(text).not.toMatch(/Dana|Sam|sam\.jones|example\.com/u);
+    expect(text).toContain("15mm elbow");
+    expect(text).toContain("Approved");
   });
 });

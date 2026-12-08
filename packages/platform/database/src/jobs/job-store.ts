@@ -4,6 +4,7 @@ import type {
   JsonObject,
   RecognitionJobStatus,
   RecognitionJobType,
+  RecognitionSessionStatus,
   StockControlDatabase,
 } from "../schema";
 import { STOCKCONTROL_SCHEMA } from "../schema";
@@ -101,6 +102,42 @@ export const enqueueJob = async (
   return Number(inserted.numInsertedOrUpdatedRows) > 0;
 };
 
+const SESSION_IN_PROGRESS: readonly RecognitionSessionStatus[] = [
+  "Queued",
+  "ProcessingBarcode",
+  "ProcessingImages",
+  "Enriching",
+  "Fusing",
+];
+
+/*
+ * A recognition job that ends as Failed without its handler getting to say so
+ * (the worker died, or a storage error escaped) used to leave the person's
+ * session on a spinner until it expired. Marking it here turns that into the
+ * ordinary "enter it yourself" failure.
+ */
+const failSessionsOf = async (
+  database: AnyDatabase,
+  jobs: readonly { readonly session_id: string | null; readonly job_type: RecognitionJobType }[],
+  now: Date | undefined,
+): Promise<void> => {
+  const sessionIds = jobs.flatMap((job) =>
+    job.job_type === "Recognize" && job.session_id !== null ? [job.session_id] : [],
+  );
+  if (sessionIds.length === 0) return;
+
+  await schemaOf(database)
+    .updateTable("stock_recognition_sessions")
+    .set({
+      status: "Failed",
+      failure_code: "capture.recognition_unavailable",
+      updated_at: now ?? sql<Date>`now()`,
+    })
+    .where("id", "in", sessionIds)
+    .where("status", "in", SESSION_IN_PROGRESS)
+    .execute();
+};
+
 /**
  * Claims up to `limit` jobs for this worker.
  *
@@ -132,6 +169,30 @@ export const claimJobs = async (
   const dueBy = options.now ?? sql<Date>`now()`;
 
   return database.transaction().execute(async (tx) => {
+    /*
+     * A worker that dies mid-call never reaches failJob, so the attempt cap
+     * has to be applied here too. Without it a job enqueued with one attempt
+     * (a paid model call) was handed out again after every lease expiry and
+     * charged again each time, which is exactly what the cap exists to stop.
+     * The job goes to Failed, where the queue-depth report counts it.
+     */
+    await schemaOf(tx)
+      .updateTable("stock_recognition_jobs")
+      .set({
+        status: "Failed",
+        lease_owner: null,
+        leased_until: null,
+        last_error_code: "lease_expired",
+        completed_at: options.now ?? sql<Date>`now()`,
+        updated_at: options.now ?? sql<Date>`now()`,
+      })
+      .where("status", "=", "Running")
+      .where("leased_until", "<=", dueBy)
+      .where((eb) => eb("attempt_count", ">=", eb.ref("max_attempts")))
+      .returning(["session_id", "job_type"])
+      .execute()
+      .then((lost) => failSessionsOf(tx, lost, options.now));
+
     const candidates = await schemaOf(tx)
       .selectFrom("stock_recognition_jobs")
       .select("id")
@@ -142,7 +203,11 @@ export const claimJobs = async (
             eb("available_at", "<=", dueBy),
           ]),
           /* A lease nobody is extending: the worker that held it is gone. */
-          eb.and([eb("status", "=", "Running"), eb("leased_until", "<=", dueBy)]),
+          eb.and([
+            eb("status", "=", "Running"),
+            eb("leased_until", "<=", dueBy),
+            eb("attempt_count", "<", eb.ref("max_attempts")),
+          ]),
         ]),
       )
       .orderBy("available_at")
@@ -267,7 +332,7 @@ export const failJob = async (
 
   const job = await schemaOf(database)
     .selectFrom("stock_recognition_jobs")
-    .select(["attempt_count", "max_attempts"])
+    .select(["attempt_count", "max_attempts", "session_id", "job_type"])
     .where("id", "=", input.jobId)
     .where("lease_owner", "=", input.leaseOwner)
     .executeTakeFirst();
@@ -309,6 +374,8 @@ export const failJob = async (
     .executeTakeFirst();
 
   if (Number(result.numUpdatedRows) === 0) return null;
+  if (exhausted)
+    await failSessionsOf(database, [{ session_id: job.session_id, job_type: job.job_type }], now);
   return exhausted ? "Failed" : "Retry";
 };
 

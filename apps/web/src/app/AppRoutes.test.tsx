@@ -18,6 +18,7 @@ import type {
   SignInCredentials,
   UserRole,
 } from "../auth/auth-types";
+import { AuthRequestError } from "../auth/AuthClient";
 import { createFakeApiClient } from "../test/fake-api";
 import { createStubAuthClient } from "../test/auth";
 import { setDesktopViewport } from "../test/setup";
@@ -169,10 +170,33 @@ describe("StockControl application routes", () => {
     expect(password).toHaveAttribute("type", "password");
   });
 
+  // Failure mode: every failure said "check your details", so someone on a
+  // poor signal was told their password was wrong, and a rate-limited person
+  // was told to keep trying.
+  it.each([
+    [new AuthRequestError("Sign in", 429), /too many attempts/u],
+    [new AuthRequestError("Sign in", 502), /could not be reached/u],
+    [new TypeError("Failed to fetch"), /could not be reached/u],
+  ])(
+    "does not blame the password when sign-in fails for another reason (%#)",
+    async (failure, message) => {
+      const client: AuthClient = {
+        getSession: () => Promise.resolve(null),
+        signIn: () => Promise.reject(failure),
+        signOut: () => Promise.resolve(),
+      };
+      renderRoute("/sign-in", client);
+
+      await completeValidSignIn();
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    },
+  );
+
   it("shows safe feedback and restores the form when sign-in fails", async () => {
     const client: AuthClient = {
       getSession: () => Promise.resolve(null),
-      signIn: () => Promise.reject(new Error("Credentials rejected")),
+      signIn: () => Promise.reject(new AuthRequestError("Sign in", 401)),
       signOut: () => Promise.resolve(),
     };
     renderRoute("/sign-in", client);
@@ -261,6 +285,22 @@ describe("StockControl application routes", () => {
     expect(screen.getByRole("link", { name: "Team & access" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
   }, 15_000);
+
+  /*
+   * Failure mode: with no signal the sign-out request failed, the app went to
+   * the sign-in page anyway, and the still-live session bounced the person
+   * straight back in, so on a shared phone it looked like they had signed out.
+   */
+  it("says so, and stays signed in, when the sign-out cannot reach the server", async () => {
+    const authClient = new FakeAuthClient(userForRole("Office"));
+    vi.spyOn(authClient, "signOut").mockRejectedValue(new Error("offline"));
+    renderRoute("/dashboard", authClient);
+
+    await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+
+    expect(await screen.findByText(/You are still signed in/u)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Good to see you/u })).toBeInTheDocument();
+  });
 
   it("shows counts and recent activity from the API rather than invented figures", async () => {
     renderRoute("/dashboard", new FakeAuthClient(userForRole("Admin")));

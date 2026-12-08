@@ -184,6 +184,21 @@ function toQueryString(query: Query | undefined): string {
 
 type FetchImplementation = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
+/**
+ * Raised on `window` when the server says the session is no longer valid. The
+ * client cannot sign anybody out itself, and the auth provider checks for a
+ * session only when the app opens, so an expiry mid-shift left the person in
+ * the app seeing a raw error on every click. The provider listens for this and
+ * looks again.
+ */
+export const SESSION_EXPIRED_EVENT = "stockcontrol:session-expired";
+
+const signalExpiry = (status: number, path: string): void => {
+  /* The auth endpoints answer 401 for ordinary reasons, such as a wrong password. */
+  if (status !== 401 || path.startsWith("/auth/") || typeof window === "undefined") return;
+  window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+};
+
 export class ApiClient {
   public constructor(
     private readonly fetchImplementation: FetchImplementation = globalThis.fetch.bind(globalThis),
@@ -232,6 +247,7 @@ export class ApiClient {
     }
 
     if (!response.ok) {
+      signalExpiry(response.status, path);
       throw readable
         ? toApiError(response.status, parsed)
         : new ApiError(
@@ -270,6 +286,7 @@ export class ApiClient {
     });
 
     if (!response.ok) {
+      signalExpiry(response.status, path);
       const text = await response.text();
       let parsed: unknown;
 

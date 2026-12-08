@@ -4,6 +4,7 @@ import KeyboardArrowDownRounded from "@mui/icons-material/KeyboardArrowDownRound
 import KeyboardArrowRightRounded from "@mui/icons-material/KeyboardArrowRightRounded";
 import TuneRounded from "@mui/icons-material/TuneRounded";
 import {
+  Alert,
   Box,
   ButtonBase,
   Button,
@@ -149,7 +150,12 @@ function TransactionCard({
   );
 }
 
-/** Converts the human-facing UK date into an unambiguous UTC timestamp. */
+/**
+ * Converts the human-facing UK date into the instant that day starts or ends
+ * where the person is. It used to build the bounds in UTC, which in British
+ * Summer Time starts "01/07" at 01:00 and ends "To 01/07" at 00:59 the next
+ * morning, so movements in the first hour of a day landed on the day before.
+ */
 function parseUkDate(value: string, endOfDay = false): string | undefined {
   const match = /^(\d{2})\/(\d{2})\/(\d{4})$/u.exec(value.trim());
   if (match === null) return undefined;
@@ -157,21 +163,11 @@ function parseUkDate(value: string, endOfDay = false): string | undefined {
   const day = Number(match[1]);
   const month = Number(match[2]);
   const year = Number(match[3]);
-  const date = new Date(
-    Date.UTC(
-      year,
-      month - 1,
-      day,
-      endOfDay ? 23 : 0,
-      endOfDay ? 59 : 0,
-      endOfDay ? 59 : 0,
-      endOfDay ? 999 : 0,
-    ),
-  );
+  const date = endOfDay
+    ? new Date(year, month - 1, day, 23, 59, 59, 999)
+    : new Date(year, month - 1, day, 0, 0, 0, 0);
 
-  return date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
     ? date.toISOString()
     : undefined;
 }
@@ -309,7 +305,9 @@ export function TransactionsPage(): ReactElement {
    */
   const rows = (data?.rows ?? []).filter((row) => kind.length === 0 || row.kind === kind);
 
+  const [exportFailed, setExportFailed] = useState(false);
   const handleExport = (): void => {
+    setExportFailed(false);
     void fetchAllRows((limit, offset) => api.listTransactions(query(limit, offset))).then(
       (exported) => {
         downloadCsv(
@@ -346,6 +344,10 @@ export function TransactionsPage(): ReactElement {
           ),
         );
       },
+      () => {
+        /* A button that does nothing is read as a button that worked. */
+        setExportFailed(true);
+      },
     );
   };
 
@@ -370,6 +372,12 @@ export function TransactionsPage(): ReactElement {
           </Button>
         }
       />
+
+      {exportFailed && (
+        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setExportFailed(false)}>
+          The export could not be made. Check your signal and try again.
+        </Alert>
+      )}
 
       <Paper variant="outlined" sx={{ mb: 2.5, p: { xs: 1.5, sm: 2 } }}>
         {phone ? (

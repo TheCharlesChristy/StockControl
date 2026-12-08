@@ -8,3 +8,12 @@
 export const decimalInputSlotProps = {
   htmlInput: { inputMode: "decimal" },
 } as const;
+
+/**
+ * A phone set to a comma-decimal language (most of Europe) puts "1,5" in the
+ * box from the decimal keypad, and the server and the Goods in rule both want
+ * "1.5". Quantities never carry thousands separators, so every comma is a
+ * decimal point. Without this the person saw a validation error for a number
+ * they had typed correctly for their own phone.
+ */
+export const decimalText = (value: string): string => value.replaceAll(",", ".");

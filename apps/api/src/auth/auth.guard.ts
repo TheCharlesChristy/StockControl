@@ -1,6 +1,6 @@
 import type { CanActivate, ExecutionContext } from "@nestjs/common";
 import type { Reflector } from "@nestjs/core";
-import { authenticationRequired } from "@stockcontrol/contracts";
+import { authenticationRequired, permissionDenied } from "@stockcontrol/contracts";
 import { ApplicationFailureException } from "@stockcontrol/platform";
 import type { FastifyRequest } from "fastify";
 
@@ -8,6 +8,7 @@ import { attachSession } from "./request-context";
 import { SECURE_SESSION_COOKIE, SESSION_COOKIE, type SessionService } from "./session-service";
 
 export const PUBLIC_ROUTE = "stockcontrol:public-route";
+export const PASSWORD_CHANGE_ROUTE = "stockcontrol:password-change-route";
 
 /**
  * The cookie plugin populates `cookies`, but a unit test may build a request
@@ -56,6 +57,25 @@ export class AuthenticationGuard implements CanActivate {
 
       if (session !== null) {
         attachSession(request, session);
+
+        /*
+         * An Admin-set temporary password is known to the person who set it,
+         * so the change step is part of the security model, not a courtesy of
+         * the browser. Until it is done the session may do one thing: change
+         * the password. Without this the web app's redirect was the only gate,
+         * and anyone calling the API directly could skip it.
+         */
+        if (isPublic !== true && session.user.mustChangePassword) {
+          const allowed = this.reflector.getAllAndOverride<boolean>(PASSWORD_CHANGE_ROUTE, [
+            context.getHandler(),
+            context.getClass(),
+          ]);
+          if (allowed !== true) {
+            throw new ApplicationFailureException(
+              permissionDenied({ detail: "Choose a new password before you carry on." }),
+            );
+          }
+        }
         return true;
       }
     }

@@ -17,7 +17,7 @@ import { ApiError } from "../api/ApiClient";
 import { useApi } from "../api/ApiContext";
 import { formatQuantity } from "./DataStates";
 import { ItemAvatar } from "./ItemAvatar";
-import { decimalInputSlotProps } from "./decimal-input";
+import { decimalInputSlotProps, decimalText } from "./decimal-input";
 
 export type StockOperation = "receive" | "issue" | "transfer" | "adjust";
 
@@ -253,7 +253,7 @@ export function StockOperationDialog({
               required
               label={operation === "adjust" ? "Total counted" : "Quantity"}
               value={quantity}
-              onChange={(event) => setQuantity(event.target.value)}
+              onChange={(event) => setQuantity(decimalText(event.target.value))}
               disabled={submitting}
               slotProps={decimalInputSlotProps}
               error={
