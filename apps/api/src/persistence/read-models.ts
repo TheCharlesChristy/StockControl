@@ -1,5 +1,6 @@
 import type {
   DashboardReservationView,
+  ItemCostView,
   ItemDetailView,
   ItemPhotoView,
   ItemSummaryView,
@@ -16,6 +17,7 @@ import { sql, type Kysely, type Transaction } from "kysely";
 
 import { locationPaths, type PathRow } from "../locations/location-paths";
 import { calculateAvailability, type LocationBalance } from "../stock/availability";
+import { costOf, formatMoney } from "../stock/money";
 import {
   formatQuantity,
   quantityFromDatabase,
@@ -59,6 +61,28 @@ interface ItemRow {
   readonly part_number: string | null;
   readonly low_stock_threshold: string | null;
   readonly is_active: boolean;
+}
+
+interface ItemCostRow {
+  readonly unit_cost: string | null;
+  readonly last_paid_cost: string | null;
+  readonly last_paid_reference: string | null;
+  readonly last_paid_at: Date | null;
+}
+
+/** Only for those who may see what parts cost: Office and Admin, not an engineer. */
+function costOfItem(row: ItemCostRow, onHand: string): ItemCostView {
+  const effective = row.unit_cost ?? row.last_paid_cost;
+
+  return {
+    unitCost: row.unit_cost,
+    lastPaidCost: row.last_paid_cost,
+    lastPaidReference: row.last_paid_reference,
+    lastPaidAt: row.last_paid_at?.toISOString() ?? null,
+    effectiveCost: effective,
+    stockWorth:
+      effective === null ? null : formatMoney(costOf(quantityFromDatabase(onHand), effective)),
+  };
 }
 
 interface BalanceRow {
@@ -338,9 +362,13 @@ export async function findItemDetail(
       "part_number",
       "low_stock_threshold",
       "is_active",
+      "unit_cost",
+      "last_paid_cost",
+      "last_paid_reference",
+      "last_paid_at",
     ])
     .where("id", "=", itemId)
-    .executeTakeFirst()) as ItemRow | undefined;
+    .executeTakeFirst()) as (ItemRow & ItemCostRow) | undefined;
 
   if (item === undefined) {
     return undefined;
@@ -359,15 +387,17 @@ export async function findItemDetail(
     photosFor(database, [itemId]),
   ]);
   const balanceRows = balances.get(itemId) ?? [];
+  const summary = summarise(
+    item,
+    balanceRows,
+    reserved.get(itemId) ?? ZERO,
+    reservedForViewer.get(itemId) ?? ZERO,
+    photos.get(itemId) ?? [],
+  );
 
   return {
-    ...summarise(
-      item,
-      balanceRows,
-      reserved.get(itemId) ?? ZERO,
-      reservedForViewer.get(itemId) ?? ZERO,
-      photos.get(itemId) ?? [],
-    ),
+    ...summary,
+    cost: options.scopeActivityToViewer ? null : costOfItem(item, summary.onHand),
     balances: balanceRows.map(toBalanceView),
     recentTransactions: transactions.rows,
     photos: photos.get(itemId) ?? [],

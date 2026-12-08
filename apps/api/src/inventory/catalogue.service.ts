@@ -13,6 +13,7 @@ import type { Kysely } from "kysely";
 import {
   createItemInTransaction as insertItemRow,
   duplicateOrRethrow,
+  requireValidMoney,
   type CatalogueTransaction,
 } from "./catalogue-writer";
 import {
@@ -37,6 +38,7 @@ export interface NewItem {
   readonly barcode: string | null;
   readonly partNumber: string | null;
   readonly lowStockThreshold: string | null;
+  readonly unitCost?: string | null | undefined;
 }
 
 export interface NewLocation {
@@ -51,6 +53,7 @@ export interface ItemEdit {
   readonly barcode?: string | null | undefined;
   readonly partNumber?: string | null | undefined;
   readonly lowStockThreshold?: string | null | undefined;
+  readonly unitCost?: string | null | undefined;
   readonly isActive?: boolean | undefined;
 }
 
@@ -227,6 +230,8 @@ export class CatalogueService {
       );
     }
 
+    requireValidMoney(edit.unitCost);
+
     const changes = {
       ...(edit.name === undefined ? {} : { name: edit.name }),
       ...(edit.unit === undefined ? {} : { unit: edit.unit }),
@@ -235,6 +240,7 @@ export class CatalogueService {
       ...(edit.lowStockThreshold === undefined
         ? {}
         : { low_stock_threshold: edit.lowStockThreshold }),
+      ...(edit.unitCost === undefined ? {} : { unit_cost: edit.unitCost }),
       ...(edit.isActive === undefined ? {} : { is_active: edit.isActive }),
     };
 

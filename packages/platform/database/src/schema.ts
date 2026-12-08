@@ -289,6 +289,12 @@ export interface ItemsTable {
   readonly barcode: string | null;
   readonly part_number: string | null;
   readonly low_stock_threshold: string | null;
+  /** What the office says it usually costs, in pounds. */
+  readonly unit_cost: string | null;
+  /** What the last order cost, written when an order is received. */
+  readonly last_paid_cost: string | null;
+  readonly last_paid_reference: string | null;
+  readonly last_paid_at: Date | null;
   readonly is_active: Generated<boolean>;
   readonly created_at: GeneratedImmutableColumn<Date>;
   readonly updated_at: Generated<Date>;
@@ -347,6 +353,52 @@ export interface JobFinishLinesTable {
   readonly quantity_used: ImmutableColumn<string>;
   readonly quantity_put_back: ImmutableColumn<string>;
   readonly quantity_left: ImmutableColumn<string>;
+}
+
+export type PurchaseOrderStatus = "Draft" | "Sent" | "PartReceived" | "Received" | "Cancelled";
+
+/** Somebody a part is bought from. A business contact, not a member of staff. */
+export interface SuppliersTable {
+  readonly id: ImmutableColumn<string>;
+  readonly name: string;
+  readonly contact_name: string | null;
+  readonly email: string | null;
+  readonly phone: string | null;
+  readonly notes: string | null;
+  readonly is_active: Generated<boolean>;
+  readonly created_at: GeneratedImmutableColumn<Date>;
+  readonly updated_at: Generated<Date>;
+}
+
+/** What a supplier sells: the pack it comes in and a typical price. */
+export interface SupplierItemsTable {
+  readonly supplier_id: ImmutableColumn<string>;
+  readonly item_id: ImmutableColumn<string>;
+  readonly pack_size: string;
+  readonly unit_price: string | null;
+  readonly supplier_reference: string | null;
+}
+
+export interface PurchaseOrdersTable {
+  readonly id: ImmutableColumn<string>;
+  readonly reference: ImmutableColumn<string>;
+  readonly supplier_id: ImmutableColumn<string>;
+  readonly status: PurchaseOrderStatus;
+  readonly expected_on: string | null;
+  readonly note: string | null;
+  readonly created_by_user_id: ImmutableColumn<string>;
+  readonly created_at: GeneratedImmutableColumn<Date>;
+  readonly sent_at: Date | null;
+  readonly updated_at: Generated<Date>;
+}
+
+export interface PurchaseOrderLinesTable {
+  readonly id: ImmutableColumn<string>;
+  readonly order_id: ImmutableColumn<string>;
+  readonly item_id: ImmutableColumn<string>;
+  readonly quantity_ordered: string;
+  readonly quantity_received: Generated<string>;
+  readonly unit_price: string | null;
 }
 
 export type AlertKind =
@@ -416,6 +468,8 @@ export interface TransactionsTable {
   readonly reason: ImmutableColumn<string | null>;
   /** Set on a Reversal: the earlier line it undoes. At most one Reversal per line. */
   readonly reverses_transaction_id: ImmutableColumn<string | null>;
+  /** The part's cost at the time of the movement; null means no cost was known. */
+  readonly unit_cost: ImmutableColumn<string | null>;
   readonly actor_user_id: ImmutableColumn<string>;
   readonly occurred_at: GeneratedImmutableColumn<Date>;
 }
@@ -668,6 +722,10 @@ export interface StockControlDatabase {
   readonly job_finish_lines: JobFinishLinesTable;
   readonly alerts: AlertsTable;
   readonly alert_preferences: AlertPreferencesTable;
+  readonly suppliers: SuppliersTable;
+  readonly supplier_items: SupplierItemsTable;
+  readonly purchase_orders: PurchaseOrdersTable;
+  readonly purchase_order_lines: PurchaseOrderLinesTable;
   readonly item_photos: ItemPhotosTable;
   readonly migration_integrity: MigrationIntegrityTable;
   readonly mcp_command_receipts: McpCommandReceiptsTable;

@@ -73,7 +73,29 @@ export interface ItemPhotoView {
   readonly isCover: boolean;
 }
 
+/** Costs are in pounds, as one setting for the whole business. */
+export const currencyCode = "GBP";
+
+/**
+ * What a part costs. Only Office and Admin are sent this: an engineer in a van
+ * has no use for a price list and the business has reasons not to hand it out.
+ */
+export interface ItemCostView {
+  /** What the office says it usually costs. */
+  readonly unitCost: string | null;
+  readonly lastPaidCost: string | null;
+  /** The order the last price came from, such as PO-0021. */
+  readonly lastPaidReference: string | null;
+  readonly lastPaidAt: string | null;
+  /** The usual cost, else the last paid: the cost everything else is valued at. */
+  readonly effectiveCost: string | null;
+  /** What is on hand, at the effective cost; null while no cost is known. */
+  readonly stockWorth: string | null;
+}
+
 export interface ItemDetailView extends ItemSummaryView {
+  /** Null for an engineer. */
+  readonly cost: ItemCostView | null;
   readonly balances: readonly LocationBalanceView[];
   readonly recentTransactions: readonly TransactionView[];
   readonly photos: readonly ItemPhotoView[];
@@ -119,6 +141,7 @@ export interface CreateItemRequest {
   readonly barcode?: string | null;
   readonly partNumber?: string | null;
   readonly lowStockThreshold?: string | null;
+  readonly unitCost?: string | null;
 }
 
 /** Every field is optional; only what is supplied changes. */
@@ -128,6 +151,8 @@ export interface UpdateItemRequest {
   readonly barcode?: string | null;
   readonly partNumber?: string | null;
   readonly lowStockThreshold?: string | null;
+  /** Office and Admin only; blank takes the usual cost away. */
+  readonly unitCost?: string | null;
   /** Archiving keeps the item and its history but takes it out of use. */
   readonly isActive?: boolean;
 }

@@ -4,8 +4,22 @@
  * filters — what you exported is what you were looking at.
  */
 
+/** A plain signed number such as -5 or -12.50, which a spreadsheet reads as a number, not a formula. */
+const PLAIN_NUMBER = /^[+-]?\d+(\.\d+)?$/u;
+
+/**
+ * Spreadsheets run a cell that starts with = + - or @ as a formula. Item and
+ * supplier names come from people, so one called =HYPERLINK(...) must open as
+ * text. The leading apostrophe is the convention Excel and Sheets both hide.
+ */
+function neutralise(value: string): string {
+  return /^[=+\-@\t\r]/u.test(value) && !PLAIN_NUMBER.test(value) ? `'${value}` : value;
+}
+
 /** Anything containing a delimiter, a quote or a newline has to be quoted. */
-function escapeCell(value: string): string {
+function escapeCell(raw: string): string {
+  const value = neutralise(raw);
+
   return /[",\r\n]/u.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 }
 

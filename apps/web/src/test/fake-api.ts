@@ -85,6 +85,7 @@ export const testItemDetail: ItemDetailView = {
   ],
   recentTransactions: [testTransaction],
   photos: [],
+  cost: null,
 };
 
 export const testJob: JobDetailView = {
@@ -100,6 +101,7 @@ export const testJob: JobDetailView = {
   closedAt: null,
   finishedAt: null,
   finish: null,
+  costing: null,
   reservations: [
     {
       id: "reservation-1",

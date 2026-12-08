@@ -191,6 +191,28 @@ export async function lockItemSnapshot(
   };
 }
 
+/**
+ * The cost a movement is valued at, fixed when it is written so that a job
+ * costed last month does not change when a price does. A purchase carries its
+ * own price; an undo takes the cost of the line it undoes; anything else takes
+ * the part's cost now (usual, else last paid), or nothing if it has none yet.
+ */
+function costAtTheTime(
+  draft: StockEffect["transaction"],
+): ReturnType<typeof sql<string | null>> | string {
+  if (draft.unitCost !== undefined) return draft.unitCost;
+
+  if (draft.reversesTransactionId !== undefined) {
+    return sql<
+      string | null
+    >`(select unit_cost from stockcontrol.transactions where id = ${draft.reversesTransactionId})`;
+  }
+
+  return sql<
+    string | null
+  >`(select coalesce(unit_cost, last_paid_cost) from stockcontrol.items where id = ${draft.itemId})`;
+}
+
 /** Writes the level changes, reservation change and transaction of one effect. */
 export async function applyEffect(
   tx: StockTransaction,
@@ -293,6 +315,7 @@ export async function applyEffect(
       reservation_id: reservationId,
       reason: effect.transaction.reason,
       reverses_transaction_id: effect.transaction.reversesTransactionId ?? null,
+      unit_cost: costAtTheTime(effect.transaction),
       actor_user_id: effect.transaction.actorUserId,
       occurred_at: occurredAt,
     })

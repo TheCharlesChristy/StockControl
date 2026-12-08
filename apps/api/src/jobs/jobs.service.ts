@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 
-import type { JobDetailView, JobFinishView, JobSummaryView } from "@stockcontrol/contracts";
+import type {
+  JobCostingView,
+  JobDetailView,
+  JobFinishView,
+  JobSummaryView,
+} from "@stockcontrol/contracts";
 import { resourceUnavailable, validationFailed } from "@stockcontrol/contracts";
 import { ApplicationFailureException } from "@stockcontrol/platform";
 import type { StockControlDatabase } from "@stockcontrol/platform-database";
@@ -13,6 +18,9 @@ import {
   listTransactions,
 } from "../persistence/read-models";
 import { withTransaction, type DatabaseExecutor as Database } from "../persistence/transaction";
+
+import { formatMoney, parseMoney } from "../stock/money";
+import { quantityFromDatabase } from "../stock/quantity";
 
 const SCHEMA = "stockcontrol" as const;
 
@@ -151,7 +159,7 @@ export class JobsService {
       );
     }
 
-    const [reservations, siteStock, transactions, finish] = await Promise.all([
+    const [reservations, siteStock, transactions, finish, costing] = await Promise.all([
       listReservationsForJob(this.database, jobId),
       jobSiteStock(this.database, summary.jobSiteLocationId),
       listTransactions(this.database, {
@@ -161,14 +169,92 @@ export class JobsService {
         ...(viewer.scopeActivityToViewer ? { actorUserId: viewer.viewerUserId } : {}),
       }),
       this.finishOf(jobId),
+      viewer.scopeActivityToViewer ? null : this.costingOf(jobId, summary.jobSiteLocationId),
     ]);
 
     return {
       ...summary,
       finish,
+      costing,
       reservations,
       jobSiteStock: siteStock,
       recentTransactions: transactions.rows,
+    };
+  }
+
+  /**
+   * Materials used is every Issue that names the job, at the cost each had when
+   * it was written. What is still on site is valued at today's cost, because it
+   * has not been used yet and has no movement to take a cost from.
+   */
+  private async costingOf(jobId: string, siteLocationId: string): Promise<JobCostingView> {
+    const used = await this.database
+      .withSchema(SCHEMA)
+      .selectFrom("transactions")
+      .innerJoin("items", "items.id", "transactions.item_id")
+      .select([
+        "items.id as item_id",
+        "items.reference as reference",
+        "items.name as name",
+        "items.unit as unit",
+        sql<string>`sum(transactions.quantity)`.as("quantity"),
+        /* Rounded by PostgreSQL's exact numeric arithmetic, never by a float here. */
+        sql<string>`round(coalesce(sum(transactions.quantity * transactions.unit_cost), 0), 4)::text`.as(
+          "cost",
+        ),
+        sql<string>`round(sum(transactions.quantity * transactions.unit_cost) / nullif(sum(transactions.quantity) filter (where transactions.unit_cost is not null), 0), 4)::text`.as(
+          "average_cost",
+        ),
+        sql<string>`coalesce(sum(transactions.quantity) filter (where transactions.unit_cost is not null), 0)`.as(
+          "costed_quantity",
+        ),
+      ])
+      .where("transactions.job_id", "=", jobId)
+      .where("transactions.kind", "=", "Issue")
+      .groupBy(["items.id", "items.reference", "items.name", "items.unit"])
+      .orderBy("items.reference")
+      .execute();
+
+    const site = await this.database
+      .withSchema(SCHEMA)
+      .selectFrom("stock_levels")
+      .innerJoin("items", "items.id", "stock_levels.item_id")
+      .select([
+        sql<string>`round(coalesce(sum(stock_levels.quantity * coalesce(items.unit_cost, items.last_paid_cost)), 0), 4)::text`.as(
+          "worth",
+        ),
+        sql<string>`count(*) filter (where coalesce(items.unit_cost, items.last_paid_cost) is null)`.as(
+          "unpriced",
+        ),
+      ])
+      .where("stock_levels.location_id", "=", siteLocationId)
+      .where("stock_levels.quantity", ">", "0")
+      .executeTakeFirstOrThrow();
+
+    const lines = used.map((row) => {
+      const costed = quantityFromDatabase(row.costed_quantity);
+      const hasCost = costed > 0;
+      const cost = hasCost ? row.cost : null;
+
+      return {
+        itemId: row.item_id,
+        itemReference: row.reference,
+        itemName: row.name,
+        unit: row.unit,
+        quantity: row.quantity,
+        unitCost: row.average_cost,
+        cost,
+        missingCost: costed < quantityFromDatabase(row.quantity),
+      };
+    });
+
+    return {
+      materialsUsed: formatMoney(
+        lines.reduce((total, line) => total + (parseMoney(line.cost ?? "0") ?? 0n), 0n),
+      ),
+      stillOnSite: site.worth,
+      partsWithoutCost: lines.filter((line) => line.missingCost).length + Number(site.unpriced),
+      lines,
     };
   }
 

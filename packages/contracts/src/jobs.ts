@@ -67,7 +67,37 @@ export interface JobFinishView {
   readonly lines: readonly JobFinishLineView[];
 }
 
+/** One part used on a job, at the cost it had when it was used. */
+export interface JobCostLineView {
+  readonly itemId: string;
+  readonly itemReference: string;
+  readonly itemName: string;
+  readonly unit: string;
+  readonly quantity: string;
+  /** The average cost per unit of the part that had one; null if none did. */
+  readonly unitCost: string | null;
+  /** The cost of the part that had one; null if none did. */
+  readonly cost: string | null;
+  /** Some of this was used when the part had no cost, so the total is short. */
+  readonly missingCost: boolean;
+}
+
+/**
+ * Materials only: no labour and no margin. A part with no cost is flagged and
+ * left out of the total rather than counted as free.
+ */
+export interface JobCostingView {
+  readonly materialsUsed: string;
+  /** What is still on site, at today's cost. */
+  readonly stillOnSite: string;
+  /** Lines used, and parts on site, that have no cost yet. */
+  readonly partsWithoutCost: number;
+  readonly lines: readonly JobCostLineView[];
+}
+
 export interface JobDetailView extends JobSummaryView {
+  /** Null for an engineer. */
+  readonly costing: JobCostingView | null;
   /** Null until somebody finishes the job. */
   readonly finish: JobFinishView | null;
   readonly reservations: readonly ReservationView[];

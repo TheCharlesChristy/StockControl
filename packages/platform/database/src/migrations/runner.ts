@@ -41,6 +41,11 @@ export const RUNTIME_TABLE_PRIVILEGES = Object.freeze({
   // Reading marks an alert read, so it updates; the retention job deletes under the migrator role.
   alerts: ["select", "insert", "update"],
   alert_preferences: ["select", "insert", "update"],
+  // Orders are edited while they are drafts and never removed; a draft's lines are replaced as a set.
+  suppliers: ["select", "insert", "update"],
+  supplier_items: ["select", "insert", "update", "delete"],
+  purchase_orders: ["select", "insert", "update"],
+  purchase_order_lines: ["select", "insert", "update", "delete"],
   item_photos: ["select", "insert", "update", "delete"],
   /*
    * Assisted stock capture. Delete is granted where a row is temporary

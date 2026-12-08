@@ -49,6 +49,7 @@ import {
 import { ReserveDialog } from "../components/ReserveDialog";
 import { StockOperationDialog } from "../components/StockOperationDialog";
 import { ItemAvatar } from "../components/ItemAvatar";
+import { JobCosting } from "./jobs/JobCosting";
 import { FinishJobDialog, PutBackDialog } from "./jobs/JobStockDialogs";
 import { decimalInputSlotProps } from "../components/decimal-input";
 
@@ -551,6 +552,8 @@ export function JobDetailPage(): ReactElement {
             </StatTileGrid>
 
             <AssigneesPanel job={data} canManage={canManageJobs} onChanged={job.reload} />
+
+            {data.costing !== null && <JobCosting costing={data.costing} jobNumber={data.number} />}
 
             <Paper variant="outlined">
               <Typography variant="h3" component="h2" sx={{ px: 2.5, py: 2 }}>

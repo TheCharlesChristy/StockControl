@@ -86,6 +86,11 @@ export interface TransactionDraft {
   readonly actorUserId: string;
   /** Set on a Reversal: the ledger line this one undoes. */
   readonly reversesTransactionId?: string;
+  /**
+   * What each unit cost, when the movement is a purchase with its own price.
+   * Everything else is valued at the part's cost at the time it is written.
+   */
+  readonly unitCost?: string;
 }
 
 export interface ReservationDraft {
@@ -150,6 +155,8 @@ export interface ReceiveCommand {
   readonly location: LocationFacts;
   readonly quantity: Quantity;
   readonly actorUserId: string;
+  /** The price paid per unit, when this receipt is against an order. */
+  readonly unitCost?: string | undefined;
 }
 
 /** Increases a store balance. Requirements section 4, Receive. */
@@ -177,6 +184,7 @@ export function receive(command: ReceiveCommand): StockDecision {
       reservationId: null,
       reason: null,
       actorUserId: command.actorUserId,
+      ...(command.unitCost === undefined ? {} : { unitCost: command.unitCost }),
     },
   });
 }

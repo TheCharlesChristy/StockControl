@@ -174,6 +174,7 @@ export class InventoryController {
           barcode: optionalText(body, "barcode"),
           partNumber: optionalText(body, "partNumber"),
           lowStockThreshold: optionalText(body, "lowStockThreshold"),
+          unitCost: optionalText(body, "unitCost"),
         },
         viewerOf(request),
       ),
@@ -205,6 +206,7 @@ export class InventoryController {
           ...("lowStockThreshold" in body
             ? { lowStockThreshold: optionalText(body, "lowStockThreshold") }
             : {}),
+          ...("unitCost" in body ? { unitCost: optionalText(body, "unitCost") } : {}),
           ...("isActive" in body ? { isActive: readBoolean(body, "isActive") } : {}),
         },
         viewerOf(request),

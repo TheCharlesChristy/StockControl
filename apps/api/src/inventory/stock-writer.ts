@@ -126,6 +126,8 @@ export interface ReceiveCommand extends ActorCommand {
   readonly itemId: string;
   readonly locationId: string;
   readonly quantity: Quantity;
+  /** The price per unit, when receiving against an order. */
+  readonly unitCost?: string;
 }
 
 /** How an item should be read back for the person who just acted on it. */
@@ -211,6 +213,7 @@ export async function receiveInTransaction(
       location,
       quantity: command.quantity,
       actorUserId: command.actorUserId,
+      unitCost: command.unitCost,
     }),
     item.id,
     viewerFor(command),
