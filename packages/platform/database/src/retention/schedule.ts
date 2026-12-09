@@ -326,6 +326,12 @@ export const RETENTION_RULES: readonly RetentionRule[] = Object.freeze([
  * discrepancy somebody found, so cancelled counts are kept with the rest and
  * the six-year review covers them together.
  *
+ * `supplier_invoices` and its lines are the other half of that accounting
+ * record: what the supplier charged for an order, kept with the file it came
+ * from. An invoice is a tax record, so it is held for the same six years as
+ * the ledger, and a person named on one (who uploaded, read or checked it)
+ * stays named until six years after their last record on any of these.
+ *
  * `alert_preferences` is a person's own settings, not a record of activity, so
  * it has no clock; it goes only with the account it belongs to.
  *

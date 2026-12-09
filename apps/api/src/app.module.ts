@@ -52,6 +52,8 @@ import { CatalogueService } from "./inventory/catalogue.service";
 import { InventoryController } from "./inventory/inventory.controller";
 import { ItemImportController } from "./inventory/item-import.controller";
 import { ItemImportService } from "./inventory/item-import.service";
+import { InvoicesController } from "./purchasing/invoices.controller";
+import { InvoicesService } from "./purchasing/invoices.service";
 import { PurchasingController } from "./purchasing/purchasing.controller";
 import { PurchasingService } from "./purchasing/purchasing.service";
 import { ReportsController } from "./reports/reports.controller";
@@ -226,6 +228,11 @@ const providers: Provider[] = [
     provide: API_TOKENS.purchasingService,
     useFactory: (database: Database) => new PurchasingService(database),
     inject: [SYSTEM_TOKENS.database],
+  },
+  {
+    provide: API_TOKENS.invoicesService,
+    useFactory: (database: Database, gateway: AiGateway) => new InvoicesService(database, gateway),
+    inject: [SYSTEM_TOKENS.database, API_TOKENS.aiGateway],
   },
   {
     provide: API_TOKENS.reportsService,
@@ -525,6 +532,7 @@ const mcpProviders: Provider[] = mcpEnabled
     VansController,
     StocktakeController,
     PurchasingController,
+    InvoicesController,
     ReportsController,
     IssuesController,
     StockRequestsController,

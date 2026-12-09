@@ -19,3 +19,11 @@ export const inlineDisposition = (fileName: string): string => {
 
   return `inline; filename="${fallback}"; filename*=UTF-8''${encoded}`;
 };
+
+/*
+ * A PDF is handed over as a download rather than shown. The page's security
+ * policy forbids embedding anything, and a browser's own PDF viewer is a large
+ * program to open a file somebody else wrote inside the app's origin.
+ */
+export const attachmentDisposition = (fileName: string): string =>
+  inlineDisposition(fileName).replace(/^inline/u, "attachment");

@@ -71,6 +71,12 @@ stock capture switched on. The photographs are deleted within 30 days of the
 session ending — usually straight away, always by then — and only the stock
 they produced stays. Photograph stock, not people.
 
+**Supplier invoices**, if your office uses them. The invoice file and its figures
+are kept with the purchase order for six years, with who added, read and
+confirmed it. If your installation has AI switched on, pressing Read this
+invoice sends that one invoice to the AI provider so the figures can be filled
+in; adding a file sends nothing. An invoice can name a person at the supplier.
+
 **What you say to the Assistant page**, if your installation has AI switched on.
 Whatever you type or attach when you press Send, together with the stock
 information it looks up to answer you, goes to the AI provider named beside the
@@ -129,9 +135,10 @@ report.
 ask it. Nothing is sent there unless somebody connects an account deliberately.
 
 **The AI provider**, only if your installation has AI switched on, and only
-when somebody presses Send on the Assistant page. That sends what they typed or
-attached and the stock information looked up to answer it, and never anybody's
-name. Which provider it is shows beside the message box.
+when somebody presses Send on the Assistant page, or Read this invoice on a
+supplier invoice. That sends what they typed or attached and the stock
+information looked up to answer it, or the invoice and the names of the parts on
+its order, and never anybody's name. Which provider it is shows beside the message box.
 
 The full list, with where each one operates, is on the sub-processors page.
 Some of these are outside the UK and the EU. Where that is the case, the

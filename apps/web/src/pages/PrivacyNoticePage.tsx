@@ -86,6 +86,10 @@ export function PrivacyNoticePage(): ReactElement {
               "If your installation has assisted stock capture switched on. The photographs are deleted within 30 days of the session ending — usually straight away, always by then — and only the stock they produced stays. Photograph stock, not people.",
             ],
             [
+              "Supplier invoices",
+              "If your office uses them. The invoice file and its figures are kept with the purchase order for six years, with who added, read and confirmed it. If your installation has AI switched on, pressing Read this invoice sends that one invoice to the AI provider so the figures can be filled in; adding a file sends nothing. An invoice can name a person at the supplier.",
+            ],
+            [
               "What you say to the Assistant page",
               "If your installation has AI switched on, whatever you type or attach when you press Send, together with the stock information it looks up to answer you, goes to the AI provider named beside the message box. Your chats are saved so you can pick them up again; only you can see them, you can delete one at any time, and they are deleted automatically after 90 days. A photograph you send is passed on and not kept. The fact that you sent a message, and what it cost, is also recorded. Do not put information about people in it.",
             ],
@@ -160,7 +164,7 @@ export function PrivacyNoticePage(): ReactElement {
             ],
             [
               "The AI provider",
-              "Only if your installation has AI switched on, and only when somebody presses Send on the Assistant page. That sends what they typed or attached and the stock information looked up to answer it, and never anybody's name. Which provider it is shows beside the message box.",
+              "Only if your installation has AI switched on, and only when somebody presses Send on the Assistant page, or Read this invoice on a supplier invoice. That sends what they typed or attached and the stock information looked up to answer it, or the invoice and the names of the parts on its order, and never anybody's name. Which provider it is shows beside the message box.",
             ],
           ]}
         />

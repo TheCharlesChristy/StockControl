@@ -14,6 +14,7 @@ import { InventoryPage } from "../pages/InventoryPage";
 import { ItemDetailPage } from "../pages/ItemDetailPage";
 import { JobDetailPage } from "../pages/JobDetailPage";
 import { JobsPage } from "../pages/JobsPage";
+import { InvoicePage } from "../pages/purchasing/InvoicePage";
 import { PurchaseOrderPage } from "../pages/purchasing/PurchaseOrderPage";
 import { PurchasingPage } from "../pages/purchasing/PurchasingPage";
 import { SupplierPage } from "../pages/purchasing/SupplierPage";
@@ -185,6 +186,14 @@ export function AppRoutes(): ReactElement {
               element={
                 <Guarded path="/purchasing">
                   <PurchaseOrderPage />
+                </Guarded>
+              }
+            />
+            <Route
+              path="/purchasing/invoices/:invoiceId"
+              element={
+                <Guarded path="/purchasing">
+                  <InvoicePage />
                 </Guarded>
               }
             />

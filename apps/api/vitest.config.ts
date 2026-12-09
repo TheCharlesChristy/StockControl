@@ -78,6 +78,11 @@ export default defineConfig({
         // one transaction or not at all, and never lets the counter post their
         // own count. test/stocktake.db.spec.ts proves each against PostgreSQL.
         "src/stocktake/stocktake.service.ts",
+        // Invoice capture is transactional SQL plus a paid call: it refuses a
+        // duplicate invoice number, never books stock or rewrites a cost, and
+        // keeps the file's digest. test/invoices.db.spec.ts proves each against
+        // PostgreSQL with a fake AI client and in-memory storage.
+        "src/purchasing/invoices.service.ts",
         "src/reports/reports.service.ts",
         // MCP persistence services are exercised by the real-PostgreSQL
         // integration suites; their query-builder branches do not provide
@@ -103,10 +108,10 @@ export default defineConfig({
        * config. Raise a floor whenever a change lifts the measured value.
        */
       thresholds: {
-        branches: 43,
-        functions: 45,
-        lines: 50,
-        statements: 49,
+        branches: 44,
+        functions: 46,
+        lines: 51,
+        statements: 50,
       },
     },
   },

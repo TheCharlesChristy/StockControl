@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { inlineDisposition } from "../../src/media/content-disposition";
+import { attachmentDisposition, inlineDisposition } from "../../src/media/content-disposition";
 
 describe("the disposition header for a stored image", () => {
   it("keeps an ordinary name readable", () => {
@@ -24,5 +24,13 @@ describe("the disposition header for a stored image", () => {
 
     expect(value.startsWith('inline; filename="a__x=y_b.png"')).toBe(true);
     expect(value.match(/"/gu)).toHaveLength(2);
+  });
+});
+
+describe("the disposition header for a stored PDF", () => {
+  it("makes the browser download it, with the same safe name", () => {
+    expect(attachmentDisposition("invoice 🔥.pdf")).toBe(
+      `attachment; filename="invoice _.pdf"; filename*=UTF-8''invoice%20%F0%9F%94%A5.pdf`,
+    );
   });
 });
