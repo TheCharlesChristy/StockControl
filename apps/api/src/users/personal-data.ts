@@ -132,6 +132,15 @@ export const PERSONAL_DATA_SOURCES: readonly PersonalDataSource[] = Object.freez
     orderBy: "created_at",
   },
   {
+    label: "Supplier invoices you uploaded, read or checked",
+    table: "supplier_invoices",
+    scope: {
+      kind: "direct",
+      columns: ["uploaded_by_user_id", "read_by_user_id", "checked_by_user_id"],
+    },
+    orderBy: "uploaded_at",
+  },
+  {
     label: "Stock counts you started, finished, posted or cancelled",
     table: "stocktakes",
     scope: {

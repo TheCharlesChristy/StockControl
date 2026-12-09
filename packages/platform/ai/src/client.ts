@@ -66,6 +66,19 @@ export type AiContentPart =
   | {
       readonly type: "image_url";
       readonly image_url: { readonly url: string; readonly detail?: "low" | "high" | "auto" };
+    }
+  /**
+   * A document sent as base64 bytes. Only PDF is used today; the provider
+   * reads its text and renders its pages, so it costs more than the same
+   * words typed.
+   */
+  | {
+      readonly type: "file";
+      readonly file: {
+        readonly filename: string;
+        readonly mediaType: "application/pdf";
+        readonly base64: string;
+      };
     };
 
 export type AiMessage =
@@ -227,11 +240,17 @@ const toInputContent = (content: string | readonly AiContentPart[]): unknown =>
     : content.map((part) =>
         part.type === "text"
           ? { type: "input_text", text: part.text }
-          : {
-              type: "input_image",
-              image_url: part.image_url.url,
-              detail: part.image_url.detail ?? "auto",
-            },
+          : part.type === "file"
+            ? {
+                type: "input_file",
+                filename: part.file.filename,
+                file_data: `data:${part.file.mediaType};base64,${part.file.base64}`,
+              }
+            : {
+                type: "input_image",
+                image_url: part.image_url.url,
+                detail: part.image_url.detail ?? "auto",
+              },
       );
 
 /**
@@ -340,17 +359,25 @@ const readEventStream = async (
  * estimate errs towards spending more, the safe direction for a cap.
  */
 const TOKENS_PER_IMAGE = 1_600;
+/*
+ * A PDF is text plus a picture of every page, and its page count is not known
+ * without opening it, so an interrupted call is estimated as a few pages. It
+ * errs towards counting the spend rather than missing it.
+ */
+const TOKENS_PER_FILE = 5_000;
 const CHARACTERS_PER_TOKEN = 4;
 
 const estimateInterruptedUsage = (request: AiRequest): AiUsage => {
   let characters = 0;
   let images = 0;
+  let files = 0;
   for (const message of request.messages) {
     if (typeof message.content === "string") {
       characters += message.content.length;
     } else if (message.content !== null) {
       for (const part of message.content) {
         if (part.type === "text") characters += part.text.length;
+        else if (part.type === "file") files += 1;
         else images += 1;
       }
     }
@@ -360,7 +387,10 @@ const estimateInterruptedUsage = (request: AiRequest): AiUsage => {
   }
   if (request.tools !== undefined) characters += JSON.stringify(request.tools).length;
   return {
-    inputTokens: Math.ceil(characters / CHARACTERS_PER_TOKEN) + images * TOKENS_PER_IMAGE,
+    inputTokens:
+      Math.ceil(characters / CHARACTERS_PER_TOKEN) +
+      images * TOKENS_PER_IMAGE +
+      files * TOKENS_PER_FILE,
     cachedInputTokens: 0,
     outputTokens: 0,
   };

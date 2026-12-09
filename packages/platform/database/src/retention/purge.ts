@@ -316,6 +316,33 @@ const anonymisableUserIds = (
           ),
           eb.exists(
             database
+              .selectFrom("stocktakes")
+              .select(sql.lit(1).as("present"))
+              .where((inner) =>
+                inner.or([
+                  inner("stocktakes.started_by_user_id", "=", eb.ref("users.id")),
+                  inner("stocktakes.finished_by_user_id", "=", eb.ref("users.id")),
+                  inner("stocktakes.posted_by_user_id", "=", eb.ref("users.id")),
+                  inner("stocktakes.cancelled_by_user_id", "=", eb.ref("users.id")),
+                ]),
+              )
+              .where("stocktakes.started_at", ">=", cutoff),
+          ),
+          eb.exists(
+            database
+              .selectFrom("supplier_invoices")
+              .select(sql.lit(1).as("present"))
+              .where((inner) =>
+                inner.or([
+                  inner("supplier_invoices.uploaded_by_user_id", "=", eb.ref("users.id")),
+                  inner("supplier_invoices.read_by_user_id", "=", eb.ref("users.id")),
+                  inner("supplier_invoices.checked_by_user_id", "=", eb.ref("users.id")),
+                ]),
+              )
+              .where("supplier_invoices.uploaded_at", ">=", cutoff),
+          ),
+          eb.exists(
+            database
               .selectFrom("reservations")
               .select(sql.lit(1).as("present"))
               .where("reservations.created_by_user_id", "=", eb.ref("users.id"))

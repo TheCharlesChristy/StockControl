@@ -79,6 +79,16 @@ import type {
   BillingAiResponse,
   BillingRailwayResponse,
   CreatePurchaseOrderRequest,
+  InvoiceDetailView,
+  InvoicePaymentStatus,
+  InvoiceResponse,
+  InvoiceListResponse,
+  InvoiceSummaryView,
+  InvoiceUploadRequest,
+  OrderInvoicesResponse,
+  ReadInvoiceResponse,
+  UpdateInvoicePaymentRequest,
+  UpdateInvoiceRequest,
   ReportId,
   ReportQuery,
   ReportSummary,
@@ -939,6 +949,86 @@ export class ApiClient {
     });
 
     return order;
+  }
+
+  // ---- Supplier invoices. Uploading and editing are free; only readInvoice calls the AI provider ----
+
+  public async listInvoices(
+    query: {
+      readonly status?: InvoicePaymentStatus;
+      readonly search?: string;
+      readonly overdue?: boolean;
+    } = {},
+    signal?: AbortSignal,
+  ): Promise<readonly InvoiceSummaryView[]> {
+    const { invoices } = await this.send<InvoiceListResponse>("GET", "/invoices", {
+      query: {
+        ...(query.status === undefined ? {} : { status: query.status }),
+        ...(query.search === undefined || query.search === "" ? {} : { search: query.search }),
+        ...(query.overdue === true ? { overdue: "true" } : {}),
+      },
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return invoices;
+  }
+
+  public getOrderInvoices(orderId: string, signal?: AbortSignal): Promise<OrderInvoicesResponse> {
+    return this.send("GET", `/purchase-orders/${orderId}/invoices`, {
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
+
+  public async uploadInvoice(
+    orderId: string,
+    body: InvoiceUploadRequest,
+  ): Promise<InvoiceDetailView> {
+    const { invoice } = await this.send<InvoiceResponse>(
+      "POST",
+      `/purchase-orders/${orderId}/invoices`,
+      { body },
+    );
+
+    return invoice;
+  }
+
+  public async getInvoice(id: string, signal?: AbortSignal): Promise<InvoiceDetailView> {
+    const { invoice } = await this.send<InvoiceResponse>("GET", `/invoices/${id}`, {
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return invoice;
+  }
+
+  /** The one paid press on this page: sends the document to the AI provider. */
+  public readInvoice(id: string): Promise<ReadInvoiceResponse> {
+    return this.send("POST", `/invoices/${id}/read`);
+  }
+
+  public async updateInvoice(id: string, body: UpdateInvoiceRequest): Promise<InvoiceDetailView> {
+    const { invoice } = await this.send<InvoiceResponse>("PUT", `/invoices/${id}`, { body });
+
+    return invoice;
+  }
+
+  public async setInvoicePayment(
+    id: string,
+    body: UpdateInvoicePaymentRequest,
+  ): Promise<InvoiceDetailView> {
+    const { invoice } = await this.send<InvoiceResponse>("PUT", `/invoices/${id}/payment`, {
+      body,
+    });
+
+    return invoice;
+  }
+
+  public async useInvoiceLinePrice(id: string, lineId: string): Promise<InvoiceDetailView> {
+    const { invoice } = await this.send<InvoiceResponse>(
+      "POST",
+      `/invoices/${id}/lines/${lineId}/use-price`,
+    );
+
+    return invoice;
   }
 
   public async markPurchaseOrderSent(id: string): Promise<PurchaseOrderDetailView> {

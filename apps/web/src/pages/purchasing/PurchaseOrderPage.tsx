@@ -39,6 +39,7 @@ import {
 } from "../../components/DataStates";
 import { downloadCsv } from "../../csv";
 import { formatPounds } from "../../money";
+import { InvoicesSection } from "./InvoicesSection";
 import { OrderLinesDialog } from "./OrderLinesDialog";
 import { orderCsv, orderStatusColours, orderStatusLabels } from "./order-format";
 import { ReceiveOrderDialog } from "./ReceiveOrderDialog";
@@ -250,6 +251,8 @@ export function PurchaseOrderPage(): ReactElement {
               </TableBody>
             </Table>
           </TableContainer>
+
+          {data.status !== "Draft" && <InvoicesSection order={data} />}
         </Stack>
       )}
 

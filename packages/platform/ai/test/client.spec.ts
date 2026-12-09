@@ -217,6 +217,43 @@ describe("the AI client", () => {
     ]);
   });
 
+  /*
+   * Checked against OpenAI's file-input guide: a PDF goes in as an `input_file`
+   * item whose `file_data` is a data URL, not as an image.
+   */
+  it("sends a PDF as an input_file item carrying a data URL", async () => {
+    const fetchImpl = vi.fn(() => Promise.resolve(json(okBody)));
+    await harness(fetchImpl).client.complete({
+      ...request,
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "text", text: "Read this." },
+            {
+              type: "file",
+              file: { filename: "invoice.pdf", mediaType: "application/pdf", base64: "JVBERi0=" },
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(bodyOf(fetchImpl).input).toEqual([
+      {
+        role: "user",
+        content: [
+          { type: "input_text", text: "Read this." },
+          {
+            type: "input_file",
+            filename: "invoice.pdf",
+            file_data: "data:application/pdf;base64,JVBERi0=",
+          },
+        ],
+      },
+    ]);
+  });
+
   it("reads the answer past a reasoning item, joining its text parts", async () => {
     const { client } = harness(() =>
       Promise.resolve(

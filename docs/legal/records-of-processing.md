@@ -94,6 +94,18 @@ and edits to location maps. Same basis, same reasoning, shorter retention.
 | **Shared with** | The AI provider the installation configures — named beside the message box and in the privacy notice                                                                                                                                                                                   |
 | **Note**        | Nothing is sent unless a person presses Send. Free-text fields can contain personal data, which is why the page says what it sends and the guide tells people to keep it out. Photographs can show colleagues, customers or vehicles by accident: see [AI features](./ai-features.md)  |
 
+### 5a. Supplier invoices — _reading them only where AI is set up_
+
+|                 |                                                                                                                                                                                                                                                                        |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Why**         | To keep each supplier invoice with its purchase order, check it against what was ordered and received, and record whether it has been paid                                                                                                                             |
+| **People**      | Office and Admin staff who upload, read, check or mark an invoice; any person named on a supplier's invoice (a contact, a salesperson)                                                                                                                                 |
+| **Data**        | The invoice file (photograph or PDF) and the figures typed or read from it; who uploaded it, who pressed Read and who confirmed it. When Read is pressed, the file and the names of the order's parts go to the AI provider; nothing is sent when a file is only added |
+| **Basis**       | Article 6(1)(f) — legitimate interests in paying what is owed and nothing else; Article 6(1)(c) for keeping a tax record                                                                                                                                               |
+| **Kept**        | Six years with the purchase order (HMRC's period). The usage record of a Read is kept 12 months. The file is private, checked against its digest when shown, and nothing deletes it before the six years are up                                                        |
+| **Shared with** | The AI provider the installation configures, only when somebody presses Read this invoice                                                                                                                                                                              |
+| **Note**        | A photograph is redrawn in the browser first, which removes where and when it was taken; a PDF is sent as it is. The model is asked to copy printed figures only and is given no tools                                                                                 |
+
 ### 6. Issue reports
 
 |           |                                                                                                                                                                             |
@@ -136,7 +148,7 @@ those customers a notice too — see the
 | Tigris Data        | Provides the object storage behind Railway's Buckets; the StockControl server writes photographs to it; the browser never connects | US company; data location follows the Railway Bucket                                     | Sub-processor of Railway — confirm on Railway's list |
 | GitHub (Microsoft) | Receives issue reports; hosts the source                                                                                           | US                                                                                       | GitHub's DPA                                         |
 | OpenAI             | Receives assistant requests and AI feature requests, where either is on                                                            | US; European residency available for new API projects                                    | OpenAI's DPA and the customer's own terms            |
-| The AI provider    | Receives what the Assistant page sends, where AI is switched on                                                                    | _installation_ — as configured; European residency available for new OpenAI API projects | The provider's DPA and the customer's own terms      |
+| The AI provider    | Receives what the Assistant page sends and, when somebody presses Read this invoice, a supplier invoice, where AI is switched on   | _installation_ — as configured; European residency available for new OpenAI API projects | The provider's DPA and the customer's own terms      |
 
 Also to confirm, as the Railway audit leaves it open: who handles DNS and TLS
 for the installation's domain. If a proxy or CDN sits in front of it, add it

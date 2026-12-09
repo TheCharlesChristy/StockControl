@@ -52,10 +52,10 @@ const ORDER_REFERENCE_LOCK_KEY = 1_847_206_392;
 /** An order that is still expected to bring stock in. */
 const OPEN_STATUSES: readonly PurchaseOrderStatus[] = ["Draft", "Sent", "PartReceived"];
 
-const refuse = (field: string, message: string): ApplicationFailureException =>
+export const refuse = (field: string, message: string): ApplicationFailureException =>
   new ApplicationFailureException(validationFailed({ [field]: [message] }));
 
-function requireMoney(value: string | null | undefined, field: string): string | null {
+export function requireMoney(value: string | null | undefined, field: string): string | null {
   if (value === undefined || value === null || value.trim().length === 0) return null;
 
   if (parseMoney(value) === null) {
@@ -82,7 +82,11 @@ export function roundUpToPacks(needed: Quantity, pack: Quantity): Quantity {
   return (Math.ceil(needed / pack) * pack) as Quantity;
 }
 
-function clean(value: string | null | undefined, field: string, maximum: number): string | null {
+export function clean(
+  value: string | null | undefined,
+  field: string,
+  maximum: number,
+): string | null {
   const text = value?.trim() ?? "";
 
   if (text.length > maximum) {
@@ -120,7 +124,7 @@ interface OrderRow {
   readonly unpriced_lines: string;
 }
 
-function dateOnly(value: Date | string | null): string | null {
+export function dateOnly(value: Date | string | null): string | null {
   if (value === null) return null;
 
   return typeof value === "string" ? value.slice(0, 10) : value.toISOString().slice(0, 10);

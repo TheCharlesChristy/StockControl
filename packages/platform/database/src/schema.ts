@@ -450,6 +450,50 @@ export interface StocktakeLinesTable {
   readonly adjustment_transaction_id: string | null;
 }
 
+export type SupplierInvoicePaymentStatus = "Unpaid" | "PartPaid" | "Paid" | "Disputed" | "Void";
+export type SupplierInvoiceMediaType = "image/jpeg" | "image/png" | "application/pdf";
+
+/** A supplier's invoice against a purchase order. Nothing in it moves stock or rewrites a cost. */
+export interface SupplierInvoicesTable {
+  readonly id: ImmutableColumn<string>;
+  readonly order_id: ImmutableColumn<string>;
+  readonly supplier_id: ImmutableColumn<string>;
+  readonly invoice_number: string | null;
+  readonly invoice_date: string | null;
+  readonly due_on: string | null;
+  readonly net_total: string | null;
+  readonly vat_total: string | null;
+  readonly gross_total: string | null;
+  readonly payment_status: Generated<SupplierInvoicePaymentStatus>;
+  readonly paid_amount: string | null;
+  readonly paid_on: string | null;
+  readonly note: string | null;
+  readonly object_key: ImmutableColumn<string>;
+  readonly original_file_name: ImmutableColumn<string>;
+  readonly media_type: ImmutableColumn<SupplierInvoiceMediaType>;
+  readonly byte_length: ImmutableColumn<number>;
+  readonly sha256: ImmutableColumn<string>;
+  readonly uploaded_by_user_id: ImmutableColumn<string>;
+  readonly uploaded_at: GeneratedImmutableColumn<Date>;
+  readonly read_by_user_id: string | null;
+  readonly read_at: Date | null;
+  readonly checked_by_user_id: string | null;
+  readonly checked_at: Date | null;
+  readonly updated_at: Generated<Date>;
+}
+
+export interface SupplierInvoiceLinesTable {
+  readonly id: ImmutableColumn<string>;
+  readonly invoice_id: ImmutableColumn<string>;
+  readonly position: ImmutableColumn<number>;
+  readonly description: string;
+  readonly supplier_reference: string | null;
+  readonly quantity: string | null;
+  readonly unit_price: string | null;
+  readonly line_total: string | null;
+  readonly order_line_id: string | null;
+}
+
 export type AlertKind =
   | "NewRequest"
   | "LowStock"
@@ -785,6 +829,8 @@ export interface StockControlDatabase {
   readonly supplier_items: SupplierItemsTable;
   readonly purchase_orders: PurchaseOrdersTable;
   readonly purchase_order_lines: PurchaseOrderLinesTable;
+  readonly supplier_invoices: SupplierInvoicesTable;
+  readonly supplier_invoice_lines: SupplierInvoiceLinesTable;
   readonly item_photos: ItemPhotosTable;
   readonly migration_integrity: MigrationIntegrityTable;
   readonly mcp_command_receipts: McpCommandReceiptsTable;

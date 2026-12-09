@@ -51,6 +51,8 @@ export const RUNTIME_TABLE_PRIVILEGES = Object.freeze({
   // A count is a worksheet until it is posted, so its lines update; neither is ever deleted.
   stocktakes: ["select", "insert", "update"],
   stocktake_lines: ["select", "insert", "update"],
+  supplier_invoices: ["select", "insert", "update"],
+  supplier_invoice_lines: ["select", "insert", "update", "delete"],
   item_photos: ["select", "insert", "update", "delete"],
   /*
    * Assisted stock capture. Delete is granted where a row is temporary

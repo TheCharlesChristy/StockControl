@@ -3,11 +3,12 @@ import type { ReactElement } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { PageHeader } from "../../components/DataStates";
+import { InvoicesTab } from "./InvoicesTab";
 import { OrdersTab } from "./OrdersTab";
 import { ReorderTab } from "./ReorderTab";
 import { SuppliersTab } from "./SuppliersTab";
 
-const TABS = ["orders", "reorder", "suppliers"] as const;
+const TABS = ["orders", "invoices", "reorder", "suppliers"] as const;
 type TabName = (typeof TABS)[number];
 
 /**
@@ -25,7 +26,7 @@ export function PurchasingPage(): ReactElement {
       <PageHeader
         eyebrow="Purchasing"
         title="Orders and suppliers"
-        description="Turn what is running low into draft orders, download them to send from your own email, and receive deliveries into stock. StockControl never contacts a supplier itself."
+        description="Turn what is running low into draft orders, download them to send from your own email, receive deliveries into stock, and keep each supplier invoice against its order. StockControl never contacts a supplier itself."
       />
       <Tabs
         value={tab}
@@ -36,10 +37,12 @@ export function PurchasingPage(): ReactElement {
         sx={{ mb: 3, borderBottom: 1, borderColor: "divider" }}
       >
         <Tab value="orders" label="Orders" />
+        <Tab value="invoices" label="Invoices" />
         <Tab value="reorder" label="Reorder" />
         <Tab value="suppliers" label="Suppliers" />
       </Tabs>
       {tab === "orders" && <OrdersTab />}
+      {tab === "invoices" && <InvoicesTab />}
       {tab === "reorder" && <ReorderTab />}
       {tab === "suppliers" && <SuppliersTab />}
     </Box>

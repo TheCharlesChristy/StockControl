@@ -10,7 +10,8 @@ staying true.
 Where an installation has an external AI provider configured, the provider
 becomes a processor and receives what a person chooses to send it for a feature:
 photographs of stock, item names and part descriptions, delivery note images,
-job descriptions, and stock quantities, depending on the feature. No usernames or
+supplier invoices (a photograph or a PDF, and the order's part names to match
+against), job descriptions, and stock quantities, depending on the feature. No usernames or
 email addresses are intended to be sent.
 
 A photograph taken in a working stockroom or on a job can show a colleague, a
@@ -27,13 +28,20 @@ AI work. The rules below exist to keep it small.
    `AI_IDENTIFY_PER_DAY`, `AI_ASSISTANT_PER_HOUR` and `AI_ASSISTANT_PER_DAY`.
    Identify is counted from the capture queue, so a restart does not reset it.
    The Assistant is counted in the API's memory, so a restart does. A refusal says
-   how long to wait and what to do instead.
+   how long to wait and what to do instead. Reading a supplier invoice is
+   counted with the Assistant, because both go through the same gateway.
 
 1. **Every call that sends data to the provider is started by a person pressing
    Send (or another explicit button).** Nothing runs in the background, on a timer or on page load, and
    there is no automatic retry loop that spends money or sends data again. This
    is both a cost control and the reason the processing is proportionate.
-2. **Send the least that does the job.** Resize and strip metadata (location,
+2. **Send the least that does the job.** A supplier invoice photograph is
+   redrawn in the browser before it is uploaded (location and time removed,
+   long edge at most 2,600 pixels). A PDF cannot be cleaned that way and is sent
+   as it is, so the invoice page says what is sent and where before the button
+   is pressed. Uploading an invoice sends nothing: only Read this invoice does,
+   and it asks the model to copy what is printed, offers it no tools, and treats
+   the document as data, never instructions. Resize and strip metadata (location,
    device, timestamps) from images before sending (confirm this for every
    button that sends an image). Send no username, display
    name or email. Prefer the item's name to the whole record.
