@@ -43,6 +43,13 @@ import type {
   VanLevelInput,
   VanListResponse,
   VanResponse,
+  SetStocktakeCountResponse,
+  StocktakeDetailView,
+  StocktakeListResponse,
+  StocktakeResponse,
+  StocktakeSummaryView,
+  StocktakeUnderCountView,
+  StocktakeUnderCountResponse,
   VanSummaryView,
   UserView,
   LocationSearchResult,
@@ -681,6 +688,89 @@ export class ApiClient {
     return this.send("PUT", "/alerts/preferences", {
       body: { preferences: [{ kind, enabled }] },
     });
+  }
+
+  public async listStocktakes(signal?: AbortSignal): Promise<readonly StocktakeSummaryView[]> {
+    const { stocktakes } = await this.send<StocktakeListResponse>("GET", "/stocktakes", {
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return stocktakes;
+  }
+
+  public async stocktakesUnderCount(
+    signal?: AbortSignal,
+  ): Promise<readonly StocktakeUnderCountView[]> {
+    const { underCount } = await this.send<StocktakeUnderCountResponse>(
+      "GET",
+      "/stocktakes/under-count",
+      { ...(signal === undefined ? {} : { signal }) },
+    );
+
+    return underCount;
+  }
+
+  public async getStocktake(id: string, signal?: AbortSignal): Promise<StocktakeDetailView> {
+    const { stocktake } = await this.send<StocktakeResponse>("GET", `/stocktakes/${id}`, {
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return stocktake;
+  }
+
+  public async startStocktake(locationId: string): Promise<StocktakeDetailView> {
+    const { stocktake } = await this.send<StocktakeResponse>("POST", "/stocktakes", {
+      body: { locationId },
+    });
+
+    return stocktake;
+  }
+
+  public setStocktakeCount(
+    id: string,
+    itemId: string,
+    quantity: string,
+  ): Promise<SetStocktakeCountResponse> {
+    return this.send("PUT", `/stocktakes/${id}/lines/${itemId}`, { body: { quantity } });
+  }
+
+  public async finishStocktake(id: string): Promise<StocktakeDetailView> {
+    const { stocktake } = await this.send<StocktakeResponse>("POST", `/stocktakes/${id}/finish`, {
+      body: {},
+    });
+
+    return stocktake;
+  }
+
+  public async recountStocktake(
+    id: string,
+    itemIds: readonly string[],
+  ): Promise<StocktakeDetailView> {
+    const { stocktake } = await this.send<StocktakeResponse>("POST", `/stocktakes/${id}/recount`, {
+      body: { itemIds },
+    });
+
+    return stocktake;
+  }
+
+  public async postStocktake(
+    id: string,
+    itemIds: readonly string[],
+    note: string | null,
+  ): Promise<StocktakeDetailView> {
+    const { stocktake } = await this.send<StocktakeResponse>("POST", `/stocktakes/${id}/post`, {
+      body: { itemIds, note },
+    });
+
+    return stocktake;
+  }
+
+  public async cancelStocktake(id: string): Promise<StocktakeDetailView> {
+    const { stocktake } = await this.send<StocktakeResponse>("POST", `/stocktakes/${id}/cancel`, {
+      body: {},
+    });
+
+    return stocktake;
   }
 
   public async getVan(id: string, signal?: AbortSignal): Promise<VanDetailView> {

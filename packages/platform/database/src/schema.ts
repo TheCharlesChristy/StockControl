@@ -417,6 +417,39 @@ export interface PurchaseOrderLinesTable {
   readonly unit_price: string | null;
 }
 
+export type StocktakeStatus = "Counting" | "InReview" | "Posted" | "Cancelled";
+
+/** A count of one store or van. A worksheet: it never changes a balance itself. */
+export interface StocktakesTable {
+  readonly id: ImmutableColumn<string>;
+  readonly reference: ImmutableColumn<string>;
+  readonly location_id: ImmutableColumn<string>;
+  readonly status: StocktakeStatus;
+  readonly started_by_user_id: ImmutableColumn<string>;
+  readonly started_at: GeneratedImmutableColumn<Date>;
+  readonly finished_by_user_id: string | null;
+  readonly finished_at: Date | null;
+  readonly posted_by_user_id: string | null;
+  readonly posted_at: Date | null;
+  readonly cancelled_by_user_id: string | null;
+  readonly cancelled_at: Date | null;
+  readonly note: string | null;
+  readonly updated_at: Generated<Date>;
+}
+
+/** One part in a count. Counted, expected and counter are all null until it is counted. */
+export interface StocktakeLinesTable {
+  readonly stocktake_id: ImmutableColumn<string>;
+  readonly item_id: ImmutableColumn<string>;
+  readonly counted_quantity: string | null;
+  /** The ledger's balance at the moment of counting, not when the count began. */
+  readonly expected_quantity: string | null;
+  readonly counted_by_user_id: string | null;
+  readonly counted_at: Date | null;
+  readonly first_counted_quantity: string | null;
+  readonly adjustment_transaction_id: string | null;
+}
+
 export type AlertKind =
   | "NewRequest"
   | "LowStock"
@@ -424,7 +457,8 @@ export type AlertKind =
   | "JobFinished"
   | "RequestDecided"
   | "JobSentBack"
-  | "JobReopened";
+  | "JobReopened"
+  | "StocktakeReady";
 
 /** A message to one person, shown in the app and kept for a short while. */
 export interface AlertsTable {
@@ -743,6 +777,8 @@ export interface StockControlDatabase {
   readonly job_finishes: JobFinishesTable;
   readonly job_finish_lines: JobFinishLinesTable;
   readonly job_events: JobEventsTable;
+  readonly stocktakes: StocktakesTable;
+  readonly stocktake_lines: StocktakeLinesTable;
   readonly alerts: AlertsTable;
   readonly alert_preferences: AlertPreferencesTable;
   readonly suppliers: SuppliersTable;

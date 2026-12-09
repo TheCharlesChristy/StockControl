@@ -313,6 +313,7 @@ describe("in-app alerts", () => {
       "RequestDecided",
       "JobSentBack",
       "JobReopened",
+      "StocktakeReady",
     ]);
     expect(mine.body.preferences.every((entry) => entry.enabled)).toBe(true);
 

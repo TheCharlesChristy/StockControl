@@ -58,6 +58,7 @@ import {
   jobSignoffAndReopenMigrationIntegrity,
 } from "./0024-job-signoff-and-reopen";
 import { leaverCleanUpMigration, leaverCleanUpMigrationIntegrity } from "./0025-leaver-clean-up";
+import { stocktakeMigration, stocktakeMigrationIntegrity } from "./0026-stocktake";
 import type { MigrationIntegrityDescriptor } from "./integrity";
 
 export const MIGRATION_NAMES = [
@@ -86,6 +87,7 @@ export const MIGRATION_NAMES = [
   "0023_transfer_destination_index",
   "0024_job_signoff_and_reopen",
   "0025_leaver_clean_up",
+  "0026_stocktake",
 ] as const;
 
 const migrations: Readonly<Record<(typeof MIGRATION_NAMES)[number], Migration>> = Object.freeze({
@@ -114,6 +116,7 @@ const migrations: Readonly<Record<(typeof MIGRATION_NAMES)[number], Migration>> 
   "0023_transfer_destination_index": transferDestinationIndexMigration,
   "0024_job_signoff_and_reopen": jobSignoffAndReopenMigration,
   "0025_leaver_clean_up": leaverCleanUpMigration,
+  "0026_stocktake": stocktakeMigration,
 });
 
 export const MIGRATION_INTEGRITY_MANIFEST = Object.freeze({
@@ -142,6 +145,7 @@ export const MIGRATION_INTEGRITY_MANIFEST = Object.freeze({
   "0023_transfer_destination_index": transferDestinationIndexMigrationIntegrity,
   "0024_job_signoff_and_reopen": jobSignoffAndReopenMigrationIntegrity,
   "0025_leaver_clean_up": leaverCleanUpMigrationIntegrity,
+  "0026_stocktake": stocktakeMigrationIntegrity,
 }) satisfies Readonly<Record<(typeof MIGRATION_NAMES)[number], MigrationIntegrityDescriptor>>;
 
 export class StockControlMigrationProvider implements MigrationProvider {

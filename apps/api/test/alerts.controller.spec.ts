@@ -107,7 +107,7 @@ describe("the alerts service", () => {
     const office = await new AlertsService(
       databaseReturning([{ kind: "LowStock", enabled: false }]),
     ).preferences("u-2", "Office");
-    expect(office.preferences).toHaveLength(7);
+    expect(office.preferences).toHaveLength(8);
     expect(office.preferences.find((entry) => entry.kind === "LowStock")?.enabled).toBe(false);
     expect(office.preferences.find((entry) => entry.kind === "NewRequest")?.enabled).toBe(true);
   });

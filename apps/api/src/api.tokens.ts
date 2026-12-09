@@ -5,6 +5,7 @@ export const API_TOKENS = {
   catalogueService: Symbol("inventory.catalogue-service"),
   itemImportService: Symbol("inventory.item-import-service"),
   vansService: Symbol("vans.service"),
+  stocktakeService: Symbol("stocktake.service"),
   purchasingService: Symbol("purchasing.service"),
   reportsService: Symbol("reports.service"),
   dashboardService: Symbol("dashboard.service"),
