@@ -15,6 +15,14 @@ export interface Account {
   readonly password: string;
 }
 
+/** Sign-in did not work, so nothing after it can: the tour stops at once. */
+export class SignInError extends Error {}
+
+/** Too many steps in a row failed: the rest of this role would only time out. */
+export class TourAbort extends Error {}
+
+const MAX_FAILURES_IN_A_ROW = 5;
+
 export interface StepResult {
   readonly title: string;
   readonly ok: boolean;
@@ -40,6 +48,11 @@ export const settings = {
   /** Stamps the records the run creates so they are easy to find and delete. */
   stamp: new Date().toISOString().slice(5, 16).replace("T", " "),
 };
+
+/** A role whose username is "skip" is left out of the run. */
+export function skipped(role: "admin" | "office" | "engineer"): boolean {
+  return settings[role].trim().toLowerCase() === "skip";
+}
 
 export function account(role: "admin" | "office" | "engineer"): Account {
   return { username: settings[role], password: settings.password };
@@ -84,6 +97,7 @@ const CAPTION_SCRIPT = `
 export class Tour {
   readonly results: StepResult[] = [];
   private shots = 0;
+  private failuresInARow = 0;
 
   private constructor(
     readonly page: Page,
@@ -113,8 +127,13 @@ export class Tour {
     });
     await context.addInitScript(CAPTION_SCRIPT);
     const page = await context.newPage();
-    page.setDefaultTimeout(15_000);
+    page.setDefaultTimeout(10_000);
     return new Tour(page, context, viewport, role, folder);
+  }
+
+  /** "desktop" or "mobile", used to keep the two runs' records apart. */
+  get size(): string {
+    return this.viewport;
   }
 
   get phone(): boolean {
@@ -145,9 +164,15 @@ export class Tour {
       await work();
       await this.pause();
       await this.shot(title);
+      this.failuresInARow = 0;
       this.results.push({ title, ok: true, seconds: (Date.now() - started) / 1000 });
       return true;
     } catch (error: unknown) {
+      if (error instanceof SignInError) {
+        await this.shot("sign-in problem");
+        this.results.push({ title, ok: false, seconds: 0, error: error.message });
+        throw error;
+      }
       const message = (error instanceof Error ? error.message : String(error))
         .split("\n")
         .slice(0, 3)
@@ -162,6 +187,12 @@ export class Tour {
         seconds: (Date.now() - started) / 1000,
         error: message,
       });
+      this.failuresInARow += 1;
+      if (this.failuresInARow >= MAX_FAILURES_IN_A_ROW) {
+        throw new TourAbort(
+          `Stopped: ${String(MAX_FAILURES_IN_A_ROW)} steps in a row failed, so the rest would only time out. Look at the last screenshot in the ${this.role} folder.`,
+        );
+      }
       return false;
     }
   }
@@ -185,12 +216,49 @@ export class Tour {
   }
 
   async signIn(who: Account): Promise<void> {
-    await this.page.goto("/sign-in");
-    await this.page.getByLabel("Username").fill(who.username);
-    await this.page.getByLabel("Password", { exact: true }).fill(who.password);
+    const { page } = this;
+    try {
+      await page.goto("/sign-in");
+      await page.getByLabel("Username").fill(who.username);
+    } catch {
+      throw new SignInError(
+        `Could not open the sign-in page at ${settings.baseUrl}/sign-in. Check WALKTHROUGH_URL: it must be the web address you open in a browser.`,
+      );
+    }
+    await page.getByLabel("Password", { exact: true }).fill(who.password);
     await this.pause(600);
-    await this.page.getByRole("button", { name: "Sign in" }).click();
-    await this.page.waitForURL((url) => !url.pathname.includes("sign-in"));
+    await page.getByRole("button", { name: "Sign in" }).click();
+
+    const outcome = await Promise.race([
+      page
+        .waitForURL((url) => !url.pathname.includes("sign-in"), { timeout: 20_000 })
+        .then(() => "in" as const),
+      page
+        .getByRole("alert")
+        .first()
+        .waitFor({ timeout: 20_000 })
+        .then(() => "refused" as const),
+    ]).catch(() => "silent" as const);
+
+    if (outcome !== "in") {
+      const shown =
+        outcome === "refused"
+          ? (
+              await page
+                .getByRole("alert")
+                .first()
+                .innerText()
+                .catch(() => "")
+            ).trim() || "(no text)"
+          : "nothing at all";
+      throw new SignInError(
+        `Signing in as "${who.username}" at ${settings.baseUrl} did not work: the page showed ${shown}. ` +
+          `Check that this user exists there and that WALKTHROUGH_PASSWORD is right ` +
+          `(set WALKTHROUGH_ADMIN / WALKTHROUGH_OFFICE / WALKTHROUGH_ENGINEER to a real username, ` +
+          `or "skip" to leave that role out). If the page says the request was refused, WALKTHROUGH_URL ` +
+          `is not the web address the API trusts.`,
+      );
+    }
   }
 
   /** Opens a page and waits for its first load to finish. */
@@ -252,5 +320,31 @@ export class Tour {
       `# ${this.viewport} / ${this.role}\n\n${lines.join("\n")}\n`,
     );
     return this.results;
+  }
+}
+
+/**
+ * Desktop and phone run side by side, and a store can only be counted once at
+ * a time, so the stock count section takes turns through a lock folder.
+ */
+export async function withLock<T>(name: string, work: () => Promise<T>): Promise<T> {
+  const lock = path.join(settings.outputDir, `.lock-${name}`);
+  fs.mkdirSync(settings.outputDir, { recursive: true });
+  const deadline = Date.now() + 4 * 60_000;
+  for (;;) {
+    try {
+      fs.mkdirSync(lock);
+      break;
+    } catch {
+      if (Date.now() > deadline) {
+        fs.rmSync(lock, { recursive: true, force: true });
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+  }
+  try {
+    return await work();
+  } finally {
+    fs.rmSync(lock, { recursive: true, force: true });
   }
 }
