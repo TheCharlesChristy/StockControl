@@ -73,6 +73,12 @@ import type {
   StartRecognitionSessionRequest,
   StockCaptureBatchView,
   StockCaptureQueueSummary,
+  ActivityLogWindow,
+  AuditEventListResponse,
+  AuditEventQuery,
+  OwnSignInsResponse,
+  SecurityOverviewResponse,
+  UsageResponse,
   McpActivityListResponse,
   McpActivityQuery,
   McpConnectionListResponse,
@@ -1172,6 +1178,39 @@ export class ApiClient {
   ): Promise<McpActivityListResponse> {
     return this.send("GET", "/mcp-activity", {
       query,
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
+
+  public getSecurityOverview(
+    days: ActivityLogWindow,
+    signal?: AbortSignal,
+  ): Promise<SecurityOverviewResponse> {
+    return this.send("GET", "/activity-log/security", {
+      query: { days },
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
+
+  public listAuditEvents(
+    query: AuditEventQuery = {},
+    signal?: AbortSignal,
+  ): Promise<AuditEventListResponse> {
+    return this.send("GET", "/activity-log/audit", {
+      query,
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
+
+  public getActivityUsage(days: ActivityLogWindow, signal?: AbortSignal): Promise<UsageResponse> {
+    return this.send("GET", "/activity-log/usage", {
+      query: { days },
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
+
+  public getOwnSignIns(signal?: AbortSignal): Promise<OwnSignInsResponse> {
+    return this.send("GET", "/activity-log/mine", {
       ...(signal === undefined ? {} : { signal }),
     });
   }

@@ -115,6 +115,8 @@ describe("finding a job when there are many open", () => {
       "jobs",
       "alerts",
       "alert_preferences",
+      "security_events",
+      "audit_events",
       "sessions",
       "users",
     ] as const) {

@@ -162,6 +162,8 @@ describe("undo, put back and finishing a job", () => {
       "jobs",
       "alerts",
       "alert_preferences",
+      "security_events",
+      "audit_events",
       "sessions",
       "users",
     ] as const) {

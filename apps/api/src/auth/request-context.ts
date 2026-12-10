@@ -85,6 +85,7 @@ const descriptions: Readonly<Record<Capability, string>> = {
   useAi: "use the AI features",
   managePurchasing: "manage suppliers and purchase orders",
   viewReports: "see the reports",
+  viewActivityLog: "see the sign-in and change record",
 };
 
 function describe(capability: Capability): string {

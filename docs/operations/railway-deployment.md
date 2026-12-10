@@ -92,12 +92,13 @@ notice. They are read at build time, so changing one needs a redeploy of `web`.
 
 On the retention job:
 
-| Variable                 | Default | What it governs                              |
-| ------------------------ | ------- | -------------------------------------------- |
-| `RETENTION_AUDIT_DAYS`   | `365`   | Assistant activity, grant history, map edits |
-| `RETENTION_CAPTURE_DAYS` | `90`    | Assisted capture session records             |
-| `RETENTION_CHAT_DAYS`    | `90`    | Assistant chats (what was said, not changes) |
-| `RETENTION_ALERT_DAYS`   | `90`    | In-app alerts                                |
+| Variable                  | Default | What it governs                              |
+| ------------------------- | ------- | -------------------------------------------- |
+| `RETENTION_AUDIT_DAYS`    | `365`   | Assistant activity, grant history, map edits |
+| `RETENTION_CAPTURE_DAYS`  | `90`    | Assisted capture session records             |
+| `RETENTION_CHAT_DAYS`     | `90`    | Assistant chats (what was said, not changes) |
+| `RETENTION_ALERT_DAYS`    | `90`    | In-app alerts                                |
+| `RETENTION_SECURITY_DAYS` | `90`    | Sign-in record (IP address and browser)      |
 
 The same job also makes records anonymous after six years (a leaver's name, a
 closed job's customer). That period is fixed, not a variable, because it is the

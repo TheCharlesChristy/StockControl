@@ -26,6 +26,8 @@ export const API_TOKENS = {
   stockCaptureConfiguration: Symbol("stock-capture.configuration"),
   stockCaptureService: Symbol("stock-capture.service"),
   billingService: Symbol("billing.service"),
+  activityRecorder: Symbol("activity-log.recorder"),
+  activityLogService: Symbol("activity-log.service"),
   mcpConfiguration: Symbol("mcp.configuration"),
   mcpAuditService: Symbol("mcp.audit-service"),
   mcpOAuthService: Symbol("mcp.oauth-service"),

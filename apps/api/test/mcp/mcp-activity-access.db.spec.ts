@@ -78,6 +78,8 @@ describe.sequential("who may read ChatGPT activity", () => {
     delete process.env["MCP_REDIRECT_URI"];
     delete process.env["MCP_TOKEN_HASH_KEY"];
     await app.close();
+    await schema().deleteFrom("security_events").execute();
+    await schema().deleteFrom("audit_events").execute();
     await schema().deleteFrom("sessions").execute();
     await schema()
       .deleteFrom("users")

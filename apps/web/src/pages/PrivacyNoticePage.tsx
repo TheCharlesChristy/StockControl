@@ -63,7 +63,11 @@ export function PrivacyNoticePage(): ReactElement {
             ],
             [
               "When you sign in",
-              "Enough to keep you signed in and to stop somebody guessing their way into your account.",
+              "Enough to keep you signed in and to stop somebody guessing their way into your account. Each sign-in, and each failed attempt, is recorded with the time, the network address, and a short description of your browser such as “Chrome on Android”. Nothing more is kept about your browser, and nothing about where you physically are. It is kept for 90 days. Your Admin can see it, so that an account being guessed at, or used from a browser nobody has used before, can be noticed. You can see your own recent sign-ins in your profile.",
+            ],
+            [
+              "Changes you make in the app",
+              "Every change made in StockControl is recorded with who made it, when, and the same short browser description: for example that an account was turned off, or a job was closed. It does not record which pages you looked at, how long you spent anywhere, or what you typed into a form. Your Admin can see it, and it is kept for 12 months. It is used to answer “who changed that”, not to measure how hard anybody is working.",
             ],
             [
               "Your connection",

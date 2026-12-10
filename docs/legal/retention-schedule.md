@@ -27,6 +27,8 @@ they are what they are.
 | Map edits (`map_edit_events`)                                     | 12 months | Operational history. A year covers "who moved this and when" and no business need runs past it.                                                                                                                                  |
 | AI usage log (`ai_usage_events`)                                  | 12 months | Who sent an AI message, when, and what it cost. No prompt or photograph is kept.                                                                                                                                                 |
 | Assistant chats (`assistant_conversations`, `assistant_messages`) | 90 days   | What a person and the assistant said. Private to that person, and a chat is only useful while it is being picked up again. Photographs sent in a chat are never stored.                                                          |
+| Sign-in record (`security_events`)                                | 90 days   | Who tried to sign in, from what network address and browser. Useful for weeks; it holds an IP address, so it is kept shorter than the audit trail.                                                                               |
+| Changes made in the app (`audit_events`)                          | 12 months | Who changed what outside the stock ledger, from which browser. A year covers a disputed change. Holds no IP address.                                                                                                             |
 | In-app alerts (`alerts`)                                          | 90 days   | A short message that something needed looking at. The request, job or stock level it names is its own record.                                                                                                                    |
 | Assistant proposed changes (`assistant_actions`)                  | 12 months | The record of a change the assistant proposed and whether it was confirmed. Kept with the audit window, not the chat window, because it explains a stock movement.                                                               |
 | Capture session working state                                     | 90 days   | The receipt is in `transactions`; this is the working-out. A quarter covers a disputed count.                                                                                                                                    |
@@ -112,7 +114,7 @@ costs one query per table.
 ## Changing a window
 
 The windows are environment variables — `RETENTION_AUDIT_DAYS`,
-`RETENTION_CAPTURE_DAYS`, `RETENTION_CHAT_DAYS` and `RETENTION_ALERT_DAYS`. A malformed value is refused rather than defaulted,
+`RETENTION_CAPTURE_DAYS`, `RETENTION_CHAT_DAYS`, `RETENTION_ALERT_DAYS` and `RETENTION_SECURITY_DAYS`. A malformed value is refused rather than defaulted,
 because a job that reports success while keeping records for a period nobody
 chose is worse than one that fails.
 

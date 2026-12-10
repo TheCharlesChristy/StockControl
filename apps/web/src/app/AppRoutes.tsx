@@ -35,7 +35,15 @@ import { SubprocessorsPage } from "../pages/SubprocessorsPage";
 import { TermsPage } from "../pages/TermsPage";
 import { SignInPage } from "../pages/SignInPage";
 import { TransactionsPage } from "../pages/TransactionsPage";
-import { ActivityPage, ChatGptActivityOnly, RedirectKeepingQuery } from "../pages/ActivityPage";
+import {
+  ActivityLogOnly,
+  ActivityPage,
+  ChatGptActivityOnly,
+  RedirectKeepingQuery,
+} from "../pages/ActivityPage";
+import { AuditTab } from "../pages/activity-log/AuditTab";
+import { SecurityTab } from "../pages/activity-log/SecurityTab";
+import { UsageTab } from "../pages/activity-log/UsageTab";
 import { McpActivityPage } from "../pages/McpActivityPage";
 import { UserDetailPage } from "../pages/UserDetailPage";
 import { UsersPage } from "../pages/UsersPage";
@@ -237,6 +245,30 @@ export function AppRoutes(): ReactElement {
                   <ChatGptActivityOnly>
                     <McpActivityPage />
                   </ChatGptActivityOnly>
+                }
+              />
+              <Route
+                path="security"
+                element={
+                  <ActivityLogOnly>
+                    <SecurityTab />
+                  </ActivityLogOnly>
+                }
+              />
+              <Route
+                path="audit"
+                element={
+                  <ActivityLogOnly>
+                    <AuditTab />
+                  </ActivityLogOnly>
+                }
+              />
+              <Route
+                path="usage"
+                element={
+                  <ActivityLogOnly>
+                    <UsageTab />
+                  </ActivityLogOnly>
                 }
               />
             </Route>

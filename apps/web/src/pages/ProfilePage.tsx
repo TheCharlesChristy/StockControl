@@ -1,4 +1,5 @@
 import { AlertSettings } from "./profile/AlertSettings";
+import { OwnSignIns } from "./profile/OwnSignIns";
 import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded";
 import DownloadRounded from "@mui/icons-material/DownloadRounded";
 import LockResetRounded from "@mui/icons-material/LockResetRounded";
@@ -207,6 +208,8 @@ export function ProfilePage(): ReactElement {
         </Stack>
         <Divider sx={{ my: 3 }} />
         <AlertSettings />
+        <Divider sx={{ my: 3 }} />
+        <OwnSignIns />
         <Divider sx={{ my: 3 }} />
         <Stack
           spacing={1}

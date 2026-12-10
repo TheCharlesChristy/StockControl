@@ -54,6 +54,26 @@ What is deliberately **not** done, and should stay that way:
 - No prompts stored from the assistant — the record is what was done, not what
   was typed.
 
+### The sign-in and change record
+
+Added with the Security, Audit trail and Usage tabs. It records who tried to
+sign in (time, outcome, network address, a short browser label) and who made
+each change. It is monitoring of staff, so it is held to the same test as the
+ledger:
+
+- **Necessary.** Failed sign-ins are the only way to notice somebody guessing
+  at an account, and a changed role or switched-off account has to be
+  attributable. Neither can be answered from the stock ledger.
+- **Proportionate.** It records changes, not reads. It holds no GPS, no
+  fingerprint and no full browser string. The network address is kept for 90
+  days and is not stored against changes at all. Usage insight is team totals
+  only.
+- **Transparent.** The privacy notice says what is recorded, who sees it and for
+  how long, and each person sees their own sign-ins in their profile.
+- **Who sees it.** Admins only. The business owner (the controller) decides who
+  holds an Admin account, including any person who maintains the software for
+  them, and that access belongs in the processor agreement.
+
 ## The balancing test
 
 The ledger runs on legitimate interests, so Article 6(1)(f) needs its three
@@ -91,16 +111,19 @@ people rather than on stock. That is the change that would flip it.
 
 ## Risks and what is done about them
 
-| Risk                                                   | Likelihood                                       | Impact                                                            | What reduces it                                                                                                                          |
-| ------------------------------------------------------ | ------------------------------------------------ | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| The ledger is used to performance-manage staff         | Medium                                           | High — it would be processing for a purpose nobody was told about | No feature supports it. The notice says what it is for. A reporting feature about people would need this assessment redone               |
-| Records kept indefinitely                              | Was **high** — nothing deleted anything          | Medium                                                            | A scheduled retention job now enforces the schedule, and the windows are documented and previewable                                      |
-| Somebody who breaches the API erases the evidence      | Low                                              | High                                                              | The runtime role holds no delete on audit tables. Purging is a separate credential                                                       |
-| A stockroom photograph catches a colleague             | Medium                                           | Low                                                               | Not taken for that and never searched for people. Deleted within 30 days. Treated as evidence, not a business record                     |
-| Staff identity published to a public issue tracker     | Was **certain** — the name and role were sent    | Medium                                                            | Only an opaque digest is sent now. The dialog says the report is public before anything is typed                                         |
-| Every page load discloses a user's IP to a third party | Was **certain** — fonts loaded from Google's CDN | Low                                                               | Fonts are served by the application. The CSP no longer permits an external font host                                                     |
-| Free-text notes accumulate special category data       | Medium                                           | High                                                              | Cannot be prevented technically. Tell staff not to; it is in the notice and the report dialog                                            |
-| A subject access request cannot be answered completely | Was medium                                       | Medium                                                            | The export is generated from a list checked against the live schema by an integration test, so a new table cannot quietly fall out of it |
+| Risk                                                                | Likelihood                                       | Impact                                                                            | What reduces it                                                                                                                                                                                                                                                |
+| ------------------------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The ledger is used to performance-manage staff                      | Medium                                           | High — it would be processing for a purpose nobody was told about                 | No feature supports it. The notice says what it is for. A reporting feature about people would need this assessment redone                                                                                                                                     |
+| Records kept indefinitely                                           | Was **high** — nothing deleted anything          | Medium                                                                            | A scheduled retention job now enforces the schedule, and the windows are documented and previewable                                                                                                                                                            |
+| Somebody who breaches the API erases the evidence                   | Low                                              | High                                                                              | The runtime role holds no delete on audit tables. Purging is a separate credential                                                                                                                                                                             |
+| A stockroom photograph catches a colleague                          | Medium                                           | Low                                                                               | Not taken for that and never searched for people. Deleted within 30 days. Treated as evidence, not a business record                                                                                                                                           |
+| Staff identity published to a public issue tracker                  | Was **certain** — the name and role were sent    | Medium                                                                            | Only an opaque digest is sent now. The dialog says the report is public before anything is typed                                                                                                                                                               |
+| Every page load discloses a user's IP to a third party              | Was **certain** — fonts loaded from Google's CDN | Low                                                                               | Fonts are served by the application. The CSP no longer permits an external font host                                                                                                                                                                           |
+| Free-text notes accumulate special category data                    | Medium                                           | High                                                                              | Cannot be prevented technically. Tell staff not to; it is in the notice and the report dialog                                                                                                                                                                  |
+| The sign-in record is used to watch individuals' working patterns   | Medium                                           | High — more intrusive than the ledger, and about the person rather than the stock | Admins only. Usage is shown as team totals with no person on them, by construction. "Unusual hour" is a prompt for a conversation, not a measure. Reads and page views are not recorded. A feature ranking or scoring people would need this assessment redone |
+| A device or location is recorded more precisely than security needs | Low                                              | High                                                                              | No GPS, no stored browser string, no device cookie and no fingerprint. A short label ("Chrome on Android") and the network address only. The address is kept 90 days and is not stored on the change record at all                                             |
+| A password typed into the username box ends up in a log             | Medium                                           | High                                                                              | A name that matches no account is never stored; the row says only that it was unknown                                                                                                                                                                          |
+| A subject access request cannot be answered completely              | Was medium                                       | Medium                                                                            | The export is generated from a list checked against the live schema by an integration test, so a new table cannot quietly fall out of it                                                                                                                       |
 
 The four "was" rows are the findings this assessment was written alongside.
 They are recorded as they were, rather than tidied away, because a DPIA that

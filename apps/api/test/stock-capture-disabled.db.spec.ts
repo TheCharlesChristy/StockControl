@@ -66,6 +66,8 @@ describe("assisted stock capture, disabled", () => {
 
   afterAll(async () => {
     await app.close();
+    await schema().deleteFrom("security_events").execute();
+    await schema().deleteFrom("audit_events").execute();
     await schema().deleteFrom("sessions").execute();
     await schema().deleteFrom("alert_preferences").execute();
     await schema().deleteFrom("alerts").execute();

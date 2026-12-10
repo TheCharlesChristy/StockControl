@@ -21,6 +21,8 @@ import {
 import { ApplicationFailureException } from "@stockcontrol/platform";
 import type { FastifyReply, FastifyRequest } from "fastify";
 
+import { deviceLabelFrom } from "../activity-log/device-label";
+import type { ActivityRecorder } from "../activity-log/activity-recorder";
 import { API_TOKENS } from "../api.tokens";
 import { bodyOf, requireText } from "../inventory/request-parsing";
 import { isStockCaptureEnabled } from "../stock-capture/capture-configuration";
@@ -48,6 +50,8 @@ export class AuthController {
     private readonly sessions: SessionService,
     @Inject(API_TOKENS.signInRateLimiter)
     private readonly signInRateLimiter: SignInRateLimiter,
+    @Inject(API_TOKENS.activityRecorder)
+    private readonly activity: ActivityRecorder,
     /*
      * The validated public origin, not NODE_ENV. The scheme the browser will
      * actually use is the thing that decides whether a Secure cookie can be
@@ -107,6 +111,12 @@ export class AuthController {
 
     const rateLimit = this.signInRateLimiter.check(username, request.ip);
     if (!rateLimit.allowed) {
+      void this.activity.recordSecurityEvent({
+        kind: "SignInLocked",
+        username,
+        ipAddress: request.ip,
+        deviceLabel: deviceLabelFrom(request.headers["user-agent"]),
+      });
       reply.header("retry-after", String(rateLimit.retryAfterSeconds ?? 1));
       throw new HttpException(
         "Too many sign-in attempts. Try again later.",
@@ -118,6 +128,12 @@ export class AuthController {
 
     if (outcome === null) {
       this.signInRateLimiter.recordFailure(username, request.ip);
+      void this.activity.recordSecurityEvent({
+        kind: "SignInFailed",
+        username,
+        ipAddress: request.ip,
+        deviceLabel: deviceLabelFrom(request.headers["user-agent"]),
+      });
       /*
        * One message for a wrong password, an unknown account and a disabled
        * account: the client is not told which.
@@ -128,6 +144,13 @@ export class AuthController {
     }
 
     this.signInRateLimiter.recordSuccess(username);
+    /* Awaited, unlike the failures: the next sign-in compares itself against this one. */
+    await this.activity.recordSecurityEvent({
+      kind: "SignInSucceeded",
+      userId: outcome.session.user.id,
+      ipAddress: request.ip,
+      deviceLabel: deviceLabelFrom(request.headers["user-agent"]),
+    });
 
     const secure = this.cookieIsSecure;
 
@@ -214,6 +237,12 @@ export class AuthController {
     }
 
     this.signInRateLimiter.recordSuccess(user.username);
+    void this.activity.recordSecurityEvent({
+      kind: "PasswordChanged",
+      userId: user.id,
+      ipAddress: request.ip,
+      deviceLabel: deviceLabelFrom(request.headers["user-agent"]),
+    });
 
     const sessionId = readSessionCookie(request);
     if (sessionId !== undefined) {

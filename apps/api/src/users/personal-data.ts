@@ -96,6 +96,18 @@ export const PERSONAL_DATA_SOURCES: readonly PersonalDataSource[] = Object.freez
     orderBy: "occurred_at",
   },
   {
+    label: "Your sign-ins, with the device and network address they came from",
+    table: "security_events",
+    scope: { kind: "direct", columns: ["user_id"] },
+    orderBy: "occurred_at",
+  },
+  {
+    label: "Changes you made in the app",
+    table: "audit_events",
+    scope: { kind: "direct", columns: ["actor_user_id"] },
+    orderBy: "occurred_at",
+  },
+  {
     label: "Stock you reserved",
     table: "reservations",
     scope: { kind: "direct", columns: ["created_by_user_id"] },

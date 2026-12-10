@@ -180,3 +180,12 @@ export function canSeeChatGptActivity(
 ): boolean {
   return features.mcpActivity === true && (user.role === "Office" || user.role === "Admin");
 }
+
+/**
+ * The Security, Audit trail and Usage tabs show how named colleagues sign in
+ * and what they change, so they are for Admins only. The server enforces it;
+ * this only keeps a tab out of sight for somebody who would be refused.
+ */
+export function canSeeActivityLog(user: RoleHolder): boolean {
+  return user.role === "Admin";
+}
