@@ -3,7 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Kysely } from "kysely";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import type { InvoiceMediaType } from "@stockcontrol/contracts";
+import type { InvoiceDetailView, InvoiceMediaType } from "@stockcontrol/contracts";
 import { ApplicationFailureException } from "@stockcontrol/platform";
 import type { AiClient, AiRequest, AiResponse } from "@stockcontrol/platform-ai";
 import {
@@ -92,6 +92,7 @@ describe.sequential("supplier invoices", () => {
   const cancelledOrderId = randomUUID();
   const draftOrderId = randomUUID();
   const valveLineId = randomUUID();
+  const valvePackId = randomUUID();
   const pipeLineId = randomUUID();
 
   const answer = (overrides: Record<string, unknown> = {}): string =>
@@ -208,12 +209,14 @@ describe.sequential("supplier invoices", () => {
         .execute();
     }
     await db
-      .insertInto("supplier_items")
+      .insertInto("supplier_item_packs")
       .values({
+        id: valvePackId,
         supplier_id: supplierId,
         item_id: valveId,
+        name: null,
         pack_size: "1",
-        unit_price: "4.0000",
+        pack_price: "4.0000",
         supplier_reference: "ISO15",
       })
       .execute();
@@ -262,6 +265,11 @@ describe.sequential("supplier invoices", () => {
           quantity_ordered: "10",
           quantity_received: "6",
           unit_price: "4.0000",
+          /* Made before packs existed: in units, but linked to the pack it was migrated to. */
+          pack_id: valvePackId,
+          pack_name: null,
+          pack_size: null,
+          pack_price: null,
         },
         {
           id: pipeLineId,
@@ -270,6 +278,10 @@ describe.sequential("supplier invoices", () => {
           quantity_ordered: "5",
           quantity_received: "5",
           unit_price: "8.0000",
+          pack_id: null,
+          pack_name: null,
+          pack_size: null,
+          pack_price: null,
         },
       ])
       .execute();
@@ -284,7 +296,7 @@ describe.sequential("supplier invoices", () => {
       .where("id", "in", [orderId, cancelledOrderId, draftOrderId])
       .execute();
     await db
-      .deleteFrom("supplier_items")
+      .deleteFrom("supplier_item_packs")
       .where("supplier_id", "in", [supplierId, otherSupplierId])
       .execute();
     await db.deleteFrom("suppliers").where("id", "in", [supplierId, otherSupplierId]).execute();
@@ -558,6 +570,205 @@ describe.sequential("supplier invoices", () => {
     expect(await failureOf(service.usePrice(invoice.id, unmatched?.id ?? ""))).toContain(
       "Match this line",
     );
+  });
+
+  /*
+   * Why this exists: an invoice for a box was being compared with an order for
+   * singles, which showed a wrong quantity and a wrong price for what is really
+   * one thing, and a part bought in two packs left the model no way to say which
+   * line an invoice line was for.
+   */
+  describe("an order with the same part in two packs", () => {
+    const packOrderId = randomUUID();
+    const singleLineId = randomUUID();
+    const bagLineId = randomUUID();
+    const bagPackId = randomUUID();
+
+    beforeAll(async () => {
+      const db = migrator.withSchema(SCHEMA);
+      await db
+        .insertInto("supplier_item_packs")
+        .values({
+          id: bagPackId,
+          supplier_id: supplierId,
+          item_id: valveId,
+          name: "Bag",
+          pack_size: "10",
+          pack_price: "36.0000",
+          supplier_reference: "ISO15-10",
+        })
+        .execute();
+      await db
+        .insertInto("purchase_orders")
+        .values({
+          id: packOrderId,
+          reference: `PO-P${packOrderId.slice(0, 6)}`,
+          supplier_id: supplierId,
+          status: "PartReceived",
+          expected_on: null,
+          note: null,
+          created_by_user_id: office.id,
+          sent_at: null,
+        })
+        .execute();
+      await db
+        .insertInto("purchase_order_lines")
+        .values([
+          {
+            id: singleLineId,
+            order_id: packOrderId,
+            item_id: valveId,
+            quantity_ordered: "4",
+            quantity_received: "4",
+            unit_price: "4.0000",
+            pack_id: valvePackId,
+            pack_name: null,
+            pack_size: "1",
+            pack_price: "4.0000",
+          },
+          {
+            id: bagLineId,
+            order_id: packOrderId,
+            item_id: valveId,
+            quantity_ordered: "20",
+            quantity_received: "10",
+            unit_price: "3.6000",
+            pack_id: bagPackId,
+            pack_name: "Bag",
+            pack_size: "10",
+            pack_price: "36.0000",
+          },
+        ])
+        .execute();
+    });
+
+    afterAll(async () => {
+      await clearInvoices();
+      const db = migrator.withSchema(SCHEMA);
+      await db.deleteFrom("purchase_order_lines").where("order_id", "=", packOrderId).execute();
+      await db.deleteFrom("purchase_orders").where("id", "=", packOrderId).execute();
+      await db.deleteFrom("supplier_item_packs").where("id", "=", bagPackId).execute();
+    });
+
+    const read = async (lines: readonly Record<string, unknown>[]): Promise<InvoiceDetailView> => {
+      await clearInvoices();
+      nextAnswer = answer({ lines });
+      const invoice = await service.upload(packOrderId, office, upload(PDF, "application/pdf"));
+
+      return (await service.read(invoice.id, office)).invoice;
+    };
+
+    it("names each line to the model, so a part in two packs can be told apart", async () => {
+      await read([]);
+
+      const context = JSON.stringify(aiRequests[0]?.messages[1]?.content);
+      expect(context).toContain(
+        "INV-VALVE (Single): 15mm isolating valve (ea), ordered as Single (1 ea per pack), supplier code ISO15",
+      );
+      expect(context).toContain(
+        "INV-VALVE (Bag of 10): 15mm isolating valve (ea), ordered as Bag of 10 (10 ea per pack), supplier code ISO15-10",
+      );
+    });
+
+    it("lays the match out in packs, as the supplier writes it", async () => {
+      const invoice = await read([
+        {
+          description: "Valve bag of 10",
+          supplier_reference: "ISO15-10",
+          quantity: "2",
+          unit_price: "37.00",
+          line_total: "74.00",
+          order_item_reference: "INV-VALVE (Bag of 10)",
+        },
+        {
+          description: "Valve",
+          supplier_reference: "ISO15",
+          quantity: "4",
+          unit_price: "4.00",
+          line_total: "16.00",
+          order_item_reference: "INV-VALVE (Single)",
+        },
+      ]);
+
+      expect(invoice.lines.map((line) => line.orderLineId)).toEqual([bagLineId, singleLineId]);
+      expect(invoice.lines[0]?.packLabel).toBe("Bag of 10");
+      const bag = invoice.match.lines.find((line) => line.orderLineId === bagLineId);
+      expect(bag).toMatchObject({
+        pack: "Bag of 10",
+        ordered: "2.000",
+        received: "1.000",
+        invoiced: "2.000",
+        orderPrice: "36.0000",
+        invoicedPrice: "37.0000",
+      });
+      expect(bag?.flags).toEqual(
+        expect.arrayContaining(["InvoicedMoreThanReceived", "PriceHigher"]),
+      );
+      expect(invoice.match.lines.find((line) => line.orderLineId === singleLineId)?.flags).toEqual(
+        [],
+      );
+      /* One bag (36.00) and four singles (16.00) arrived, as ordered. */
+      expect(invoice.match.receivedValue).toBe("52.0000");
+      expect(invoice.match.invoicedValue).toBe("90.0000");
+    });
+
+    it("says a different pack was billed, once, instead of two unrelated mismatches", async () => {
+      const invoice = await read([
+        {
+          description: "Valve bag of 10",
+          supplier_reference: "ISO15-10",
+          quantity: "1",
+          unit_price: "36.00",
+          line_total: "36.00",
+          order_item_reference: "INV-VALVE (Single)",
+        },
+      ]);
+
+      const single = invoice.match.lines.find((line) => line.orderLineId === singleLineId);
+      expect(single).toMatchObject({ billedAsCode: "ISO15-10", flags: ["DifferentPack"] });
+    });
+
+    it("sets the price of the pack that was ordered from what the invoice charged", async () => {
+      const invoice = await read([
+        {
+          description: "Valve bag of 10",
+          supplier_reference: "ISO15-10",
+          quantity: "2",
+          unit_price: "38.00",
+          line_total: "76.00",
+          order_item_reference: "INV-VALVE (Bag of 10)",
+        },
+      ]);
+      expect(invoice.lines[0]?.usualPrice).toBe("36.0000");
+      const singleBefore = (
+        await migrator
+          .withSchema(SCHEMA)
+          .selectFrom("supplier_item_packs")
+          .select("pack_price")
+          .where("id", "=", valvePackId)
+          .executeTakeFirstOrThrow()
+      ).pack_price;
+
+      const updated = await service.usePrice(invoice.id, invoice.lines[0]?.id ?? "");
+
+      expect(updated.lines[0]?.usualPrice).toBe("38.0000");
+      const rows = await migrator
+        .withSchema(SCHEMA)
+        .selectFrom("supplier_item_packs")
+        .select(["id", "pack_price"])
+        .where("item_id", "=", valveId)
+        .execute();
+      /* Only that pack moved; the single, and the order, kept what they had. */
+      expect(rows.find((row) => row.id === bagPackId)?.pack_price).toBe("38.0000");
+      expect(rows.find((row) => row.id === valvePackId)?.pack_price).toBe(singleBefore);
+      const line = await migrator
+        .withSchema(SCHEMA)
+        .selectFrom("purchase_order_lines")
+        .select("pack_price")
+        .where("id", "=", bagLineId)
+        .executeTakeFirstOrThrow();
+      expect(line.pack_price).toBe("36.0000");
+    });
   });
 
   it("records payment by hand", async () => {

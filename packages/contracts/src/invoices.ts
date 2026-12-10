@@ -61,8 +61,14 @@ export interface InvoiceLineView {
   readonly orderLineId: string | null;
   readonly itemReference: string | null;
   readonly itemName: string | null;
-  /** What this supplier's price list says the part costs now, so the button can be hidden when it already agrees. */
+  /**
+   * What this supplier's price list says one of the pack (or unit, on an older
+   * order line) on the matched order line costs now, so the button can be
+   * hidden when it already agrees.
+   */
   readonly usualPrice: string | null;
+  /** The pack the matched order line was ordered in, for example "Bag of 10"; null on a line in units. */
+  readonly packLabel: string | null;
 }
 
 export const invoiceMatchFlags = [
@@ -71,21 +77,32 @@ export const invoiceMatchFlags = [
   "InvoicedMoreThanOrdered",
   "PriceHigher",
   "PriceLower",
+  "DifferentPack",
 ] as const;
 export type InvoiceMatchFlag = (typeof invoiceMatchFlags)[number];
 
-/** One order line, laid beside what came in and what was invoiced. */
+/**
+ * One order line, laid beside what came in and what was invoiced. On a pack
+ * line (`pack` is not null) the quantities and prices are in packs, as the
+ * supplier writes them; on an older line they are in units.
+ */
 export interface OrderMatchLineView {
   readonly orderLineId: string;
+  readonly itemId: string;
   readonly itemReference: string;
   readonly itemName: string;
   readonly unit: string;
+  /** For example "Bag of 10"; null on a line made before packs existed. */
+  readonly pack: string | null;
   readonly ordered: string;
   readonly received: string;
   readonly invoiced: string;
-  readonly orderUnitPrice: string | null;
-  /** The price on the most recent invoice line for this part. */
-  readonly invoicedUnitPrice: string | null;
+  /** Per pack on a pack line, per unit otherwise. */
+  readonly orderPrice: string | null;
+  /** The price on the most recent invoice line for this order line, in the same terms. */
+  readonly invoicedPrice: string | null;
+  /** When an invoice line billed another pack of this part, its code. */
+  readonly billedAsCode: string | null;
   readonly flags: readonly InvoiceMatchFlag[];
 }
 

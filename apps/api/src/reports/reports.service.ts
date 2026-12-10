@@ -1,5 +1,5 @@
 import type { ReportColumn, ReportId, ReportQuery, ReportView } from "@stockcontrol/contracts";
-import { MAX_REPORT_ROWS, validationFailed } from "@stockcontrol/contracts";
+import { MAX_REPORT_ROWS, describeOrderOption, validationFailed } from "@stockcontrol/contracts";
 import { ApplicationFailureException } from "@stockcontrol/platform";
 import type { StockControlDatabase } from "@stockcontrol/platform-database";
 import { sql, type Kysely } from "kysely";
@@ -332,7 +332,7 @@ export class ReportsService {
     return report(
       "low-stock",
       "Low stock",
-      "Every part below its minimum, with who sells it cheapest.",
+      "Every part below its minimum, with the cheapest way to buy it.",
       null,
       [
         col("supplier", "Supplier"),
@@ -341,9 +341,9 @@ export class ReportsService {
         col("available", "Ready to use", "quantity"),
         col("level", "Minimum", "quantity"),
         col("onOrder", "On order", "quantity"),
-        col("pack", "Pack size", "quantity"),
-        col("order", "Suggested order", "quantity"),
-        col("price", "Price each (GBP)", "money"),
+        col("short", "Short by", "quantity"),
+        col("order", "Recommended order"),
+        col("cost", "Cost, before VAT (GBP)", "money"),
       ],
       entries.map(({ supplierName, line }) => [
         supplierName ?? "No supplier set",
@@ -352,16 +352,16 @@ export class ReportsService {
         plain(line.available),
         plain(line.level),
         plain(line.onOrder),
-        plain(line.packSize),
-        plain(line.quantity),
-        line.unitPrice ?? "",
+        plain(line.short),
+        line.options[0] === undefined ? "" : describeOrderOption(line.options[0], line.packs),
+        line.options[0]?.cost ?? "",
       ]),
       {
         notes:
           covered === 0
             ? []
             : [
-                `${String(covered)} ${covered === 1 ? "part is" : "parts are"} low but already covered by an order on its way, so the suggested order is nothing.`,
+                `${String(covered)} ${covered === 1 ? "part is" : "parts are"} low but already covered by an order on its way, so nothing more needs ordering.`,
               ],
       },
     );

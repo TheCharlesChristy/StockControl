@@ -114,10 +114,10 @@ export default defineConfig({
        * config. Raise a floor whenever a change lifts the measured value.
        */
       thresholds: {
-        branches: 44,
+        branches: 45,
         functions: 46,
-        lines: 51,
-        statements: 50,
+        lines: 52,
+        statements: 51,
       },
     },
   },

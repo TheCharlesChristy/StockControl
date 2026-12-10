@@ -23,21 +23,13 @@ import { asApiError } from "../../api/as-api-error";
 import { formatQuantity } from "../../components/DataStates";
 import { decimalInputSlotProps, decimalText } from "../../components/decimal-input";
 import { formatPounds } from "../../money";
-
-interface Row {
-  readonly itemId: string;
-  readonly reference: string;
-  readonly name: string;
-  readonly unit: string;
-  readonly packSize: string | null;
-  /** What the supplier usually charges, shown as the placeholder when no price is typed. */
-  readonly usualPrice: string | null;
-}
+import { previewCost } from "./pack-money";
 
 /**
- * Makes a new draft order from a supplier's parts, or edits an existing draft.
- * Every part the supplier is known to sell is listed; a blank quantity means
- * "not on this order". Mounted only while open.
+ * Makes a new draft order from a supplier's packs, or edits an existing draft.
+ * Every pack the supplier sells is listed under its part; a blank number of
+ * packs means "not on this order", and a part can be on the order in more than
+ * one pack. Mounted only while open.
  */
 export function OrderLinesDialog({
   supplier,
@@ -51,37 +43,38 @@ export function OrderLinesDialog({
   readonly onSaved: (order: PurchaseOrderDetailView) => void;
 }): ReactElement {
   const api = useApi();
-  const rows: readonly Row[] = [
-    ...supplier.items.map((item) => ({
-      itemId: item.itemId,
-      reference: item.itemReference,
-      name: item.itemName,
-      unit: item.unit,
-      packSize: item.packSize,
-      usualPrice: item.unitPrice,
-    })),
-    /* A part on the order that the supplier no longer lists must not silently vanish. */
-    ...(order?.lines ?? [])
-      .filter((line) => !supplier.items.some((item) => item.itemId === line.itemId))
-      .map((line) => ({
-        itemId: line.itemId,
-        reference: line.itemReference,
-        name: line.itemName,
-        unit: line.unit,
-        packSize: null,
-        usualPrice: line.unitPrice,
-      })),
-  ];
+  const sizeOf = (packId: string): number =>
+    Number(
+      supplier.items.flatMap((item) => item.packs).find((pack) => pack.id === packId)?.packSize ??
+        "1",
+    );
+  const older = (order?.lines ?? []).filter((line) => line.pack === null && line.packId !== null);
+  const lost = (order?.lines ?? []).filter((line) => line.packId === null);
 
-  const [quantities, setQuantities] = useState<Readonly<Record<string, string>>>(() =>
+  const [packs, setPacks] = useState<Readonly<Record<string, string>>>(() =>
     Object.fromEntries(
-      (order?.lines ?? []).map((line) => [line.itemId, formatQuantity(line.quantityOrdered)]),
+      (order?.lines ?? []).flatMap((line) =>
+        line.packId === null
+          ? []
+          : [
+              [
+                line.packId,
+                formatQuantity(
+                  line.pack === null
+                    ? String(Math.ceil(Number(line.quantityOrdered) / sizeOf(line.packId)))
+                    : line.pack.packsOrdered,
+                ),
+              ],
+            ],
+      ),
     ),
   );
   const [prices, setPrices] = useState<Readonly<Record<string, string>>>(() =>
     Object.fromEntries(
       (order?.lines ?? []).flatMap((line) =>
-        line.unitPrice === null ? [] : [[line.itemId, line.unitPrice]],
+        line.packId === null || line.pack === null || line.pack.packPrice === null
+          ? []
+          : [[line.packId, line.pack.packPrice]],
       ),
     ),
   );
@@ -90,21 +83,28 @@ export function OrderLinesDialog({
   const [error, setError] = useState<ApiError | null>(null);
   const [saving, setSaving] = useState(false);
 
+  const allPacks = supplier.items.flatMap((item) => item.packs);
+  const chosen = allPacks.filter((pack) => (packs[pack.id] ?? "").trim().length > 0);
+  const total = previewCost(
+    chosen.map((pack) => ({
+      packs: (packs[pack.id] ?? "").trim(),
+      packPrice: (prices[pack.id] ?? "").trim() || pack.packPrice,
+    })),
+  );
+
   const submit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     setError(null);
 
-    const lines: OrderLineInput[] = rows
-      .filter((row) => (quantities[row.itemId] ?? "").trim().length > 0)
-      .map((row) => {
-        const price = (prices[row.itemId] ?? "").trim();
+    const lines: OrderLineInput[] = chosen.map((pack) => {
+      const price = (prices[pack.id] ?? "").trim();
 
-        return {
-          itemId: row.itemId,
-          quantity: (quantities[row.itemId] ?? "").trim().replace(",", "."),
-          ...(price.length > 0 ? { unitPrice: price } : {}),
-        };
-      });
+      return {
+        packId: pack.id,
+        packs: (packs[pack.id] ?? "").trim().replace(",", "."),
+        ...(price.length > 0 ? { packPrice: price } : {}),
+      };
+    });
 
     setSaving(true);
     const request =
@@ -137,64 +137,113 @@ export function OrderLinesDialog({
           <Stack spacing={2}>
             {error !== null && (
               <Alert severity="error" role="alert">
-                {error.fieldError("lines") ?? error.fieldError("quantity") ?? error.message}
+                {error.fieldError("lines") ??
+                  error.fieldError("packs") ??
+                  error.fieldError("packPrice") ??
+                  error.message}
               </Alert>
             )}
             <Typography color="text.secondary">
-              Type how many of each part to order. Leave a part blank to leave it off. The price is
-              copied onto the order now, so changing a supplier&apos;s usual price later does not
-              alter an order already made.
+              Type how many packs of each to order. Leave a pack blank to leave it off; a part can
+              be ordered in more than one pack. The price is copied onto the order now, so changing
+              a supplier&apos;s list price later does not alter an order already made.
             </Typography>
-            {rows.length === 0 && (
+            {older.length > 0 && (
+              <Alert severity="info">
+                Some lines were made before packs, in single units. They are shown here in whole
+                packs, rounded up.
+              </Alert>
+            )}
+            {lost.length > 0 && (
+              <Alert severity="warning">
+                {lost.length === 1 ? "A line" : `${String(lost.length)} lines`} on this order is for
+                a pack the supplier no longer sells, and will be dropped if you save.
+              </Alert>
+            )}
+            {supplier.items.length === 0 && (
               <Alert severity="info">
                 This supplier has no parts yet. Add the parts they sell on the supplier page first.
               </Alert>
             )}
-            {rows.map((row) => (
-              <Stack
-                key={row.itemId}
-                direction={{ xs: "column", sm: "row" }}
-                spacing={1.5}
-                alignItems={{ sm: "center" }}
-              >
-                <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Typography sx={{ fontWeight: 700 }}>{row.name}</Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    {row.reference}
-                    {row.packSize !== null && ` · packs of ${formatQuantity(row.packSize)}`}
-                  </Typography>
-                </Box>
-                <TextField
-                  size="small"
-                  label={`Quantity (${row.unit})`}
-                  value={quantities[row.itemId] ?? ""}
-                  onChange={(event) =>
-                    setQuantities((current) => ({
-                      ...current,
-                      [row.itemId]: decimalText(event.target.value),
-                    }))
-                  }
-                  disabled={saving}
-                  slotProps={decimalInputSlotProps}
-                  sx={{ width: { sm: 140 } }}
-                />
-                <TextField
-                  size="small"
-                  label="Unit price (£)"
-                  value={prices[row.itemId] ?? ""}
-                  placeholder={row.usualPrice === null ? "" : formatPounds(row.usualPrice).slice(1)}
-                  onChange={(event) =>
-                    setPrices((current) => ({
-                      ...current,
-                      [row.itemId]: decimalText(event.target.value),
-                    }))
-                  }
-                  disabled={saving}
-                  slotProps={{ ...decimalInputSlotProps, inputLabel: { shrink: true } }}
-                  sx={{ width: { sm: 140 } }}
-                />
-              </Stack>
+            {supplier.items.map((item) => (
+              <Box key={item.itemId}>
+                <Typography sx={{ fontWeight: 700 }}>{item.itemName}</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                  {item.itemReference}
+                </Typography>
+                <Stack spacing={1.5}>
+                  {item.packs.map((pack) => (
+                    <Stack
+                      key={pack.id}
+                      direction={{ xs: "column", sm: "row" }}
+                      spacing={1.5}
+                      alignItems={{ sm: "center" }}
+                    >
+                      <Typography sx={{ flex: 1, minWidth: 0 }}>
+                        {pack.label}
+                        <Typography component="span" color="text.secondary">
+                          {pack.packPrice === null
+                            ? " · no price"
+                            : ` · ${formatPounds(pack.packPrice)}`}
+                          {pack.supplierReference !== null && ` · code ${pack.supplierReference}`}
+                        </Typography>
+                      </Typography>
+                      <TextField
+                        size="small"
+                        label="Packs"
+                        value={packs[pack.id] ?? ""}
+                        onChange={(event) =>
+                          setPacks((current) => ({
+                            ...current,
+                            [pack.id]: decimalText(event.target.value),
+                          }))
+                        }
+                        disabled={saving}
+                        slotProps={{
+                          ...decimalInputSlotProps,
+                          htmlInput: {
+                            ...decimalInputSlotProps.htmlInput,
+                            "aria-label": `Packs of ${item.itemName}, ${pack.label}`,
+                          },
+                        }}
+                        sx={{ width: { sm: 110 } }}
+                      />
+                      <TextField
+                        size="small"
+                        label="Pack price (£)"
+                        value={prices[pack.id] ?? ""}
+                        placeholder={
+                          pack.packPrice === null ? "" : formatPounds(pack.packPrice).slice(1)
+                        }
+                        onChange={(event) =>
+                          setPrices((current) => ({
+                            ...current,
+                            [pack.id]: decimalText(event.target.value),
+                          }))
+                        }
+                        disabled={saving}
+                        slotProps={{
+                          ...decimalInputSlotProps,
+                          inputLabel: { shrink: true },
+                          htmlInput: {
+                            ...decimalInputSlotProps.htmlInput,
+                            "aria-label": `Pack price for ${item.itemName}, ${pack.label}`,
+                          },
+                        }}
+                        sx={{ width: { sm: 140 } }}
+                      />
+                    </Stack>
+                  ))}
+                </Stack>
+              </Box>
             ))}
+            {chosen.length > 0 && (
+              <Typography sx={{ fontWeight: 700 }}>
+                {total === null
+                  ? "Some lines have no price yet."
+                  : `About ${formatPounds(total)} before VAT`}
+              </Typography>
+            )}
             <TextField
               label="Expected on"
               type="date"
@@ -220,7 +269,7 @@ export function OrderLinesDialog({
           <Button onClick={onClose} disabled={saving}>
             Cancel
           </Button>
-          <Button type="submit" variant="contained" disabled={saving || rows.length === 0}>
+          <Button type="submit" variant="contained" disabled={saving || allPacks.length === 0}>
             {saving ? "Saving…" : order === undefined ? "Create draft order" : "Save changes"}
           </Button>
         </DialogActions>

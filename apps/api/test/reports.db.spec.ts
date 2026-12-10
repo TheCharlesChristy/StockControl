@@ -118,7 +118,7 @@ describe("reports", () => {
       "stock_capture_batches",
       "purchase_order_lines",
       "purchase_orders",
-      "supplier_items",
+      "supplier_item_packs",
       "suppliers",
       "job_events",
       "job_finish_lines",
@@ -298,7 +298,8 @@ describe("reports", () => {
     const kit = report.rows.find((row) => cell(report, row, "item") === "RE-0002");
 
     expect(kit && cell(report, kit, "supplier")).toBe("No supplier set");
-    expect(kit && cell(report, kit, "order")).toBe("42");
+    expect(kit && cell(report, kit, "short")).toBe("42");
+    expect(kit && cell(report, kit, "order")).toBe("");
   });
 
   it("gives every ledger line in the dates, and refuses impossible dates", async () => {

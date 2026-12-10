@@ -6,6 +6,7 @@ import type {
 } from "@stockcontrol/contracts";
 
 import { costOf, formatMoney, parseMoney } from "../stock/money";
+import { packsIn } from "./pack-pricing";
 import {
   ZERO,
   add,
@@ -27,12 +28,22 @@ import {
 
 export interface MatchOrderLine {
   readonly id: string;
+  readonly itemId: string;
   readonly itemReference: string;
   readonly itemName: string;
   readonly unit: string;
+  /** Always in units. */
   readonly ordered: string;
   readonly received: string;
+  /** A price per unit. */
   readonly unitPrice: string | null;
+  /** The pack the line was ordered in, as it was then; all null on a line in units. */
+  readonly packLabel: string | null;
+  readonly packSize: string | null;
+  readonly packPrice: string | null;
+  readonly packCode: string | null;
+  /** The codes of the supplier's other packs of this part, to spot a different pack being billed. */
+  readonly otherPackCodes: readonly string[];
 }
 
 /** A line of an invoice that is not void. Invoices are passed oldest first. */
@@ -41,6 +52,7 @@ export interface MatchInvoiceLine {
   readonly invoiceNumber: string | null;
   readonly checked: boolean;
   readonly description: string;
+  readonly supplierReference: string | null;
   readonly quantity: string | null;
   readonly unitPrice: string | null;
   readonly lineTotal: string | null;
@@ -74,8 +86,12 @@ export const matchOrder = (input: {
 }): OrderMatchView => {
   const lines: OrderMatchLineView[] = input.orderLines.map((order) => {
     const against = input.invoiceLines.filter((line) => line.orderLineId === order.id);
-    const ordered = quantityFromDatabase(order.ordered);
-    const received = quantityFromDatabase(order.received);
+    /* A pack line is compared in packs, as the supplier writes it; an older line in units. */
+    const inPacks = order.packSize !== null;
+    const termsOf = (units: string): string =>
+      order.packSize === null ? units : packsIn(units, order.packSize);
+    const ordered = quantityFromDatabase(termsOf(order.ordered));
+    const received = quantityFromDatabase(termsOf(order.received));
     const invoiced = against.reduce<Quantity>(
       (total, line) =>
         line.quantity === null ? total : add(total, quantityFromDatabase(line.quantity)),
@@ -83,28 +99,51 @@ export const matchOrder = (input: {
     );
     const latest = [...against].reverse().find((line) => chargedUnitPrice(line) !== null);
     const invoicedPrice = latest === undefined ? null : chargedUnitPrice(latest);
-    const orderPrice = order.unitPrice === null ? null : parseMoney(order.unitPrice);
+    const price = inPacks ? order.packPrice : order.unitPrice;
+    const orderPrice = price === null ? null : parseMoney(price);
+    const ownCode = order.packCode?.toLowerCase() ?? null;
+    const billedAs = against.find(
+      (line) =>
+        line.supplierReference !== null &&
+        line.supplierReference.toLowerCase() !== ownCode &&
+        order.otherPackCodes.some(
+          (code) => code.toLowerCase() === line.supplierReference?.toLowerCase(),
+        ),
+    );
 
     const flags: InvoiceMatchFlag[] = [];
-    if (isPositive(received) && !isPositive(invoiced)) flags.push("NotInvoiced");
-    if (isPositive(invoiced) && greaterThan(invoiced, received))
-      flags.push("InvoicedMoreThanReceived");
-    if (greaterThan(invoiced, ordered)) flags.push("InvoicedMoreThanOrdered");
-    if (orderPrice !== null && invoicedPrice !== null) {
-      if (invoicedPrice > orderPrice) flags.push("PriceHigher");
-      if (invoicedPrice < orderPrice) flags.push("PriceLower");
+
+    /*
+     * A different pack is billed in other terms, so its quantity and price
+     * cannot be compared with the order line's. Saying so once is clearer than
+     * a wrong quantity and a wrong price that are really the same thing.
+     */
+    if (billedAs !== undefined) {
+      flags.push("DifferentPack");
+    } else {
+      if (isPositive(received) && !isPositive(invoiced)) flags.push("NotInvoiced");
+      if (isPositive(invoiced) && greaterThan(invoiced, received))
+        flags.push("InvoicedMoreThanReceived");
+      if (greaterThan(invoiced, ordered)) flags.push("InvoicedMoreThanOrdered");
+      if (orderPrice !== null && invoicedPrice !== null) {
+        if (invoicedPrice > orderPrice) flags.push("PriceHigher");
+        if (invoicedPrice < orderPrice) flags.push("PriceLower");
+      }
     }
 
     return {
       orderLineId: order.id,
+      itemId: order.itemId,
       itemReference: order.itemReference,
       itemName: order.itemName,
       unit: order.unit,
-      ordered: order.ordered,
-      received: order.received,
+      pack: order.packLabel,
+      ordered: formatQuantity(ordered),
+      received: formatQuantity(received),
       invoiced: formatQuantity(invoiced),
-      orderUnitPrice: order.unitPrice,
-      invoicedUnitPrice: invoicedPrice === null ? null : formatMoney(invoicedPrice),
+      orderPrice: price,
+      invoicedPrice: invoicedPrice === null ? null : formatMoney(invoicedPrice),
+      billedAsCode: billedAs?.supplierReference ?? null,
       flags,
     };
   });
@@ -121,8 +160,17 @@ export const matchOrder = (input: {
 
   let received: bigint | null = null;
   for (const order of input.orderLines) {
-    if (order.unitPrice === null) continue;
-    received = (received ?? 0n) + costOf(quantityFromDatabase(order.received), order.unitPrice);
+    /* Whole packs at the pack price, so a pack of three at 10.00 is 10.00 and not 9.9999. */
+    const value =
+      order.packSize !== null
+        ? order.packPrice === null
+          ? null
+          : costOf(quantityFromDatabase(packsIn(order.received, order.packSize)), order.packPrice)
+        : order.unitPrice === null
+          ? null
+          : costOf(quantityFromDatabase(order.received), order.unitPrice);
+
+    if (value !== null) received = (received ?? 0n) + value;
   }
 
   let invoiced: bigint | null = null;

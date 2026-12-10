@@ -14,7 +14,7 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
-import type { PurchaseOrderDetailView } from "@stockcontrol/contracts";
+import type { OrderMatchLineView, PurchaseOrderDetailView } from "@stockcontrol/contracts";
 import { useCallback, useRef, useState, type ChangeEvent, type ReactElement } from "react";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 
@@ -30,6 +30,7 @@ import {
   readInvoiceFile,
 } from "./invoice-format";
 import { OrderMatchReport } from "./OrderMatchReport";
+import { PackDialog } from "./PackDialog";
 
 /**
  * The invoices for one order. Adding one only stores the file: nothing is sent
@@ -50,6 +51,7 @@ export function InvoicesSection({
   const picker = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [addingPack, setAddingPack] = useState<OrderMatchLineView | null>(null);
   const cancelled = order.status === "Cancelled";
 
   const choose = (event: ChangeEvent<HTMLInputElement>): void => {
@@ -175,8 +177,27 @@ export function InvoicesSection({
             </TableContainer>
           )}
           <Box>
-            <OrderMatchReport match={invoices.data.match} />
+            <OrderMatchReport match={invoices.data.match} onAddPack={setAddingPack} />
           </Box>
+          {addingPack !== null && (
+            <PackDialog
+              supplierId={order.supplierId}
+              part={{
+                itemId: addingPack.itemId,
+                itemName: addingPack.itemName,
+                unit: addingPack.unit,
+              }}
+              initial={{
+                supplierReference: addingPack.billedAsCode,
+                packPrice: addingPack.invoicedPrice,
+              }}
+              onClose={() => setAddingPack(null)}
+              onSaved={() => {
+                setAddingPack(null);
+                invoices.reload();
+              }}
+            />
+          )}
         </>
       )}
     </Stack>

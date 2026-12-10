@@ -209,10 +209,11 @@ export function PurchaseOrderPage(): ReactElement {
               <TableHead>
                 <TableRow>
                   <TableCell>Part</TableCell>
+                  <TableCell>Pack</TableCell>
                   <TableCell align="right">Ordered</TableCell>
                   <TableCell align="right">Received</TableCell>
                   <TableCell align="right">Still to come</TableCell>
-                  <TableCell align="right">Price each</TableCell>
+                  <TableCell align="right">Price</TableCell>
                   <TableCell align="right">Cost</TableCell>
                 </TableRow>
               </TableHead>
@@ -231,16 +232,46 @@ export function PurchaseOrderPage(): ReactElement {
                         {line.itemReference}
                       </Typography>
                     </TableCell>
-                    <TableCell align="right">
-                      {formatQuantity(line.quantityOrdered)} {line.unit}
+                    <TableCell>
+                      {line.pack === null ? "–" : line.pack.label}
+                      {line.pack !== null && line.pack.supplierReference !== null && (
+                        <Typography variant="caption" display="block" color="text.secondary">
+                          code {line.pack.supplierReference}
+                        </Typography>
+                      )}
                     </TableCell>
-                    <TableCell align="right">{formatQuantity(line.quantityReceived)}</TableCell>
-                    <TableCell align="right">{formatQuantity(line.quantityOutstanding)}</TableCell>
+                    <TableCell align="right">
+                      {line.pack === null
+                        ? `${formatQuantity(line.quantityOrdered)} ${line.unit}`
+                        : formatQuantity(line.pack.packsOrdered)}
+                      {line.pack !== null && (
+                        <Typography variant="caption" display="block" color="text.secondary">
+                          = {formatQuantity(line.quantityOrdered)} {line.unit}
+                        </Typography>
+                      )}
+                    </TableCell>
+                    <TableCell align="right">
+                      {line.pack === null
+                        ? formatQuantity(line.quantityReceived)
+                        : formatQuantity(line.pack.packsReceived)}
+                    </TableCell>
+                    <TableCell align="right">
+                      {line.pack === null
+                        ? formatQuantity(line.quantityOutstanding)
+                        : formatQuantity(line.pack.packsOutstanding)}
+                    </TableCell>
                     <TableCell align="right">
                       {line.unitPrice === null ? (
                         <Chip size="small" color="warning" label="No price" />
+                      ) : line.pack !== null && line.pack.packPrice !== null ? (
+                        <>
+                          {formatPounds(line.pack.packPrice)}
+                          <Typography variant="caption" display="block" color="text.secondary">
+                            {formatPounds(line.unitPrice)} each
+                          </Typography>
+                        </>
                       ) : (
-                        formatPounds(line.unitPrice)
+                        `${formatPounds(line.unitPrice)} each`
                       )}
                     </TableCell>
                     <TableCell align="right">

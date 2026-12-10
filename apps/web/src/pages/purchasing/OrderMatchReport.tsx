@@ -1,5 +1,6 @@
 import {
   Alert,
+  Button,
   Chip,
   Paper,
   Stack,
@@ -11,7 +12,7 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
-import type { OrderMatchView } from "@stockcontrol/contracts";
+import type { OrderMatchLineView, OrderMatchView } from "@stockcontrol/contracts";
 import type { ReactElement } from "react";
 
 import { formatQuantity } from "../../components/DataStates";
@@ -23,7 +24,14 @@ import { flagColours, flagLabels } from "./invoice-format";
  * side. It is a report: nothing here books stock, changes a cost or marks
  * anything paid, because a difference is a question for the supplier.
  */
-export function OrderMatchReport({ match }: { readonly match: OrderMatchView }): ReactElement {
+export function OrderMatchReport({
+  match,
+  onAddPack,
+}: {
+  readonly match: OrderMatchView;
+  /** Offered when the invoice billed a pack the supplier's list does not have yet. */
+  readonly onAddPack?: ((line: OrderMatchLineView) => void) | undefined;
+}): ReactElement {
   const flagged = match.lines.filter((line) => line.flags.length > 0).length;
   const difference = match.difference;
 
@@ -81,6 +89,7 @@ export function OrderMatchReport({ match }: { readonly match: OrderMatchView }):
                   <Typography sx={{ fontWeight: 700 }}>{line.itemName}</Typography>
                   <Typography variant="caption" color="text.secondary">
                     {line.itemReference}
+                    {line.pack === null ? "" : ` · ${line.pack}`}
                   </Typography>
                   {/* Under the name, not in a column of its own: on a phone the column was off the edge, and the flags are the point. */}
                   {line.flags.length > 0 && (
@@ -101,15 +110,27 @@ export function OrderMatchReport({ match }: { readonly match: OrderMatchView }):
                       ))}
                     </Stack>
                   )}
+                  {line.flags.includes("DifferentPack") && (
+                    <Typography variant="caption" component="p" sx={{ mt: 0.5 }}>
+                      {line.billedAsCode === null
+                        ? "Billed in a pack that is not on the order."
+                        : `Billed as ${line.billedAsCode}, which is not the pack ordered.`}
+                      {onAddPack !== undefined && (
+                        <Button size="small" sx={{ ml: 1 }} onClick={() => onAddPack(line)}>
+                          Add this pack to the supplier
+                        </Button>
+                      )}
+                    </Typography>
+                  )}
                 </TableCell>
                 <TableCell align="right">{formatQuantity(line.ordered)}</TableCell>
                 <TableCell align="right">{formatQuantity(line.received)}</TableCell>
                 <TableCell align="right">{formatQuantity(line.invoiced)}</TableCell>
                 <TableCell align="right">
-                  {line.orderUnitPrice === null ? "–" : formatPounds(line.orderUnitPrice)}
+                  {line.orderPrice === null ? "–" : formatPounds(line.orderPrice)}
                 </TableCell>
                 <TableCell align="right">
-                  {line.invoicedUnitPrice === null ? "–" : formatPounds(line.invoicedUnitPrice)}
+                  {line.invoicedPrice === null ? "–" : formatPounds(line.invoicedPrice)}
                 </TableCell>
               </TableRow>
             ))}

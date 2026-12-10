@@ -7,7 +7,6 @@ import {
   Param,
   Patch,
   Post,
-  Put,
   Query,
   Req,
 } from "@nestjs/common";
@@ -18,7 +17,9 @@ import type {
   PurchaseOrderListResponse,
   PurchaseOrderResponse,
   PurchaseOrderStatus,
+  ReceiveAgainstOrderRequest,
   SupplierListResponse,
+  SupplierPackRequest,
   SupplierResponse,
 } from "@stockcontrol/contracts";
 import { MAX_ORDER_LINES, purchaseOrderStatuses, validationFailed } from "@stockcontrol/contracts";
@@ -52,22 +53,46 @@ function stringField(body: RequestBody, field: string): string | undefined {
 function linesOf(body: RequestBody, field: string): readonly OrderLineInput[] {
   return readBoundedArray(body, field, MAX_ORDER_LINES).map((raw) => {
     const line = bodyOf(raw);
-    const itemId = line["itemId"];
+    const packId = line["packId"];
 
-    if (!isUuid(itemId)) {
+    if (!isUuid(packId)) {
       throw new ApplicationFailureException(
-        validationFailed({ [field]: ["Choose each part from the list."] }),
+        validationFailed({ [field]: ["Choose each pack from the list."] }),
       );
     }
 
-    const price = line["unitPrice"];
+    const price = line["packPrice"];
 
     return {
-      itemId: itemId.toLowerCase(),
+      packId: packId.toLowerCase(),
+      packs: stringField(line, "packs") ?? "",
+      ...(price === undefined
+        ? {}
+        : { packPrice: typeof price === "string" && price.trim().length > 0 ? price : null }),
+    };
+  });
+}
+
+/** What arrived, per order line. A line is untrusted input however the contract types it. */
+function deliveryOf(body: RequestBody, field: string): ReceiveAgainstOrderRequest["lines"] {
+  return readBoundedArray(body, field, MAX_ORDER_LINES).map((raw) => {
+    const line = bodyOf(raw);
+    const lineId = line["lineId"];
+
+    if (!isUuid(lineId)) {
+      throw new ApplicationFailureException(
+        validationFailed({ [field]: ["Choose each line from the order."] }),
+      );
+    }
+
+    const price = line["price"];
+
+    return {
+      lineId: lineId.toLowerCase(),
       quantity: stringField(line, "quantity") ?? "",
       ...(price === undefined
         ? {}
-        : { unitPrice: typeof price === "string" && price.trim().length > 0 ? price : null }),
+        : { price: typeof price === "string" && price.trim().length > 0 ? price : null }),
     };
   });
 }
@@ -171,46 +196,67 @@ export class PurchasingController {
     };
   }
 
-  @Put("suppliers/:id/items/:itemId")
-  public async setSupplierItem(
+  private packFields(body: RequestBody): SupplierPackRequest {
+    const packSize = stringField(body, "packSize");
+
+    return {
+      ...(packSize === undefined ? {} : { packSize }),
+      ...("name" in body ? { name: readClearableText(body, "name") ?? null } : {}),
+      ...("packPrice" in body ? { packPrice: readClearableText(body, "packPrice") ?? null } : {}),
+      ...("supplierReference" in body
+        ? { supplierReference: readClearableText(body, "supplierReference") ?? null }
+        : {}),
+    };
+  }
+
+  @Post("suppliers/:id/items/:itemId/packs")
+  public async addPack(
     @Req() request: FastifyRequest,
     @Param("id") id: string,
     @Param("itemId") itemId: string,
     @Body() rawBody: unknown,
   ): Promise<SupplierResponse> {
     requireCapability(request, "managePurchasing");
-    const body = bodyOf(rawBody);
-    const packSize = stringField(body, "packSize");
 
     return {
-      supplier: await this.purchasing.setSupplierItem(
+      supplier: await this.purchasing.addPack(
         requireUuidParameter(id, "supplier"),
         requireUuidParameter(itemId, "item"),
-        {
-          ...(packSize === undefined ? {} : { packSize }),
-          ...("unitPrice" in body
-            ? { unitPrice: readClearableText(body, "unitPrice") ?? null }
-            : {}),
-          ...("supplierReference" in body
-            ? { supplierReference: readClearableText(body, "supplierReference") ?? null }
-            : {}),
-        },
+        this.packFields(bodyOf(rawBody)),
       ),
     };
   }
 
-  @Delete("suppliers/:id/items/:itemId")
-  public async removeSupplierItem(
+  @Patch("suppliers/:id/packs/:packId")
+  public async updatePack(
     @Req() request: FastifyRequest,
     @Param("id") id: string,
-    @Param("itemId") itemId: string,
+    @Param("packId") packId: string,
+    @Body() rawBody: unknown,
   ): Promise<SupplierResponse> {
     requireCapability(request, "managePurchasing");
 
     return {
-      supplier: await this.purchasing.removeSupplierItem(
+      supplier: await this.purchasing.updatePack(
         requireUuidParameter(id, "supplier"),
-        requireUuidParameter(itemId, "item"),
+        requireUuidParameter(packId, "pack"),
+        this.packFields(bodyOf(rawBody)),
+      ),
+    };
+  }
+
+  @Delete("suppliers/:id/packs/:packId")
+  public async removePack(
+    @Req() request: FastifyRequest,
+    @Param("id") id: string,
+    @Param("packId") packId: string,
+  ): Promise<SupplierResponse> {
+    requireCapability(request, "managePurchasing");
+
+    return {
+      supplier: await this.purchasing.removePack(
+        requireUuidParameter(id, "supplier"),
+        requireUuidParameter(packId, "pack"),
       ),
     };
   }
@@ -337,7 +383,7 @@ export class PurchasingController {
         requireUuidParameter(id, "order"),
         {
           locationId: requireUuid(body, "locationId", "where the delivery goes"),
-          lines: linesOf(body, "lines"),
+          lines: deliveryOf(body, "lines"),
         },
         { userId: currentUser(request).id },
       ),

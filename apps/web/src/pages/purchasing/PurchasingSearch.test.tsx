@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type {
+  OrderSuggestionLineView,
   OrderSuggestionsResponse,
   PurchaseOrderSummaryView,
   SupplierView,
@@ -196,54 +197,107 @@ describe("finding a supplier", () => {
 });
 
 describe("finding a part to reorder", () => {
+  const suggestedPart = (
+    item: Pick<
+      OrderSuggestionLineView,
+      "itemId" | "itemName" | "itemReference" | "available" | "level" | "short"
+    >,
+    supplierId: string,
+    supplierName: string,
+    packSize: string,
+    packCount: string,
+    eachPrice: string | null,
+  ): OrderSuggestionLineView => {
+    const packId = `pack-${item.itemId}`;
+    const packPrice = eachPrice === null ? null : String(Number(eachPrice) * Number(packSize));
+
+    return {
+      ...item,
+      unit: "ea",
+      onOrder: "0.000",
+      packs: [
+        {
+          id: packId,
+          name: null,
+          label: `Pack of ${packSize}`,
+          packSize,
+          packPrice,
+          eachPrice,
+          supplierReference: `SUP-${item.itemId}`,
+          supplierId,
+          supplierName,
+        },
+      ],
+      options: [
+        {
+          kind: "cheapest",
+          supplierId,
+          supplierName,
+          lines: [{ packId, packs: packCount }],
+          units: String(Number(packSize) * Number(packCount)),
+          cost: packPrice === null ? null : String(Number(packPrice) * Number(packCount)),
+        },
+      ],
+    };
+  };
+
   const suggestions: OrderSuggestionsResponse = {
     groups: [
       {
         supplierId: "supplier-1",
         supplierName: "Screwfix Trade",
         lines: [
-          {
-            itemId: "item-valve",
-            itemReference: "ITM-0101",
-            itemName: "22mm isolating valve",
-            unit: "ea",
-            available: "2.000",
-            level: "20.000",
-            onOrder: "0.000",
-            packSize: "12.000",
-            quantity: "24.000",
-            unitPrice: "3.1000",
-          },
-          {
-            itemId: "item-flux",
-            itemReference: "ITM-0103",
-            itemName: "Flux 100g",
-            unit: "ea",
-            available: "3.000",
-            level: "12.000",
-            onOrder: "0.000",
-            packSize: "1.000",
-            quantity: "9.000",
-            unitPrice: null,
-          },
+          suggestedPart(
+            {
+              itemId: "item-valve",
+              itemReference: "ITM-0101",
+              itemName: "22mm isolating valve",
+              available: "2.000",
+              level: "20.000",
+              short: "18.000",
+            },
+            "supplier-1",
+            "Screwfix Trade",
+            "12",
+            "2",
+            "3.1000",
+          ),
+          suggestedPart(
+            {
+              itemId: "item-flux",
+              itemReference: "ITM-0103",
+              itemName: "Flux 100g",
+              available: "3.000",
+              level: "12.000",
+              short: "9.000",
+            },
+            "supplier-1",
+            "Screwfix Trade",
+            "1",
+            "9",
+            null,
+          ),
         ],
       },
       {
         supplierId: "supplier-2",
         supplierName: "Wolseley",
         lines: [
-          {
-            itemId: "item-tape",
-            itemReference: "ITM-0104",
-            itemName: "PTFE tape",
-            unit: "ea",
-            available: "0.000",
-            level: "5.000",
-            onOrder: "0.000",
-            packSize: "1.000",
-            quantity: "5.000",
-            unitPrice: "0.8000",
-          },
+          suggestedPart(
+            {
+              itemId: "item-tape",
+              itemReference: "ITM-0104",
+              itemName: "PTFE tape",
+              available: "0.000",
+              level: "5.000",
+              short: "5.000",
+            },
+            "supplier-2",
+            "Wolseley",
+            "1",
+            "5",
+            "0.8000",
+          ),
         ],
       },
     ],
@@ -261,10 +315,10 @@ describe("finding a part to reorder", () => {
   });
 
   /*
-   * A search that hid a ticked part and also dropped it from the order would
+   * A search that hid a chosen part and also dropped it from the order would
    * silently under-order, so the filter must only change what is shown.
    */
-  it("still orders ticked parts that a search has hidden, and says so", async () => {
+  it("still orders chosen parts that a search has hidden, and says so", async () => {
     const recorded: RecordedRequest[] = [];
     renderPurchasing(
       "reorder",
@@ -273,9 +327,11 @@ describe("finding a part to reorder", () => {
     );
     await screen.findByText("PTFE tape");
 
-    await userEvent.type(screen.getByLabelText("Search parts"), "flux");
+    expect(screen.getByRole("button", { name: "Nothing chosen yet" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Use all recommendations" }));
+    await userEvent.type(screen.getByLabelText("Search parts"), "sup-item-flux");
     expect(screen.queryByText("PTFE tape")).toBeNull();
-    expect(screen.getByRole("status")).toHaveTextContent("2 ticked parts are hidden");
+    expect(screen.getByRole("status")).toHaveTextContent("2 chosen parts are hidden");
 
     await userEvent.click(screen.getByRole("button", { name: "Create 2 draft orders" }));
 
@@ -285,11 +341,11 @@ describe("finding a part to reorder", () => {
           {
             supplierId: "supplier-1",
             lines: [
-              { itemId: "item-valve", quantity: "24.000" },
-              { itemId: "item-flux", quantity: "9.000" },
+              { packId: "pack-item-valve", packs: "2" },
+              { packId: "pack-item-flux", packs: "9" },
             ],
           },
-          { supplierId: "supplier-2", lines: [{ itemId: "item-tape", quantity: "5.000" }] },
+          { supplierId: "supplier-2", lines: [{ packId: "pack-item-tape", packs: "5" }] },
         ],
       }),
     );

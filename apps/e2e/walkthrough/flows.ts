@@ -412,7 +412,8 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("combobox", { name: /Part/ }).fill(itemName);
     await page.getByRole("option").first().click();
-    await dialog.getByLabel("Typical price each (£)").fill("2.50");
+    await dialog.getByLabel("How many in it").fill("1");
+    await dialog.getByLabel(/^Price for the whole pack/).fill("2.50");
     await tour.pause(700);
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(dialog).toBeHidden();
@@ -427,7 +428,7 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
     await page.getByRole("button", { name: "New order" }).click();
     const dialog = page.getByRole("dialog");
     await dialog
-      .getByLabel(/^Quantity/)
+      .getByLabel(/^Packs of/)
       .first()
       .fill("20");
     await tour.pause(900);

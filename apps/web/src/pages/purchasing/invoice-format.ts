@@ -31,6 +31,7 @@ export const flagLabels: Readonly<Record<InvoiceMatchFlag, string>> = {
   InvoicedMoreThanOrdered: "Invoiced for more than ordered",
   PriceHigher: "Price higher than ordered",
   PriceLower: "Price lower than ordered",
+  DifferentPack: "Billed as a different pack",
 };
 
 /** Higher prices and over-charging are the ones worth a phone call. */
@@ -40,6 +41,7 @@ export const flagColours: Readonly<Record<InvoiceMatchFlag, "error" | "info" | "
   InvoicedMoreThanOrdered: "error",
   PriceHigher: "error",
   PriceLower: "info",
+  DifferentPack: "warning",
 };
 
 const TYPES: readonly InvoiceMediaType[] = ["image/jpeg", "image/png", "application/pdf"];

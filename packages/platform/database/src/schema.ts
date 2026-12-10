@@ -417,13 +417,20 @@ export interface SuppliersTable {
   readonly updated_at: Generated<Date>;
 }
 
-/** What a supplier sells: the pack it comes in and a typical price. */
-export interface SupplierItemsTable {
+/**
+ * One pack a supplier sells a part in. The price is for the whole pack, before
+ * VAT; a part can have several packs per supplier, one per size.
+ */
+export interface SupplierItemPacksTable {
+  readonly id: ImmutableColumn<string>;
   readonly supplier_id: ImmutableColumn<string>;
   readonly item_id: ImmutableColumn<string>;
+  readonly name: string | null;
   readonly pack_size: string;
-  readonly unit_price: string | null;
+  readonly pack_price: string | null;
   readonly supplier_reference: string | null;
+  readonly created_at: GeneratedImmutableColumn<Date>;
+  readonly updated_at: Generated<Date>;
 }
 
 export interface PurchaseOrdersTable {
@@ -445,7 +452,13 @@ export interface PurchaseOrderLinesTable {
   readonly item_id: ImmutableColumn<string>;
   readonly quantity_ordered: string;
   readonly quantity_received: Generated<string>;
+  /** A price per unit. For a pack line it is the pack price divided by the pack size. */
   readonly unit_price: string | null;
+  /** The pack this line was ordered in, and copies of it as it was at the time. */
+  readonly pack_id: string | null;
+  readonly pack_name: string | null;
+  readonly pack_size: string | null;
+  readonly pack_price: string | null;
 }
 
 export type StocktakeStatus = "Counting" | "InReview" | "Posted" | "Cancelled";
@@ -857,7 +870,7 @@ export interface StockControlDatabase {
   readonly alerts: AlertsTable;
   readonly alert_preferences: AlertPreferencesTable;
   readonly suppliers: SuppliersTable;
-  readonly supplier_items: SupplierItemsTable;
+  readonly supplier_item_packs: SupplierItemPacksTable;
   readonly purchase_orders: PurchaseOrdersTable;
   readonly purchase_order_lines: PurchaseOrderLinesTable;
   readonly supplier_invoices: SupplierInvoicesTable;

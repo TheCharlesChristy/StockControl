@@ -2,8 +2,13 @@ import { randomUUID } from "node:crypto";
 
 import type {
   CreateItemRequest,
+  CreatePurchaseOrderRequest,
   LocationView,
+  PurchaseOrderDetailView,
+  PurchaseOrderResponse,
+  ReceiveAgainstOrderRequest,
   StockOperationResponse,
+  SupplierResponse,
   UserRole,
 } from "@stockcontrol/contracts";
 import {
@@ -292,34 +297,40 @@ const main = async (): Promise<void> => {
     { name: "Screwfix Trade", contact: "Account team", email: "trade@screwfix.example" },
     { name: "Local Pipe & Fittings Ltd", contact: "Rob", email: "rob@localpipe.example" },
   ];
-  const suppliers: Id[] = [];
+  const suppliers: { id: string; packIds: string[] }[] = [];
   for (const [index, def] of supplierDefs.entries()) {
     const { supplier } = await office.call<{ supplier: Id }>("POST", "/suppliers", {
       name: def.name,
       contactName: def.contact,
       email: def.email,
     });
+    const packIds: string[] = [];
     for (const part of parts.slice(index * 8, index * 8 + 8)) {
-      await office.call("PUT", `/suppliers/${supplier.id}/items/${part.id}`, {
-        unitPrice: (1.5 + ((parts.indexOf(part) * 29) % 80) / 10).toFixed(2),
-        supplierReference: `SUP-${String(parts.indexOf(part) + 1000)}`,
-      });
+      const { supplier: updated } = await office.call<SupplierResponse>(
+        "POST",
+        `/suppliers/${supplier.id}/items/${part.id}/packs`,
+        {
+          packSize: "1",
+          packPrice: (1.5 + ((parts.indexOf(part) * 29) % 80) / 10).toFixed(2),
+          supplierReference: `SUP-${String(parts.indexOf(part) + 1000)}`,
+        },
+      );
+      const pack = updated.items.find((item) => item.itemId === part.id)?.packs[0];
+      if (pack === undefined) throw new Error(`No supplier pack returned for ${part.name}`);
+      packIds.push(pack.id);
     }
-    suppliers.push(supplier);
+    suppliers.push({ id: supplier.id, packIds });
   }
-  const orderFor = async (
-    supplierIndex: number,
-  ): Promise<{ id: string; lines: ReadonlyArray<{ itemId: string; quantityOrdered: string }> }> => {
-    const { order } = await office.call<{
-      order: { id: string; lines: ReadonlyArray<{ itemId: string; quantityOrdered: string }> };
-    }>("POST", "/purchase-orders", {
-      supplierId: suppliers[supplierIndex]!.id,
-      lines: parts.slice(supplierIndex * 8, supplierIndex * 8 + 3).map((part) => ({
-        itemId: part.id,
-        quantity: "30",
-        unitPrice: "3.20",
+  const orderFor = async (supplierIndex: number): Promise<PurchaseOrderDetailView> => {
+    const supplier = suppliers[supplierIndex]!;
+    const { order } = await office.call<PurchaseOrderResponse>("POST", "/purchase-orders", {
+      supplierId: supplier.id,
+      lines: supplier.packIds.slice(0, 3).map((packId) => ({
+        packId,
+        packs: "30",
+        packPrice: "3.20",
       })),
-    });
+    } satisfies CreatePurchaseOrderRequest);
     return order;
   };
   await orderFor(0);
@@ -329,15 +340,15 @@ const main = async (): Promise<void> => {
   await office.call("POST", `/purchase-orders/${partial.id}/send`);
   await office.call("POST", `/purchase-orders/${partial.id}/receive`, {
     locationId: store(0).id,
-    lines: [{ itemId: partial.lines[0]!.itemId, quantity: "30" }],
-  });
+    lines: [{ lineId: partial.lines[0]!.id, quantity: "30" }],
+  } satisfies ReceiveAgainstOrderRequest);
   for (const [invoiceIndex, paid] of [false, true].entries()) {
     const order = await orderFor(invoiceIndex);
     await office.call("POST", `/purchase-orders/${order.id}/send`);
     await office.call("POST", `/purchase-orders/${order.id}/receive`, {
       locationId: store(0).id,
-      lines: order.lines.map((line) => ({ itemId: line.itemId, quantity: line.quantityOrdered })),
-    });
+      lines: order.lines.map((line) => ({ lineId: line.id, quantity: line.pack!.packsOrdered })),
+    } satisfies ReceiveAgainstOrderRequest);
     const { invoice } = await office.call<{ invoice: Id }>(
       "POST",
       `/purchase-orders/${order.id}/invoices`,

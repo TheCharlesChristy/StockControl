@@ -44,8 +44,22 @@ describe("reading a supplier invoice", () => {
 
   it("lists the order lines it should match against, with supplier codes", () => {
     const text = invoiceContextText("PO-0001", "Pipe Co", [
-      { itemReference: "ITM-0001", itemName: "Valve", unit: "ea", supplierReference: "ISO15" },
-      { itemReference: "ITM-0002", itemName: "Pipe", unit: "m", supplierReference: null },
+      {
+        key: "ITM-0001",
+        itemName: "Valve",
+        unit: "ea",
+        packLabel: null,
+        packSize: null,
+        supplierReference: "ISO15",
+      },
+      {
+        key: "ITM-0002",
+        itemName: "Pipe",
+        unit: "m",
+        packLabel: null,
+        packSize: null,
+        supplierReference: null,
+      },
     ]);
     expect(text).toContain("ITM-0001: Valve (ea), supplier code ISO15");
     expect(text).toContain("ITM-0002: Pipe (m)");

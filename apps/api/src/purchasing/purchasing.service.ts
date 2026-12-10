@@ -4,22 +4,25 @@ import type {
   CreatePurchaseOrderRequest,
   CreateSupplierRequest,
   OrderLineInput,
+  OrderOptionView,
   OrderSuggestionGroupView,
   OrderSuggestionLineView,
   OrderSuggestionsResponse,
+  PackChoiceView,
   PurchaseOrderDetailView,
   PurchaseOrderLineView,
   PurchaseOrderStatus,
   PurchaseOrderSummaryView,
   ReceiveAgainstOrderRequest,
-  SetSupplierItemRequest,
   SupplierDetailView,
   SupplierItemView,
+  SupplierPackRequest,
+  SupplierPackView,
   SupplierView,
   UpdatePurchaseOrderRequest,
   UpdateSupplierRequest,
 } from "@stockcontrol/contracts";
-import { MAX_ORDER_LINES, validationFailed } from "@stockcontrol/contracts";
+import { MAX_ORDER_LINES, packLabel, validationFailed } from "@stockcontrol/contracts";
 import { ApplicationFailureException } from "@stockcontrol/platform";
 import type { StockControlDatabase } from "@stockcontrol/platform-database";
 import { sql, type Kysely, type Transaction } from "kysely";
@@ -27,7 +30,7 @@ import { sql, type Kysely, type Transaction } from "kysely";
 import { duplicateOrRethrow } from "../inventory/catalogue-writer";
 import { notFound, receiveInTransaction } from "../inventory/stock-writer";
 import { listItems } from "../persistence/read-models";
-import { parseMoney } from "../stock/money";
+import { formatMoney, parseMoney } from "../stock/money";
 import {
   ZERO,
   formatQuantity,
@@ -37,10 +40,32 @@ import {
   subtract,
   type Quantity,
 } from "../stock/quantity";
+import { buyOptions, type BuyOption, type PackOffer } from "./pack-recommendation";
+import { eachPrice, packsIn } from "./pack-pricing";
 
 type Database = Kysely<StockControlDatabase> | Transaction<StockControlDatabase>;
 
 const SCHEMA = "stockcontrol";
+
+const SAME_SIZE = {
+  supplier_item_packs_size_key: {
+    packSize: [
+      "This supplier already has a pack of that size for this part. Edit that one instead.",
+    ],
+  },
+};
+
+/**
+ * What an order line costs, from whole packs on a pack line so a pack of three
+ * at 10.00 is 10.00 and not three lots of 3.3333, and from the unit price on an
+ * older line. Null when the line has no price.
+ */
+const LINE_COST_SQL = `case
+  when l.pack_size is not null and l.pack_price is not null
+    then round(l.quantity_ordered / l.pack_size * l.pack_price, 4)
+  when l.pack_size is null and l.unit_price is not null
+    then round(l.quantity_ordered * l.unit_price, 4)
+end`;
 
 /**
  * Held while the next order reference is worked out, so two people raising an
@@ -73,13 +98,6 @@ function requirePositiveQuantity(value: string, field: string): Quantity {
   }
 
   return quantity;
-}
-
-/** Whole packs: 18 needed from a pack of 12 is 24. */
-export function roundUpToPacks(needed: Quantity, pack: Quantity): Quantity {
-  if (!isPositive(pack)) return needed;
-
-  return (Math.ceil(needed / pack) * pack) as Quantity;
 }
 
 export function clean(
@@ -128,6 +146,50 @@ export function dateOnly(value: Date | string | null): string | null {
   if (value === null) return null;
 
   return typeof value === "string" ? value.slice(0, 10) : value.toISOString().slice(0, 10);
+}
+
+function optionView(option: BuyOption): OrderOptionView {
+  return {
+    kind: option.kind,
+    supplierId: option.supplierId,
+    supplierName: option.supplierName,
+    lines: option.lines.map((line) => ({ packId: line.packId, packs: String(line.packs) })),
+    units: formatQuantity(option.units as Quantity),
+    cost: option.cost === null ? null : formatMoney(option.cost),
+  };
+}
+
+interface PackRow {
+  readonly pack_id: string;
+  readonly pack_name: string | null;
+  readonly pack_size: string;
+  readonly pack_price: string | null;
+  readonly supplier_reference: string | null;
+}
+
+export function packViewOf(row: PackRow, unit: string): SupplierPackView {
+  return {
+    id: row.pack_id,
+    name: row.pack_name,
+    label: packLabel({ name: row.pack_name, packSize: row.pack_size }, unit),
+    packSize: row.pack_size,
+    packPrice: row.pack_price,
+    eachPrice: eachPrice(row.pack_price, row.pack_size),
+    supplierReference: row.supplier_reference,
+  };
+}
+
+/** The lowest price each of any priced pack, compared as exact money. */
+function lowestEach(packs: readonly SupplierPackView[]): string | null {
+  let best: bigint | null = null;
+
+  for (const pack of packs) {
+    const each = pack.eachPrice === null ? null : parseMoney(pack.eachPrice);
+
+    if (each !== null && (best === null || each < best)) best = each;
+  }
+
+  return best === null ? null : formatMoney(best);
 }
 
 /**
@@ -241,10 +303,14 @@ export class PurchasingService {
     return name;
   }
 
-  public async setSupplierItem(
+  /**
+   * Adds a pack to what a supplier sells. The first pack of a part is how the
+   * supplier comes to sell it; a part has one pack per size.
+   */
+  public async addPack(
     supplierId: string,
     itemId: string,
-    input: SetSupplierItemRequest,
+    input: SupplierPackRequest,
   ): Promise<SupplierDetailView> {
     await this.requireSupplier(this.database, supplierId);
     const item = await this.database
@@ -256,43 +322,76 @@ export class PurchasingService {
 
     if (item === undefined) throw notFound("That item");
 
-    const pack =
-      input.packSize === undefined ? null : requirePositiveQuantity(input.packSize, "packSize");
-    const price = requireMoney(input.unitPrice, "unitPrice");
-    const reference =
-      input.supplierReference === undefined
-        ? undefined
-        : clean(input.supplierReference, "supplierReference", 80);
+    const size = requirePositiveQuantity(input.packSize ?? "", "packSize");
 
-    await this.database
-      .withSchema(SCHEMA)
-      .insertInto("supplier_items")
-      .values({
-        supplier_id: supplierId,
-        item_id: itemId,
-        pack_size: pack === null ? "1" : formatQuantity(pack),
-        unit_price: price,
-        supplier_reference: reference ?? null,
-      })
-      .onConflict((conflict) =>
-        conflict.columns(["supplier_id", "item_id"]).doUpdateSet({
-          ...(pack === null ? {} : { pack_size: formatQuantity(pack) }),
-          ...(input.unitPrice === undefined ? {} : { unit_price: price }),
-          ...(reference === undefined ? {} : { supplier_reference: reference }),
-        }),
-      )
-      .execute();
+    try {
+      await this.database
+        .withSchema(SCHEMA)
+        .insertInto("supplier_item_packs")
+        .values({
+          id: randomUUID(),
+          supplier_id: supplierId,
+          item_id: itemId,
+          name: clean(input.name, "name", 40),
+          pack_size: formatQuantity(size),
+          pack_price: requireMoney(input.packPrice, "packPrice"),
+          supplier_reference: clean(input.supplierReference, "supplierReference", 80),
+        })
+        .execute();
+    } catch (error: unknown) {
+      throw duplicateOrRethrow(error, SAME_SIZE);
+    }
 
     return this.supplierDetailOf(this.database, supplierId);
   }
 
-  public async removeSupplierItem(supplierId: string, itemId: string): Promise<SupplierDetailView> {
+  /** Only what was sent changes. A change never reaches an order already made, which kept its own copy. */
+  public async updatePack(
+    supplierId: string,
+    packId: string,
+    input: SupplierPackRequest,
+  ): Promise<SupplierDetailView> {
+    await this.requireSupplier(this.database, supplierId);
+
+    const changes = {
+      ...(input.name === undefined ? {} : { name: clean(input.name, "name", 40) }),
+      ...(input.packSize === undefined
+        ? {}
+        : { pack_size: formatQuantity(requirePositiveQuantity(input.packSize, "packSize")) }),
+      ...(input.packPrice === undefined
+        ? {}
+        : { pack_price: requireMoney(input.packPrice, "packPrice") }),
+      ...(input.supplierReference === undefined
+        ? {}
+        : { supplier_reference: clean(input.supplierReference, "supplierReference", 80) }),
+    };
+
+    try {
+      const updated = await this.database
+        .withSchema(SCHEMA)
+        .updateTable("supplier_item_packs")
+        .set({ ...changes, updated_at: new Date() })
+        .where("id", "=", packId)
+        .where("supplier_id", "=", supplierId)
+        .returning("id")
+        .executeTakeFirst();
+
+      if (updated === undefined) throw notFound("That pack");
+    } catch (error: unknown) {
+      throw duplicateOrRethrow(error, SAME_SIZE);
+    }
+
+    return this.supplierDetailOf(this.database, supplierId);
+  }
+
+  /** Removing a part's last pack is how a supplier stops selling it. */
+  public async removePack(supplierId: string, packId: string): Promise<SupplierDetailView> {
     await this.requireSupplier(this.database, supplierId);
     await this.database
       .withSchema(SCHEMA)
-      .deleteFrom("supplier_items")
+      .deleteFrom("supplier_item_packs")
+      .where("id", "=", packId)
       .where("supplier_id", "=", supplierId)
-      .where("item_id", "=", itemId)
       .execute();
 
     return this.supplierDetailOf(this.database, supplierId);
@@ -321,7 +420,7 @@ export class PurchasingService {
         "phone",
         "notes",
         "is_active",
-        sql<string>`(select count(*) from stockcontrol.supplier_items si where si.supplier_id = suppliers.id)`.as(
+        sql<string>`(select count(distinct si.item_id) from stockcontrol.supplier_item_packs si where si.supplier_id = suppliers.id)`.as(
           "item_count",
         ),
         sql<string>`(select count(*) from stockcontrol.purchase_orders po where po.supplier_id = suppliers.id and po.status in ('Draft', 'Sent', 'PartReceived'))`.as(
@@ -351,33 +450,47 @@ export class PurchasingService {
 
     if (supplier === undefined) throw notFound("That supplier");
 
-    const items = await database
+    const rows = await database
       .withSchema(SCHEMA)
-      .selectFrom("supplier_items")
-      .innerJoin("items", "items.id", "supplier_items.item_id")
+      .selectFrom("supplier_item_packs")
+      .innerJoin("items", "items.id", "supplier_item_packs.item_id")
       .select([
         "items.id as item_id",
         "items.reference as reference",
         "items.name as name",
         "items.unit as unit",
-        "supplier_items.pack_size as pack_size",
-        "supplier_items.unit_price as unit_price",
-        "supplier_items.supplier_reference as supplier_reference",
+        "supplier_item_packs.id as pack_id",
+        "supplier_item_packs.name as pack_name",
+        "supplier_item_packs.pack_size as pack_size",
+        "supplier_item_packs.pack_price as pack_price",
+        "supplier_item_packs.supplier_reference as supplier_reference",
       ])
-      .where("supplier_items.supplier_id", "=", id)
+      .where("supplier_item_packs.supplier_id", "=", id)
       .orderBy("items.reference")
+      .orderBy("supplier_item_packs.pack_size")
       .execute();
 
-    return {
-      ...supplier,
-      items: items.map((row): SupplierItemView => ({
+    const items = new Map<string, SupplierItemView & { packs: SupplierPackView[] }>();
+
+    for (const row of rows) {
+      const item = items.get(row.item_id) ?? {
         itemId: row.item_id,
         itemReference: row.reference,
         itemName: row.name,
         unit: row.unit,
-        packSize: row.pack_size,
-        unitPrice: row.unit_price,
-        supplierReference: row.supplier_reference,
+        packs: [],
+        bestEachPrice: null,
+      };
+
+      item.packs.push(packViewOf(row, row.unit));
+      items.set(row.item_id, item);
+    }
+
+    return {
+      ...supplier,
+      items: [...items.values()].map((item) => ({
+        ...item,
+        bestEachPrice: lowestEach(item.packs),
       })),
     };
   }
@@ -385,10 +498,12 @@ export class PurchasingService {
   // -------------------------------------------------------------- suggestions
 
   /**
-   * What is low, grouped by who to buy it from. The quantity is the gap to the
-   * low-stock level, less anything already on an open order (a draft counts, so
-   * raising drafts twice cannot double-order), rounded up to whole packs. An
-   * item no active supplier sells goes in a group of its own so it is not lost.
+   * What is low, grouped by the supplier whose recommended way of buying it is
+   * cheapest. The gap is the shortfall to the low-stock level, less anything
+   * already on an open order (a draft counts, so raising drafts twice cannot
+   * double-order). Nothing is applied: each line carries the recommendation and
+   * the other ways, and the person chooses. An item no active supplier sells
+   * goes in a group of its own so it is not lost.
    */
   public async suggestions(viewerUserId: string): Promise<OrderSuggestionsResponse> {
     const groups = new Map<
@@ -422,10 +537,10 @@ export class PurchasingService {
   }
 
   /**
-   * Every active part below its low-stock level and who sells it cheapest. A
-   * part whose gap is already covered by an open order is still returned, marked
-   * covered with a quantity of nothing, so the low-stock report can list it while
-   * the suggestions leave it out.
+   * Every active part below its low-stock level and the ways to buy it. A part
+   * whose gap is already covered by an open order is still returned, marked
+   * covered with nothing short, so the low-stock report can list it while the
+   * suggestions leave it out.
    */
   public async lowStock(viewerUserId: string): Promise<
     readonly {
@@ -455,9 +570,9 @@ export class PurchasingService {
     if (rows.length === 0) return [];
 
     const ids = rows.map((row) => row.id);
-    const [onOrder, offers] = await Promise.all([
+    const [onOrder, packs] = await Promise.all([
       this.onOrderFor(this.database, ids),
-      this.cheapestSuppliers(ids),
+      this.activePacks(ids),
     ]);
 
     return rows.map((row) => {
@@ -465,12 +580,22 @@ export class PurchasingService {
       const available = quantityFromDatabase(row.available);
       const ordered = onOrder.get(row.id) ?? ZERO;
       const gap = subtract(subtract(level, available), ordered);
-      const offer = offers.get(row.id);
-      const pack = offer === undefined ? (1_000 as Quantity) : quantityFromDatabase(offer.packSize);
+      const choices = packs.get(row.id) ?? [];
+      const options = buyOptions(
+        gap,
+        choices.map((choice): PackOffer => ({
+          packId: choice.id,
+          supplierId: choice.supplierId,
+          supplierName: choice.supplierName,
+          size: quantityFromDatabase(choice.packSize),
+          price: choice.packPrice === null ? null : parseMoney(choice.packPrice),
+        })),
+      ).map(optionView);
+      const recommended = options[0];
 
       return {
-        supplierId: offer?.supplierId ?? null,
-        supplierName: offer?.supplierName ?? null,
+        supplierId: recommended?.supplierId ?? null,
+        supplierName: recommended?.supplierName ?? null,
         covered: !isPositive(gap),
         line: {
           itemId: row.id,
@@ -480,9 +605,9 @@ export class PurchasingService {
           available: row.available,
           level: row.lowStockThreshold ?? "0",
           onOrder: formatQuantity(ordered),
-          packSize: formatQuantity(pack),
-          quantity: isPositive(gap) ? formatQuantity(roundUpToPacks(gap, pack)) : "0",
-          unitPrice: offer?.unitPrice ?? null,
+          short: isPositive(gap) ? formatQuantity(gap) : "0",
+          options,
+          packs: choices,
         },
       };
     });
@@ -512,57 +637,46 @@ export class PurchasingService {
     return new Map(rows.map((row) => [row.item_id, quantityFromDatabase(row.outstanding)]));
   }
 
-  /** Of the active suppliers that sell an item, the cheapest; a priced offer beats an unpriced one. */
-  private async cheapestSuppliers(itemIds: readonly string[]): Promise<
-    ReadonlyMap<
-      string,
-      {
-        readonly supplierId: string;
-        readonly supplierName: string;
-        readonly packSize: string;
-        readonly unitPrice: string | null;
-      }
-    >
-  > {
+  /** Every pack of these parts from suppliers that are not archived, smallest first within a supplier. */
+  private async activePacks(
+    itemIds: readonly string[],
+  ): Promise<ReadonlyMap<string, readonly PackChoiceView[]>> {
     const rows = await this.database
       .withSchema(SCHEMA)
-      .selectFrom("supplier_items")
-      .innerJoin("suppliers", "suppliers.id", "supplier_items.supplier_id")
+      .selectFrom("supplier_item_packs")
+      .innerJoin("suppliers", "suppliers.id", "supplier_item_packs.supplier_id")
+      .innerJoin("items", "items.id", "supplier_item_packs.item_id")
       .select([
-        "supplier_items.item_id as item_id",
+        "supplier_item_packs.item_id as item_id",
+        "items.unit as unit",
         "suppliers.id as supplier_id",
         "suppliers.name as supplier_name",
-        "supplier_items.pack_size as pack_size",
-        "supplier_items.unit_price as unit_price",
+        "supplier_item_packs.id as pack_id",
+        "supplier_item_packs.name as pack_name",
+        "supplier_item_packs.pack_size as pack_size",
+        "supplier_item_packs.pack_price as pack_price",
+        "supplier_item_packs.supplier_reference as supplier_reference",
       ])
-      .where("supplier_items.item_id", "in", [...itemIds])
+      .where("supplier_item_packs.item_id", "in", [...itemIds])
       .where("suppliers.is_active", "=", true)
-      .orderBy(sql`supplier_items.unit_price asc nulls last`)
       .orderBy(sql`lower(suppliers.name)`)
+      .orderBy("supplier_item_packs.pack_size")
       .execute();
 
-    const best = new Map<
-      string,
-      {
-        readonly supplierId: string;
-        readonly supplierName: string;
-        readonly packSize: string;
-        readonly unitPrice: string | null;
-      }
-    >();
+    const byItem = new Map<string, PackChoiceView[]>();
 
     for (const row of rows) {
-      if (!best.has(row.item_id)) {
-        best.set(row.item_id, {
+      byItem.set(row.item_id, [
+        ...(byItem.get(row.item_id) ?? []),
+        {
+          ...packViewOf(row, row.unit),
           supplierId: row.supplier_id,
           supplierName: row.supplier_name,
-          packSize: row.pack_size,
-          unitPrice: row.unit_price,
-        });
-      }
+        },
+      ]);
     }
 
-    return best;
+    return byItem;
   }
 
   // ------------------------------------------------------------------- orders
@@ -751,7 +865,7 @@ export class PurchasingService {
     actor: { readonly userId: string },
   ): Promise<PurchaseOrderDetailView> {
     if (input.lines.length === 0) {
-      throw refuse("lines", "Enter how many of at least one part arrived.");
+      throw refuse("lines", "Enter how many of at least one line arrived.");
     }
 
     if (input.lines.length > MAX_ORDER_LINES) {
@@ -768,25 +882,43 @@ export class PurchasingService {
       const lines = await tx
         .withSchema(SCHEMA)
         .selectFrom("purchase_order_lines")
-        .select(["id", "item_id", "quantity_ordered", "quantity_received", "unit_price"])
+        .select([
+          "id",
+          "item_id",
+          "quantity_ordered",
+          "quantity_received",
+          "unit_price",
+          "pack_size",
+          "pack_price",
+        ])
         .where("order_id", "=", id)
         .execute();
       const now = new Date();
       const seen = new Set<string>();
 
       for (const entry of input.lines) {
-        const line = lines.find((candidate) => candidate.item_id === entry.itemId);
+        const line = lines.find((candidate) => candidate.id === entry.lineId);
 
         if (line === undefined) {
-          throw refuse("lines", "One of those parts is not on this order.");
+          throw refuse("lines", "One of those lines is not on this order.");
         }
 
-        if (seen.has(entry.itemId)) {
-          throw refuse("lines", "Each part can only appear once.");
+        if (seen.has(entry.lineId)) {
+          throw refuse("lines", "Each line can only appear once.");
         }
 
-        seen.add(entry.itemId);
-        const quantity = requirePositiveQuantity(entry.quantity, "quantity");
+        seen.add(entry.lineId);
+        const arrived = requirePositiveQuantity(entry.quantity, "quantity");
+
+        /* A pack line is received in whole packs, and the stock goes in as units. */
+        if (line.pack_size !== null && arrived % 1_000 !== 0) {
+          throw refuse("quantity", "Enter a whole number of packs.");
+        }
+
+        const quantity =
+          line.pack_size === null
+            ? arrived
+            : (((arrived / 1_000) * quantityFromDatabase(line.pack_size)) as Quantity);
         const outstanding = subtract(
           quantityFromDatabase(line.quantity_ordered),
           quantityFromDatabase(line.quantity_received),
@@ -799,17 +931,20 @@ export class PurchasingService {
           );
         }
 
+        const typed = entry.price === undefined ? undefined : requireMoney(entry.price, "price");
         const paid =
-          entry.unitPrice === undefined
+          typed === undefined
             ? line.unit_price
-            : requireMoney(entry.unitPrice, "unitPrice");
+            : line.pack_size === null
+              ? typed
+              : eachPrice(typed, line.pack_size);
 
         await receiveInTransaction(
           tx,
           {
             actorUserId: actor.userId,
             scopeActivityToActor: false,
-            itemId: entry.itemId,
+            itemId: line.item_id,
             locationId: input.locationId,
             quantity,
             reason: `Received against ${order.reference}`,
@@ -839,7 +974,7 @@ export class PurchasingService {
               last_paid_at: now,
               updated_at: now,
             })
-            .where("id", "=", entry.itemId)
+            .where("id", "=", line.item_id)
             .execute();
         }
       }
@@ -889,47 +1024,58 @@ export class PurchasingService {
     supplierId: string,
     lines: readonly OrderLineInput[],
   ): Promise<void> {
-    if (lines.length === 0) throw refuse("lines", "Add at least one part to the order.");
+    if (lines.length === 0) throw refuse("lines", "Add at least one pack to the order.");
 
     if (lines.length > MAX_ORDER_LINES) {
-      throw refuse("lines", `An order can hold at most ${String(MAX_ORDER_LINES)} parts.`);
+      throw refuse("lines", `An order can hold at most ${String(MAX_ORDER_LINES)} lines.`);
     }
 
-    const itemIds = lines.map((line) => line.itemId);
+    const packIds = lines.map((line) => line.packId);
 
-    if (new Set(itemIds).size !== itemIds.length) {
-      throw refuse("lines", "Each part can only appear once on an order.");
+    if (new Set(packIds).size !== packIds.length) {
+      throw refuse("lines", "Each pack can only appear once on an order. Add to its quantity.");
     }
 
     const known = await tx
       .withSchema(SCHEMA)
-      .selectFrom("items")
-      .select("id")
-      .where("id", "in", itemIds)
-      .execute();
-
-    if (known.length !== itemIds.length) throw notFound("One of those parts");
-
-    const usual = await tx
-      .withSchema(SCHEMA)
-      .selectFrom("supplier_items")
-      .select(["item_id", "unit_price"])
+      .selectFrom("supplier_item_packs")
+      .select(["id", "item_id", "name", "pack_size", "pack_price"])
+      .where("id", "in", packIds)
       .where("supplier_id", "=", supplierId)
-      .where("item_id", "in", itemIds)
       .execute();
-    const usualPrice = new Map(usual.map((row) => [row.item_id, row.unit_price]));
 
-    /* Copied now, so a later change to the supplier's typical price cannot rewrite an order. */
-    const rows = lines.map((line) => ({
-      id: randomUUID(),
-      order_id: orderId,
-      item_id: line.itemId,
-      quantity_ordered: formatQuantity(requirePositiveQuantity(line.quantity, "quantity")),
-      unit_price:
-        line.unitPrice === undefined
-          ? (usualPrice.get(line.itemId) ?? null)
-          : requireMoney(line.unitPrice, "unitPrice"),
-    }));
+    if (known.length !== packIds.length) {
+      throw refuse("lines", "Choose each pack from what this supplier sells.");
+    }
+
+    const byId = new Map(known.map((pack) => [pack.id, pack]));
+
+    /* Copied now, so a later change to the supplier's list price cannot rewrite an order. */
+    const rows = lines.map((line) => {
+      const pack = byId.get(line.packId);
+
+      if (pack === undefined) throw notFound("One of those packs");
+
+      const packs = requirePositiveQuantity(line.packs, "packs");
+
+      if (packs % 1_000 !== 0) throw refuse("packs", "Order a whole number of packs.");
+
+      const size = quantityFromDatabase(pack.pack_size);
+      const price =
+        line.packPrice === undefined ? pack.pack_price : requireMoney(line.packPrice, "packPrice");
+
+      return {
+        id: randomUUID(),
+        order_id: orderId,
+        item_id: pack.item_id,
+        quantity_ordered: formatQuantity(((packs / 1_000) * size) as Quantity),
+        unit_price: eachPrice(price, pack.pack_size),
+        pack_id: pack.id,
+        pack_name: pack.name,
+        pack_size: pack.pack_size,
+        pack_price: price,
+      };
+    });
 
     await tx
       .withSchema(SCHEMA)
@@ -997,7 +1143,7 @@ export class PurchasingService {
         /* Rounded by PostgreSQL's exact numeric arithmetic, never by a float here. */
         sql<
           string | null
-        >`(select round(sum(l.quantity_ordered * l.unit_price), 4)::text from stockcontrol.purchase_order_lines l where l.order_id = purchase_orders.id and l.unit_price is not null)`.as(
+        >`(select round(sum(${sql.raw(LINE_COST_SQL)}), 4)::text from stockcontrol.purchase_order_lines l where l.order_id = purchase_orders.id)`.as(
           "total_cost",
         ),
         sql<string>`(select count(*) from stockcontrol.purchase_order_lines l where l.order_id = purchase_orders.id and l.unit_price is null)`.as(
@@ -1041,25 +1187,28 @@ export class PurchasingService {
 
     const lines = await database
       .withSchema(SCHEMA)
-      .selectFrom("purchase_order_lines")
-      .innerJoin("items", "items.id", "purchase_order_lines.item_id")
+      .selectFrom("purchase_order_lines as l")
+      .innerJoin("items", "items.id", "l.item_id")
+      .leftJoin("supplier_item_packs", "supplier_item_packs.id", "l.pack_id")
       .select([
-        "purchase_order_lines.id as id",
+        "l.id as id",
         "items.id as item_id",
         "items.reference as reference",
         "items.name as name",
         "items.unit as unit",
-        "purchase_order_lines.quantity_ordered as ordered",
-        "purchase_order_lines.quantity_received as received",
-        "purchase_order_lines.unit_price as unit_price",
-        sql<
-          string | null
-        >`round(purchase_order_lines.quantity_ordered * purchase_order_lines.unit_price, 4)::text`.as(
-          "line_cost",
-        ),
+        "l.quantity_ordered as ordered",
+        "l.quantity_received as received",
+        "l.unit_price as unit_price",
+        "l.pack_id as pack_id",
+        "l.pack_name as pack_name",
+        "l.pack_size as pack_size",
+        "l.pack_price as pack_price",
+        "supplier_item_packs.supplier_reference as supplier_reference",
+        sql<string | null>`(${sql.raw(LINE_COST_SQL)})::text`.as("line_cost"),
       ])
-      .where("purchase_order_lines.order_id", "=", id)
+      .where("l.order_id", "=", id)
       .orderBy("items.reference")
+      .orderBy(sql`coalesce(l.pack_size, 0)`)
       .execute();
 
     return {
@@ -1067,20 +1216,38 @@ export class PurchasingService {
       note: row.note,
       supplierEmail: row.supplier_email,
       supplierPhone: row.supplier_phone,
-      lines: lines.map((line): PurchaseOrderLineView => ({
-        id: line.id,
-        itemId: line.item_id,
-        itemReference: line.reference,
-        itemName: line.name,
-        unit: line.unit,
-        quantityOrdered: line.ordered,
-        quantityReceived: line.received,
-        quantityOutstanding: formatQuantity(
-          subtract(quantityFromDatabase(line.ordered), quantityFromDatabase(line.received)),
-        ),
-        unitPrice: line.unit_price,
-        lineCost: line.line_cost,
-      })),
+      lines: lines.map((line): PurchaseOrderLineView => {
+        const outstanding = subtract(
+          quantityFromDatabase(line.ordered),
+          quantityFromDatabase(line.received),
+        );
+
+        return {
+          id: line.id,
+          itemId: line.item_id,
+          itemReference: line.reference,
+          itemName: line.name,
+          unit: line.unit,
+          quantityOrdered: line.ordered,
+          quantityReceived: line.received,
+          quantityOutstanding: formatQuantity(outstanding),
+          unitPrice: line.unit_price,
+          lineCost: line.line_cost,
+          packId: line.pack_id,
+          pack:
+            line.pack_size === null
+              ? null
+              : {
+                  label: packLabel({ name: line.pack_name, packSize: line.pack_size }, line.unit),
+                  packSize: line.pack_size,
+                  packPrice: line.pack_price,
+                  supplierReference: line.supplier_reference,
+                  packsOrdered: packsIn(line.ordered, line.pack_size),
+                  packsReceived: packsIn(line.received, line.pack_size),
+                  packsOutstanding: packsIn(formatQuantity(outstanding), line.pack_size),
+                },
+        };
+      }),
     };
   }
 }
