@@ -3,7 +3,7 @@ import path from "node:path";
 
 import { expect, type Locator, type Page } from "@playwright/test";
 
-import { settings, type Tour } from "./tour.js";
+import { settings, withLock, type Tour } from "./tour.js";
 
 /*
  * What each role does. Every record the walkthrough creates carries the run's
@@ -18,16 +18,16 @@ export const shared: { jobName?: string; itemName?: string; supplierName?: strin
  * Playwright starts a fresh worker after a test fails, which would forget what
  * Admin created, so the names are kept in a file for Office to read.
  */
-const SHARED_FILE = path.join(settings.outputDir, "shared.json");
+const sharedFile = (size: string): string => path.join(settings.outputDir, size, "shared.json");
 
-function saveShared(): void {
-  fs.mkdirSync(settings.outputDir, { recursive: true });
-  fs.writeFileSync(SHARED_FILE, JSON.stringify(shared));
+function saveShared(size: string): void {
+  fs.mkdirSync(path.dirname(sharedFile(size)), { recursive: true });
+  fs.writeFileSync(sharedFile(size), JSON.stringify(shared));
 }
 
-function loadShared(): void {
-  if (fs.existsSync(SHARED_FILE)) {
-    Object.assign(shared, JSON.parse(fs.readFileSync(SHARED_FILE, "utf8")) as typeof shared);
+function loadShared(size: string): void {
+  if (fs.existsSync(sharedFile(size))) {
+    Object.assign(shared, JSON.parse(fs.readFileSync(sharedFile(size), "utf8")) as typeof shared);
   }
 }
 
@@ -88,13 +88,13 @@ async function profilePages(tour: Tour): Promise<void> {
 
 export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> {
   const { page } = tour;
-  const itemName = `Walkthrough ${settings.stamp} fitting`;
-  const jobName = `Walkthrough ${settings.stamp} job`;
-  const supplierName = `Walkthrough ${settings.stamp} Supplies`;
+  const itemName = `Walkthrough ${settings.stamp} ${tour.size} fitting`;
+  const jobName = `Walkthrough ${settings.stamp} ${tour.size} job`;
+  const supplierName = `Walkthrough ${settings.stamp} ${tour.size} Supplies`;
   shared.itemName = itemName;
   shared.jobName = jobName;
   shared.supplierName = supplierName;
-  saveShared();
+  saveShared(tour.size);
 
   await tour.step("Sign in as Admin", () =>
     tour.signIn({
@@ -151,7 +151,17 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
     await page.getByRole("menuitem", { name: "Transfer between stores", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await chooseFirstOption(page, dialog, "From location");
-    await chooseFirstOption(page, dialog, "To location");
+    await dialog.getByRole("combobox", { name: "To location" }).click();
+    const destination = page.getByRole("option").first();
+    if (!(await destination.isVisible({ timeout: 3000 }).catch(() => false))) {
+      /* A transfer needs a second place to move stock to. */
+      await tour.caption("Only one store here, so the transfer is skipped");
+      await tour.pause(2500);
+      await page.keyboard.press("Escape");
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      return;
+    }
+    await destination.click();
     await dialog.getByLabel("Quantity").fill("10");
     await tour.pause(700);
     await dialog.getByRole("button", { name: "Transfer", exact: true }).click();
@@ -288,7 +298,7 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
     } else {
       await page.getByRole("button", { name: "New van" }).first().click();
       const dialog = page.getByRole("dialog");
-      await dialog.getByLabel("Van name").fill(`Walkthrough ${settings.stamp} van`);
+      await dialog.getByLabel("Van name").fill(`Walkthrough ${settings.stamp} ${tour.size} van`);
       await tour.pause(700);
       await dialog.getByRole("button", { name: "Create van" }).click();
     }
@@ -298,66 +308,70 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
   });
 
   /* ---- Stock counts */
-  await tour.step("Stock counts list", () => visit(tour, "/stocktakes", "Count a store or a van"));
-  await tour.step("Start a stock count", async () => {
-    await page.getByRole("button", { name: "Start a count" }).first().click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByRole("combobox", { name: "Store or van" }).click();
-    await page.getByRole("option").first().click();
-    await tour.pause(800);
-    await dialog.getByRole("button", { name: "Start counting" }).click();
-    const started = await page
-      .waitForURL(/\/stocktakes\/[0-9a-f-]+$/, { timeout: 8000 })
-      .then(() => true)
-      .catch(() => false);
-    if (!started) {
-      /* That store already has a count open, so carry on with it. */
-      await tour.caption("That store is already being counted, so open that count");
-      await dialog.getByRole("button", { name: "Cancel" }).click();
-      await page.getByRole("main").getByRole("link", { name: /^ST-/ }).first().click();
-      await page.waitForURL(/\/stocktakes\/[0-9a-f-]+$/);
-    }
-    await tour.pause(1200);
-  });
-  await tour.step("Count up to two parts", async () => {
-    const parts = page.getByRole("list", { name: "Parts to count" }).getByRole("button");
-    const wanted = Math.min(2, await parts.count());
-    for (let index = 0; index < wanted; index += 1) {
-      await parts.nth(index).click();
+  await withLock("stocktake", async () => {
+    await tour.step("Stock counts list", () =>
+      visit(tour, "/stocktakes", "Count a store or a van"),
+    );
+    await tour.step("Start a stock count", async () => {
+      await page.getByRole("button", { name: "Start a count" }).first().click();
       const dialog = page.getByRole("dialog");
-      await dialog.getByLabel("Quantity").fill(String(index + 1));
-      await tour.pause(700);
-      await dialog.getByRole("button", { name: "Save count" }).click();
-      await expect(dialog).toBeHidden();
-      await tour.pause(500);
-    }
-  });
-  await tour.step("Finish counting and review the differences", async () => {
-    const finish = page.getByRole("button", { name: "Finish counting" }).first();
-    /* A count carried on from an earlier run may already be at review. */
-    if (await finish.isVisible().catch(() => false)) {
-      await finish.click();
-      const dialog = page.getByRole("dialog");
-      if (await dialog.isVisible().catch(() => false)) {
-        await tour.pause(1000);
-        await dialog.getByRole("button", { name: "Finish counting" }).click();
-        await expect(dialog).toBeHidden();
+      await dialog.getByRole("combobox", { name: "Store or van" }).click();
+      await page.getByRole("option").first().click();
+      await tour.pause(800);
+      await dialog.getByRole("button", { name: "Start counting" }).click();
+      const started = await page
+        .waitForURL(/\/stocktakes\/[0-9a-f-]+$/, { timeout: 8000 })
+        .then(() => true)
+        .catch(() => false);
+      if (!started) {
+        /* That store already has a count open, so carry on with it. */
+        await tour.caption("That store is already being counted, so open that count");
+        await dialog.getByRole("button", { name: "Cancel" }).click();
+        await page.getByRole("main").getByRole("link", { name: /^ST-/ }).first().click();
+        await page.waitForURL(/\/stocktakes\/[0-9a-f-]+$/);
       }
-    }
-    await expect(page.getByRole("button", { name: /^Post / })).toBeVisible();
-    await tour.scrollThrough();
-  });
-  await tour.step("Post the count as adjustments", async () => {
-    await page.getByRole("button", { name: /^Post / }).click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByLabel("Note (optional)").fill("Walkthrough count");
-    await tour.pause(900);
-    await dialog
-      .getByRole("button", { name: /^(Post|Close the count)$/ })
-      .last()
-      .click();
-    await expect(dialog).toBeHidden();
-    await tour.pause(1000);
+      await tour.pause(1200);
+    });
+    await tour.step("Count up to two parts", async () => {
+      const parts = page.getByRole("list", { name: "Parts to count" }).getByRole("button");
+      const wanted = Math.min(2, await parts.count());
+      for (let index = 0; index < wanted; index += 1) {
+        await parts.nth(index).click();
+        const dialog = page.getByRole("dialog");
+        await dialog.getByLabel("Quantity").fill(String(index + 1));
+        await tour.pause(700);
+        await dialog.getByRole("button", { name: "Save count" }).click();
+        await expect(dialog).toBeHidden();
+        await tour.pause(500);
+      }
+    });
+    await tour.step("Finish counting and review the differences", async () => {
+      const finish = page.getByRole("button", { name: "Finish counting" }).first();
+      /* A count carried on from an earlier run may already be at review. */
+      if (await finish.isVisible().catch(() => false)) {
+        await finish.click();
+        const dialog = page.getByRole("dialog");
+        if (await dialog.isVisible().catch(() => false)) {
+          await tour.pause(1000);
+          await dialog.getByRole("button", { name: "Finish counting" }).click();
+          await expect(dialog).toBeHidden();
+        }
+      }
+      await expect(page.getByRole("button", { name: /^Post / })).toBeVisible();
+      await tour.scrollThrough();
+    });
+    await tour.step("Post the count as adjustments", async () => {
+      await page.getByRole("button", { name: /^Post / }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByLabel("Note (optional)").fill("Walkthrough count");
+      await tour.pause(900);
+      await dialog
+        .getByRole("button", { name: /^(Post|Close the count)$/ })
+        .last()
+        .click();
+      await expect(dialog).toBeHidden();
+      await tour.pause(1000);
+    });
   });
 
   /* ---- Purchasing and supplier invoices */
@@ -479,10 +493,7 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
     await page.getByRole("button", { name: "Cancel" }).click();
   });
   await tour.step("Open a person's page", async () => {
-    await page
-      .getByRole("link", { name: /Sam|Priya|Olivia/ })
-      .first()
-      .click();
+    await page.locator('main a[href^="/team/"]').first().click();
     await page.waitForURL(/\/team\/[0-9a-f-]+$/);
     await tour.pause(1000);
     await tour.scrollThrough();
@@ -504,7 +515,7 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
 
 export async function officeTour(tour: Tour): Promise<void> {
   const { page } = tour;
-  loadShared();
+  loadShared(tour.size);
 
   await tour.step("Sign in as Office", () =>
     tour.signIn({
@@ -597,7 +608,13 @@ export async function engineerTour(tour: Tour): Promise<void> {
   await tour.step("Navigation menu (engineer sections only)", () => showMenu(tour));
   await tour.step("Jobs", () => visit(tour, "/jobs", "Jobs and their stock"));
   await tour.step("Open a job and see its stock", async () => {
-    await page.getByRole("main").getByRole("link", { name: /^J-/ }).first().click();
+    const job = page.locator('main a[href^="/jobs/"]').first();
+    if (!(await job.isVisible({ timeout: 5000 }).catch(() => false))) {
+      await tour.caption("This engineer can see no jobs here, so this step is skipped");
+      await tour.pause(2500);
+      return;
+    }
+    await job.click();
     await page.waitForURL(/\/jobs\/[0-9a-f-]+$/);
     await tour.pause(1000);
     await tour.scrollThrough();

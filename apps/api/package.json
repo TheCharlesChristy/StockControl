@@ -15,7 +15,8 @@
     "test:unit": "vitest run --configLoader runner",
     "test:coverage": "vitest run --coverage --configLoader runner",
     "test:integration": "vitest run --config vitest.integration.config.ts --configLoader runner",
-    "seed": "node --env-file-if-exists=../../.env --import tsx src/seed/seed.ts"
+    "seed": "node --env-file-if-exists=../../.env --import tsx src/seed/seed.ts",
+    "demo": "node --env-file-if-exists=../../.env --import tsx src/seed/demo-data.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1110.0",

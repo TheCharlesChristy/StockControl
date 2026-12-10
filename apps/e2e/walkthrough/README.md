@@ -20,9 +20,20 @@ WALKTHROUGH_PASSWORD='<the password of the test users>' \
 pnpm walkthrough
 ```
 
-Only one size: `pnpm walkthrough --project=desktop` or `--project=mobile`.
-Only one role: `pnpm walkthrough -g admin` (Office needs the job Admin finishes,
-so run Admin first).
+The video moves like a person is using the app: the pointer glides to each
+button, text is typed a character at a time, and pages scroll smoothly. That takes
+time, so a full run is about 12 minutes with desktop and phone side by side
+(two workers). For a quick check rather than a video, use `WALKTHROUGH_PACE=0.4`
+(about 4 minutes). For less:
+
+- One size: `pnpm walkthrough:desktop` or `pnpm walkthrough:mobile`.
+- One role: `pnpm walkthrough -g admin` (Office needs the job Admin finished,
+  so run Admin first). Leave a role out with `WALKTHROUGH_OFFICE=skip`.
+- Faster video: `WALKTHROUGH_PACE=0.5`. One at a time: `WALKTHROUGH_WORKERS=1`.
+
+If signing in does not work, that role stops within seconds and says why (see
+below) instead of timing out on every later step. A role also stops after five
+failed steps in a row.
 
 | Variable                         | Default                 | What it does                                                       |
 | -------------------------------- | ----------------------- | ------------------------------------------------------------------ |
@@ -30,7 +41,7 @@ so run Admin first).
 | `WALKTHROUGH_PASSWORD`           | `demo-password`         | Password for all three accounts.                                   |
 | `WALKTHROUGH_ADMIN`              | `admin.owner`           | Admin username.                                                    |
 | `WALKTHROUGH_OFFICE`             | `office.desk`           | Office username.                                                   |
-| `WALKTHROUGH_ENGINEER`           | `engineer.one`          | Engineer username.                                                 |
+| `WALKTHROUGH_ENGINEER`           | `engineer.one`          | Engineer username. Any of the three can be `skip`.                 |
 | `WALKTHROUGH_AI`                 | on                      | Set to `0` to skip the two paid AI steps (see below).              |
 | `WALKTHROUGH_PACE`               | `1`                     | Multiplies every pause: `0.5` is twice as fast, `2` twice as slow. |
 | `WALKTHROUGH_OUTPUT`             | `walkthrough-output`    | Output folder, relative to `apps/e2e`.                             |
@@ -94,3 +105,26 @@ account is created.
 
 Anything that needs a real camera (the scan sheet, Goods in capture), real
 file-picker uploads other than the sample invoice, and email.
+
+## When it will not sign in
+
+The usernames above come from the demo seed (`pnpm db:seed`), which must never
+run on production and may not have been run on staging. On a copy without the
+demo users, make an Admin, an Office and an Engineer user in Team & access (call
+them something like `walkthrough.admin`) and pass their names in the three
+variables, with their shared password in `WALKTHROUGH_PASSWORD`.
+
+The error says what the sign-in page showed:
+
+- "We could not sign you in": the username or password is wrong, or the user
+  does not exist there.
+- "nothing at all" or a timeout: `WALKTHROUGH_URL` is not the address the API
+  trusts (it must be the web address you open in a browser, with `https://`), or
+  the site is down.
+
+To see for yourself, open `walkthrough-output/<desktop|mobile>/screens/<role>/`
+and look at the newest picture (`...sign-in-problem.png` for a sign-in failure,
+or `FAILED ...` for a step). `<role>-steps.md` next to it lists every step. The
+`.test-results/*/error-context.md` file is Playwright's text dump of the page at
+the moment it failed; it is useful for a missing button, but the screenshot is
+quicker.
