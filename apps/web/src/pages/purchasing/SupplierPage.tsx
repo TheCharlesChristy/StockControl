@@ -30,11 +30,32 @@ import {
   LoadingRows,
   PageHeader,
 } from "../../components/DataStates";
+import {
+  matchesSearch,
+  SearchField,
+  SortHeader,
+  useSort,
+  type SortOption,
+} from "../../components/ListControls";
 import { formatPounds } from "../../money";
 import { AddSupplierPartDialog } from "./AddSupplierPartDialog";
 import { OrderLinesDialog } from "./OrderLinesDialog";
 import { orderStatusColours, orderStatusLabels } from "./order-format";
 import { SupplierDialog } from "./SupplierDialog";
+
+const partSortOptions: readonly SortOption<SupplierItemView>[] = [
+  { key: "part", label: "Part", value: (part) => part.itemName },
+  { key: "code", label: "Their code", value: (part) => part.supplierReference },
+  { key: "pack", label: "Pack", value: (part) => Number(part.packSize) },
+  {
+    key: "price",
+    label: "Typical price",
+    value: (part) => (part.unitPrice === null ? null : Number(part.unitPrice)),
+  },
+];
+
+/** Below this a supplier's parts fit on one screen, so a search box would only be clutter. */
+const SEARCH_PARTS_FROM = 6;
 
 type Dialogs = "edit" | "addPart" | "order" | null;
 
@@ -55,8 +76,15 @@ export function SupplierPage(): ReactElement {
   const [dialog, setDialog] = useState<Dialogs>(null);
   const [editingPart, setEditingPart] = useState<SupplierItemView | undefined>(undefined);
   const [problem, setProblem] = useState<string | null>(null);
+  const [partSearch, setPartSearch] = useState("");
+  const partSort = useSort(partSortOptions, "part");
 
   const data = supplier.data;
+  const parts = partSort.apply(
+    (data?.items ?? []).filter((part) =>
+      matchesSearch(partSearch, [part.itemName, part.itemReference, part.supplierReference]),
+    ),
+  );
 
   const toggleArchived = (): void => {
     if (data === undefined) return;
@@ -161,56 +189,90 @@ export function SupplierPage(): ReactElement {
                 </Typography>
               </Box>
             ) : (
-              <TableContainer>
-                <Table size="small" aria-label={`Parts sold by ${data.name}`}>
-                  <TableHead>
-                    <TableRow>
-                      <TableCell>Part</TableCell>
-                      <TableCell>Their code</TableCell>
-                      <TableCell align="right">Pack</TableCell>
-                      <TableCell align="right">Typical price</TableCell>
-                      <TableCell align="right" />
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {data.items.map((part) => (
-                      <TableRow key={part.itemId}>
-                        <TableCell>
-                          <Typography
-                            component={RouterLink}
-                            to={`/inventory/${part.itemId}`}
-                            sx={{ fontWeight: 700, color: "text.primary", textDecoration: "none" }}
-                          >
-                            {part.itemName}
-                          </Typography>
-                          <Typography variant="caption" display="block" color="text.secondary">
-                            {part.itemReference}
-                          </Typography>
-                        </TableCell>
-                        <TableCell>{part.supplierReference ?? "–"}</TableCell>
-                        <TableCell align="right">{formatQuantity(part.packSize)}</TableCell>
-                        <TableCell align="right">
-                          {part.unitPrice === null ? "–" : formatPounds(part.unitPrice)}
-                        </TableCell>
-                        <TableCell align="right">
-                          <Button
-                            size="small"
-                            onClick={() => {
-                              setEditingPart(part);
-                              setDialog("addPart");
-                            }}
-                          >
-                            Edit
-                          </Button>
-                          <Button size="small" color="error" onClick={() => removePart(part)}>
-                            Remove
-                          </Button>
-                        </TableCell>
+              <>
+                {data.items.length >= SEARCH_PARTS_FROM && (
+                  <Box sx={{ px: 2.5, pb: 2, display: "flex" }}>
+                    <SearchField
+                      label="Search their parts"
+                      placeholder="Part, reference or their code"
+                      value={partSearch}
+                      onChange={setPartSearch}
+                    />
+                  </Box>
+                )}
+                {parts.length === 0 && (
+                  <Box sx={{ px: 2.5, pb: 3 }}>
+                    <Typography color="text.secondary">
+                      No parts matched that search.{" "}
+                      <Button size="small" onClick={() => setPartSearch("")}>
+                        Clear search
+                      </Button>
+                    </Typography>
+                  </Box>
+                )}
+                <TableContainer>
+                  <Table size="small" aria-label={`Parts sold by ${data.name}`}>
+                    <TableHead>
+                      <TableRow>
+                        <SortHeader sort={partSort} column="part">
+                          Part
+                        </SortHeader>
+                        <SortHeader sort={partSort} column="code">
+                          Their code
+                        </SortHeader>
+                        <SortHeader sort={partSort} column="pack" align="right">
+                          Pack
+                        </SortHeader>
+                        <SortHeader sort={partSort} column="price" align="right">
+                          Typical price
+                        </SortHeader>
+                        <TableCell align="right" />
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </TableContainer>
+                    </TableHead>
+                    <TableBody>
+                      {parts.map((part) => (
+                        <TableRow key={part.itemId}>
+                          <TableCell>
+                            <Typography
+                              component={RouterLink}
+                              to={`/inventory/${part.itemId}`}
+                              sx={{
+                                fontWeight: 700,
+                                color: "text.primary",
+                                textDecoration: "none",
+                              }}
+                            >
+                              {part.itemName}
+                            </Typography>
+                            <Typography variant="caption" display="block" color="text.secondary">
+                              {part.itemReference}
+                            </Typography>
+                          </TableCell>
+                          <TableCell>{part.supplierReference ?? "–"}</TableCell>
+                          <TableCell align="right">{formatQuantity(part.packSize)}</TableCell>
+                          <TableCell align="right">
+                            {part.unitPrice === null ? "–" : formatPounds(part.unitPrice)}
+                          </TableCell>
+                          <TableCell align="right">
+                            <Button
+                              size="small"
+                              onClick={() => {
+                                setEditingPart(part);
+                                setDialog("addPart");
+                              }}
+                            >
+                              Edit
+                            </Button>
+                            <Button size="small" color="error" onClick={() => removePart(part)}>
+                              Remove
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              </>
             )}
           </Paper>
 

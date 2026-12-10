@@ -14,7 +14,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import type { CreatePurchaseOrderRequest } from "@stockcontrol/contracts";
+import type { CreatePurchaseOrderRequest, OrderSuggestionLineView } from "@stockcontrol/contracts";
 import { useCallback, useState, type ReactElement } from "react";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 
@@ -23,9 +23,38 @@ import { useApi, useResource } from "../../api/ApiContext";
 import { asApiError } from "../../api/as-api-error";
 import { EmptyState, ErrorState, formatQuantity, LoadingRows } from "../../components/DataStates";
 import { decimalInputSlotProps, decimalText } from "../../components/decimal-input";
+import {
+  FilterSelect,
+  matchesSearch,
+  SearchField,
+  SortHeader,
+  SortSelect,
+  useSort,
+  type SortOption,
+} from "../../components/ListControls";
 import { PhoneList, PhoneListItem } from "../../components/PhoneList";
 import { usePhone } from "../../components/usePhone";
 import { formatPounds } from "../../money";
+
+const sortOptions: readonly SortOption<OrderSuggestionLineView>[] = [
+  { key: "part", label: "Part", value: (line) => line.itemName },
+  { key: "have", label: "Have", value: (line) => Number(line.available) },
+  { key: "onOrder", label: "On order", value: (line) => Number(line.onOrder) },
+  {
+    key: "order",
+    label: "Amount to order",
+    value: (line) => Number(line.quantity),
+    startDirection: "desc",
+  },
+  {
+    key: "price",
+    label: "Price",
+    value: (line) => (line.unitPrice === null ? null : Number(line.unitPrice)),
+  },
+];
+
+/** The supplier filter's value for parts that nobody sells yet. */
+const NOBODY = "nobody";
 
 /**
  * What is low, grouped by who sells it, with one button that turns the ticked
@@ -42,9 +71,44 @@ export function ReorderTab(): ReactElement {
   const [typed, setTyped] = useState<Readonly<Record<string, string>>>({});
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
+  const [search, setSearch] = useState("");
+  const [supplier, setSupplier] = useState("");
+  const sort = useSort(sortOptions, "part");
 
-  const groups = suggestions.data?.groups ?? [];
-  const orders: CreatePurchaseOrderRequest[] = groups.flatMap((group) => {
+  const everyGroup = suggestions.data?.groups ?? [];
+  /*
+   * The search and supplier filter only decide what is on screen. Ticks and typed
+   * quantities are kept for every line, so a part hidden by the filter is still
+   * ordered if it was ticked, and the note under the button says how many.
+   */
+  const groups = everyGroup
+    .filter((group) => supplier === "" || (group.supplierId ?? NOBODY) === supplier)
+    .map((group) => ({
+      ...group,
+      lines: sort.apply(
+        group.lines.filter((line) =>
+          matchesSearch(search, [line.itemName, line.itemReference, group.supplierName]),
+        ),
+      ),
+    }))
+    .filter((group) => group.lines.length > 0);
+  const supplierFilter =
+    everyGroup.length > 1 ? (
+      <FilterSelect
+        label="Supplier"
+        allLabel="All suppliers"
+        value={supplier}
+        onChange={setSupplier}
+        options={everyGroup.map((group) => ({
+          value: group.supplierId ?? NOBODY,
+          label: group.supplierName ?? "No supplier set",
+        }))}
+        grow={phone}
+      />
+    ) : undefined;
+  const narrowed = search.trim() !== "" || supplier !== "";
+  const visible = new Set(groups.flatMap((group) => group.lines.map((line) => line.itemId)));
+  const orders: CreatePurchaseOrderRequest[] = everyGroup.flatMap((group) => {
     if (group.supplierId === null) return [];
 
     const lines = group.lines
@@ -57,6 +121,11 @@ export function ReorderTab(): ReactElement {
 
     return lines.length === 0 ? [] : [{ supplierId: group.supplierId, lines }];
   });
+
+  const hiddenTicked = everyGroup
+    .filter((group) => group.supplierId !== null)
+    .flatMap((group) => group.lines)
+    .filter((line) => !unticked.has(line.itemId) && !visible.has(line.itemId)).length;
 
   const create = (): void => {
     setCreating(true);
@@ -84,7 +153,7 @@ export function ReorderTab(): ReactElement {
     return <ErrorState error={suggestions.error} onRetry={suggestions.reload} />;
   }
 
-  if (groups.length === 0) {
+  if (everyGroup.length === 0) {
     return (
       <EmptyState
         title="Nothing needs ordering"
@@ -100,10 +169,49 @@ export function ReorderTab(): ReactElement {
         order, rounded up to whole packs. Untick a part to leave it off, or type a different
         quantity.
       </Typography>
+      <Stack
+        direction={{ xs: "column", md: "row" }}
+        spacing={2}
+        alignItems={{ xs: "stretch", md: "center" }}
+        useFlexGap
+      >
+        <SearchField
+          label="Search parts"
+          placeholder="Part name, code or reference"
+          value={search}
+          onChange={setSearch}
+        />
+        {phone ? (
+          <Stack direction="row" spacing={1}>
+            {supplierFilter}
+            <SortSelect sort={sort} grow />
+          </Stack>
+        ) : (
+          supplierFilter
+        )}
+      </Stack>
       {error !== null && (
         <Alert severity="error" role="alert">
           {error.message}
         </Alert>
+      )}
+      {groups.length === 0 && (
+        <EmptyState
+          title="No parts matched that search"
+          description="Try fewer words, or choose all suppliers."
+          action={
+            narrowed ? (
+              <Button
+                onClick={() => {
+                  setSearch("");
+                  setSupplier("");
+                }}
+              >
+                Clear search
+              </Button>
+            ) : undefined
+          }
+        />
       )}
       {groups.map((group) => (
         <Paper
@@ -201,12 +309,22 @@ export function ReorderTab(): ReactElement {
                 <TableHead>
                   <TableRow>
                     {group.supplierId !== null && <TableCell padding="checkbox" />}
-                    <TableCell>Part</TableCell>
-                    <TableCell align="right">Have</TableCell>
+                    <SortHeader sort={sort} column="part">
+                      Part
+                    </SortHeader>
+                    <SortHeader sort={sort} column="have" align="right">
+                      Have
+                    </SortHeader>
                     <TableCell align="right">Level</TableCell>
-                    <TableCell align="right">On order</TableCell>
-                    <TableCell align="right">Order</TableCell>
-                    <TableCell align="right">Price</TableCell>
+                    <SortHeader sort={sort} column="onOrder" align="right">
+                      On order
+                    </SortHeader>
+                    <SortHeader sort={sort} column="order" align="right">
+                      Order
+                    </SortHeader>
+                    <SortHeader sort={sort} column="price" align="right">
+                      Price
+                    </SortHeader>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -284,6 +402,12 @@ export function ReorderTab(): ReactElement {
         </Paper>
       ))}
       <Box>
+        {hiddenTicked > 0 && (
+          <Typography color="text.secondary" sx={{ mb: 1 }} role="status">
+            {hiddenTicked} ticked {hiddenTicked === 1 ? "part is" : "parts are"} hidden by your
+            search and will still be ordered.
+          </Typography>
+        )}
         <Button
           variant="contained"
           size="large"
