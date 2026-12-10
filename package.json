@@ -39,7 +39,8 @@
     "dev:manager:start": "node ./scripts/dev-server-manager.mjs start",
     "dev:manager:stop": "node ./scripts/dev-server-manager.mjs stop",
     "dev:manager:status": "node ./scripts/dev-server-manager.mjs status",
-    "dev:manager:logs": "node ./scripts/dev-server-manager.mjs logs"
+    "dev:manager:logs": "node ./scripts/dev-server-manager.mjs logs",
+    "db:demo": "pnpm --filter @stockcontrol/api demo"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

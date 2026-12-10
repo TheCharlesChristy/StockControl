@@ -6,7 +6,7 @@ import {
   STOCKCONTROL_SCHEMA,
   type StockControlDatabase,
 } from "@stockcontrol/platform-database";
-import type { Kysely } from "kysely";
+import { sql, type Kysely } from "kysely";
 
 import { deriveContainment } from "@stockcontrol/module-locations";
 
@@ -24,25 +24,31 @@ import { buildDemoWorld } from "./simulate";
 
 const DEMO_PASSWORD = "demo-password";
 
-async function clearExistingData(database: Kysely<StockControlDatabase>): Promise<void> {
-  const schema = database.withSchema(STOCKCONTROL_SCHEMA);
-  await schema.deleteFrom("map_edit_events").execute();
+/*
+ * Everything except the migration history, found from the live schema rather
+ * than listed by hand. A hand-kept list went stale as stock counts, purchasing
+ * and vans arrived, and the seed then failed on any database that had used
+ * them, so a table added later is cleared without anyone remembering this file.
+ */
+const PRESERVED_TABLES: readonly string[] = ["migration_integrity"];
 
-  await schema.deleteFrom("transactions").execute();
-  await schema.deleteFrom("stock_requests").execute();
-  await schema.deleteFrom("reservations").execute();
-  await schema.deleteFrom("stock_levels").execute();
-  await schema.deleteFrom("item_photos").execute();
-  await schema.deleteFrom("items").execute();
-  /* Locations hold the map reference, so they go before the maps they sit on. */
-  await schema.deleteFrom("locations").execute();
-  await schema.deleteFrom("maps").execute();
-  await schema.deleteFrom("floor_plan_documents").execute();
-  await schema.deleteFrom("job_assignments").execute();
-  await schema.deleteFrom("jobs").execute();
-  await schema.deleteFrom("sessions").execute();
-  await schema.deleteFrom("user_profile_photos").execute();
-  await schema.deleteFrom("users").execute();
+async function clearExistingData(database: Kysely<StockControlDatabase>): Promise<void> {
+  const rows = await sql<{ table_name: string }>`
+    select table_name from information_schema.tables
+    where table_schema = ${STOCKCONTROL_SCHEMA} and table_type = 'BASE TABLE'
+  `.execute(database);
+
+  const tables = rows.rows
+    .map((row) => row.table_name)
+    .filter((name) => !PRESERVED_TABLES.includes(name));
+
+  if (tables.length === 0) {
+    return;
+  }
+
+  await sql`truncate table ${sql.join(
+    tables.map((name) => sql.table(`${STOCKCONTROL_SCHEMA}.${name}`)),
+  )} restart identity cascade`.execute(database);
 }
 
 async function insertInChunks<Row>(
