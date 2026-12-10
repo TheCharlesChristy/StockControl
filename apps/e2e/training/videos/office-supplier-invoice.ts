@@ -55,7 +55,7 @@ export const officeSupplierInvoice = defineVideo<InvoiceScene>({
     );
     if (settings.ai) {
       await rec.say(
-        "You can type the figures in yourself. Or, press Read this invoice, and StockControl will read them for you. This uses the AI service, which costs a few pence each time, so it only happens when you press the button.",
+        "You can type the figures in yourself. Or, press Read this invoice, and StockControl will read them for you. StockControl uses the paid AI service when you press that button.",
         async () => {
           await rec.tap(page.getByRole("button", { name: "Read this invoice" }));
         },

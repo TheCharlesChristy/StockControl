@@ -51,6 +51,16 @@ const order: PurchaseOrderDetailView = {
       quantityOutstanding: "24.000",
       unitPrice: "3.1000",
       lineCost: "74.4000",
+      packId: "pack-bag",
+      pack: {
+        label: "Bag of 12",
+        packSize: "12.000",
+        packPrice: "37.2000",
+        supplierReference: "SF-22",
+        packsOrdered: "2.000",
+        packsReceived: "0.000",
+        packsOutstanding: "2.000",
+      },
     },
     {
       id: "line-2",
@@ -63,8 +73,29 @@ const order: PurchaseOrderDetailView = {
       quantityOutstanding: "2.000",
       unitPrice: null,
       lineCost: null,
+      packId: null,
+      pack: null,
     },
   ],
+};
+
+const bag = {
+  id: "pack-bag",
+  name: "Bag",
+  label: "Bag of 12",
+  packSize: "12.000",
+  packPrice: "37.2000",
+  eachPrice: "3.1000",
+  supplierReference: "SF-22",
+};
+const single = {
+  id: "pack-single",
+  name: null,
+  label: "Single",
+  packSize: "1.000",
+  packPrice: "3.9000",
+  eachPrice: "3.9000",
+  supplierReference: "SF-22-1",
 };
 
 const supplier: SupplierDetailView = {
@@ -83,12 +114,16 @@ const supplier: SupplierDetailView = {
       itemReference: "ITM-0101",
       itemName: "22mm isolating valve",
       unit: "ea",
-      packSize: "12.000",
-      unitPrice: "3.1000",
-      supplierReference: "SF-22",
+      packs: [single, bag],
+      bestEachPrice: "3.1000",
     },
   ],
 };
+
+const choices = [
+  { ...single, supplierId: "supplier-1", supplierName: "Screwfix Trade" },
+  { ...bag, supplierId: "supplier-1", supplierName: "Screwfix Trade" },
+];
 
 const suggestions: OrderSuggestionsResponse = {
   groups: [
@@ -104,21 +139,29 @@ const suggestions: OrderSuggestionsResponse = {
           available: "2.000",
           level: "20.000",
           onOrder: "0.000",
-          packSize: "12.000",
-          quantity: "24.000",
-          unitPrice: "3.1000",
-        },
-        {
-          itemId: "item-flux",
-          itemReference: "ITM-0103",
-          itemName: "Flux 100g",
-          unit: "ea",
-          available: "3.000",
-          level: "12.000",
-          onOrder: "0.000",
-          packSize: "1.000",
-          quantity: "9.000",
-          unitPrice: null,
+          short: "18.000",
+          options: [
+            {
+              kind: "cheapest",
+              supplierId: "supplier-1",
+              supplierName: "Screwfix Trade",
+              lines: [
+                { packId: "pack-bag", packs: "1.000" },
+                { packId: "pack-single", packs: "6.000" },
+              ],
+              units: "18.000",
+              cost: "60.6000",
+            },
+            {
+              kind: "onePackType",
+              supplierId: "supplier-1",
+              supplierName: "Screwfix Trade",
+              lines: [{ packId: "pack-bag", packs: "2.000" }],
+              units: "24.000",
+              cost: "74.4000",
+            },
+          ],
+          packs: choices,
         },
       ],
     },
@@ -134,9 +177,9 @@ const suggestions: OrderSuggestionsResponse = {
           available: "0.000",
           level: "5.000",
           onOrder: "0.000",
-          packSize: "1.000",
-          quantity: "5.000",
-          unitPrice: null,
+          short: "5.000",
+          options: [],
+          packs: [],
         },
       ],
     },
@@ -190,8 +233,7 @@ describe("who sees purchasing", () => {
 });
 
 describe("reordering what is low", () => {
-  it("groups by supplier and creates one draft per supplier from what is ticked", async () => {
-    const recorded: RecordedRequest[] = [];
+  const renderReorder = (recorded: RecordedRequest[]): void =>
     renderAt(
       "/purchasing",
       "/purchasing?tab=reorder",
@@ -203,21 +245,86 @@ describe("reordering what is low", () => {
       recorded,
     );
 
+  it("recommends the cheapest mix and orders nothing until it is chosen", async () => {
+    const recorded: RecordedRequest[] = [];
+    renderReorder(recorded);
+
     expect(await screen.findByText("No supplier set")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("checkbox", { name: "Order Flux 100g" }));
-    const quantity = screen.getByRole("textbox", { name: "Quantity of 22mm isolating valve" });
-    await userEvent.clear(quantity);
-    await userEvent.type(quantity, "12");
+    expect(screen.getByText("1 × Bag of 12 + 6 × Single")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Nothing chosen yet" })).toBeDisabled();
+
+    await userEvent.click(screen.getByRole("button", { name: "Use this" }));
+    expect(screen.getByText("Matches the recommendation")).toBeInTheDocument();
+    expect(screen.getByText("£60.60 before VAT")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Create 1 draft order" }));
 
     await waitFor(() =>
       expect(recorded.find((request) => request.path === "/purchase-orders/batch")?.body).toEqual({
-        orders: [{ supplierId: "supplier-1", lines: [{ itemId: "item-valve", quantity: "12" }] }],
+        orders: [
+          {
+            supplierId: "supplier-1",
+            lines: [
+              { packId: "pack-bag", packs: "1" },
+              { packId: "pack-single", packs: "6" },
+            ],
+          },
+        ],
       }),
     );
     await waitFor(() =>
       expect(screen.getByTestId("where")).toHaveTextContent("/purchasing/orders/order-1"),
     );
+  });
+
+  it("takes another way instead, and says when the packs have been changed by hand", async () => {
+    const recorded: RecordedRequest[] = [];
+    renderReorder(recorded);
+
+    await screen.findByText("No supplier set");
+    await userEvent.click(screen.getByRole("button", { name: "Use" }));
+    expect(screen.getByText("You changed it")).toBeInTheDocument();
+
+    const packs = screen.getByRole("textbox", { name: "Packs of 22mm isolating valve" });
+    await userEvent.clear(packs);
+    await userEvent.type(packs, "3");
+    await userEvent.click(screen.getByRole("button", { name: "Create 1 draft order" }));
+
+    await waitFor(() =>
+      expect(recorded.find((request) => request.path === "/purchase-orders/batch")?.body).toEqual({
+        orders: [{ supplierId: "supplier-1", lines: [{ packId: "pack-bag", packs: "3" }] }],
+      }),
+    );
+  });
+
+  it("adds a second pack by hand and can go back to the recommendation", async () => {
+    renderReorder([]);
+
+    await screen.findByText("No supplier set");
+    await userEvent.click(screen.getByRole("button", { name: "Use" }));
+    await userEvent.click(screen.getByRole("button", { name: "Add another pack" }));
+    expect(screen.getAllByRole("textbox", { name: /Packs of 22mm isolating valve/u })).toHaveLength(
+      2,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Use the recommendation instead" }));
+    expect(screen.getByText("Matches the recommendation")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Leave off" }));
+    expect(screen.getByRole("button", { name: "Nothing chosen yet" })).toBeDisabled();
+  });
+
+  it("uses every recommendation at once", async () => {
+    const recorded: RecordedRequest[] = [];
+    renderReorder(recorded);
+
+    await screen.findByText("No supplier set");
+    await userEvent.click(screen.getByRole("button", { name: "Use all recommendations" }));
+    expect(screen.getByRole("button", { name: "Create 1 draft order" })).toBeEnabled();
+  });
+
+  it("says plainly when nobody sells a low part", async () => {
+    renderReorder([]);
+
+    expect(await screen.findByText(/Nobody sells this yet/u)).toBeInTheDocument();
   });
 
   describe("on a phone", () => {
@@ -234,36 +341,12 @@ describe("reordering what is low", () => {
       }));
     });
 
-    /* The table was unreadable at phone width, so each part is its own row with the same controls. */
-    it("keeps the tick and quantity for each part", async () => {
-      const recorded: RecordedRequest[] = [];
-      renderAt(
-        "/purchasing",
-        "/purchasing?tab=reorder",
-        <PurchasingPage />,
-        {
-          "/purchasing/suggestions": suggestions,
-          "/purchase-orders/batch": { orders: [summary] },
-        },
-        recorded,
-      );
+    it("still offers Use this and the draft button", async () => {
+      renderReorder([]);
 
-      expect(await screen.findByText("No supplier set")).toBeInTheDocument();
-      await userEvent.click(screen.getByRole("checkbox", { name: "Order Flux 100g" }));
-      const quantity = screen.getByRole("textbox", { name: "Quantity of 22mm isolating valve" });
-      await userEvent.clear(quantity);
-      await userEvent.type(quantity, "12");
-      await userEvent.click(screen.getByRole("button", { name: "Create 1 draft order" }));
-
-      await waitFor(() =>
-        expect(recorded.find((request) => request.path === "/purchase-orders/batch")?.body).toEqual(
-          {
-            orders: [
-              { supplierId: "supplier-1", lines: [{ itemId: "item-valve", quantity: "12" }] },
-            ],
-          },
-        ),
-      );
+      await screen.findByText("No supplier set");
+      await userEvent.click(screen.getByRole("button", { name: "Use this" }));
+      expect(screen.getByRole("button", { name: "Create 1 draft order" })).toBeEnabled();
     });
   });
 
@@ -324,20 +407,23 @@ describe("an order", () => {
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByRole("combobox", { name: "Put it into" });
 
-    const arrived = within(dialog).getAllByRole("textbox", { name: "Arrived (ea)" })[0]!;
-    expect(arrived).toHaveValue("24");
+    const arrived = within(dialog).getByRole("textbox", {
+      name: "Arrived of 22mm isolating valve, Bag of 12",
+    });
+    expect(arrived).toHaveValue("2");
     await userEvent.clear(arrived);
-    await userEvent.type(arrived, "10");
-    const paid = within(dialog).getAllByRole("textbox", { name: "Paid each (£)" })[0]!;
-    await userEvent.type(paid, "3.2");
+    await userEvent.type(arrived, "1");
+    expect(within(dialog).getByText(/stock goes up by 12 ea/u)).toBeInTheDocument();
+    const paid = within(dialog).getByRole("textbox", { name: "Paid per pack (£)" });
+    await userEvent.type(paid, "37.2");
     await userEvent.click(within(dialog).getByRole("button", { name: "Receive into stock" }));
 
     await waitFor(() =>
       expect(recorded.find((request) => request.path.endsWith("/receive"))?.body).toEqual({
         locationId: "store-1",
         lines: [
-          { itemId: "item-valve", quantity: "10", unitPrice: "3.2" },
-          { itemId: "item-filter", quantity: "2" },
+          { lineId: "line-1", quantity: "1", price: "37.2" },
+          { lineId: "line-2", quantity: "2" },
         ],
       }),
     );
@@ -404,9 +490,9 @@ describe("an order", () => {
     await waitFor(() => expect(created).toHaveLength(1));
     const text = await created[0]!.text();
     expect(text).toContain(
-      "PO-0023,Screwfix Trade,ITM-0101,22mm isolating valve,24,ea,3.1000,74.4000",
+      "PO-0023,Screwfix Trade,ITM-0101,22mm isolating valve,Bag of 12,SF-22,2,24,ea,37.2000,3.1000,74.4000",
     );
-    expect(text).toContain("ITM-0102,Boiler filter,6,ea,,");
+    expect(text).toContain("ITM-0102,Boiler filter,,,,6,ea,,,");
   });
 
   it("shows a failed read as an error with a retry, not a blank page", async () => {
@@ -429,7 +515,7 @@ describe("an order", () => {
 });
 
 describe("a supplier", () => {
-  it("lists what they sell and removes a part", async () => {
+  it("lists each pack of a part and removes one", async () => {
     const recorded: RecordedRequest[] = [];
     renderAt(
       "/purchasing/suppliers/:supplierId",
@@ -438,22 +524,24 @@ describe("a supplier", () => {
       {
         "/suppliers/supplier-1": { supplier },
         "/purchase-orders": { orders: [summary] },
-        "/suppliers/supplier-1/items/item-valve": { supplier: { ...supplier, items: [] } },
+        "/suppliers/supplier-1/packs/pack-single": { supplier },
       },
       recorded,
     );
 
     const table = await screen.findByRole("table", { name: "Parts sold by Screwfix Trade" });
+    expect(within(table).getByText("Bag of 12")).toBeInTheDocument();
     expect(within(table).getByText("SF-22")).toBeInTheDocument();
+    expect(within(table).getByText("£37.20")).toBeInTheDocument();
     expect(within(table).getByText("£3.10")).toBeInTheDocument();
-    await userEvent.click(within(table).getByRole("button", { name: "Remove" }));
+    await userEvent.click(within(table).getAllByRole("button", { name: "Remove" })[0]!);
 
     await waitFor(() =>
       expect(
         recorded.some(
           (request) =>
             request.method === "DELETE" &&
-            request.path === "/suppliers/supplier-1/items/item-valve",
+            request.path === "/suppliers/supplier-1/packs/pack-single",
         ),
       ).toBe(true),
     );
@@ -474,7 +562,10 @@ describe("a supplier", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "New order" }));
     const dialog = await screen.findByRole("dialog");
-    await userEvent.type(within(dialog).getByRole("textbox", { name: "Quantity (ea)" }), "24");
+    await userEvent.type(
+      within(dialog).getByRole("textbox", { name: "Packs of 22mm isolating valve, Bag of 12" }),
+      "2",
+    );
     await userEvent.click(within(dialog).getByRole("button", { name: "Create draft order" }));
 
     await waitFor(() =>
@@ -485,7 +576,7 @@ describe("a supplier", () => {
         supplierId: "supplier-1",
         expectedOn: null,
         note: null,
-        lines: [{ itemId: "item-valve", quantity: "24" }],
+        lines: [{ packId: "pack-bag", packs: "2" }],
       }),
     );
   });
@@ -533,10 +624,12 @@ describe("changing a draft and sending it", () => {
 
     await userEvent.click(await screen.findByRole("button", { name: "Edit order" }));
     const dialog = await screen.findByRole("dialog");
-    const quantity = within(dialog).getAllByRole("textbox", { name: "Quantity (ea)" })[0]!;
-    expect(quantity).toHaveValue("24");
+    const quantity = within(dialog).getByRole("textbox", {
+      name: "Packs of 22mm isolating valve, Bag of 12",
+    });
+    expect(quantity).toHaveValue("2");
     await userEvent.clear(quantity);
-    await userEvent.type(quantity, "12");
+    await userEvent.type(quantity, "1");
     await userEvent.click(within(dialog).getByRole("button", { name: "Save changes" }));
 
     await waitFor(() => {
@@ -544,10 +637,7 @@ describe("changing a draft and sending it", () => {
         (request) => request.method === "PATCH" && request.path === "/purchase-orders/order-1",
       );
       expect(sent?.body).toMatchObject({
-        lines: [
-          { itemId: "item-valve", quantity: "12", unitPrice: "3.1000" },
-          { itemId: "item-filter", quantity: "6" },
-        ],
+        lines: [{ packId: "pack-bag", packs: "1", packPrice: "37.2000" }],
       });
     });
   });
@@ -603,52 +693,114 @@ describe("keeping a supplier's list of parts", () => {
       recorded,
     );
 
-  it("adds a part found by searching, with its pack size and price", async () => {
+  it("sorts whole parts by their best price each and searches every pack code", async () => {
+    const items = [
+      { ...supplier.items[0]!, packs: [single, { ...bag, supplierReference: "SF-VALVE-BAG" }] },
+      ...Array.from({ length: 5 }, (_, index) => ({
+        itemId: `item-${index}`,
+        itemReference: `ITM-${index}`,
+        itemName: `Washer ${index}`,
+        unit: "ea",
+        bestEachPrice: "3.5000",
+        packs: [
+          {
+            ...single,
+            id: `pack-${index}`,
+            packPrice: "3.5000",
+            eachPrice: "3.5000",
+            supplierReference: null,
+          },
+        ],
+      })),
+    ];
+    setup([], { "/suppliers/supplier-1": { supplier: { ...supplier, items } } });
+    const table = await screen.findByRole("table", { name: "Parts sold by Screwfix Trade" });
+    const firstRow = (): HTMLElement => within(table).getAllByRole("row")[1]!;
+
+    await userEvent.click(within(table).getByRole("button", { name: "Each" }));
+    expect(firstRow()).toHaveTextContent("22mm isolating valve");
+    await userEvent.click(within(table).getByRole("button", { name: "Each" }));
+    expect(firstRow()).toHaveTextContent("Washer 0");
+
+    await userEvent.type(screen.getByLabelText("Search their parts"), "sf-valve-bag");
+    expect(firstRow()).toHaveTextContent("22mm isolating valve");
+    expect(within(table).getByText("Single")).toBeVisible();
+    expect(within(table).getByText("Bag of 12")).toBeVisible();
+    expect(within(table).queryByText("Washer 0")).toBeNull();
+  });
+
+  it("adds a part found by searching, with its pack size and price for the whole pack", async () => {
     const recorded: RecordedRequest[] = [];
-    setup(recorded, { "/suppliers/supplier-1/items/item-1": { supplier } });
+    setup(recorded, { "/suppliers/supplier-1/items/item-1/packs": { supplier } });
 
     await userEvent.click(await screen.findByRole("button", { name: "Add a part" }));
     const dialog = await screen.findByRole("dialog");
     await userEvent.type(within(dialog).getByRole("combobox", { name: /Part/u }), "bolt");
     await userEvent.click(await screen.findByRole("option", { name: /zinc-plated hex bolt/u }));
-    const pack = within(dialog).getByRole("textbox", { name: "Pack size" });
-    await userEvent.clear(pack);
-    await userEvent.type(pack, "100");
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "How many in it" }), "100");
     await userEvent.type(
-      within(dialog).getByRole("textbox", { name: "Typical price each (£)" }),
-      "0.04",
+      within(dialog).getByRole("textbox", { name: /Price for the whole pack/u }),
+      "4",
     );
+    expect(within(dialog).getByText("£0.04 each")).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
     await waitFor(() =>
       expect(
         recorded.find(
           (request) =>
-            request.method === "PUT" && request.path === "/suppliers/supplier-1/items/item-1",
+            request.method === "POST" &&
+            request.path === "/suppliers/supplier-1/items/item-1/packs",
         )?.body,
-      ).toEqual({ packSize: "100", unitPrice: "0.04", supplierReference: null }),
+      ).toEqual({ name: null, packSize: "100", packPrice: "4", supplierReference: null }),
     );
   });
 
-  it("changes the pack size and price of a part already listed", async () => {
+  it("adds another pack to a part the supplier already sells", async () => {
     const recorded: RecordedRequest[] = [];
-    setup(recorded, { "/suppliers/supplier-1/items/item-valve": { supplier } });
+    setup(recorded, { "/suppliers/supplier-1/items/item-valve/packs": { supplier } });
 
-    await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Add a pack" }));
     const dialog = await screen.findByRole("dialog");
-    const price = within(dialog).getByRole("textbox", { name: "Typical price each (£)" });
-    expect(price).toHaveValue("3.1000");
-    await userEvent.clear(price);
-    await userEvent.type(price, "3.4");
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "Pack name" }), "Box");
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "How many in it" }), "50");
+    await userEvent.type(
+      within(dialog).getByRole("textbox", { name: /Price for the whole pack/u }),
+      "140",
+    );
     await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
 
     await waitFor(() =>
       expect(
         recorded.find(
           (request) =>
-            request.method === "PUT" && request.path === "/suppliers/supplier-1/items/item-valve",
+            request.method === "POST" &&
+            request.path === "/suppliers/supplier-1/items/item-valve/packs",
         )?.body,
-      ).toEqual({ packSize: "12", unitPrice: "3.4", supplierReference: "SF-22" }),
+      ).toEqual({ name: "Box", packSize: "50", packPrice: "140", supplierReference: null }),
+    );
+  });
+
+  it("changes the price of a pack already listed", async () => {
+    const recorded: RecordedRequest[] = [];
+    setup(recorded, { "/suppliers/supplier-1/packs/pack-bag": { supplier } });
+
+    const row = (await screen.findByText("Bag of 12")).closest("tr")!;
+    await userEvent.click(within(row).getByRole("button", { name: "Edit" }));
+    const dialog = await screen.findByRole("dialog");
+    const price = within(dialog).getByRole("textbox", { name: /Price for the whole pack/u });
+    expect(price).toHaveValue("37.2000");
+    await userEvent.clear(price);
+    await userEvent.type(price, "38");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(
+        recorded.find(
+          (request) =>
+            request.method === "PATCH" && request.path === "/suppliers/supplier-1/packs/pack-bag",
+        )?.body,
+      ).toEqual({ name: "Bag", packSize: "12", packPrice: "38", supplierReference: "SF-22" }),
     );
   });
 

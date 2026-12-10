@@ -13,9 +13,14 @@ import { formatQuantity, parseQuantity } from "../stock/quantity";
  */
 
 export interface OrderLineContext {
-  readonly itemReference: string;
+  /** What the answer calls this line: the item reference, plus the pack when a part is on the order twice. */
+  readonly key: string;
   readonly itemName: string;
   readonly unit: string;
+  /** For example "Bag of 10"; null on a line in units. */
+  readonly packLabel: string | null;
+  readonly packSize: string | null;
+  /** The supplier's code for the pack. */
   readonly supplierReference: string | null;
 }
 
@@ -25,7 +30,7 @@ export interface ReadInvoiceLine {
   readonly quantity: string | null;
   readonly unitPrice: string | null;
   readonly lineTotal: string | null;
-  /** An item reference from the order, or null when no line on the order fits. */
+  /** The name of an order line from the list the model was given, or null when no line fits. */
   readonly itemReference: string | null;
 }
 
@@ -97,8 +102,12 @@ export const INVOICE_SYSTEM_PROMPT = [
   "Line prices and totals are before VAT. If the invoice only shows prices including VAT, use null for the unit price and line total rather than converting them.",
   "Quantities are plain decimals such as 6 or 2.5. Dates are written YYYY-MM-DD.",
   "Give one entry per invoiced product line, in the order printed. Leave out delivery notes, carriage, subtotals, VAT summaries and payment terms.",
-  "For each line, set order_item_reference to the item reference of the order line it is for, taken from the list you are given, or null if none of them fits. Match on the supplier's code first and the description second, and use null rather than a poor match.",
+  "For each line, set order_item_reference to the name of the order line it is for, which is the text before the colon in the list you are given, copied exactly, or null if none of them fits. Match on the supplier's code first and the description second, and use null rather than a poor match.",
+  "Some order lines are for a pack (a bag, a box). The invoice then usually prices and counts that pack: copy the quantity and unit price as printed, and never convert between a pack and the units in it.",
 ].join("\n");
+
+const plain = (value: string): string =>
+  value.includes(".") ? value.replace(/\.?0+$/u, "") : value;
 
 export const invoiceContextText = (
   orderReference: string,
@@ -110,9 +119,11 @@ export const invoiceContextText = (
     "The order lines, to match the invoice lines against:",
     ...lines.map(
       (line) =>
-        `- ${line.itemReference}: ${line.itemName} (${line.unit})${
-          line.supplierReference === null ? "" : `, supplier code ${line.supplierReference}`
-        }`,
+        `- ${line.key}: ${line.itemName} (${line.unit})${
+          line.packLabel === null || line.packSize === null
+            ? ""
+            : `, ordered as ${line.packLabel} (${plain(line.packSize)} ${line.unit} per pack)`
+        }${line.supplierReference === null ? "" : `, supplier code ${line.supplierReference}`}`,
     ),
     "Copy the invoice now.",
   ].join("\n");

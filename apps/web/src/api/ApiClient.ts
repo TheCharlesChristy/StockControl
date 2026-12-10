@@ -107,9 +107,9 @@ import type {
   PurchaseOrderStatus,
   PurchaseOrderSummaryView,
   ReceiveAgainstOrderRequest,
-  SetSupplierItemRequest,
   SupplierDetailView,
   SupplierListResponse,
+  SupplierPackRequest,
   SupplierResponse,
   SupplierView,
   UpdatePurchaseOrderRequest,
@@ -875,24 +875,38 @@ export class ApiClient {
     return supplier;
   }
 
-  public async setSupplierItem(
+  public async addSupplierPack(
     supplierId: string,
     itemId: string,
-    body: SetSupplierItemRequest,
+    body: SupplierPackRequest,
   ): Promise<SupplierDetailView> {
     const { supplier } = await this.send<SupplierResponse>(
-      "PUT",
-      `/suppliers/${supplierId}/items/${itemId}`,
+      "POST",
+      `/suppliers/${supplierId}/items/${itemId}/packs`,
       { body },
     );
 
     return supplier;
   }
 
-  public async removeSupplierItem(supplierId: string, itemId: string): Promise<SupplierDetailView> {
+  public async updateSupplierPack(
+    supplierId: string,
+    packId: string,
+    body: SupplierPackRequest,
+  ): Promise<SupplierDetailView> {
+    const { supplier } = await this.send<SupplierResponse>(
+      "PATCH",
+      `/suppliers/${supplierId}/packs/${packId}`,
+      { body },
+    );
+
+    return supplier;
+  }
+
+  public async removeSupplierPack(supplierId: string, packId: string): Promise<SupplierDetailView> {
     const { supplier } = await this.send<SupplierResponse>(
       "DELETE",
-      `/suppliers/${supplierId}/items/${itemId}`,
+      `/suppliers/${supplierId}/packs/${packId}`,
     );
 
     return supplier;

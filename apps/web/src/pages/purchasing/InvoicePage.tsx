@@ -18,6 +18,7 @@ import type {
   InvoiceDetailView,
   InvoiceLineInput,
   InvoicePaymentStatus,
+  OrderMatchLineView,
   ReadInvoiceResponse,
 } from "@stockcontrol/contracts";
 import { invoicePaymentStatuses } from "@stockcontrol/contracts";
@@ -33,10 +34,10 @@ import {
   LoadingRows,
   PageHeader,
 } from "../../components/DataStates";
-import { formatUsd } from "../../features/billing/format";
 import { formatPounds } from "../../money";
 import { paymentColours, paymentLabels } from "./invoice-format";
 import { OrderMatchReport } from "./OrderMatchReport";
+import { PackDialog } from "./PackDialog";
 
 /** "4.5000" reads as "4.50" in a box, and "10.000" as "10". */
 const money = (value: string | null): string => {
@@ -151,6 +152,7 @@ function InvoiceEditor({
   const [status, setStatus] = useState<InvoicePaymentStatus>(invoice.paymentStatus);
   const [paidAmount, setPaidAmount] = useState(money(invoice.paidAmount));
   const [paidOn, setPaidOn] = useState(invoice.paidOn ?? "");
+  const [addingPack, setAddingPack] = useState<OrderMatchLineView | null>(null);
 
   /** Puts what the server now holds back into the boxes, once a save or a read has changed it. */
   const adopt = (next: InvoiceDetailView): void => {
@@ -337,8 +339,8 @@ function InvoiceEditor({
               ) : (
                 <Typography color="text.secondary">
                   Pressing the button sends this document to {aiHost ?? "the AI provider"} and uses
-                  AI credit, usually a few pence. Adding the file, looking at it and typing are
-                  free. Whatever is read is only a suggestion until you check it.
+                  AI credit. Adding the file, looking at it and typing are free. Whatever is read is
+                  only a suggestion until you check it.
                   {invoice.hasBeenRead ? " Reading again replaces what is filled in below." : ""}
                 </Typography>
               )}
@@ -363,11 +365,7 @@ function InvoiceEditor({
               )}
               {reading !== null && reading.invoice.id === invoice.id && (
                 <Alert severity="info">
-                  Read. That cost about{" "}
-                  {reading.cost.priced
-                    ? formatUsd(reading.cost.estimatedCostUsd)
-                    : "an unknown amount"}
-                  .
+                  Read.
                   {reading.notes.map((entry) => (
                     <Box key={entry} component="span" sx={{ display: "block", mt: 0.5 }}>
                       {entry}
@@ -460,7 +458,7 @@ function InvoiceEditor({
                     stored?.unitPrice !== null &&
                     stored?.unitPrice !== undefined &&
                     stored.usualPrice !== stored.unitPrice
-                      ? { id: stored.id, price: stored.unitPrice }
+                      ? { id: stored.id, price: stored.unitPrice, pack: stored.packLabel }
                       : null;
                   return (
                     /* Stacked, not a table: beside the document this card is too narrow for six columns. */
@@ -559,7 +557,8 @@ function InvoiceEditor({
                               disabled={busy !== null}
                               onClick={() => applyUsualPrice(offer.id)}
                             >
-                              Use {formatPounds(offer.price)} as their usual price
+                              Use {formatPounds(offer.price)} as their price
+                              {offer.pack === null ? "" : ` for ${offer.pack}`}
                             </Button>
                           ) : (
                             <span />
@@ -716,7 +715,23 @@ function InvoiceEditor({
         </Stack>
       </Box>
 
-      <OrderMatchReport match={invoice.match} />
+      <OrderMatchReport match={invoice.match} onAddPack={(line) => setAddingPack(line)} />
+      {addingPack !== null && (
+        <PackDialog
+          supplierId={invoice.supplierId}
+          part={{ itemId: addingPack.itemId, itemName: addingPack.itemName, unit: addingPack.unit }}
+          initial={{
+            supplierReference: addingPack.billedAsCode,
+            packPrice: addingPack.invoicedPrice,
+          }}
+          onClose={() => setAddingPack(null)}
+          onSaved={() => {
+            setAddingPack(null);
+            /* The pack list changed, so what the invoice matches against has too. */
+            void api.getInvoice(invoice.id).then(onChange);
+          }}
+        />
+      )}
     </Stack>
   );
 }

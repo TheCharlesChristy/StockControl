@@ -28,12 +28,9 @@ export const adminAssistant = defineVideo({
         await rec.type(box, "What is running low on stock?");
       },
     );
-    await rec.say(
-      "Press Send. Each question uses the AI service and costs a few pence, so it only happens when you press this button.",
-      async () => {
-        await rec.tap(page.getByRole("button", { name: "Send", exact: true }));
-      },
-    );
+    await rec.say("Press Send to put your question to the paid AI service.", async () => {
+      await rec.tap(page.getByRole("button", { name: "Send", exact: true }));
+    });
     await rec.say(
       "It looks in StockControl, and tells you what it finds. This usually takes a few seconds.",
       async () => {

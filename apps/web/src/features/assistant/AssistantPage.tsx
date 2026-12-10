@@ -50,7 +50,7 @@ import { useApi, useResource } from "../../api/ApiContext";
 import { prepareAiImage } from "../../components/ai/ai-images";
 import { SwitcherBar, SwitcherSheet } from "../../components/SwitcherBar";
 import { ActionCard } from "./ActionCard";
-import { costText, formatUsd } from "./cost";
+import { formatUsd } from "./cost";
 import { Markdown } from "./Markdown";
 import { StepList } from "./StepList";
 import { useAssistant, type FailedSend, type ThreadMessage } from "./use-assistant";
@@ -206,11 +206,6 @@ function Bubble({
               This chat no longer has the photo. Attach it again to start a photo receipt.
             </Typography>
           ))}
-        {message.cost !== null && message.streaming !== true && (
-          <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.75 }}>
-            {costText(message.cost)}
-          </Typography>
-        )}
       </Box>
     </Stack>
   );

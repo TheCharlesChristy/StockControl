@@ -55,12 +55,13 @@ export const officeOrderAndReceive = defineVideo<OrderScene>({
       },
     );
     await rec.say(
-      "Search for the part, and type the price you usually pay for one. This price is filled in on every order, and you can change it each time.",
+      "Search for the part, then enter how many come in the pack and what the whole pack costs before VAT. This supplier sells the part individually, so enter one.",
       async () => {
         const dialog = page.getByRole("dialog");
         await rec.type(dialog.getByRole("combobox", { name: /Part/ }), part.name);
         await rec.tap(page.getByRole("option").first());
-        await rec.type(dialog.getByLabel("Typical price each (£)"), "2.50");
+        await rec.type(dialog.getByLabel("How many in it"), "1");
+        await rec.type(dialog.getByLabel(/^Price for the whole pack/), "2.50");
       },
     );
     await rec.say("Press Save.", async () => {
@@ -71,10 +72,10 @@ export const officeOrderAndReceive = defineVideo<OrderScene>({
       await rec.tap(page.getByRole("button", { name: "New order" }));
     });
     await rec.say(
-      "Type how many you want of each part. Then press Create draft order. A draft is not sent to anybody yet.",
+      "Enter the number of packs you want, then press Create draft order. You can check the draft before sending it.",
       async () => {
         const dialog = page.getByRole("dialog");
-        await rec.type(dialog.getByLabel(/^Quantity/).first(), "20");
+        await rec.type(dialog.getByLabel(/^Packs of/).first(), "20");
         await rec.tap(dialog.getByRole("button", { name: "Create draft order" }));
         await page.waitForURL(/\/purchasing\/orders\//);
       },
@@ -92,7 +93,7 @@ export const officeOrderAndReceive = defineVideo<OrderScene>({
       },
     );
     await rec.say(
-      "Check the quantities against what is actually on the pallet, and choose the store it is going into. If only part of the order arrived, change the numbers, and the rest stays open.",
+      "Choose the store and check how many packs arrived on each line. StockControl converts the packs into stock units. If fewer packs arrived, change the number and the rest stays open.",
       async () => {
         await page.waitForTimeout(800);
       },

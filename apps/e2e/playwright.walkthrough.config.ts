@@ -10,7 +10,8 @@ const chromiumExecutable = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE?.trim();
 export default defineConfig({
   testDir: "./walkthrough",
   testMatch: "*.spec.ts",
-  workers: 1,
+  /* Desktop and phone run side by side. WALKTHROUGH_WORKERS=1 runs them one after the other. */
+  workers: Number(process.env.WALKTHROUGH_WORKERS ?? "2"),
   retries: 0,
   reporter: "list",
   outputDir: "walkthrough-output/.test-results",

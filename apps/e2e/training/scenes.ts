@@ -230,7 +230,7 @@ export async function stockedItems(prep: Prep, count: number): Promise<readonly 
 
 export interface TrainingSupplier {
   readonly id: string;
-  readonly name: string;
+  readonly packIds: ReadonlyMap<string, string>;
 }
 
 export async function createSupplier(
@@ -243,10 +243,19 @@ export async function createSupplier(
     contactName: "Training Contact",
     email: "training@example.com",
   });
+  const packIds = new Map<string, string>();
   for (const part of parts) {
-    await prep.api("PUT", `/suppliers/${supplier.id}/items/${part.id}`, { unitPrice: "2.50" });
+    const { supplier: updated } = await prep.api<{
+      supplier: { items: readonly { itemId: string; packs: readonly { id: string }[] }[] };
+    }>("POST", `/suppliers/${supplier.id}/items/${part.id}/packs`, {
+      packSize: "1",
+      packPrice: "2.50",
+    });
+    const pack = updated.items.find((item) => item.itemId === part.id)?.packs[0];
+    if (pack === undefined) throw new Error(`No supplier pack returned for ${part.reference}.`);
+    packIds.set(part.id, pack.id);
   }
-  return { id: supplier.id, name };
+  return { id: supplier.id, packIds };
 }
 
 /** An order for one part, already sent to the supplier and delivered into the part's store. */
@@ -256,18 +265,22 @@ export async function deliveredOrder(
   part: StockedItem,
   quantity: number,
 ): Promise<{ readonly id: string; readonly reference: string }> {
-  const { order } = await prep.api<{ order: { id: string; reference: string } }>(
-    "POST",
-    "/purchase-orders",
-    {
-      supplierId: supplier.id,
-      lines: [{ itemId: part.id, quantity: String(quantity), unitPrice: "2.50" }],
-    },
-  );
+  const packId = supplier.packIds.get(part.id);
+  if (packId === undefined)
+    throw new Error(`The training supplier has no pack for ${part.reference}.`);
+
+  const { order } = await prep.api<{
+    order: { id: string; reference: string; lines: readonly { id: string; packId: string }[] };
+  }>("POST", "/purchase-orders", {
+    supplierId: supplier.id,
+    lines: [{ packId, packs: String(quantity) }],
+  });
+  const line = order.lines.find((candidate) => candidate.packId === packId);
+  if (line === undefined) throw new Error(`Order ${order.reference} is missing its pack line.`);
   await prep.api("POST", `/purchase-orders/${order.id}/send`);
   await prep.api("POST", `/purchase-orders/${order.id}/receive`, {
     locationId: part.locationId,
-    lines: [{ itemId: part.id, quantity: String(quantity) }],
+    lines: [{ lineId: line.id, quantity: String(quantity) }],
   });
   return { id: order.id, reference: order.reference };
 }

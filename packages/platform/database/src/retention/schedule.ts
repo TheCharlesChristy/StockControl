@@ -339,7 +339,7 @@ export const RETENTION_RULES: readonly RetentionRule[] = Object.freeze([
  * record: what the business ordered and at what price, which is what an
  * invoice is checked against and what ends up in the ledger's costs. They name
  * who raised the order, which is also in `transactions` beside the receipt.
- * `suppliers` and `supplier_items` are business contacts and price lists, not
+ * `suppliers` and `supplier_item_packs` are business contacts and price lists, not
  * records of anyone's activity, so they have no clock either.
  *
  * `stocktakes` and its lines are the evidence behind an Adjust line: the count,
