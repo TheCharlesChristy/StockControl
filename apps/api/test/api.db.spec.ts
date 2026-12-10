@@ -1350,6 +1350,31 @@ describe("finding an item by a scanned code", () => {
     }
   });
 
+  /*
+   * Found by recording a training video: a scanner reads the EAN-13 label
+   * 0050100079192 as the 12-digit 050100079192, which is the same product, and
+   * the app said "not recognised" for a barcode that was in the catalogue.
+   */
+  it("treats a 12-digit and a 13-digit form of one barcode as the same product", async () => {
+    const stored13 = await seedItem("ITM-9301");
+    const stored12 = await seedItem("ITM-9302");
+
+    await request(office, "PATCH", `/items/${stored13}`, { barcode: "0050100079192" });
+    await request(office, "PATCH", `/items/${stored12}`, { barcode: "012345678905" });
+
+    for (const [code, expected] of [
+      ["050100079192", stored13],
+      ["0050100079192", stored13],
+      ["0012345678905", stored12],
+      ["012345678905", stored12],
+    ] as const) {
+      const response = await request(engineer, "GET", `/items/lookup?code=${code}`);
+
+      expect(response.status, code).toBe(200);
+      expect((response.body as { item: ItemDetailView }).item.id, code).toBe(expected);
+    }
+  });
+
   it("says so plainly when nothing matches", async () => {
     const response = await request(engineer, "GET", "/items/lookup?code=NOT-A-CODE");
 
