@@ -1,0 +1,92 @@
+import { defineVideo } from "../runner.js";
+
+export const adminReportsActivityAndCosts = defineVideo({
+  id: "admin-reports-activity-and-costs",
+  title: "Reports, the activity log and costs",
+  role: "Admin",
+  roleKey: "admin",
+  viewport: "desktop",
+  summary:
+    "Find out what stock is worth, what each job used, who changed what, and what StockControl costs.",
+  startPath: "/dashboard",
+  run: async (rec) => {
+    const { page } = rec;
+
+    await rec.say(
+      "This video covers three places that answer the question: what is going on? Reports, Activity, and Costs.",
+    );
+    await rec.say("Open Reports.", async () => {
+      await rec.tap(page.getByRole("link", { name: "Reports", exact: true }));
+      await page.waitForURL(/\/reports$/);
+    });
+    await rec.say(
+      "Each report answers one question. Stock value, what each job has used, how much of each part you use, what is low, and every movement.",
+      async () => {
+        await rec.scroll(250);
+        await rec.scroll(-250);
+      },
+    );
+    await rec.say("Open the stock value report.", async () => {
+      await rec.tap(page.getByRole("link", { name: /Stock value/ }).first());
+      await page.waitForTimeout(1200);
+    });
+    await rec.say(
+      "It shows what the stock in your stores is worth, using the price you last paid. Every report can be downloaded and opened in a spreadsheet.",
+      async () => {
+        await rec.scroll(350);
+      },
+    );
+    await rec.say("Now open Activity.", async () => {
+      await rec.tap(page.getByRole("link", { name: "Activity", exact: true }).first());
+      await page.waitForURL(/\/activity/);
+    });
+    await rec.say(
+      "The first tab lists every stock movement, and who made it. Nothing here can be edited or deleted. A mistake is put right with a new entry, so the original stays visible.",
+      async () => {
+        await rec.spotlight(
+          page.getByRole("heading", { name: "Every change, and who made it" }),
+          3200,
+        );
+      },
+    );
+    await rec.say("Narrow the list with the search boxes, or press Last 7 days.", async () => {
+      await rec.tap(page.getByRole("button", { name: "Last 7 days" }));
+      await page.waitForTimeout(1200);
+    });
+    await rec.say(
+      "The Security tab shows sign-ins, failed attempts, and changes to people's access.",
+      async () => {
+        await rec.tap(page.getByRole("tab", { name: "Security" }));
+        await page.waitForTimeout(1500);
+      },
+    );
+    await rec.say(
+      "The Audit trail shows changes to the records themselves, such as items and jobs.",
+      async () => {
+        await rec.tap(page.getByRole("tab", { name: "Audit trail" }));
+        await page.waitForTimeout(1500);
+      },
+    );
+    await rec.say("And Usage shows how much each person has been using StockControl.", async () => {
+      await rec.tap(page.getByRole("tab", { name: "Usage" }));
+      await page.waitForTimeout(1500);
+    });
+    await rec.say("Finally, Costs.", async () => {
+      await rec.tap(page.getByRole("link", { name: "Costs", exact: true }));
+      await page.waitForURL(/\/billing/);
+    });
+    await rec.say(
+      "This shows what hosting and the AI service have cost this month, and where the month is likely to end up. These are estimates. Your hosting and AI provider's own pages are the final word.",
+      async () => {
+        await page.waitForTimeout(3000);
+        await rec.scroll(400);
+      },
+    );
+    await rec.say(
+      "Opening this page never uses the AI service, so it costs nothing to look.",
+      async () => {
+        await rec.scroll(-400);
+      },
+    );
+  },
+});

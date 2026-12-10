@@ -6,7 +6,9 @@
   "scripts": {
     "test:e2e": "playwright test",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "walkthrough": "playwright test -c playwright.walkthrough.config.ts"
+    "walkthrough": "playwright test -c playwright.walkthrough.config.ts",
+    "training": "playwright test -c playwright.training.config.ts",
+    "training:mux": "node training/mux.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.62.1",
