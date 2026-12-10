@@ -33,7 +33,6 @@ import {
   LoadingRows,
   PageHeader,
 } from "../../components/DataStates";
-import { formatUsd } from "../../features/billing/format";
 import { formatPounds } from "../../money";
 import { paymentColours, paymentLabels } from "./invoice-format";
 import { OrderMatchReport } from "./OrderMatchReport";
@@ -337,8 +336,8 @@ function InvoiceEditor({
               ) : (
                 <Typography color="text.secondary">
                   Pressing the button sends this document to {aiHost ?? "the AI provider"} and uses
-                  AI credit, usually a few pence. Adding the file, looking at it and typing are
-                  free. Whatever is read is only a suggestion until you check it.
+                  AI credit. Adding the file, looking at it and typing are free. Whatever is read is
+                  only a suggestion until you check it.
                   {invoice.hasBeenRead ? " Reading again replaces what is filled in below." : ""}
                 </Typography>
               )}
@@ -363,11 +362,7 @@ function InvoiceEditor({
               )}
               {reading !== null && reading.invoice.id === invoice.id && (
                 <Alert severity="info">
-                  Read. That cost about{" "}
-                  {reading.cost.priced
-                    ? formatUsd(reading.cost.estimatedCostUsd)
-                    : "an unknown amount"}
-                  .
+                  Read.
                   {reading.notes.map((entry) => (
                     <Box key={entry} component="span" sx={{ display: "block", mt: 0.5 }}>
                       {entry}

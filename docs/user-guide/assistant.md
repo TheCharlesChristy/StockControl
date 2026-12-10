@@ -9,9 +9,10 @@ administrator to have connected an AI provider; until then the page says so and 
 Every message to the AI starts from you pressing **Send** (or Enter). Nothing is sent when the page
 opens, when you pick a suggestion (that only fills in the box), on a timer or in the background, and
 a failed message is never retried for you. Under the message box it says which provider your message
-goes to, and after each answer it shows roughly what that answer cost.
+goes to. Each message uses a little of the business's AI credit, and the Costs page (Admins only)
+shows what that adds up to.
 
-The costs are estimates, not invoices. Your administrator can set a monthly limit; once it is
+Your administrator can set a monthly limit; once it is
 reached the Assistant pauses until next month, though you can still read your old chats. Engineers
 do not see the Assistant, because every message costs the business money.
 

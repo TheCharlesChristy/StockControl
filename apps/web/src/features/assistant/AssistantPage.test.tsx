@@ -253,7 +253,7 @@ describe("the assistant page", () => {
     expect(await screen.findByText(/sends your message to api.example.com/u)).toBeInTheDocument();
   });
 
-  it("shows a streamed answer, what was looked up, and what it cost", async () => {
+  it("shows a streamed answer, and what was looked up", async () => {
     const calls = renderPage({
       send: () =>
         stream(
@@ -283,7 +283,7 @@ describe("the assistant page", () => {
 
     expect(await screen.findByText("There are 40 elbows in Main store.")).toBeInTheDocument();
     expect(screen.getByText(/Looked up stock/u)).toBeInTheDocument();
-    expect(screen.getByText(/of AI credit \(an estimate, not an invoice\)/u)).toBeInTheDocument();
+    expect(screen.queryByText(/of AI credit/u)).not.toBeInTheDocument();
     expect(sends(calls)).toBe(1);
     expect(calls.bodies[0]).toEqual({ text: "How many elbows?" });
     expect(box()).toHaveValue("");

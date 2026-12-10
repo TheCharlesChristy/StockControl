@@ -274,7 +274,7 @@ describe("checking an invoice", () => {
     ...extra,
   });
 
-  it("does not call the AI provider until Read is pressed, and then says what it cost", async () => {
+  it("does not call the AI provider until Read is pressed, and then shows what it read", async () => {
     const recorded: RecordedRequest[] = [];
     renderAt(
       "/purchasing/invoices/:invoiceId",
@@ -300,8 +300,8 @@ describe("checking an invoice", () => {
 
     await userEvent.click(button);
 
-    expect(await screen.findByText(/That cost about/u)).toHaveTextContent("$0.0040");
-    expect(screen.getByText(/already recorded for this supplier/u)).toBeInTheDocument();
+    expect(await screen.findByText(/already recorded for this supplier/u)).toBeInTheDocument();
+    expect(screen.queryByText(/cost/iu)).not.toBeInTheDocument();
     expect(recorded.filter((request) => request.path.endsWith("/read"))).toHaveLength(1);
   });
 
