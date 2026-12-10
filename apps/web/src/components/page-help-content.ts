@@ -454,7 +454,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         ),
         guidedStep(
           "Check what it looked up",
-          "Under each answer you can see the lookups it made. Looking things up is free; the cost of the answer is shown beneath it.",
+          "Under each answer you can see the lookups it made. Looking things up is free.",
         ),
         guidedStep(
           "Nothing changes until you confirm",
