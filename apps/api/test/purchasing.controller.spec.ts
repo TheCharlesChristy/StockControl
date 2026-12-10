@@ -70,7 +70,7 @@ describe("purchasing routes", () => {
     );
   });
 
-  it("reads each order line as untrusted input and refuses a part that is not an id", async () => {
+  it("reads each order line as untrusted input and refuses a pack that is not an id", async () => {
     const { service, calls } = fakeService();
     const controller = new PurchasingController(service);
     const office = requestFor("Office");
@@ -79,8 +79,8 @@ describe("purchasing routes", () => {
       supplierId: uuid(1),
       note: "  Deliver to the yard ",
       lines: [
-        { itemId: uuid(2).toUpperCase(), quantity: "24", unitPrice: "3.1" },
-        { itemId: uuid(3), quantity: 5 },
+        { packId: uuid(2).toUpperCase(), packs: "2", packPrice: "37.2" },
+        { packId: uuid(3), packs: 5 },
       ],
     });
     expect(calls.at(-1)).toEqual([
@@ -89,8 +89,8 @@ describe("purchasing routes", () => {
         supplierId: uuid(1),
         note: "Deliver to the yard",
         lines: [
-          { itemId: uuid(2), quantity: "24", unitPrice: "3.1" },
-          { itemId: uuid(3), quantity: "" },
+          { packId: uuid(2), packs: "2", packPrice: "37.2" },
+          { packId: uuid(3), packs: "" },
         ],
       },
       "Office-1",
@@ -99,7 +99,7 @@ describe("purchasing routes", () => {
     await expect(
       controller.createOrder(office, {
         supplierId: uuid(1),
-        lines: [{ itemId: "x'; drop table items;--", quantity: "1" }],
+        lines: [{ packId: "x'; drop table items;--", packs: "1" }],
       }),
     ).rejects.toBeInstanceOf(ApplicationFailureException);
     await expect(controller.createOrder(office, { lines: [] })).rejects.toBeInstanceOf(
@@ -112,8 +112,8 @@ describe("purchasing routes", () => {
     const controller = new PurchasingController(service);
     const office = requestFor("Office");
     const lines = Array.from({ length: 201 }, (_, index) => ({
-      itemId: uuid(index + 1),
-      quantity: "1",
+      packId: uuid(index + 1),
+      packs: "1",
     }));
 
     await expect(
@@ -131,8 +131,19 @@ describe("purchasing routes", () => {
     const controller = new PurchasingController(service);
     const office = requestFor("Office");
 
-    await controller.setSupplierItem(office, uuid(1), uuid(2), { unitPrice: "  " });
-    expect(calls.at(-1)).toEqual(["setSupplierItem", uuid(1), uuid(2), { unitPrice: null }]);
+    await controller.addPack(office, uuid(1), uuid(2), { packPrice: "  ", name: "Bag" });
+    expect(calls.at(-1)).toEqual(["addPack", uuid(1), uuid(2), { name: "Bag", packPrice: null }]);
+
+    await controller.updatePack(office, uuid(1), uuid(4), {
+      packSize: "10",
+      supplierReference: "",
+    });
+    expect(calls.at(-1)).toEqual([
+      "updatePack",
+      uuid(1),
+      uuid(4),
+      { packSize: "10", supplierReference: null },
+    ]);
 
     await controller.updateOrder(office, uuid(3), { expectedOn: "2026-12-10" });
     expect(calls.at(-1)).toEqual(["updateOrder", uuid(3), { expectedOn: "2026-12-10" }]);
@@ -177,14 +188,20 @@ describe("purchasing routes", () => {
 
     await controller.receive(requestFor("Office"), uuid(1), {
       locationId: uuid(2),
-      lines: [{ itemId: uuid(3), quantity: "4" }],
+      lines: [{ lineId: uuid(3).toUpperCase(), quantity: "4", price: " " }],
     });
     expect(calls.at(-1)).toEqual([
       "receive",
       uuid(1),
-      { locationId: uuid(2), lines: [{ itemId: uuid(3), quantity: "4" }] },
+      { locationId: uuid(2), lines: [{ lineId: uuid(3), quantity: "4", price: null }] },
       { userId: "Office-1" },
     ]);
+    await expect(
+      controller.receive(requestFor("Office"), uuid(1), {
+        locationId: uuid(2),
+        lines: [{ lineId: "not-an-id", quantity: "4" }],
+      }),
+    ).rejects.toBeInstanceOf(ApplicationFailureException);
     await expect(
       controller.receive(requestFor("Engineer"), uuid(1), { locationId: uuid(2), lines: [] }),
     ).rejects.toBeInstanceOf(ApplicationFailureException);
@@ -197,17 +214,17 @@ describe("purchasing routes", () => {
 
     await controller.supplier(office, uuid(1));
     await controller.createSupplier(office, { name: "City Plumbing", phone: "0161" });
-    await controller.removeSupplierItem(office, uuid(1), uuid(2));
+    await controller.removePack(office, uuid(1), uuid(2));
     await controller.cancel(office, uuid(3));
     await controller.listOrders(office, "Draft", uuid(1));
     await controller.createOrders(office, {
-      orders: [{ supplierId: uuid(1), lines: [{ itemId: uuid(2), quantity: "1" }] }],
+      orders: [{ supplierId: uuid(1), lines: [{ packId: uuid(2), packs: "1" }] }],
     });
 
     expect(calls.map((call) => call[0])).toEqual([
       "supplierDetail",
       "createSupplier",
-      "removeSupplierItem",
+      "removePack",
       "cancel",
       "listOrders",
       "createOrders",

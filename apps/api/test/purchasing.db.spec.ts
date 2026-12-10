@@ -97,6 +97,31 @@ const makeSupplier = async (name: string): Promise<string> => {
   return response.body.supplier.id;
 };
 
+const addPack = async (
+  supplierId: string,
+  itemId: string,
+  body: { readonly name?: string; readonly packSize: string; readonly packPrice?: string },
+): Promise<string> => {
+  const before = (
+    await call<SupplierResponse>(office, "GET", `/suppliers/${supplierId}`)
+  ).body.supplier.items
+    .flatMap((item) => item.packs)
+    .map((pack) => pack.id);
+  const response = await call<SupplierResponse>(
+    office,
+    "POST",
+    `/suppliers/${supplierId}/items/${itemId}/packs`,
+    body,
+  );
+  expect(response.status, JSON.stringify(response.body)).toBe(201);
+
+  return (
+    response.body.supplier.items
+      .flatMap((item) => item.packs)
+      .find((pack) => !before.includes(pack.id))?.id ?? ""
+  );
+};
+
 const suggestions = async (): Promise<OrderSuggestionsResponse> =>
   (await call<OrderSuggestionsResponse>(office, "GET", "/purchasing/suggestions")).body;
 
@@ -133,7 +158,7 @@ describe("suppliers and purchase orders", () => {
       "stock_capture_batches",
       "purchase_order_lines",
       "purchase_orders",
-      "supplier_items",
+      "supplier_item_packs",
       "suppliers",
       "job_finish_lines",
       "job_finishes",
@@ -218,7 +243,7 @@ describe("suppliers and purchase orders", () => {
     for (const table of [
       "purchase_order_lines",
       "purchase_orders",
-      "supplier_items",
+      "supplier_item_packs",
       "suppliers",
     ] as const) {
       await schema().deleteFrom(table).execute();
@@ -242,71 +267,164 @@ describe("suppliers and purchase orders", () => {
     expect((await call(engineer, "POST", "/suppliers", { name: "Nope" })).status).toBe(403);
   });
 
-  it("suggests an order rounded up to whole packs, and lists parts nobody sells", async () => {
-    await call(office, "PUT", `/suppliers/${screwfix}/items/${valveId}`, {
+  it("recommends the cheapest way to cover the gap, and lists parts nobody sells", async () => {
+    const twelve = await addPack(screwfix, valveId, {
+      name: "Box",
       packSize: "12",
-      unitPrice: "3.10",
+      packPrice: "37.20",
     });
-    await call(office, "PUT", `/suppliers/${screwfix}/items/${filterId}`, {
-      packSize: "1",
-      unitPrice: "11.90",
-    });
+    const single = await addPack(screwfix, valveId, { packSize: "1", packPrice: "3.50" });
+    await addPack(screwfix, filterId, { packSize: "1", packPrice: "11.90" });
 
     const { groups } = await suggestions();
     const named = groups.find((group) => group.supplierId === screwfix);
     const unsold = groups.find((group) => group.supplierId === null);
+    const valve = named?.lines.find((line) => line.itemId === valveId);
 
-    /* Level 20, have 2: a gap of 18 from packs of 12 is two packs, 24. */
-    expect(named?.lines.find((line) => line.itemId === valveId)).toMatchObject({
-      available: "2.000",
-      level: "20.000",
-      quantity: "24.000",
-      packSize: "12.000",
-      unitPrice: "3.1000",
+    /*
+     * Level 20, have 2: 18 short. Two boxes (24 for 74.40) and eighteen singles
+     * (63.00) both cover it, but one box and six singles is cheaper than either:
+     * 58.20. The box is the better price each, which is not what decides it.
+     */
+    expect(valve).toMatchObject({ available: "2.000", level: "20.000", short: "18.000" });
+    expect(valve?.options[0]).toMatchObject({
+      kind: "cheapest",
+      supplierId: screwfix,
+      units: "18.000",
+      cost: "58.2000",
+      lines: [
+        { packId: single, packs: "6" },
+        { packId: twelve, packs: "1" },
+      ],
     });
-    expect(named?.lines.find((line) => line.itemId === filterId)?.quantity).toBe("6.000");
+    expect(valve?.options.map((option) => [option.kind, option.cost])).toEqual([
+      ["cheapest", "58.2000"],
+      ["onePackType", "63.0000"],
+      ["bestEach", "74.4000"],
+    ]);
+    expect(valve?.packs.map((pack) => pack.label)).toEqual(["Single", "Box of 12"]);
+    expect(valve?.packs.map((pack) => pack.eachPrice)).toEqual(["3.5000", "3.1000"]);
+
+    const filter = named?.lines.find((line) => line.itemId === filterId);
+    expect(filter?.options[0]).toMatchObject({ units: "6.000", cost: "71.4000" });
     expect(unsold?.lines.map((line) => line.itemId)).toEqual([fluxId]);
+    expect(unsold?.lines[0]?.options).toEqual([]);
   });
 
-  it("will not let a price be rounded silently", async () => {
-    const bad = await call(office, "PUT", `/suppliers/${screwfix}/items/${valveId}`, {
-      unitPrice: "3.123456",
+  it("puts the recommendation in the low-stock report in words", async () => {
+    const response = await call<{
+      report: {
+        columns: readonly { key: string }[];
+        rows: readonly (readonly string[])[];
+      };
+    }>(office, "GET", "/reports/low-stock");
+    const column = (key: string): number =>
+      response.body.report.columns.findIndex((candidate) => candidate.key === key);
+    const row = response.body.report.rows.find(
+      (candidate) => candidate[column("item")] === "PU-0001",
+    );
+
+    expect(row?.[column("supplier")]).toBe("Screwfix Trade");
+    expect(row?.[column("order")]).toBe("6 × Single + 1 × Box of 12");
+    expect(row?.[column("cost")]).toBe("58.2000");
+  });
+
+  it("leaves it to the person: nothing is ordered until it is asked for", async () => {
+    expect(
+      (await call<PurchaseOrderListResponse>(office, "GET", "/purchase-orders")).body.orders,
+    ).toEqual([]);
+  });
+
+  it("will not let a price be rounded silently, or a pack size repeat", async () => {
+    const bad = await call(office, "POST", `/suppliers/${screwfix}/items/${valveId}/packs`, {
+      packSize: "5",
+      packPrice: "3.123456",
     });
     expect(bad.status).toBe(422);
+
+    const again = await call<{ errors?: unknown }>(
+      office,
+      "POST",
+      `/suppliers/${screwfix}/items/${valveId}/packs`,
+      { packSize: "12", packPrice: "30" },
+    );
+    expect(again.status).toBe(422);
+    expect(JSON.stringify(again.body)).toContain("already has a pack of that size");
+
+    expect(
+      (
+        await call(office, "POST", `/suppliers/${screwfix}/items/${valveId}/packs`, {
+          packSize: "0",
+        })
+      ).status,
+    ).toBe(422);
   });
 
-  it("raises drafts, and then stops suggesting what is already on order", async () => {
+  it("raises drafts from chosen packs, and then stops suggesting what is on order", async () => {
     const { groups } = await suggestions();
     const group = groups.find((candidate) => candidate.supplierId === screwfix);
+    const lines = (group?.lines ?? []).flatMap((line) => line.options[0]?.lines ?? []);
     const created = await call<PurchaseOrderListResponse>(
       office,
       "POST",
       "/purchase-orders/batch",
-      {
-        orders: [
-          {
-            supplierId: screwfix,
-            lines: (group?.lines ?? []).map((line) => ({
-              itemId: line.itemId,
-              quantity: line.quantity,
-            })),
-          },
-        ],
-      },
+      { orders: [{ supplierId: screwfix, lines }] },
     );
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     const [order] = created.body.orders;
-    expect(order).toMatchObject({ status: "Draft", lineCount: 2, supplierName: "Screwfix Trade" });
+    expect(order).toMatchObject({ status: "Draft", lineCount: 3, supplierName: "Screwfix Trade" });
     expect(order?.reference).toMatch(/^PO-\d{4}$/u);
-    /* 24 x 3.10 + 6 x 11.90 */
-    expect(order?.totalCost).toBe("145.8000");
+    /* 37.20 + 6 x 3.50 + 6 x 11.90 */
+    expect(order?.totalCost).toBe("129.6000");
     draftId = order?.id ?? "";
 
     const after = await suggestions();
     expect(after.groups.find((candidate) => candidate.supplierId === screwfix)).toBeUndefined();
+
+    const detail = (await call<PurchaseOrderResponse>(office, "GET", `/purchase-orders/${draftId}`))
+      .body.order;
+    const box = detail.lines.find((line) => line.pack?.label === "Box of 12");
+    expect(box).toMatchObject({
+      itemId: valveId,
+      quantityOrdered: "12.000",
+      unitPrice: "3.1000",
+      lineCost: "37.2000",
+      pack: { packsOrdered: "1.000", packPrice: "37.2000", packSize: "12.000" },
+    });
+    /* The same part twice, once for each size, in the order's lines. */
+    expect(detail.lines.filter((line) => line.itemId === valveId)).toHaveLength(2);
+  });
+
+  it("keeps an order's own copy of the price when the supplier's list changes", async () => {
+    const supplier = (await call<SupplierResponse>(office, "GET", `/suppliers/${screwfix}`)).body
+      .supplier;
+    const pack = supplier.items
+      .find((item) => item.itemId === valveId)
+      ?.packs.find((candidate) => candidate.label === "Box of 12");
+    const changed = await call(office, "PATCH", `/suppliers/${screwfix}/packs/${pack?.id ?? ""}`, {
+      packPrice: "40",
+    });
+    expect(changed.status).toBe(200);
+
+    const detail = (await call<PurchaseOrderResponse>(office, "GET", `/purchase-orders/${draftId}`))
+      .body.order;
+    expect(detail.lines.find((line) => line.pack?.label === "Box of 12")?.pack?.packPrice).toBe(
+      "37.2000",
+    );
+
+    await call(office, "PATCH", `/suppliers/${screwfix}/packs/${pack?.id ?? ""}`, {
+      packPrice: "37.20",
+    });
   });
 
   it("lets a draft be changed but not one that has been sent", async () => {
+    const supplier = (await call<SupplierResponse>(office, "GET", `/suppliers/${screwfix}`)).body
+      .supplier;
+    const packOf = (itemId: string, label: string): string =>
+      supplier.items
+        .find((item) => item.itemId === itemId)
+        ?.packs.find((pack) => pack.label === label)?.id ?? "";
+
     const edited = await call<PurchaseOrderResponse>(
       office,
       "PATCH",
@@ -314,13 +432,14 @@ describe("suppliers and purchase orders", () => {
       {
         note: "Deliver to the yard",
         lines: [
-          { itemId: valveId, quantity: "24" },
-          { itemId: filterId, quantity: "6", unitPrice: "12" },
+          { packId: packOf(valveId, "Box of 12"), packs: "2" },
+          { packId: packOf(filterId, "Single"), packs: "6", packPrice: "12" },
         ],
       },
     );
     expect(edited.status, JSON.stringify(edited.body)).toBe(200);
     expect(edited.body.order.note).toBe("Deliver to the yard");
+    /* 2 boxes of 12 at 37.20 + 6 filters at 12.00 */
     expect(edited.body.order.totalCost).toBe("146.4000");
 
     const sent = await call<PurchaseOrderResponse>(
@@ -336,12 +455,22 @@ describe("suppliers and purchase orders", () => {
     expect((await call(office, "POST", `/purchase-orders/${draftId}/send`)).status).toBe(422);
   });
 
-  it("books a delivery in at the price paid, in parts, until the order is complete", async () => {
+  it("books a delivery in per line, in packs, at the price paid, until the order is complete", async () => {
+    const order = (await call<PurchaseOrderResponse>(office, "GET", `/purchase-orders/${draftId}`))
+      .body.order;
+    const valveLine = order.lines.find((line) => line.itemId === valveId)?.id ?? "";
+    const filterLine = order.lines.find((line) => line.itemId === filterId)?.id ?? "";
+
     const tooMany = await call(office, "POST", `/purchase-orders/${draftId}/receive`, {
       locationId: storeId,
-      lines: [{ itemId: valveId, quantity: "25" }],
+      lines: [{ lineId: valveLine, quantity: "3" }],
     });
     expect(tooMany.status).toBe(422);
+    const half = await call(office, "POST", `/purchase-orders/${draftId}/receive`, {
+      locationId: storeId,
+      lines: [{ lineId: valveLine, quantity: "1.5" }],
+    });
+    expect(half.status).toBe(422);
     expect(await levelAt(valveId)).toBe("2.000");
 
     const first = await call<PurchaseOrderResponse>(
@@ -350,19 +479,24 @@ describe("suppliers and purchase orders", () => {
       `/purchase-orders/${draftId}/receive`,
       {
         locationId: storeId,
+        /* 2 boxes of 12 at 38.40 a box: 24 units at 3.20 each. */
         lines: [
-          { itemId: valveId, quantity: "24", unitPrice: "3.20" },
-          { itemId: filterId, quantity: "4" },
+          { lineId: valveLine, quantity: "2", price: "38.40" },
+          { lineId: filterLine, quantity: "4" },
         ],
       },
     );
     expect(first.status, JSON.stringify(first.body)).toBe(201);
     expect(first.body.order.status).toBe("PartReceived");
     expect(await levelAt(valveId)).toBe("26.000");
+    expect(first.body.order.lines.find((line) => line.itemId === valveId)?.pack).toMatchObject({
+      packsReceived: "2.000",
+      packsOutstanding: "0.000",
+    });
 
     const valve = (await call<{ item: ItemDetailView }>(office, "GET", `/items/${valveId}`)).body
       .item;
-    /* What was paid, not what the order said, becomes the last-paid cost. */
+    /* What was paid, per unit, not what the order said, becomes the last-paid cost. */
     expect(valve.cost).toMatchObject({
       lastPaidCost: "3.2000",
       lastPaidReference: first.body.order.reference,
@@ -370,13 +504,17 @@ describe("suppliers and purchase orders", () => {
 
     const ledger = await schema()
       .selectFrom("transactions")
-      .select(["unit_cost", "reason"])
+      .select(["unit_cost", "reason", "quantity"])
       .where("item_id", "=", valveId)
       .where("kind", "=", "Receive")
       .where("reason", "is not", null)
       .execute();
     expect(ledger).toEqual([
-      { unit_cost: "3.2000", reason: `Received against ${first.body.order.reference}` },
+      {
+        unit_cost: "3.2000",
+        quantity: "24.000",
+        reason: `Received against ${first.body.order.reference}`,
+      },
     ]);
 
     const second = await call<PurchaseOrderResponse>(
@@ -385,14 +523,14 @@ describe("suppliers and purchase orders", () => {
       `/purchase-orders/${draftId}/receive`,
       {
         locationId: storeId,
-        lines: [{ itemId: filterId, quantity: "2" }],
+        lines: [{ lineId: filterLine, quantity: "2" }],
       },
     );
     expect(second.body.order.status).toBe("Received");
 
     const again = await call(office, "POST", `/purchase-orders/${draftId}/receive`, {
       locationId: storeId,
-      lines: [{ itemId: filterId, quantity: "1" }],
+      lines: [{ lineId: filterLine, quantity: "1" }],
     });
     expect(again.status).toBe(422);
     expect((await call(office, "POST", `/purchase-orders/${draftId}/cancel`)).status).toBe(422);
@@ -403,11 +541,13 @@ describe("suppliers and purchase orders", () => {
    * order row is locked, so the second sees the first's receipt and is refused.
    */
   it("lets only one of two simultaneous receipts through", async () => {
+    const flux = await addPack(screwfix, fluxId, { packSize: "10", packPrice: "22" });
     const created = await call<PurchaseOrderResponse>(office, "POST", "/purchase-orders", {
       supplierId: screwfix,
-      lines: [{ itemId: fluxId, quantity: "10", unitPrice: "2.2" }],
+      lines: [{ packId: flux, packs: "1" }],
     });
     const id = created.body.order.id;
+    const lineId = created.body.order.lines[0]?.id ?? "";
     await call(office, "POST", `/purchase-orders/${id}/send`);
     const before = await levelAt(fluxId);
 
@@ -415,7 +555,7 @@ describe("suppliers and purchase orders", () => {
       [0, 1].map(() =>
         call(office, "POST", `/purchase-orders/${id}/receive`, {
           locationId: storeId,
-          lines: [{ itemId: fluxId, quantity: "10" }],
+          lines: [{ lineId, quantity: "1" }],
         }),
       ),
     );
@@ -425,11 +565,15 @@ describe("suppliers and purchase orders", () => {
   });
 
   it("stops waiting on a cancelled order and no longer counts it as on its way", async () => {
+    const supplier = (await call<SupplierResponse>(office, "GET", `/suppliers/${screwfix}`)).body
+      .supplier;
+    const single = supplier.items.find((item) => item.itemId === filterId)?.packs[0]?.id ?? "";
     const created = await call<PurchaseOrderResponse>(office, "POST", "/purchase-orders", {
       supplierId: screwfix,
-      lines: [{ itemId: filterId, quantity: "30" }],
+      lines: [{ packId: single, packs: "30" }],
     });
     const id = created.body.order.id;
+    const lineId = created.body.order.lines[0]?.id ?? "";
     const groupWithOrder = (await suggestions()).groups.flatMap((group) => group.lines);
     expect(groupWithOrder.find((line) => line.itemId === filterId)).toBeUndefined();
 
@@ -443,13 +587,17 @@ describe("suppliers and purchase orders", () => {
       (
         await call(office, "POST", `/purchase-orders/${id}/receive`, {
           locationId: storeId,
-          lines: [{ itemId: filterId, quantity: "1" }],
+          lines: [{ lineId, quantity: "1" }],
         })
       ).status,
     ).toBe(422);
   });
 
-  it("refuses an order with no parts, a repeated part, or an archived supplier", async () => {
+  it("refuses an order with nothing on it, a pack twice, another supplier's pack or part packs", async () => {
+    const supplier = (await call<SupplierResponse>(office, "GET", `/suppliers/${screwfix}`)).body
+      .supplier;
+    const flux = supplier.items.find((item) => item.itemId === fluxId)?.packs[0]?.id ?? "";
+
     expect(
       (await call(office, "POST", "/purchase-orders", { supplierId: screwfix, lines: [] })).status,
     ).toBe(422);
@@ -458,22 +606,61 @@ describe("suppliers and purchase orders", () => {
         await call(office, "POST", "/purchase-orders", {
           supplierId: screwfix,
           lines: [
-            { itemId: fluxId, quantity: "1" },
-            { itemId: fluxId, quantity: "2" },
+            { packId: flux, packs: "1" },
+            { packId: flux, packs: "2" },
           ],
+        })
+      ).status,
+    ).toBe(422);
+    expect(
+      (
+        await call(office, "POST", "/purchase-orders", {
+          supplierId: screwfix,
+          lines: [{ packId: flux, packs: "1.5" }],
         })
       ).status,
     ).toBe(422);
 
     const archived = await makeSupplier("Archived Ltd");
+    const other = await addPack(archived, fluxId, { packSize: "1", packPrice: "2" });
     await call(office, "PATCH", `/suppliers/${archived}`, { isActive: false });
     expect(
       (
         await call(office, "POST", "/purchase-orders", {
           supplierId: archived,
-          lines: [{ itemId: fluxId, quantity: "1" }],
+          lines: [{ packId: other, packs: "1" }],
         })
       ).status,
     ).toBe(422);
+    /* A pack belongs to one supplier. */
+    expect(
+      (
+        await call(office, "POST", "/purchase-orders", {
+          supplierId: screwfix,
+          lines: [{ packId: other, packs: "1" }],
+        })
+      ).status,
+    ).toBe(422);
+  });
+
+  it("forgets a part when its last pack is removed", async () => {
+    const supplier = await makeSupplier("Briefly Ltd");
+    const first = await addPack(supplier, fluxId, { packSize: "1" });
+    const second = await addPack(supplier, fluxId, {
+      name: "Case",
+      packSize: "24",
+      packPrice: "30",
+    });
+
+    const before = (await call<SupplierResponse>(office, "GET", `/suppliers/${supplier}`)).body
+      .supplier;
+    expect(before).toMatchObject({ itemCount: 1 });
+    expect(before.items[0]).toMatchObject({ bestEachPrice: "1.2500" });
+
+    await call(office, "DELETE", `/suppliers/${supplier}/packs/${first}`);
+    await call(office, "DELETE", `/suppliers/${supplier}/packs/${second}`);
+    const after = (await call<SupplierResponse>(office, "GET", `/suppliers/${supplier}`)).body
+      .supplier;
+    expect(after).toMatchObject({ itemCount: 0, items: [] });
   });
 });

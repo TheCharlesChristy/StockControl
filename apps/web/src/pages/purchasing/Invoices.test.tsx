@@ -23,26 +23,32 @@ const match: OrderMatchView = {
   lines: [
     {
       orderLineId: "ol-1",
+      itemId: "item-valve",
       itemReference: "ITM-0101",
       itemName: "22mm isolating valve",
       unit: "ea",
+      pack: null,
       ordered: "24.000",
       received: "12.000",
       invoiced: "24.000",
-      orderUnitPrice: "3.1000",
-      invoicedUnitPrice: "3.4000",
+      orderPrice: "3.1000",
+      invoicedPrice: "3.4000",
+      billedAsCode: null,
       flags: ["InvoicedMoreThanReceived", "PriceHigher"],
     },
     {
       orderLineId: "ol-2",
+      itemId: "item-filter",
       itemReference: "ITM-0102",
       itemName: "Boiler filter",
       unit: "ea",
+      pack: null,
       ordered: "6.000",
       received: "6.000",
       invoiced: "0.000",
-      orderUnitPrice: null,
-      invoicedUnitPrice: null,
+      orderPrice: null,
+      invoicedPrice: null,
+      billedAsCode: null,
       flags: ["NotInvoiced"],
     },
   ],
@@ -108,6 +114,7 @@ const detail: InvoiceDetailView = {
       itemReference: "ITM-0101",
       itemName: "22mm isolating valve",
       usualPrice: "3.1000",
+      packLabel: null,
     },
     {
       id: "il-2",
@@ -121,6 +128,7 @@ const detail: InvoiceDetailView = {
       itemReference: null,
       itemName: null,
       usualPrice: null,
+      packLabel: null,
     },
   ],
 };
@@ -203,6 +211,70 @@ describe("invoices on an order", () => {
     expect(screen.getByText(/Carriage · £5.00 · invoice INV-77/u)).toBeInTheDocument();
     expect(screen.getByText(/so £49.40 more than has arrived/u)).toBeInTheDocument();
     expect(screen.getByText(/have not been confirmed by a person yet/u)).toBeInTheDocument();
+  });
+
+  it("shows a pack in packs, and offers to add a pack the supplier billed that is not on their list", async () => {
+    const recorded: RecordedRequest[] = [];
+    const different: OrderMatchView = {
+      ...match,
+      lines: [
+        {
+          orderLineId: "ol-3",
+          itemId: "item-valve",
+          itemReference: "ITM-0101",
+          itemName: "22mm isolating valve",
+          unit: "ea",
+          pack: "Bag of 12",
+          ordered: "2.000",
+          received: "2.000",
+          invoiced: "1.000",
+          orderPrice: "37.2000",
+          invoicedPrice: "140.0000",
+          billedAsCode: "SF-22-BOX",
+          flags: ["DifferentPack"],
+        },
+      ],
+    };
+    renderAt(
+      "/purchasing/orders/:orderId",
+      "/purchasing/orders/order-1",
+      <PurchaseOrderPage />,
+      {
+        "/purchase-orders/order-1": { order },
+        "/purchase-orders/order-1/invoices": { invoices: [summary], match: different },
+        "/suppliers/supplier-1/items/item-valve/packs": { supplier: {} },
+      },
+      recorded,
+    );
+
+    expect(await screen.findByText(/ITM-0101 · Bag of 12/u)).toBeInTheDocument();
+    expect(screen.getByText("Billed as a different pack")).toBeInTheDocument();
+    expect(
+      screen.getByText(/Billed as SF-22-BOX, which is not the pack ordered/u),
+    ).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Add this pack to the supplier" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("textbox", { name: "Their code for this pack" })).toHaveValue(
+      "SF-22-BOX",
+    );
+    await userEvent.type(within(dialog).getByRole("textbox", { name: "How many in it" }), "50");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(
+        recorded.find(
+          (request) =>
+            request.method === "POST" &&
+            request.path === "/suppliers/supplier-1/items/item-valve/packs",
+        )?.body,
+      ).toEqual({
+        name: null,
+        packSize: "50",
+        packPrice: "140.0000",
+        supplierReference: "SF-22-BOX",
+      }),
+    );
   });
 
   it("stores a chosen file without reading it, then opens the invoice", async () => {
@@ -380,7 +452,7 @@ describe("checking an invoice", () => {
     expect(await screen.findByText("Figures confirmed.")).toBeInTheDocument();
   });
 
-  it("offers to set the supplier's usual price only where it differs, and only on a press", async () => {
+  it("offers to set the supplier's price only where it differs, and only on a press", async () => {
     const recorded: RecordedRequest[] = [];
     renderAt(
       "/purchasing/invoices/:invoiceId",
@@ -391,9 +463,9 @@ describe("checking an invoice", () => {
     );
 
     const button = await screen.findByRole("button", {
-      name: "Use £3.40 as their usual price",
+      name: "Use £3.40 as their price",
     });
-    expect(screen.getAllByRole("button", { name: /as their usual price/u })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: /as their price/u })).toHaveLength(1);
     expect(recorded.some((request) => request.path.endsWith("/use-price"))).toBe(false);
 
     await userEvent.click(button);

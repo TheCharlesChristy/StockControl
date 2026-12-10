@@ -45,7 +45,8 @@ export const RUNTIME_TABLE_PRIVILEGES = Object.freeze({
   alert_preferences: ["select", "insert", "update"],
   // Orders are edited while they are drafts and never removed; a draft's lines are replaced as a set.
   suppliers: ["select", "insert", "update"],
-  supplier_items: ["select", "insert", "update", "delete"],
+  // A pack is edited in place and removed when the supplier stops selling it; orders keep their own copy.
+  supplier_item_packs: ["select", "insert", "update", "delete"],
   purchase_orders: ["select", "insert", "update"],
   purchase_order_lines: ["select", "insert", "update", "delete"],
   // A count is a worksheet until it is posted, so its lines update; neither is ever deleted.

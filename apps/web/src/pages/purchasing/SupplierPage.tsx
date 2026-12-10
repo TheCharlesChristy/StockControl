@@ -16,7 +16,7 @@ import {
   TableRow,
   Typography,
 } from "@mui/material";
-import type { SupplierItemView } from "@stockcontrol/contracts";
+import type { SupplierItemView, SupplierPackView } from "@stockcontrol/contracts";
 import { useCallback, useState, type ReactElement } from "react";
 import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 
@@ -31,12 +31,13 @@ import {
   PageHeader,
 } from "../../components/DataStates";
 import { formatPounds } from "../../money";
-import { AddSupplierPartDialog } from "./AddSupplierPartDialog";
 import { OrderLinesDialog } from "./OrderLinesDialog";
 import { orderStatusColours, orderStatusLabels } from "./order-format";
+import { PackDialog } from "./PackDialog";
 import { SupplierDialog } from "./SupplierDialog";
+import { usePhone } from "../../components/usePhone";
 
-type Dialogs = "edit" | "addPart" | "order" | null;
+type Dialogs = "edit" | "pack" | "order" | null;
 
 export function SupplierPage(): ReactElement {
   const api = useApi();
@@ -53,7 +54,12 @@ export function SupplierPage(): ReactElement {
   const supplier = useResource(loadSupplier);
   const orders = useResource(loadOrders);
   const [dialog, setDialog] = useState<Dialogs>(null);
-  const [editingPart, setEditingPart] = useState<SupplierItemView | undefined>(undefined);
+  const phone = usePhone();
+  /** Which part a pack dialog is for: none means "Add a part"; with a pack it is an edit. */
+  const [packTarget, setPackTarget] = useState<{
+    readonly part?: SupplierItemView;
+    readonly pack?: SupplierPackView;
+  }>({});
   const [problem, setProblem] = useState<string | null>(null);
 
   const data = supplier.data;
@@ -66,12 +72,17 @@ export function SupplierPage(): ReactElement {
       .catch((caught: unknown) => setProblem(asApiError(caught).message));
   };
 
-  const removePart = (part: SupplierItemView): void => {
+  const removePack = (pack: SupplierPackView): void => {
     if (data === undefined) return;
     void api
-      .removeSupplierItem(data.id, part.itemId)
+      .removeSupplierPack(data.id, pack.id)
       .then(supplier.reload)
       .catch((caught: unknown) => setProblem(asApiError(caught).message));
+  };
+
+  const openPack = (target: { part?: SupplierItemView; pack?: SupplierPackView }): void => {
+    setPackTarget(target);
+    setDialog("pack");
   };
 
   return (
@@ -143,39 +154,88 @@ export function SupplierPage(): ReactElement {
               <Typography variant="h3" component="h2">
                 What they sell
               </Typography>
-              <Button
-                startIcon={<AddRounded />}
-                onClick={() => {
-                  setEditingPart(undefined);
-                  setDialog("addPart");
-                }}
-              >
+              <Button startIcon={<AddRounded />} onClick={() => openPack({})}>
                 Add a part
               </Button>
             </Stack>
             {data.items.length === 0 ? (
               <Box sx={{ px: 2.5, pb: 3 }}>
                 <Typography color="text.secondary">
-                  No parts yet. Add the parts you buy from them, with the pack size and a typical
+                  No parts yet. Add the parts you buy from them, with each pack they come in and its
                   price, so low stock can turn into an order.
                 </Typography>
               </Box>
+            ) : phone ? (
+              <Stack divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
+                {data.items.map((part) => (
+                  <Box key={part.itemId} sx={{ px: 2, py: 1.5 }}>
+                    <Typography
+                      component={RouterLink}
+                      to={`/inventory/${part.itemId}`}
+                      sx={{ fontWeight: 700, color: "text.primary", textDecoration: "none" }}
+                    >
+                      {part.itemName}
+                    </Typography>
+                    <Typography variant="caption" display="block" color="text.secondary">
+                      {part.itemReference}
+                      {part.bestEachPrice !== null &&
+                        ` · from ${formatPounds(part.bestEachPrice)} each`}
+                    </Typography>
+                    {part.packs.map((pack) => (
+                      <Stack
+                        key={pack.id}
+                        direction="row"
+                        alignItems="center"
+                        spacing={1}
+                        sx={{ py: 0.75 }}
+                      >
+                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                          <Typography>
+                            {pack.label}
+                            {" · "}
+                            {pack.packPrice === null ? "no price" : formatPounds(pack.packPrice)}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            {pack.eachPrice !== null && `${formatPounds(pack.eachPrice)} each`}
+                            {pack.eachPrice !== null && pack.supplierReference !== null && " · "}
+                            {pack.supplierReference !== null && `code ${pack.supplierReference}`}
+                          </Typography>
+                        </Box>
+                        <Button size="small" onClick={() => openPack({ part, pack })}>
+                          Edit
+                        </Button>
+                        <Button size="small" color="error" onClick={() => removePack(pack)}>
+                          Remove
+                        </Button>
+                      </Stack>
+                    ))}
+                    <Button
+                      size="small"
+                      startIcon={<AddRounded />}
+                      onClick={() => openPack({ part })}
+                    >
+                      Add a pack
+                    </Button>
+                  </Box>
+                ))}
+              </Stack>
             ) : (
               <TableContainer>
                 <Table size="small" aria-label={`Parts sold by ${data.name}`}>
                   <TableHead>
                     <TableRow>
-                      <TableCell>Part</TableCell>
+                      <TableCell>Part and pack</TableCell>
                       <TableCell>Their code</TableCell>
-                      <TableCell align="right">Pack</TableCell>
-                      <TableCell align="right">Typical price</TableCell>
+                      <TableCell align="right">Contains</TableCell>
+                      <TableCell align="right">Pack price</TableCell>
+                      <TableCell align="right">Each</TableCell>
                       <TableCell align="right" />
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {data.items.map((part) => (
-                      <TableRow key={part.itemId}>
-                        <TableCell>
+                    {data.items.flatMap((part) => [
+                      <TableRow key={part.itemId} sx={{ bgcolor: "action.hover" }}>
+                        <TableCell colSpan={5}>
                           <Typography
                             component={RouterLink}
                             to={`/inventory/${part.itemId}`}
@@ -183,31 +243,53 @@ export function SupplierPage(): ReactElement {
                           >
                             {part.itemName}
                           </Typography>
-                          <Typography variant="caption" display="block" color="text.secondary">
-                            {part.itemReference}
+                          <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+                            {part.itemReference} · {part.packs.length}{" "}
+                            {part.packs.length === 1 ? "pack" : "packs"}
                           </Typography>
-                        </TableCell>
-                        <TableCell>{part.supplierReference ?? "–"}</TableCell>
-                        <TableCell align="right">{formatQuantity(part.packSize)}</TableCell>
-                        <TableCell align="right">
-                          {part.unitPrice === null ? "–" : formatPounds(part.unitPrice)}
                         </TableCell>
                         <TableCell align="right">
                           <Button
                             size="small"
-                            onClick={() => {
-                              setEditingPart(part);
-                              setDialog("addPart");
-                            }}
+                            startIcon={<AddRounded />}
+                            onClick={() => openPack({ part })}
                           >
-                            Edit
-                          </Button>
-                          <Button size="small" color="error" onClick={() => removePart(part)}>
-                            Remove
+                            Add a pack
                           </Button>
                         </TableCell>
-                      </TableRow>
-                    ))}
+                      </TableRow>,
+                      ...part.packs.map((pack) => (
+                        <TableRow key={pack.id}>
+                          <TableCell sx={{ pl: 4 }}>{pack.label}</TableCell>
+                          <TableCell>{pack.supplierReference ?? "–"}</TableCell>
+                          <TableCell align="right">
+                            {formatQuantity(pack.packSize)}
+                            {part.unit !== "ea" && ` ${part.unit}`}
+                          </TableCell>
+                          <TableCell align="right">
+                            {pack.packPrice === null ? "–" : formatPounds(pack.packPrice)}
+                          </TableCell>
+                          <TableCell
+                            align="right"
+                            sx={
+                              pack.eachPrice !== null && pack.eachPrice === part.bestEachPrice
+                                ? { color: "success.main", fontWeight: 700 }
+                                : undefined
+                            }
+                          >
+                            {pack.eachPrice === null ? "–" : formatPounds(pack.eachPrice)}
+                          </TableCell>
+                          <TableCell align="right">
+                            <Button size="small" onClick={() => openPack({ part, pack })}>
+                              Edit
+                            </Button>
+                            <Button size="small" color="error" onClick={() => removePack(pack)}>
+                              Remove
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      )),
+                    ])}
                   </TableBody>
                 </Table>
               </TableContainer>
@@ -284,10 +366,12 @@ export function SupplierPage(): ReactElement {
           }}
         />
       )}
-      {dialog === "addPart" && data !== undefined && (
-        <AddSupplierPartDialog
-          supplier={data}
-          part={editingPart}
+      {dialog === "pack" && data !== undefined && (
+        <PackDialog
+          supplierId={data.id}
+          taken={new Set(data.items.map((item) => item.itemId))}
+          part={packTarget.part}
+          pack={packTarget.pack}
           onClose={() => setDialog(null)}
           onSaved={() => {
             setDialog(null);

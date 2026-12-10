@@ -18,6 +18,7 @@ import {
   MAX_INVOICE_BYTES,
   MAX_INVOICE_LINES,
   MAX_INVOICES_PER_ORDER,
+  packLabel,
   invoicePaymentStatuses,
   resourceUnavailable,
   serviceUnavailable,
@@ -48,6 +49,17 @@ type Database = Kysely<StockControlDatabase> | Transaction<StockControlDatabase>
 const SCHEMA = "stockcontrol";
 /** Reasoning tokens count against the cap, so it is generous: a long invoice is a long answer. */
 const MAX_OUTPUT_TOKENS = 8_000;
+
+interface OrderLineKey {
+  readonly id: string;
+  readonly key: string;
+  readonly itemReference: string;
+  readonly itemName: string;
+  readonly unit: string;
+  readonly packLabel: string | null;
+  readonly packSize: string | null;
+  readonly supplierReference: string | null;
+}
 
 export interface InvoiceActor {
   readonly id: string;
@@ -143,7 +155,10 @@ export class InvoicesService {
   public async forOrder(orderId: string): Promise<OrderInvoicesResponse> {
     const order = await this.requireOrder(this.database, orderId);
     const invoices = await this.list({ orderId });
-    return { invoices, match: await this.matchFor(this.database, order.id, order.reference) };
+    return {
+      invoices,
+      match: await this.matchFor(this.database, order.id, order.reference, order.supplierId),
+    };
   }
 
   public async detail(id: string): Promise<InvoiceDetailView> {
@@ -264,7 +279,7 @@ export class InvoicesService {
 
     const file = await this.file(id);
     const order = await this.requireOrder(this.database, row.order_id);
-    const context = await this.orderContext(row.order_id, row.supplier_id);
+    const context = await this.orderContext(row.order_id);
     const base64 = file.bytes.toString("base64");
     const document =
       file.mediaType === "application/pdf"
@@ -303,10 +318,7 @@ export class InvoicesService {
 
     const notes: string[] = [];
     const byReference = new Map(
-      (await this.orderLineIds(row.order_id)).map((line) => [
-        line.itemReference.toLowerCase(),
-        line.id,
-      ]),
+      (await this.orderLines(row.order_id)).map((line) => [line.key.toLowerCase(), line.id]),
     );
 
     await this.database.transaction().execute(async (tx) => {
@@ -512,9 +524,9 @@ export class InvoicesService {
   }
 
   /**
-   * Sets the supplier's usual price for the part to the price this line
-   * charged. It does not touch the order, any received cost or any ledger
-   * line, so what was already booked stays as it was.
+   * Sets the supplier's list price for the pack on the matched order line to
+   * what this invoice line charged. It does not touch the order, any received
+   * cost or any ledger line, so what was already booked stays as it was.
    */
   public async usePrice(id: string, lineId: string): Promise<InvoiceDetailView> {
     await this.database.transaction().execute(async (tx) => {
@@ -527,22 +539,31 @@ export class InvoicesService {
           "purchase_order_lines.id",
           "supplier_invoice_lines.order_line_id",
         )
+        .leftJoin("supplier_item_packs", "supplier_item_packs.id", "purchase_order_lines.pack_id")
         .select([
           "supplier_invoices.supplier_id as supplier_id",
           "supplier_invoices.payment_status as payment_status",
-          "purchase_order_lines.item_id as item_id",
+          "purchase_order_lines.id as order_line_id",
+          "purchase_order_lines.pack_size as line_pack_size",
+          "supplier_item_packs.id as pack_id",
+          "supplier_item_packs.pack_size as pack_size",
           "supplier_invoice_lines.unit_price as unit_price",
           "supplier_invoice_lines.line_total as line_total",
           "supplier_invoice_lines.quantity as quantity",
-          "supplier_invoice_lines.supplier_reference as supplier_reference",
         ])
         .where("supplier_invoice_lines.id", "=", lineId)
         .where("supplier_invoice_lines.invoice_id", "=", id)
         .executeTakeFirst();
       if (line === undefined) throw notFound("That invoice line");
       if (line.payment_status === "Void") throw refuse("invoice", "A void invoice cannot be used.");
-      if (line.item_id === null) {
-        throw refuse("line", "Match this line to a part on the order first.");
+      if (line.order_line_id === null) {
+        throw refuse("line", "Match this line to a line on the order first.");
+      }
+      if (line.pack_id === null || line.pack_size === null) {
+        throw refuse(
+          "line",
+          "That pack is no longer on the supplier's list. Add it on the supplier page first.",
+        );
       }
       const price =
         line.unit_price ??
@@ -551,25 +572,30 @@ export class InvoicesService {
           : null);
       if (price === null) throw refuse("line", "This line has no unit price to use.");
 
+      /* An invoice for a pack line is priced per pack already; an older line is priced per unit. */
+      const packPrice = line.line_pack_size !== null ? price : this.perPack(price, line.pack_size);
+      if (packPrice === null) throw refuse("line", "This line has no unit price to use.");
+
       await tx
         .withSchema(SCHEMA)
-        .insertInto("supplier_items")
-        .values({
-          supplier_id: line.supplier_id,
-          item_id: line.item_id,
-          pack_size: "1",
-          unit_price: price,
-          supplier_reference: line.supplier_reference,
-        })
-        .onConflict((conflict) =>
-          conflict.columns(["supplier_id", "item_id"]).doUpdateSet({ unit_price: price }),
-        )
+        .updateTable("supplier_item_packs")
+        .set({ pack_price: packPrice, updated_at: new Date() })
+        .where("id", "=", line.pack_id)
+        .where("supplier_id", "=", line.supplier_id)
         .execute();
     });
     return this.detailOf(this.database, id);
   }
 
   // ----------------------------------------------------------------- helpers
+
+  /** A price per unit as a price for a whole pack, to the nearest ten-thousandth. */
+  private perPack(each: string, packSize: string): string | null {
+    const money = parseMoney(each);
+    const size = parseQuantity(packSize);
+    if (money === null || size === null) return null;
+    return formatMoney((money * BigInt(size) + 500n) / 1_000n);
+  }
 
   private derivedPrice(total: string, quantity: string): string | null {
     const money = parseMoney(total);
@@ -613,46 +639,62 @@ export class InvoicesService {
     };
   }
 
-  private async orderLineIds(
-    orderId: string,
-  ): Promise<readonly { readonly id: string; readonly itemReference: string }[]> {
+  /**
+   * The order's lines with the name the model is asked to answer with. A part
+   * on the order once is named by its item reference; a part bought in two
+   * packs needs the pack as well, or the answer could not say which line.
+   */
+  private async orderLines(orderId: string): Promise<readonly OrderLineKey[]> {
     const lines = await this.database
       .withSchema(SCHEMA)
-      .selectFrom("purchase_order_lines")
-      .innerJoin("items", "items.id", "purchase_order_lines.item_id")
-      .select(["purchase_order_lines.id as id", "items.reference as reference"])
-      .where("purchase_order_lines.order_id", "=", orderId)
-      .execute();
-    return lines.map((line) => ({ id: line.id, itemReference: line.reference }));
-  }
-
-  private async orderContext(
-    orderId: string,
-    supplierId: string,
-  ): Promise<readonly OrderLineContext[]> {
-    const lines = await this.database
-      .withSchema(SCHEMA)
-      .selectFrom("purchase_order_lines")
-      .innerJoin("items", "items.id", "purchase_order_lines.item_id")
-      .leftJoin("supplier_items", (join) =>
-        join
-          .onRef("supplier_items.item_id", "=", "purchase_order_lines.item_id")
-          .on("supplier_items.supplier_id", "=", supplierId),
-      )
+      .selectFrom("purchase_order_lines as l")
+      .innerJoin("items", "items.id", "l.item_id")
+      .leftJoin("supplier_item_packs as pack", "pack.id", "l.pack_id")
       .select([
+        "l.id as id",
         "items.reference as reference",
         "items.name as name",
         "items.unit as unit",
-        "supplier_items.supplier_reference as supplier_reference",
+        "l.pack_name as pack_name",
+        "l.pack_size as pack_size",
+        "pack.supplier_reference as supplier_reference",
       ])
-      .where("purchase_order_lines.order_id", "=", orderId)
+      .where("l.order_id", "=", orderId)
       .orderBy("items.reference")
+      .orderBy(sql`coalesce(l.pack_size, 0)`)
       .execute();
-    return lines.map((line) => ({
-      itemReference: line.reference,
-      itemName: line.name,
+    const perItem = new Map<string, number>();
+    for (const line of lines) perItem.set(line.reference, (perItem.get(line.reference) ?? 0) + 1);
+
+    return lines.map((line): OrderLineKey => {
+      const label =
+        line.pack_size === null
+          ? null
+          : packLabel({ name: line.pack_name, packSize: line.pack_size }, line.unit);
+      return {
+        id: line.id,
+        key:
+          (perItem.get(line.reference) ?? 0) > 1
+            ? `${line.reference} (${label ?? "in units"})`
+            : line.reference,
+        itemReference: line.reference,
+        itemName: line.name,
+        unit: line.unit,
+        packLabel: label,
+        packSize: line.pack_size,
+        supplierReference: line.supplier_reference,
+      };
+    });
+  }
+
+  private async orderContext(orderId: string): Promise<readonly OrderLineContext[]> {
+    return (await this.orderLines(orderId)).map((line) => ({
+      key: line.key,
+      itemName: line.itemName,
       unit: line.unit,
-      supplierReference: line.supplier_reference,
+      packLabel: line.packLabel,
+      packSize: line.packSize,
+      supplierReference: line.supplierReference,
     }));
   }
 
@@ -831,23 +873,48 @@ export class InvoicesService {
     database: Database,
     orderId: string,
     orderReference: string,
+    supplierId: string,
   ): Promise<OrderMatchView> {
     const orderLines = await database
       .withSchema(SCHEMA)
-      .selectFrom("purchase_order_lines")
-      .innerJoin("items", "items.id", "purchase_order_lines.item_id")
+      .selectFrom("purchase_order_lines as l")
+      .innerJoin("items", "items.id", "l.item_id")
+      .leftJoin("supplier_item_packs as pack", "pack.id", "l.pack_id")
       .select([
-        "purchase_order_lines.id as id",
+        "l.id as id",
+        "items.id as item_id",
         "items.reference as reference",
         "items.name as name",
         "items.unit as unit",
-        "purchase_order_lines.quantity_ordered as ordered",
-        "purchase_order_lines.quantity_received as received",
-        "purchase_order_lines.unit_price as unit_price",
+        "l.quantity_ordered as ordered",
+        "l.quantity_received as received",
+        "l.unit_price as unit_price",
+        "l.pack_id as pack_id",
+        "l.pack_name as pack_name",
+        "l.pack_size as pack_size",
+        "l.pack_price as pack_price",
+        "pack.supplier_reference as pack_code",
       ])
-      .where("purchase_order_lines.order_id", "=", orderId)
+      .where("l.order_id", "=", orderId)
       .orderBy("items.reference")
+      .orderBy(sql`coalesce(l.pack_size, 0)`)
       .execute();
+
+    const siblings =
+      orderLines.length === 0
+        ? []
+        : await database
+            .withSchema(SCHEMA)
+            .selectFrom("supplier_item_packs")
+            .select(["id", "item_id", "supplier_reference"])
+            .where("supplier_id", "=", supplierId)
+            .where("supplier_reference", "is not", null)
+            .where(
+              "item_id",
+              "in",
+              orderLines.map((line) => line.item_id),
+            )
+            .execute();
 
     const invoices = await database
       .withSchema(SCHEMA)
@@ -870,6 +937,7 @@ export class InvoicesService {
               "invoice_id",
               "position",
               "description",
+              "supplier_reference",
               "quantity",
               "unit_price",
               "line_total",
@@ -896,6 +964,7 @@ export class InvoicesService {
           invoiceNumber: invoice?.invoice_number ?? null,
           checked: invoice?.checked_at !== null && invoice?.checked_at !== undefined,
           description: line.description,
+          supplierReference: line.supplier_reference,
           quantity: line.quantity,
           unitPrice: line.unit_price,
           lineTotal: line.line_total,
@@ -908,12 +977,23 @@ export class InvoicesService {
       orderReference,
       orderLines: orderLines.map((line): MatchOrderLine => ({
         id: line.id,
+        itemId: line.item_id,
         itemReference: line.reference,
         itemName: line.name,
         unit: line.unit,
         ordered: line.ordered,
         received: line.received,
         unitPrice: line.unit_price,
+        packLabel:
+          line.pack_size === null
+            ? null
+            : packLabel({ name: line.pack_name, packSize: line.pack_size }, line.unit),
+        packSize: line.pack_size,
+        packPrice: line.pack_price,
+        packCode: line.pack_code,
+        otherPackCodes: siblings
+          .filter((pack) => pack.item_id === line.item_id && pack.id !== line.pack_id)
+          .flatMap((pack) => (pack.supplier_reference === null ? [] : [pack.supplier_reference])),
       })),
       invoiceLines,
       invoiceCount: invoices.length,
@@ -933,11 +1013,7 @@ export class InvoicesService {
         "supplier_invoice_lines.order_line_id",
       )
       .leftJoin("items", "items.id", "purchase_order_lines.item_id")
-      .leftJoin("supplier_items", (join) =>
-        join
-          .onRef("supplier_items.item_id", "=", "purchase_order_lines.item_id")
-          .on("supplier_items.supplier_id", "=", row.supplier_id),
-      )
+      .leftJoin("supplier_item_packs", "supplier_item_packs.id", "purchase_order_lines.pack_id")
       .select([
         "supplier_invoice_lines.id as id",
         "supplier_invoice_lines.position as position",
@@ -949,7 +1025,14 @@ export class InvoicesService {
         "supplier_invoice_lines.order_line_id as order_line_id",
         "items.reference as item_reference",
         "items.name as item_name",
-        "supplier_items.unit_price as usual_price",
+        "items.unit as item_unit",
+        "purchase_order_lines.pack_name as pack_name",
+        "purchase_order_lines.pack_size as pack_size",
+        /* In the terms the invoice is written in: per pack on a pack line, per unit on an older one. */
+        sql<string | null>`case
+          when purchase_order_lines.pack_size is not null then supplier_item_packs.pack_price
+          else round(supplier_item_packs.pack_price / supplier_item_packs.pack_size, 4)
+        end::text`.as("usual_price"),
       ])
       .where("supplier_invoice_lines.invoice_id", "=", id)
       .orderBy("supplier_invoice_lines.position")
@@ -983,9 +1066,13 @@ export class InvoicesService {
         itemReference: line.item_reference,
         itemName: line.item_name,
         usualPrice: line.usual_price,
+        packLabel:
+          line.pack_size === null || line.item_unit === null
+            ? null
+            : packLabel({ name: line.pack_name, packSize: line.pack_size }, line.item_unit),
       })),
       linesTotal: linesTotal === null ? null : formatMoney(linesTotal),
-      match: await this.matchFor(database, row.order_id, row.order_reference),
+      match: await this.matchFor(database, row.order_id, row.order_reference, row.supplier_id),
     };
   }
 }
