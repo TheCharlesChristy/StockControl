@@ -4,13 +4,7 @@ import path from "node:path";
 
 import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
 
-import {
-  humanMotionScript,
-  humanScroll,
-  humanTap,
-  humanType,
-  spotlight,
-} from "../shared/human-motion.js";
+import { cursorScript, humanise, smoothScroll, spotlight } from "../walkthrough/human.js";
 import { settings, type Role } from "./config.js";
 import { Prep } from "./prep.js";
 
@@ -144,11 +138,12 @@ export class Recording {
         ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 }
         : { deviceScaleFactor: 1 }),
     });
-    await context.addInitScript(humanMotionScript(phone));
+    await context.addInitScript(cursorScript(phone));
     /* The video's first frame is the moment the page is made. */
     const recordingStarted = Date.now();
     const page = await context.newPage();
     page.setDefaultTimeout(20_000);
+    humanise(page);
     return new Recording(page, meta, context, rawDir, recordingStarted);
   }
 
@@ -233,11 +228,11 @@ export class Recording {
 
   /** Glides the pointer (or a finger, on a phone) to a control and presses it. */
   async tap(target: Locator): Promise<void> {
-    await humanTap(this.page, target, this.phone);
+    await target.click();
   }
 
   async type(target: Locator, text: string): Promise<void> {
-    await humanType(this.page, target, text, this.phone);
+    await target.fill(text);
   }
 
   /** Dims the page except one thing, for a moment, so the voice can point at it. */
@@ -247,7 +242,7 @@ export class Recording {
 
   /** Eases the page down, so a viewer can follow it. A negative number scrolls up. */
   async scroll(pixels: number): Promise<void> {
-    await humanScroll(this.page, pixels);
+    await smoothScroll(this.page, pixels);
   }
 
   /**
