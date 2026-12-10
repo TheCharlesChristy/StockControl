@@ -269,15 +269,6 @@ export class Tour {
     await this.pause(400);
   }
 
-  /** Opens the navigation drawer on a phone; a no-op on a desktop. */
-  async openMenu(): Promise<void> {
-    if (!this.phone) {
-      return;
-    }
-    await this.page.getByRole("button", { name: /menu/i }).first().click();
-    await this.pause(700);
-  }
-
   async clickFirstIn(scope: Locator, name?: string | RegExp): Promise<void> {
     const link = scope.getByRole("link", name === undefined ? {} : { name }).first();
     await link.click();

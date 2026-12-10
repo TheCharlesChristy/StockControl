@@ -368,19 +368,21 @@ test("a scanned item opens after signing in, on a phone", async ({ page, context
 });
 
 /*
- * Acceptance item 2. An Engineer's Overview is the stock list, so there is no
- * separate Inventory section for them to reach at all.
+ * Acceptance item 2. An Engineer's Stock section is a search and the map, so
+ * the catalogue, buying, reports and admin sections are not offered at all.
  */
 test("role decides which sections and controls are offered", async ({ page }) => {
   await signIn(page, ENGINEER);
-  await page.goto("/dashboard");
+  await page.goto("/stock");
   await expect(page.getByRole("table", { name: "Inventory" })).toBeVisible();
 
-  await expect(page.getByRole("link", { name: "Inventory" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Stock requests" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Team & access" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Jobs" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Activity" })).toBeVisible();
+  const menu = page.getByRole("navigation", { name: "Workspace" });
+  for (const hidden of ["Buying", "Reports", "Admin"]) {
+    await expect(menu.getByRole("link", { name: hidden, exact: true })).toHaveCount(0);
+  }
+  await expect(page.getByRole("tab", { name: "Items" })).toHaveCount(0);
+  await expect(menu.getByRole("link", { name: "Jobs" })).toBeVisible();
+  await expect(menu.getByRole("link", { name: "My van" })).toBeVisible();
 
   await page.getByRole("table", { name: "Inventory" }).getByRole("link").first().click();
   await expect(page.getByRole("button", { name: "Take from store" })).toBeVisible();
@@ -415,7 +417,7 @@ test("an Engineer requests stock and the Office decides it", async ({ page }) =>
   const note = `Needed for Friday. ${Date.now()}`;
 
   await signIn(page, ENGINEER);
-  await page.goto("/dashboard");
+  await page.goto("/stock");
 
   await page.getByRole("table", { name: "Inventory" }).getByRole("link").first().click();
   await page.getByRole("button", { name: "Request stock" }).click();

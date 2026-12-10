@@ -13,7 +13,7 @@ export const adminReportsActivityAndCosts = defineVideo({
     const { page } = rec;
 
     await rec.say(
-      "This video covers three places that answer the question: what is going on? Reports, Activity, and Costs.",
+      "This video covers three places that answer the question: what is going on? Reports, History, and Costs.",
     );
     await rec.say("Open Reports.", async () => {
       await rec.tap(page.getByRole("link", { name: "Reports", exact: true }));
@@ -36,12 +36,12 @@ export const adminReportsActivityAndCosts = defineVideo({
         await rec.scroll(350);
       },
     );
-    await rec.say("Now open Activity.", async () => {
-      await rec.tap(page.getByRole("link", { name: "Activity", exact: true }).first());
+    await rec.say("Now open History. It is the second tab along the top of Reports.", async () => {
+      await rec.tap(page.getByRole("tab", { name: "History" }));
       await page.waitForURL(/\/activity/);
     });
     await rec.say(
-      "The first tab lists every stock movement, and who made it. Nothing here can be edited or deleted. A mistake is put right with a new entry, so the original stays visible.",
+      "History lists every stock movement, and who made it. Nothing here can be edited or deleted. A mistake is put right with a new entry, so the original stays visible.",
       async () => {
         await rec.spotlight(
           page.getByRole("heading", { name: "Every change, and who made it" }),
@@ -54,8 +54,9 @@ export const adminReportsActivityAndCosts = defineVideo({
       await page.waitForTimeout(1200);
     });
     await rec.say(
-      "The Security tab shows sign-ins, failed attempts, and changes to people's access.",
+      "The records of who signed in and what they changed are under Admin. The Security tab shows sign-ins, failed attempts, and changes to people's access.",
       async () => {
+        await rec.tap(page.getByRole("link", { name: "Admin", exact: true }));
         await rec.tap(page.getByRole("tab", { name: "Security" }));
         await page.waitForTimeout(1500);
       },
@@ -71,8 +72,8 @@ export const adminReportsActivityAndCosts = defineVideo({
       await rec.tap(page.getByRole("tab", { name: "Usage" }));
       await page.waitForTimeout(1500);
     });
-    await rec.say("Finally, Costs.", async () => {
-      await rec.tap(page.getByRole("link", { name: "Costs", exact: true }));
+    await rec.say("Finally, Costs, the last tab under Admin.", async () => {
+      await rec.tap(page.getByRole("tab", { name: "Costs" }));
       await page.waitForURL(/\/billing/);
     });
     await rec.say(

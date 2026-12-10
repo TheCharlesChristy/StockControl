@@ -5,7 +5,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { StockControlProviders } from "../../app/App";
-import { navigationForUser } from "../../navigation";
+import { sectionsForUser } from "../../navigation";
 import { createStubAuthClient } from "../../test/auth";
 import { createFakeApiClient, type RecordedRequest } from "../../test/fake-api";
 import { ReportPage } from "./ReportPage";
@@ -74,7 +74,7 @@ afterEach(() => {
 describe("who sees reports", () => {
   it("is in the menu for the office and admin only", () => {
     const labels = (role: UserRole): readonly string[] =>
-      navigationForUser({ role }).map((item) => item.label);
+      sectionsForUser({ role }).map((section) => section.label);
 
     expect(labels("Engineer")).not.toContain("Reports");
     expect(labels("Office")).toContain("Reports");

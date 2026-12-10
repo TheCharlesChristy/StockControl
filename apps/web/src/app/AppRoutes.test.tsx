@@ -282,7 +282,7 @@ describe("StockControl application routes", () => {
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
     expect(await screen.findByRole("heading", { name: /Good to see you/u })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Team & access" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Admin" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
   }, 15_000);
 
@@ -326,7 +326,7 @@ describe("StockControl application routes", () => {
       expect(document.title).toBe("Overview · StockControl");
     });
 
-    await user.click(screen.getByRole("link", { name: "Inventory" }));
+    await user.click(screen.getByRole("link", { name: "Stock" }));
 
     expect(
       await screen.findByRole("heading", { name: "What you have, and where" }),
@@ -337,25 +337,75 @@ describe("StockControl application routes", () => {
     });
   });
 
-  it("opens and closes the role-aware navigation on a mobile viewport", async () => {
+  it("gives a phone a bottom bar with Scan in the middle instead of a menu to open", async () => {
     setDesktopViewport(false);
     const user = userEvent.setup();
     renderRoute("/dashboard", new FakeAuthClient(userForRole("Admin")));
 
-    const openNavigation = await screen.findByRole("button", {
-      name: "Open navigation",
-    });
-    expect(openNavigation).toHaveAttribute("aria-expanded", "false");
+    const bar = await screen.findByRole("navigation", { name: "Main" });
+    expect(screen.queryByRole("button", { name: "Open navigation" })).not.toBeInTheDocument();
+    expect(within(bar).getByRole("link", { name: "Home" })).toHaveAttribute("aria-current", "page");
+    expect(within(bar).getByRole("button", { name: "Scan an item" })).toBeInTheDocument();
 
-    await user.click(openNavigation);
-
-    expect(openNavigation).toHaveAttribute("aria-expanded", "true");
-    await user.click(screen.getByRole("link", { name: "Inventory" }));
+    await user.click(within(bar).getByRole("link", { name: "Stock" }));
 
     expect(
       await screen.findByRole("heading", { name: "What you have, and where" }),
     ).toBeInTheDocument();
-    expect(openNavigation).toHaveAttribute("aria-expanded", "false");
+    expect(within(bar).getByRole("link", { name: "Stock" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  });
+
+  // Office and Admin have a fifth slot for the sections they open less often.
+  it("keeps the rarer sections behind More for Office and Admin", async () => {
+    setDesktopViewport(false);
+    const user = userEvent.setup();
+    renderRoute("/dashboard", new FakeAuthClient(userForRole("Admin")));
+
+    const bar = await screen.findByRole("navigation", { name: "Main" });
+    expect(within(bar).queryByRole("link", { name: "Reports" })).not.toBeInTheDocument();
+
+    await user.click(within(bar).getByRole("button", { name: "More" }));
+    const sheet = await screen.findByRole("dialog", { name: "More sections" });
+    for (const name of ["Buying", "Reports", "Admin", "Assistant"]) {
+      expect(
+        within(sheet).getByRole("link", { name: new RegExp(`^${name}`, "u") }),
+      ).toBeInTheDocument();
+    }
+  });
+
+  // An Engineer's whole app fits in the bar, so there is no More to hunt through.
+  it("gives an Engineer four places and no More", async () => {
+    setDesktopViewport(false);
+    renderRoute("/dashboard", new FakeAuthClient(userForRole("Engineer")));
+
+    const bar = await screen.findByRole("navigation", { name: "Main" });
+    for (const name of ["Home", "Jobs", "Stock", "My van"]) {
+      expect(within(bar).getByRole("link", { name })).toBeInTheDocument();
+    }
+    expect(within(bar).queryByRole("button", { name: "More" })).not.toBeInTheDocument();
+  });
+
+  // Help, reporting and signing out left the cramped phone header for this menu.
+  it("puts the account, help and sign out in one menu on a phone", async () => {
+    setDesktopViewport(false);
+    const user = userEvent.setup();
+    renderRoute("/dashboard", new FakeAuthClient(userForRole("Engineer")));
+
+    await user.click(await screen.findByRole("button", { name: "Your account" }));
+    const menu = await screen.findByRole("menu", { name: "Your account" });
+
+    for (const name of [
+      "Profile and alerts",
+      "My activity",
+      "How to use this page",
+      "Privacy and legal",
+      "Sign out",
+    ]) {
+      expect(within(menu).getByRole("menuitem", { name })).toBeInTheDocument();
+    }
   });
 
   /*
@@ -376,14 +426,16 @@ describe("StockControl application routes", () => {
           ({ path }) => requests.push(path),
         )}
       >
-        <MemoryRouter initialEntries={["/dashboard"]}>
+        <MemoryRouter initialEntries={["/inventory"]}>
           <AppRoutes />
         </MemoryRouter>
       </StockControlProviders>,
     );
 
-    const queue = await screen.findByRole("link", { name: /^goods in/iu });
-    expect(await within(queue).findByLabelText("3 waiting for you")).toBeInTheDocument();
+    const addStock = await screen.findByRole("link", { name: /^add stock/iu });
+    await waitFor(() => {
+      expect(addStock).toHaveAccessibleName("Add stock, 3 waiting for you");
+    });
 
     /* The queue page says so when its contents move, so the number beside it
      * does not disagree with it until the next tick. */
@@ -410,7 +462,7 @@ describe("StockControl application routes", () => {
       </StockControlProviders>,
     );
 
-    await screen.findByRole("link", { name: "Inventory" });
+    await screen.findByRole("link", { name: "Stock" });
     expect(requests).not.toContain("/stock-capture/queue-summary");
   });
 
@@ -420,7 +472,7 @@ describe("StockControl application routes", () => {
       renderRoute("/team", new FakeAuthClient(userForRole(role)));
 
       expect(await screen.findByRole("heading", { name: "Access restricted" })).toBeInTheDocument();
-      expect(screen.queryByRole("link", { name: "Team & access" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Admin" })).not.toBeInTheDocument();
     },
   );
 
@@ -442,7 +494,7 @@ describe("StockControl application routes", () => {
   });
 
   it.each(["Office", "Admin"] as const)(
-    "gives %s Activity with a ChatGPT tab, and no separate menu entry",
+    "gives %s History with a ChatGPT tab under Reports, and no separate menu entry",
     async (role) => {
       renderRoute(
         "/activity",
@@ -450,11 +502,8 @@ describe("StockControl application routes", () => {
       );
 
       expect(await screen.findByRole("tab", { name: "ChatGPT" })).toBeInTheDocument();
-      expect(screen.getByRole("tab", { name: "Stock movements" })).toHaveAttribute(
-        "aria-selected",
-        "true",
-      );
-      expect(screen.getByRole("link", { name: "Activity" })).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: "History" })).toHaveAttribute("aria-selected", "true");
+      expect(screen.getByRole("link", { name: "Reports" })).toBeInTheDocument();
       expect(screen.queryByRole("link", { name: "Transactions" })).not.toBeInTheDocument();
       expect(screen.queryByRole("link", { name: "ChatGPT activity" })).not.toBeInTheDocument();
     },
@@ -498,7 +547,8 @@ describe("StockControl application routes", () => {
     renderRoute("/team", new FakeAuthClient(userForRole("Admin")));
 
     expect(await screen.findByRole("heading", { name: "Who can do what" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Team & access" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Admin" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Team" })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByRole("heading", { name: "Access restricted" })).not.toBeInTheDocument();
   });
 

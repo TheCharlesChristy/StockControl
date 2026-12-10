@@ -18,10 +18,13 @@ export const adminAssistant = defineVideo({
     await rec.say(
       "The Assistant answers questions about your stock in plain English. This video shows what it can do, and what to be careful of.",
     );
-    await rec.say("Open Assistant from the menu.", async () => {
-      await rec.tap(page.getByRole("link", { name: "Assistant" }).first());
-      await page.waitForURL(/\/assistant/);
-    });
+    await rec.say(
+      "Press the sparkle button at the top of the screen to ask the Assistant.",
+      async () => {
+        await rec.tap(page.getByRole("link", { name: "Ask the Assistant" }));
+        await page.waitForURL(/\/assistant/);
+      },
+    );
     await rec.say(
       "Ask it anything you would otherwise have to look up yourself. For example, what is running low on stock.",
       async () => {

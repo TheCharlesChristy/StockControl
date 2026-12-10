@@ -9,7 +9,8 @@ export const engineerGettingAround = defineVideo({
   role: "Engineer",
   roleKey: "engineer",
   viewport: "phone",
-  summary: "Sign in on a phone, then tour the stock list, the menu, your jobs and the help button.",
+  summary:
+    "Sign in on a phone, then tour Home, the bottom bar, stock search, your jobs and the help guide.",
   startsSignedOut: true,
   startPath: "/sign-in",
   run: async (rec) => {
@@ -33,12 +34,19 @@ export const engineerGettingAround = defineVideo({
       await page.waitForURL((url) => !url.pathname.includes("sign-in"));
     });
     await rec.say(
-      "This is the Overview. For an engineer it is the stock list: every part, and how many are ready to use.",
+      "This is Home. It shows the jobs you are on, and the stock that has been set aside for you.",
       async () => {
         await expect(page.getByRole("heading", { name: /Good to see you/ })).toBeVisible();
         await rec.scroll(380);
+        await rec.scroll(-380);
       },
     );
+    await rec.say("To look up a part, press Stock at the bottom of the screen.", async () => {
+      await rec.tap(
+        page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Stock" }),
+      );
+      await page.waitForURL(/\/stock$/);
+    });
     await rec.say(
       "Ready to use means what is in the stores, minus what is already promised to jobs.",
       async () => {
@@ -56,17 +64,22 @@ export const engineerGettingAround = defineVideo({
     await rec.say("Press the cross, or clear the box, to see everything again.", async () => {
       await page.getByLabel("Search inventory").fill("");
     });
-    await rec.say("The menu is the three lines at the top left.", async () => {
-      await rec.tap(page.getByRole("button", { name: "Open navigation" }));
-    });
     await rec.say(
-      "You can see your jobs, the activity log, the map of where things are kept, your van, and your stock counts.",
+      "The bar along the bottom is how you get around: Home, Jobs, Stock, and My van. The round button in the middle scans an item.",
+      async () => {
+        await rec.spotlight(page.getByRole("navigation", { name: "Main" }), 3200);
+      },
+    );
+    await rec.say(
+      "Stock also has the map of where things are kept. My van has your van and your stock counts. Your own activity log is in the menu behind the circle with your initials.",
       async () => {
         await page.waitForTimeout(600);
       },
     );
     await rec.say("Let us look at your jobs.", async () => {
-      await rec.tap(page.getByRole("dialog").getByRole("link", { name: "Jobs", exact: true }));
+      await rec.tap(
+        page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Jobs" }),
+      );
       await page.waitForURL(/\/jobs$/);
     });
     await rec.say("These are the jobs you are on. Press one to open it.", async () => {
@@ -82,9 +95,10 @@ export const engineerGettingAround = defineVideo({
       },
     );
     await rec.say(
-      "If you are ever stuck, the question mark at the top gives you a short guide to the page you are on.",
+      "If you are ever stuck, open the menu behind the circle with your initials and press How to use this page. It gives you a short guide to the page you are on.",
       async () => {
-        await rec.tap(page.getByRole("button", { name: "How to use this page" }));
+        await rec.tap(page.getByRole("button", { name: "Your account" }));
+        await rec.tap(page.getByRole("menuitem", { name: "How to use this page" }));
         await page.waitForTimeout(600);
       },
     );
@@ -92,10 +106,10 @@ export const engineerGettingAround = defineVideo({
       await rec.tap(page.getByRole("button", { name: "Close page help" }));
     });
     await rec.say(
-      "When you have finished for the day, open the menu and press Sign out.",
+      "When you have finished for the day, open the same menu and press Sign out.",
       async () => {
-        await rec.tap(page.getByRole("button", { name: "Open navigation" }));
-        await rec.tap(page.getByRole("button", { name: "Sign out" }));
+        await rec.tap(page.getByRole("button", { name: "Your account" }));
+        await rec.tap(page.getByRole("menuitem", { name: "Sign out" }));
         await page.waitForURL(/sign-in/);
       },
     );

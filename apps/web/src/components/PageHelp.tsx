@@ -13,7 +13,7 @@ import {
   Typography,
 } from "@mui/material";
 import type { UserRole } from "@stockcontrol/contracts";
-import { useEffect, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useState, type ReactElement } from "react";
 
 import { pageHelpFor } from "./page-help-content";
 
@@ -32,12 +32,33 @@ function focusableWithin(element: HTMLElement): HTMLElement | null {
 interface PageHelpProps {
   readonly path: string;
   readonly role?: UserRole | undefined;
+  /**
+   * For a caller that opens the guide from somewhere else, such as the account
+   * menu on a phone, where there is no room for a button of its own.
+   */
+  readonly open?: boolean | undefined;
+  readonly onOpenChange?: ((open: boolean) => void) | undefined;
+  readonly hideTrigger?: boolean | undefined;
 }
 
 /** A small, route-aware walkthrough for the page currently on screen. */
-export function PageHelp({ path, role }: PageHelpProps): ReactElement {
+export function PageHelp({
+  path,
+  role,
+  open: controlledOpen,
+  onOpenChange,
+  hideTrigger = false,
+}: PageHelpProps): ReactElement {
   const help = pageHelpFor(path, role);
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = useCallback(
+    (value: boolean): void => {
+      setInternalOpen(value);
+      onOpenChange?.(value);
+    },
+    [onOpenChange],
+  );
   const [stepIndex, setStepIndex] = useState(0);
   const currentStepIndex = Math.min(stepIndex, help.steps.length - 1);
   const step = help.steps[currentStepIndex] ?? help.steps[0] ?? { title: "Help", body: help.intro };
@@ -72,7 +93,7 @@ export function PageHelp({ path, role }: PageHelpProps): ReactElement {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [open]);
+  }, [open, setOpen]);
 
   const close = (): void => {
     setOpen(false);
@@ -99,19 +120,21 @@ export function PageHelp({ path, role }: PageHelpProps): ReactElement {
           },
         }}
       />
-      <Tooltip title="How to use this page" describeChild>
-        <IconButton
-          size="small"
-          aria-label="How to use this page"
-          onClick={() => {
-            setStepIndex(0);
-            setOpen(true);
-          }}
-          sx={{ minWidth: 44, minHeight: 44, color: "primary.main" }}
-        >
-          <HelpOutlineRounded fontSize="small" />
-        </IconButton>
-      </Tooltip>
+      {!hideTrigger && (
+        <Tooltip title="How to use this page" describeChild>
+          <IconButton
+            size="small"
+            aria-label="How to use this page"
+            onClick={() => {
+              setStepIndex(0);
+              setOpen(true);
+            }}
+            sx={{ minWidth: 44, minHeight: 44, color: "primary.main" }}
+          >
+            <HelpOutlineRounded fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      )}
 
       {open && (
         <Portal>

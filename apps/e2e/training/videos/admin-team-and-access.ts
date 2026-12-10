@@ -16,9 +16,9 @@ export const adminTeamAndAccess = defineVideo({
       "This video is for the person who looks after StockControl. It shows how to add people, what each role can do, and how to switch somebody off when they leave.",
     );
     await rec.say(
-      "Open Team and access from the menu. Only Admins can see this page.",
+      "Open Admin from the menu. Only Admins can see this section, and Team is its first tab.",
       async () => {
-        await rec.tap(page.getByRole("link", { name: "Team & access" }));
+        await rec.tap(page.getByRole("link", { name: "Admin", exact: true }));
         await page.waitForURL(/\/team$/);
       },
     );

@@ -85,14 +85,8 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
     if (role === "Engineer") {
       return content(
         "Your Overview",
-        "Use the highlighted sections to find stock, work, and your outstanding requests.",
+        "Use the highlighted sections to see your work and your outstanding requests. To look up a part, open Stock.",
         [
-          guidedStep(
-            "Search the stock you can use",
-            "Type an item name, code, barcode, or part number into Search inventory. Open the item code in a result to see its stock operations.",
-            '[data-help-target="dashboard-engineer-stock"]',
-            "Stock table and search",
-          ),
           guidedStep(
             "Open one of your jobs",
             "Select a job number under Your jobs. Its detail page shows commitments and lets you collect reserved stock to the job site.",
@@ -121,7 +115,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         ),
         guidedStep(
           "Review a request",
-          "Select Review requests when the warning appears, or See all in Stock requests. Approve the quantity you can provide, or reject with a reason.",
+          "Select Review requests when the warning appears, or open the Requests tab under Jobs. Approve the quantity you can provide, or reject with a reason.",
           '[data-help-target="dashboard-requests"]',
           "Stock requests panel",
         ),
@@ -160,6 +154,21 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         ),
       ],
     );
+  }
+
+  if (path === "/stock") {
+    return content("Find stock", "Look up a part and see how much is ready to use.", [
+      guidedStep(
+        "Search for a part",
+        "Type a name, code, barcode or part number. Ready to use is what is in stores and not already committed to a job.",
+        '[data-help-target="find-stock-table"]',
+        "Stock search",
+      ),
+      guidedStep(
+        "Open it to take or request",
+        "Select an item code to open it. From there you can take it from a store, or ask the Office for more.",
+      ),
+    ]);
   }
 
   if (path === "/stock-capture") {
@@ -621,7 +630,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
     return content("Page not found", "This address does not match a StockControl page or record.", [
       guidedStep(
         "Return to a known page",
-        "Use Overview or the navigation drawer, then search for the item, job, or person again instead of editing the address manually.",
+        "Use Home or the menu, then search for the item, job, or person again instead of editing the address manually.",
       ),
       guidedStep(
         "Check the link",

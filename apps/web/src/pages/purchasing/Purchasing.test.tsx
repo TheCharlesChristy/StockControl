@@ -11,7 +11,7 @@ import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { StockControlProviders } from "../../app/App";
-import { navigationForUser } from "../../navigation";
+import { sectionsForUser } from "../../navigation";
 import { createStubAuthClient } from "../../test/auth";
 import { ApiClient } from "../../api/ApiClient";
 import { createFakeApiClient, type RecordedRequest } from "../../test/fake-api";
@@ -224,11 +224,11 @@ afterEach(() => {
 describe("who sees purchasing", () => {
   it("is in the menu for the office and admin, never for an engineer", () => {
     const names = (role: UserRole): readonly string[] =>
-      navigationForUser({ role }).map((item) => item.label);
+      sectionsForUser({ role }).map((section) => section.label);
 
-    expect(names("Engineer")).not.toContain("Purchasing");
-    expect(names("Office")).toContain("Purchasing");
-    expect(names("Admin")).toContain("Purchasing");
+    expect(names("Engineer")).not.toContain("Buying");
+    expect(names("Office")).toContain("Buying");
+    expect(names("Admin")).toContain("Buying");
   });
 });
 

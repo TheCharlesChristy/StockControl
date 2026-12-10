@@ -11,6 +11,7 @@ import type {
   SignInCredentials,
 } from "../auth/auth-types";
 import { createFakeApiClient } from "../test/fake-api";
+import { setDesktopViewport } from "../test/setup";
 import { StockControlProviders } from "./App";
 import { AppRoutes } from "./AppRoutes";
 
@@ -97,6 +98,28 @@ describe("StockControl automated accessibility checks", () => {
     );
 
     await screen.findByRole("heading", { name: /Good to see you/u });
+    await expectNoAccessibilityViolations(container);
+  });
+
+  /*
+   * The phone gets a different shell: a bottom bar with a raised Scan button
+   * and a sheet for the rarer sections, so it has to pass on its own.
+   */
+  it("has no detectable violations in the phone shell with its bottom bar", async () => {
+    setDesktopViewport(false);
+    const { container } = render(
+      <StockControlProviders
+        authClient={new AccessibilityAuthClient(adminSession)}
+        apiClient={createFakeApiClient()}
+      >
+        <MemoryRouter initialEntries={["/reports"]}>
+          <AppRoutes />
+        </MemoryRouter>
+      </StockControlProviders>,
+    );
+
+    await screen.findByRole("navigation", { name: "Main" });
+    await screen.findByRole("tablist", { name: "Reports pages" });
     await expectNoAccessibilityViolations(container);
   });
 

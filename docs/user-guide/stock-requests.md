@@ -23,7 +23,7 @@ from the review queue but preserves the withdrawal in the item history.
 
 ## Review the queue — Office and Admin
 
-Open **Stock requests** from navigation. The default **Status** filter is **Waiting**. Change it to
+Open **Jobs** from navigation, then the **Requests** tab. The number beside the tab is how many are waiting. The default **Status** filter is **Waiting**. Change it to
 Approved, Rejected, Withdrawn, or All requests to review past decisions.
 
 Each request shows its status, item, requested quantity, requester, date, optional note, and named
