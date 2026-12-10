@@ -54,6 +54,12 @@ export interface OfficeDashboardResponse {
     readonly openJobs: number;
     readonly openReservations: number;
     readonly pendingRequests: number;
+    /** Every item below its minimum, where `lowStock` above is only the first few. */
+    readonly lowStock: number;
+    /** Open jobs an engineer has finished and the office has not yet signed off. */
+    readonly jobsAwaitingSignOff: number;
+    /** Purchase orders that have been sent and are not yet fully received. */
+    readonly ordersOnTheWay: number;
   };
   /**
    * Which first-day jobs are already done, so Overview can show a short

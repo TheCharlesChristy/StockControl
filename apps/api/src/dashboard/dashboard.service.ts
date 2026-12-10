@@ -97,14 +97,20 @@ export class DashboardService {
 
     return {
       role: viewer.role === "Admin" ? "Admin" : "Office",
-      lowStock,
+      lowStock: lowStock.rows,
       upcomingJobs: upcomingJobs.slice(0, RECENT_LIMIT),
       closedJobsWithStock,
       openReservations,
       myReservations,
       pendingRequests: pendingRequests.rows,
       recentTransactions: recent.rows,
-      counts: { ...counts, pendingRequests: pendingRequests.total },
+      counts: {
+        ...counts,
+        pendingRequests: pendingRequests.total,
+        lowStock: lowStock.total,
+        /* Counted from the full list of open jobs, before it is cut down to a few for display. */
+        jobsAwaitingSignOff: upcomingJobs.filter((job) => job.finishedAt !== null).length,
+      },
       setup,
     };
   }
@@ -125,7 +131,10 @@ export class DashboardService {
    * Only items that carry a threshold can be below it, so the scan is limited
    * to those rather than every item in the catalogue.
    */
-  private async lowStock(viewerUserId: string): Promise<OfficeDashboardResponse["lowStock"]> {
+  private async lowStock(viewerUserId: string): Promise<{
+    readonly rows: OfficeDashboardResponse["lowStock"];
+    readonly total: number;
+  }> {
     const candidates = await this.database
       .withSchema(SCHEMA)
       .selectFrom("items")
@@ -135,7 +144,7 @@ export class DashboardService {
       .execute();
 
     if (candidates.length === 0) {
-      return [];
+      return { rows: [], total: 0 };
     }
 
     const { rows } = await listItems(this.database, {
@@ -145,7 +154,7 @@ export class DashboardService {
       viewerUserId,
     });
 
-    return rows.slice(0, LOW_STOCK_LIMIT);
+    return { rows: rows.slice(0, LOW_STOCK_LIMIT), total: rows.length };
   }
 
   /**
@@ -204,7 +213,9 @@ export class DashboardService {
     };
   }
 
-  private async counts(): Promise<Omit<OfficeDashboardResponse["counts"], "pendingRequests">> {
+  private async counts(): Promise<
+    Omit<OfficeDashboardResponse["counts"], "pendingRequests" | "lowStock" | "jobsAwaitingSignOff">
+  > {
     const row = await this.database
       .withSchema(SCHEMA)
       .selectFrom("items")
@@ -214,6 +225,9 @@ export class DashboardService {
         sql<string>`(select count(*) from stockcontrol.reservations where status = 'Open')`.as(
           "open_reservations",
         ),
+        sql<string>`(select count(*) from stockcontrol.purchase_orders where status in ('Sent', 'PartReceived'))`.as(
+          "orders_on_the_way",
+        ),
       ])
       .where("is_active", "=", true)
       .executeTakeFirst();
@@ -222,6 +236,7 @@ export class DashboardService {
       items: Number(row?.items ?? 0),
       openJobs: Number(row?.open_jobs ?? 0),
       openReservations: Number(row?.open_reservations ?? 0),
+      ordersOnTheWay: Number(row?.orders_on_the_way ?? 0),
     };
   }
 }

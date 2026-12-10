@@ -177,7 +177,15 @@ export const officeDashboard: OfficeDashboardResponse = {
   myReservations: [dashboardReservation],
   pendingRequests: [testStockRequest],
   recentTransactions: [testTransaction],
-  counts: { items: 235, openJobs: 3, openReservations: 18, pendingRequests: 1 },
+  counts: {
+    items: 235,
+    openJobs: 3,
+    openReservations: 18,
+    pendingRequests: 1,
+    lowStock: 1,
+    jobsAwaitingSignOff: 0,
+    ordersOnTheWay: 0,
+  },
   setup: { hasStore: true, hasItems: true, hasStock: true, hasTeammate: true },
   closedJobsWithStock: [],
 };

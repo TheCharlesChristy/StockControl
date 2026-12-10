@@ -60,6 +60,8 @@ interface InventoryTableProps {
    * collecting.
    */
   readonly showReservedForYou?: boolean;
+  /** What the search box starts with, so a search made on Home carries over. */
+  readonly initialSearch?: string;
   readonly handleRef?: Ref<InventoryTableHandle>;
 }
 
@@ -323,11 +325,12 @@ function ItemRow({ item, showReservedForYou, columnCount }: ItemRowProps): React
  */
 export function InventoryTable({
   showReservedForYou = false,
+  initialSearch = "",
   handleRef,
 }: InventoryTableProps): ReactElement {
   const api = useApi();
   const phone = usePhone();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
   const [page, setPage] = useState(1);
   const deferredSearch = useDeferredValue(search);
 

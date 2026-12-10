@@ -84,38 +84,44 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
   if (path === "/dashboard") {
     if (role === "Engineer") {
       return content(
-        "Your Overview",
-        "Use the highlighted sections to see your work and your outstanding requests. To look up a part, open Stock.",
+        "Your Home",
+        "Look a part up, or pick up one of your jobs. The stock reserved for you is listed on the job it belongs to.",
         [
           guidedStep(
+            "Find a part",
+            "Type a name, code or barcode and press Enter. The Stock page opens with that search already filled in.",
+            '[data-help-target="dashboard-find"]',
+            "Find a part",
+          ),
+          guidedStep(
             "Open one of your jobs",
-            "Select a job number under Your jobs. Its detail page shows commitments and lets you collect reserved stock to the job site.",
+            "Select a job number under Your jobs. Its detail page lets you collect reserved stock to the job site and put back what you did not use.",
             '[data-help-target="dashboard-engineer-jobs"]',
             "Your jobs",
           ),
           guidedStep(
-            "Check what still needs attention",
-            "Stock committed for you lists quantities still waiting to be collected. Your stock requests lists requests you have raised and their decisions.",
+            "Check your requests",
+            "Your requests shows how many are waiting and how many were approved. Select View to see each one and its decision.",
             '[data-help-target="dashboard-engineer-requests"]',
-            "Your commitments and requests",
+            "Your requests",
           ),
         ],
       );
     }
 
     return content(
-      "Overview",
-      "Use Overview as your queue for shortages, requests, jobs, and recent movement.",
+      "Home",
+      "Home shows what is waiting on you. A tile with nothing in it goes quiet.",
       [
         guidedStep(
-          "Read the headline counts",
-          "Items in catalogue is the number of item records. Open jobs and Open commitments count current work. Requests waiting is the number of requests needing a decision.",
+          "Read the tiles",
+          "Each tile counts something waiting on you, and selecting it opens that page: requests to decide, items below their minimum, finished jobs to sign off, and orders still on their way.",
           '[data-help-target="dashboard-stats"]',
-          "Overview counts",
+          "What is waiting on you",
         ),
         guidedStep(
           "Review a request",
-          "Select Review requests when the warning appears, or open the Requests tab under Jobs. Approve the quantity you can provide, or reject with a reason.",
+          "Approve the quantity you can provide, or reject with a reason. The Requests tab under Jobs has the full list.",
           '[data-help-target="dashboard-requests"]',
           "Stock requests panel",
         ),
@@ -124,6 +130,12 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
           "Select a job number in Jobs coming up to reserve stock, assign people, or check what has already reached the site.",
           '[data-help-target="dashboard-jobs"]',
           "Jobs coming up",
+        ),
+        guidedStep(
+          "Look back when you need to",
+          "Also worth a look holds stock waiting to be collected and the latest movements. Select a heading to open it.",
+          '[data-help-target="dashboard-more"]',
+          "Also worth a look",
         ),
       ],
     );
