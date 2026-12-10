@@ -28,6 +28,14 @@ import { useApi, useResource } from "../../api/ApiContext";
 import { asApiError } from "../../api/as-api-error";
 import { EmptyState, ErrorState, formatQuantity, LoadingRows } from "../../components/DataStates";
 import { decimalInputSlotProps, decimalText } from "../../components/decimal-input";
+import {
+  FilterSelect,
+  matchesSearch,
+  SearchField,
+  SortSelect,
+  useSort,
+  type SortOption,
+} from "../../components/ListControls";
 import { formatPounds } from "../../money";
 import { previewCost } from "./pack-money";
 
@@ -63,6 +71,30 @@ const sameAs = (choice: Choice, option: OrderOptionView): boolean =>
 const optionCost = (option: OrderOptionView): string =>
   option.cost === null ? "no price" : formatPounds(option.cost);
 
+const sortOptions: readonly SortOption<OrderSuggestionLineView>[] = [
+  { key: "part", label: "Part", value: (line) => line.itemName },
+  { key: "have", label: "Have", value: (line) => Number(line.available) },
+  { key: "onOrder", label: "On order", value: (line) => Number(line.onOrder) },
+  {
+    key: "order",
+    label: "Amount short",
+    value: (line) => Number(line.short),
+    startDirection: "desc",
+  },
+  {
+    key: "price",
+    label: "Best price each",
+    value: (line) => {
+      const prices = line.packs.flatMap((pack) =>
+        pack.eachPrice === null ? [] : [Number(pack.eachPrice)],
+      );
+      return prices.length === 0 ? null : Math.min(...prices);
+    },
+  },
+];
+
+const NOBODY = "nobody";
+
 /**
  * What is low, with the cheapest way to buy each part recommended and other
  * ways beside it. Nothing is chosen for you: a line only goes on a draft after
@@ -79,8 +111,30 @@ export function ReorderTab(): ReactElement {
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
 
-  const groups = suggestions.data?.groups ?? [];
-  const lines = groups.flatMap((group) => group.lines);
+  const [search, setSearch] = useState("");
+  const [supplier, setSupplier] = useState("");
+  const sort = useSort(sortOptions, "part");
+
+  const everyGroup = suggestions.data?.groups ?? [];
+  const lines = everyGroup.flatMap((group) => group.lines);
+  const groups = everyGroup
+    .filter((group) => supplier === "" || (group.supplierId ?? NOBODY) === supplier)
+    .map((group) => ({
+      ...group,
+      lines: sort.apply(
+        group.lines.filter((line) =>
+          matchesSearch(search, [
+            line.itemName,
+            line.itemReference,
+            group.supplierName,
+            ...line.packs.flatMap((pack) => [pack.supplierName, pack.supplierReference]),
+          ]),
+        ),
+      ),
+    }))
+    .filter((group) => group.lines.length > 0);
+  const visible = new Set(groups.flatMap((group) => group.lines.map((line) => line.itemId)));
+  let hiddenChosen = 0;
 
   const choose = (itemId: string, choice: Choice | undefined): void =>
     setChosen((current) => {
@@ -116,6 +170,7 @@ export function ReorderTab(): ReactElement {
       .filter((entry) => entry.packs.length > 0 && Number(entry.packs) > 0);
 
     if (made.length > 0) {
+      if (!visible.has(line.itemId)) hiddenChosen += 1;
       bySupplier.set(choice.supplierId, [...(bySupplier.get(choice.supplierId) ?? []), ...made]);
     }
   }
@@ -151,7 +206,7 @@ export function ReorderTab(): ReactElement {
     return <ErrorState error={suggestions.error} onRetry={suggestions.reload} />;
   }
 
-  if (groups.length === 0) {
+  if (everyGroup.length === 0) {
     return (
       <EmptyState
         title="Nothing needs ordering"
@@ -176,14 +231,56 @@ export function ReorderTab(): ReactElement {
           Use all recommendations
         </Button>
       </Stack>
+      <Stack
+        direction={{ xs: "column", md: "row" }}
+        spacing={2}
+        alignItems={{ xs: "stretch", md: "center" }}
+        useFlexGap
+      >
+        <SearchField
+          label="Search parts"
+          placeholder="Part name, code or reference"
+          value={search}
+          onChange={setSearch}
+        />
+        {everyGroup.length > 1 && (
+          <FilterSelect
+            label="Supplier"
+            allLabel="All suppliers"
+            value={supplier}
+            onChange={setSupplier}
+            options={everyGroup.map((group) => ({
+              value: group.supplierId ?? NOBODY,
+              label: group.supplierName ?? "No supplier set",
+            }))}
+          />
+        )}
+        <SortSelect sort={sort} />
+      </Stack>
       {error !== null && (
         <Alert severity="error" role="alert">
           {error.fieldError("lines") ?? error.fieldError("packs") ?? error.message}
         </Alert>
       )}
+      {groups.length === 0 && (
+        <EmptyState
+          title="No parts matched that search"
+          description="Try fewer words, or choose all suppliers."
+          action={
+            <Button
+              onClick={() => {
+                setSearch("");
+                setSupplier("");
+              }}
+            >
+              Clear search
+            </Button>
+          }
+        />
+      )}
       {groups.map((group) => (
         <Paper
-          key={group.supplierId ?? "nobody"}
+          key={group.supplierId ?? NOBODY}
           variant="outlined"
           aria-label={group.supplierName ?? "No supplier set"}
         >
@@ -234,6 +331,12 @@ export function ReorderTab(): ReactElement {
               ? "Nothing chosen yet"
               : `Create ${String(orders.length)} draft ${orders.length === 1 ? "order" : "orders"}`}
         </Button>
+        {hiddenChosen > 0 && (
+          <Typography role="status" variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+            {hiddenChosen} chosen {hiddenChosen === 1 ? "part is" : "parts are"} hidden by the
+            current filters and will be included.
+          </Typography>
+        )}
       </Box>
     </Stack>
   );

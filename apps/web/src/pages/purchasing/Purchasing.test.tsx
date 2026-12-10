@@ -693,6 +693,42 @@ describe("keeping a supplier's list of parts", () => {
       recorded,
     );
 
+  it("sorts whole parts by their best price each and searches every pack code", async () => {
+    const items = [
+      { ...supplier.items[0]!, packs: [single, { ...bag, supplierReference: "SF-VALVE-BAG" }] },
+      ...Array.from({ length: 5 }, (_, index) => ({
+        itemId: `item-${index}`,
+        itemReference: `ITM-${index}`,
+        itemName: `Washer ${index}`,
+        unit: "ea",
+        bestEachPrice: "3.5000",
+        packs: [
+          {
+            ...single,
+            id: `pack-${index}`,
+            packPrice: "3.5000",
+            eachPrice: "3.5000",
+            supplierReference: null,
+          },
+        ],
+      })),
+    ];
+    setup([], { "/suppliers/supplier-1": { supplier: { ...supplier, items } } });
+    const table = await screen.findByRole("table", { name: "Parts sold by Screwfix Trade" });
+    const firstRow = (): HTMLElement => within(table).getAllByRole("row")[1]!;
+
+    await userEvent.click(within(table).getByRole("button", { name: "Each" }));
+    expect(firstRow()).toHaveTextContent("22mm isolating valve");
+    await userEvent.click(within(table).getByRole("button", { name: "Each" }));
+    expect(firstRow()).toHaveTextContent("Washer 0");
+
+    await userEvent.type(screen.getByLabelText("Search their parts"), "sf-valve-bag");
+    expect(firstRow()).toHaveTextContent("22mm isolating valve");
+    expect(within(table).getByText("Single")).toBeVisible();
+    expect(within(table).getByText("Bag of 12")).toBeVisible();
+    expect(within(table).queryByText("Washer 0")).toBeNull();
+  });
+
   it("adds a part found by searching, with its pack size and price for the whole pack", async () => {
     const recorded: RecordedRequest[] = [];
     setup(recorded, { "/suppliers/supplier-1/items/item-1/packs": { supplier } });

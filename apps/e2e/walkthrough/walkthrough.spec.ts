@@ -4,7 +4,7 @@ import path from "node:path";
 import { test } from "@playwright/test";
 
 import { adminTour, engineerTour, officeTour } from "./flows.js";
-import { settings, Tour, type StepResult } from "./tour.js";
+import { settings, skipped, Tour, type StepResult } from "./tour.js";
 
 /*
  * The whole app, once per role, recorded on video. Run it with
@@ -51,6 +51,7 @@ for (const [role, run] of [
   ["engineer", engineerTour],
 ] as const) {
   test(`${role} walks through the app`, async ({ browser }, testInfo) => {
+    test.skip(skipped(role), `${role} is set to "skip"`);
     test.setTimeout(20 * 60_000);
     const tour = await Tour.open(browser, testInfo, role);
     try {

@@ -49,6 +49,12 @@ export default defineConfig({
         // src/seed/simulate.ts).
         "src/main.ts",
         "src/seed/seed.ts",
+        // The staging demo command drives a running API over HTTP, so it is
+        // proved by running it (docs/operations/demo-data.md); its guard,
+        // which decides where it may run, has a unit test.
+        "src/seed/demo-data.ts",
+        "src/seed/demo-client.ts",
+        "src/seed/demo-invoice-image.ts",
         // Transaction-scoped writers: locking, advisory-lock serialisation
         // and rollback-on-error only mean something against a real
         // PostgreSQL — test:integration proves them (stock-capture-commit.db

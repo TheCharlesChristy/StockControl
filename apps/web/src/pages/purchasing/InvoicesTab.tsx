@@ -1,4 +1,5 @@
 import {
+  Button,
   Chip,
   Paper,
   Stack,
@@ -8,7 +9,6 @@ import {
   TableContainer,
   TableHead,
   TableRow,
-  TextField,
   ToggleButton,
   ToggleButtonGroup,
   Typography,
@@ -19,6 +19,13 @@ import { Link as RouterLink } from "react-router-dom";
 
 import { useApi, useResource } from "../../api/ApiContext";
 import { EmptyState, ErrorState, formatDate, LoadingRows } from "../../components/DataStates";
+import {
+  SearchField,
+  SortHeader,
+  SortSelect,
+  useSort,
+  type SortOption,
+} from "../../components/ListControls";
 import { PhoneList, PhoneListItem } from "../../components/PhoneList";
 import { usePhone } from "../../components/usePhone";
 import { formatPounds } from "../../money";
@@ -41,6 +48,19 @@ const matches = (filter: Filter, invoice: InvoiceSummaryView): boolean => {
   }
 };
 
+const sortOptions: readonly SortOption<InvoiceSummaryView>[] = [
+  { key: "invoice", label: "Invoice", value: (invoice) => invoice.invoiceNumber },
+  { key: "supplier", label: "Supplier", value: (invoice) => invoice.supplierName },
+  { key: "order", label: "Order", value: (invoice) => invoice.orderReference },
+  { key: "due", label: "Due", value: (invoice) => invoice.dueOn },
+  {
+    key: "total",
+    label: "Total",
+    value: (invoice) => (invoice.grossTotal === null ? null : Number(invoice.grossTotal)),
+  },
+  { key: "status", label: "Status", value: (invoice) => invoice.paymentStatus },
+];
+
 /** What the business owes, and what has not been looked at yet, across every order. */
 export function InvoicesTab(): ReactElement {
   const api = useApi();
@@ -52,11 +72,23 @@ export function InvoicesTab(): ReactElement {
     [api, search],
   );
   const invoices = useResource(load);
-  const shown = (invoices.data ?? []).filter((invoice) => matches(filter, invoice));
+  const sort = useSort(sortOptions, "due");
+  const shown = sort.apply((invoices.data ?? []).filter((invoice) => matches(filter, invoice)));
 
   return (
     <Stack spacing={2}>
-      <Stack direction={{ xs: "column", sm: "row" }} spacing={2} useFlexGap>
+      <Stack
+        direction={{ xs: "column", md: "row" }}
+        spacing={2}
+        alignItems={{ xs: "stretch", md: "center" }}
+        useFlexGap
+      >
+        <SearchField
+          label="Search invoices"
+          placeholder="Invoice, order or supplier"
+          value={search}
+          onChange={setSearch}
+        />
         <ToggleButtonGroup
           exclusive
           size="small"
@@ -71,13 +103,7 @@ export function InvoicesTab(): ReactElement {
           <ToggleButton value="paid">Paid</ToggleButton>
           <ToggleButton value="all">All</ToggleButton>
         </ToggleButtonGroup>
-        <TextField
-          size="small"
-          label="Find an invoice, order or supplier"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          sx={{ minWidth: { sm: 280 } }}
-        />
+        {phone && <SortSelect sort={sort} />}
       </Stack>
       <Typography color="text.secondary">
         Add an invoice from the order it belongs to. StockControl keeps the document and checks it
@@ -92,8 +118,23 @@ export function InvoicesTab(): ReactElement {
       )}
       {invoices.data !== undefined && shown.length === 0 && (
         <EmptyState
-          title={filter === "owed" ? "No invoices waiting to be paid" : "No invoices here"}
-          description="Open an order and choose Add an invoice."
+          title={
+            search.trim() !== ""
+              ? "No invoices matched that search"
+              : filter === "owed"
+                ? "No invoices waiting to be paid"
+                : "No invoices here"
+          }
+          description={
+            search.trim() !== ""
+              ? "Try fewer words, or look under All."
+              : "Open an order and choose Add an invoice."
+          }
+          action={
+            search.trim() !== "" ? (
+              <Button onClick={() => setSearch("")}>Clear search</Button>
+            ) : undefined
+          }
         />
       )}
       {shown.length > 0 &&
@@ -137,12 +178,24 @@ export function InvoicesTab(): ReactElement {
             <Table aria-label="Supplier invoices">
               <TableHead>
                 <TableRow>
-                  <TableCell>Invoice</TableCell>
-                  <TableCell>Supplier</TableCell>
-                  <TableCell>Order</TableCell>
-                  <TableCell>Due</TableCell>
-                  <TableCell align="right">Total</TableCell>
-                  <TableCell>Status</TableCell>
+                  <SortHeader sort={sort} column="invoice">
+                    Invoice
+                  </SortHeader>
+                  <SortHeader sort={sort} column="supplier">
+                    Supplier
+                  </SortHeader>
+                  <SortHeader sort={sort} column="order">
+                    Order
+                  </SortHeader>
+                  <SortHeader sort={sort} column="due">
+                    Due
+                  </SortHeader>
+                  <SortHeader sort={sort} column="total" align="right">
+                    Total
+                  </SortHeader>
+                  <SortHeader sort={sort} column="status">
+                    Status
+                  </SortHeader>
                 </TableRow>
               </TableHead>
               <TableBody>

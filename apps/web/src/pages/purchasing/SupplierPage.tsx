@@ -30,12 +30,42 @@ import {
   LoadingRows,
   PageHeader,
 } from "../../components/DataStates";
+import {
+  matchesSearch,
+  SearchField,
+  SortHeader,
+  SortSelect,
+  useSort,
+  type SortOption,
+} from "../../components/ListControls";
+import { usePhone } from "../../components/usePhone";
 import { formatPounds } from "../../money";
 import { OrderLinesDialog } from "./OrderLinesDialog";
 import { orderStatusColours, orderStatusLabels } from "./order-format";
 import { PackDialog } from "./PackDialog";
 import { SupplierDialog } from "./SupplierDialog";
-import { usePhone } from "../../components/usePhone";
+
+const partSortOptions: readonly SortOption<SupplierItemView>[] = [
+  { key: "part", label: "Part", value: (part) => part.itemName },
+  {
+    key: "code",
+    label: "Their code",
+    value: (part) =>
+      part.packs.find((pack) => pack.supplierReference !== null)?.supplierReference ?? null,
+  },
+  {
+    key: "pack",
+    label: "Smallest pack",
+    value: (part) => (part.packs[0] === undefined ? null : Number(part.packs[0].packSize)),
+  },
+  {
+    key: "price",
+    label: "Best price each",
+    value: (part) => (part.bestEachPrice === null ? null : Number(part.bestEachPrice)),
+  },
+];
+
+const SEARCH_PARTS_FROM = 6;
 
 type Dialogs = "edit" | "pack" | "order" | null;
 
@@ -62,7 +92,19 @@ export function SupplierPage(): ReactElement {
   }>({});
   const [problem, setProblem] = useState<string | null>(null);
 
+  const [partSearch, setPartSearch] = useState("");
+  const partSort = useSort(partSortOptions, "part");
+
   const data = supplier.data;
+  const parts = partSort.apply(
+    (data?.items ?? []).filter((part) =>
+      matchesSearch(partSearch, [
+        part.itemName,
+        part.itemReference,
+        ...part.packs.map((pack) => pack.supplierReference),
+      ]),
+    ),
+  );
 
   const toggleArchived = (): void => {
     if (data === undefined) return;
@@ -158,6 +200,21 @@ export function SupplierPage(): ReactElement {
                 Add a part
               </Button>
             </Stack>
+            {(data.items.length >= SEARCH_PARTS_FROM || partSearch !== "") && (
+              <Box sx={{ px: 2.5, pb: 2, display: "flex" }}>
+                <SearchField
+                  label="Search their parts"
+                  placeholder="Part, reference or their code"
+                  value={partSearch}
+                  onChange={setPartSearch}
+                />
+              </Box>
+            )}
+            {phone && data.items.length > 1 && (
+              <Box sx={{ px: 2.5, pb: 2 }}>
+                <SortSelect sort={partSort} />
+              </Box>
+            )}
             {data.items.length === 0 ? (
               <Box sx={{ px: 2.5, pb: 3 }}>
                 <Typography color="text.secondary">
@@ -165,9 +222,18 @@ export function SupplierPage(): ReactElement {
                   price, so low stock can turn into an order.
                 </Typography>
               </Box>
+            ) : parts.length === 0 ? (
+              <Box sx={{ px: 2.5, pb: 3 }}>
+                <Typography color="text.secondary">
+                  No parts matched that search.{" "}
+                  <Button size="small" onClick={() => setPartSearch("")}>
+                    Clear search
+                  </Button>
+                </Typography>
+              </Box>
             ) : phone ? (
               <Stack divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
-                {data.items.map((part) => (
+                {parts.map((part) => (
                   <Box key={part.itemId} sx={{ px: 2, py: 1.5 }}>
                     <Typography
                       component={RouterLink}
@@ -224,16 +290,24 @@ export function SupplierPage(): ReactElement {
                 <Table size="small" aria-label={`Parts sold by ${data.name}`}>
                   <TableHead>
                     <TableRow>
-                      <TableCell>Part and pack</TableCell>
-                      <TableCell>Their code</TableCell>
-                      <TableCell align="right">Contains</TableCell>
+                      <SortHeader sort={partSort} column="part">
+                        Part and pack
+                      </SortHeader>
+                      <SortHeader sort={partSort} column="code">
+                        Their code
+                      </SortHeader>
+                      <SortHeader sort={partSort} column="pack" align="right">
+                        Contains
+                      </SortHeader>
                       <TableCell align="right">Pack price</TableCell>
-                      <TableCell align="right">Each</TableCell>
+                      <SortHeader sort={partSort} column="price" align="right">
+                        Each
+                      </SortHeader>
                       <TableCell align="right" />
                     </TableRow>
                   </TableHead>
                   <TableBody>
-                    {data.items.flatMap((part) => [
+                    {parts.flatMap((part) => [
                       <TableRow key={part.itemId} sx={{ bgcolor: "action.hover" }}>
                         <TableCell colSpan={5}>
                           <Typography

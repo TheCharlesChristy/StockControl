@@ -14,6 +14,8 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  ToggleButton,
+  ToggleButtonGroup,
   Typography,
 } from "@mui/material";
 import type { VanSummaryView } from "@stockcontrol/contracts";
@@ -30,6 +32,14 @@ import {
   LoadingRows,
   PageHeader,
 } from "../components/DataStates";
+import {
+  matchesSearch,
+  SearchField,
+  SortHeader,
+  SortSelect,
+  useSort,
+  type SortOption,
+} from "../components/ListControls";
 import { PhoneList, PhoneListItem } from "../components/PhoneList";
 import { usePhone } from "../components/usePhone";
 import { CreateVanDialog } from "./vans/CreateVanDialog";
@@ -41,85 +51,193 @@ function drivers(van: VanSummaryView): string {
     : van.drivers.map((driver) => driver.displayName).join(", ");
 }
 
+type StatusFilter = "active" | "retired" | "all";
+
+const sortOptions: readonly SortOption<VanSummaryView>[] = [
+  { key: "van", label: "Van", value: (van) => van.name },
+  { key: "parts", label: "Parts", value: (van) => van.partsCount },
+  {
+    key: "below",
+    label: "Below level",
+    value: (van) => van.belowLevelCount,
+    startDirection: "desc",
+  },
+  {
+    key: "topUp",
+    label: "Last top-up",
+    value: (van) => van.lastTopUpAt,
+    startDirection: "desc",
+  },
+];
+
 /** The office's view of every van: who has it, how full it is, when it was last topped up. */
 function VanTable({ vans }: { readonly vans: readonly VanSummaryView[] }): ReactElement {
   const phone = usePhone();
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState<StatusFilter>("active");
+  const [needsTopUp, setNeedsTopUp] = useState(false);
+  const sort = useSort(sortOptions, "van");
+  const shown = sort.apply(
+    vans.filter(
+      (van) =>
+        (status === "all" || van.isActive === (status === "active")) &&
+        (!needsTopUp || van.belowLevelCount > 0) &&
+        matchesSearch(search, [van.name, van.code, ...van.drivers.map((d) => d.displayName)]),
+    ),
+  );
+  const searching = search.trim() !== "";
+
+  const controls = (
+    <Stack
+      direction={{ xs: "column", md: "row" }}
+      spacing={2}
+      alignItems={{ xs: "stretch", md: "center" }}
+      useFlexGap
+      sx={{ mb: 2 }}
+    >
+      <SearchField
+        label="Search vans"
+        placeholder="Van, code or engineer"
+        value={search}
+        onChange={setSearch}
+      />
+      <ToggleButtonGroup
+        exclusive
+        size="small"
+        value={status}
+        onChange={(_event, next: StatusFilter | null) => {
+          if (next !== null) setStatus(next);
+        }}
+        aria-label="Which vans to show"
+      >
+        <ToggleButton value="active">Active</ToggleButton>
+        <ToggleButton value="retired">Retired</ToggleButton>
+        <ToggleButton value="all">All</ToggleButton>
+      </ToggleButtonGroup>
+      <ToggleButton
+        value="needsTopUp"
+        size="small"
+        selected={needsTopUp}
+        onChange={() => setNeedsTopUp((current) => !current)}
+        aria-label="Show only vans that need topping up"
+        sx={{ alignSelf: { xs: "flex-start", md: "auto" } }}
+      >
+        Needs topping up
+      </ToggleButton>
+      {phone && <SortSelect sort={sort} />}
+    </Stack>
+  );
+
+  if (shown.length === 0) {
+    return (
+      <>
+        {controls}
+        <EmptyState
+          title={searching ? "No vans matched that search" : "No vans to show"}
+          description={
+            searching
+              ? "Try fewer words, or look under All."
+              : "Nothing fits those filters. Look under All, or turn off Needs topping up."
+          }
+          action={
+            searching ? <Button onClick={() => setSearch("")}>Clear search</Button> : undefined
+          }
+        />
+      </>
+    );
+  }
 
   if (phone) {
     return (
-      <Paper variant="outlined">
-        <PhoneList label="Vans">
-          {vans.map((van) => (
-            <PhoneListItem key={van.id}>
-              <Box
-                component={RouterLink}
-                to={`/vans/${van.id}`}
-                sx={{ display: "block", p: 1.75, color: "inherit", textDecoration: "none" }}
-              >
-                <Typography sx={{ fontWeight: 800 }}>{van.name}</Typography>
-                <Typography variant="body2" color="text.secondary">
-                  {drivers(van)} · {van.partsCount} {van.partsCount === 1 ? "part" : "parts"}
-                </Typography>
-                <Stack direction="row" spacing={1} sx={{ mt: 0.75 }}>
-                  {van.belowLevelCount > 0 ? (
-                    <Chip
-                      size="small"
-                      color="warning"
-                      label={`${van.belowLevelCount} below level`}
-                    />
-                  ) : (
-                    <Chip size="small" variant="outlined" label="At level" />
-                  )}
-                  {!van.isActive && <Chip size="small" label="Retired" />}
-                </Stack>
-              </Box>
-            </PhoneListItem>
-          ))}
-        </PhoneList>
-      </Paper>
+      <>
+        {controls}
+        <Paper variant="outlined">
+          <PhoneList label="Vans">
+            {shown.map((van) => (
+              <PhoneListItem key={van.id}>
+                <Box
+                  component={RouterLink}
+                  to={`/vans/${van.id}`}
+                  sx={{ display: "block", p: 1.75, color: "inherit", textDecoration: "none" }}
+                >
+                  <Typography sx={{ fontWeight: 800 }}>{van.name}</Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {drivers(van)} · {van.partsCount} {van.partsCount === 1 ? "part" : "parts"}
+                  </Typography>
+                  <Stack direction="row" spacing={1} sx={{ mt: 0.75 }}>
+                    {van.belowLevelCount > 0 ? (
+                      <Chip
+                        size="small"
+                        color="warning"
+                        label={`${van.belowLevelCount} below level`}
+                      />
+                    ) : (
+                      <Chip size="small" variant="outlined" label="At level" />
+                    )}
+                    {!van.isActive && <Chip size="small" label="Retired" />}
+                  </Stack>
+                </Box>
+              </PhoneListItem>
+            ))}
+          </PhoneList>
+        </Paper>
+      </>
     );
   }
 
   return (
-    <TableContainer component={Paper} variant="outlined">
-      <Table aria-label="Vans">
-        <TableHead>
-          <TableRow>
-            <TableCell>Van</TableCell>
-            <TableCell>Engineers</TableCell>
-            <TableCell align="right">Parts</TableCell>
-            <TableCell align="right">Below level</TableCell>
-            <TableCell>Last top-up</TableCell>
-          </TableRow>
-        </TableHead>
-        <TableBody>
-          {vans.map((van) => (
-            <TableRow key={van.id} hover>
-              <TableCell>
-                <Typography
-                  component={RouterLink}
-                  to={`/vans/${van.id}`}
-                  sx={{ fontWeight: 800, color: "primary.main", textDecoration: "none" }}
-                >
-                  {van.name}
-                </Typography>
-                {!van.isActive && <Chip size="small" label="Retired" sx={{ ml: 1 }} />}
-              </TableCell>
-              <TableCell>{drivers(van)}</TableCell>
-              <TableCell align="right">{van.partsCount}</TableCell>
-              <TableCell align="right">
-                {van.belowLevelCount > 0 ? (
-                  <Chip size="small" color="warning" label={van.belowLevelCount} />
-                ) : (
-                  "–"
-                )}
-              </TableCell>
-              <TableCell>{van.lastTopUpAt === null ? "–" : formatDate(van.lastTopUpAt)}</TableCell>
+    <>
+      {controls}
+      <TableContainer component={Paper} variant="outlined">
+        <Table aria-label="Vans">
+          <TableHead>
+            <TableRow>
+              <SortHeader sort={sort} column="van">
+                Van
+              </SortHeader>
+              <TableCell>Engineers</TableCell>
+              <SortHeader sort={sort} column="parts" align="right">
+                Parts
+              </SortHeader>
+              <SortHeader sort={sort} column="below" align="right">
+                Below level
+              </SortHeader>
+              <SortHeader sort={sort} column="topUp">
+                Last top-up
+              </SortHeader>
             </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </TableContainer>
+          </TableHead>
+          <TableBody>
+            {shown.map((van) => (
+              <TableRow key={van.id} hover>
+                <TableCell>
+                  <Typography
+                    component={RouterLink}
+                    to={`/vans/${van.id}`}
+                    sx={{ fontWeight: 800, color: "primary.main", textDecoration: "none" }}
+                  >
+                    {van.name}
+                  </Typography>
+                  {!van.isActive && <Chip size="small" label="Retired" sx={{ ml: 1 }} />}
+                </TableCell>
+                <TableCell>{drivers(van)}</TableCell>
+                <TableCell align="right">{van.partsCount}</TableCell>
+                <TableCell align="right">
+                  {van.belowLevelCount > 0 ? (
+                    <Chip size="small" color="warning" label={van.belowLevelCount} />
+                  ) : (
+                    "–"
+                  )}
+                </TableCell>
+                <TableCell>
+                  {van.lastTopUpAt === null ? "–" : formatDate(van.lastTopUpAt)}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
+    </>
   );
 }
 
