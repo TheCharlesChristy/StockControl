@@ -620,7 +620,7 @@ describe("the invoices list", () => {
     expect(within(table).getByText("INV-77")).toBeInTheDocument();
     expect(within(table).queryByText("INV-99")).not.toBeInTheDocument();
 
-    await userEvent.type(screen.getByLabelText("Find an invoice, order or supplier"), "screw");
+    await userEvent.type(screen.getByLabelText("Search invoices"), "screw");
     await waitFor(() =>
       expect(recorded.some((request) => request.path === "/invoices")).toBe(true),
     );

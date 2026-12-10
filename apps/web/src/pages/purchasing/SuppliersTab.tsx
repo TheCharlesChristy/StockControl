@@ -11,16 +11,35 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  ToggleButton,
+  ToggleButtonGroup,
   Typography,
 } from "@mui/material";
+import type { SupplierView } from "@stockcontrol/contracts";
 import { useCallback, useState, type ReactElement } from "react";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 
 import { useApi, useResource } from "../../api/ApiContext";
 import { EmptyState, ErrorState, LoadingRows } from "../../components/DataStates";
+import {
+  matchesSearch,
+  SearchField,
+  SortHeader,
+  SortSelect,
+  useSort,
+  type SortOption,
+} from "../../components/ListControls";
 import { PhoneList, PhoneListItem } from "../../components/PhoneList";
 import { usePhone } from "../../components/usePhone";
 import { SupplierDialog } from "./SupplierDialog";
+
+type Filter = "active" | "archived" | "all";
+
+const sortOptions: readonly SortOption<SupplierView>[] = [
+  { key: "name", label: "Supplier", value: (supplier) => supplier.name },
+  { key: "parts", label: "Parts", value: (supplier) => supplier.itemCount },
+  { key: "orders", label: "Orders on their way", value: (supplier) => supplier.openOrderCount },
+];
 
 export function SuppliersTab(): ReactElement {
   const api = useApi();
@@ -30,6 +49,22 @@ export function SuppliersTab(): ReactElement {
   const suppliers = useResource(load);
   const [creating, setCreating] = useState(false);
   const list = suppliers.data ?? [];
+  const [filter, setFilter] = useState<Filter>("active");
+  const [search, setSearch] = useState("");
+  const sort = useSort(sortOptions, "name");
+  const shown = sort.apply(
+    list.filter(
+      (supplier) =>
+        (filter === "all" || supplier.isActive === (filter === "active")) &&
+        matchesSearch(search, [
+          supplier.name,
+          supplier.contactName,
+          supplier.phone,
+          supplier.email,
+        ]),
+    ),
+  );
+  const searching = search.trim() !== "";
 
   const add = (
     <Button variant="contained" startIcon={<AddRounded />} onClick={() => setCreating(true)}>
@@ -39,7 +74,38 @@ export function SuppliersTab(): ReactElement {
 
   return (
     <Stack spacing={2}>
-      {list.length > 0 && <Box>{add}</Box>}
+      {list.length > 0 && (
+        <>
+          <Box>{add}</Box>
+          <Stack
+            direction={{ xs: "column", md: "row" }}
+            spacing={2}
+            alignItems={{ xs: "stretch", md: "center" }}
+            useFlexGap
+          >
+            <SearchField
+              label="Search suppliers"
+              placeholder="Name, contact, phone or email"
+              value={search}
+              onChange={setSearch}
+            />
+            <ToggleButtonGroup
+              exclusive
+              size="small"
+              value={filter}
+              onChange={(_event, next: Filter | null) => {
+                if (next !== null) setFilter(next);
+              }}
+              aria-label="Which suppliers to show"
+            >
+              <ToggleButton value="active">Active</ToggleButton>
+              <ToggleButton value="archived">Archived</ToggleButton>
+              <ToggleButton value="all">All</ToggleButton>
+            </ToggleButtonGroup>
+            {phone && <SortSelect sort={sort} />}
+          </Stack>
+        </>
+      )}
       {suppliers.status === "loading" && suppliers.data === undefined && (
         <LoadingRows rows={4} label="Loading suppliers" />
       )}
@@ -53,11 +119,30 @@ export function SuppliersTab(): ReactElement {
           action={add}
         />
       )}
-      {list.length > 0 &&
+      {list.length > 0 && shown.length === 0 && (
+        <EmptyState
+          title={
+            searching
+              ? "No suppliers matched that search"
+              : filter === "archived"
+                ? "No archived suppliers"
+                : "No active suppliers"
+          }
+          description={
+            searching
+              ? "Try fewer words, or look under All."
+              : "Look under All to see every supplier."
+          }
+          action={
+            searching ? <Button onClick={() => setSearch("")}>Clear search</Button> : undefined
+          }
+        />
+      )}
+      {shown.length > 0 &&
         (phone ? (
           <Paper variant="outlined">
             <PhoneList label="Suppliers">
-              {list.map((supplier) => (
+              {shown.map((supplier) => (
                 <PhoneListItem key={supplier.id}>
                   <Box
                     component={RouterLink}
@@ -81,14 +166,20 @@ export function SuppliersTab(): ReactElement {
             <Table aria-label="Suppliers">
               <TableHead>
                 <TableRow>
-                  <TableCell>Supplier</TableCell>
+                  <SortHeader sort={sort} column="name">
+                    Supplier
+                  </SortHeader>
                   <TableCell>Contact</TableCell>
-                  <TableCell align="right">Parts</TableCell>
-                  <TableCell align="right">Orders on their way</TableCell>
+                  <SortHeader sort={sort} column="parts" align="right">
+                    Parts
+                  </SortHeader>
+                  <SortHeader sort={sort} column="orders" align="right">
+                    Orders on their way
+                  </SortHeader>
                 </TableRow>
               </TableHead>
               <TableBody>
-                {list.map((supplier) => (
+                {shown.map((supplier) => (
                   <TableRow key={supplier.id} hover>
                     <TableCell>
                       <Typography

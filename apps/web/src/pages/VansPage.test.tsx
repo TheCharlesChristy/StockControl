@@ -114,6 +114,79 @@ describe("the vans page for the office", () => {
   });
 });
 
+describe("finding a van", () => {
+  const vans: VanSummaryView[] = [
+    summary,
+    {
+      ...summary,
+      id: "van-2",
+      code: "VAN-2",
+      name: "Van 2",
+      drivers: [{ userId: "user-2", displayName: "Priya Pipe" }],
+      partsCount: 9,
+      belowLevelCount: 0,
+      lastTopUpAt: "2026-12-05T09:00:00.000Z",
+    },
+    { ...summary, id: "van-3", code: "VAN-3", name: "Old van", isActive: false, drivers: [] },
+  ];
+
+  const names = (): string[] =>
+    within(screen.getByRole("table", { name: "Vans" }))
+      .getAllByRole("row")
+      .slice(1)
+      .map((row) => within(row).getAllByRole("cell")[0]?.textContent ?? "");
+
+  it("leaves retired vans out until asked for", async () => {
+    renderVans("Office", { "/vans": { vans } });
+    await screen.findByText("Van 2");
+    expect(screen.queryByText("Old van")).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Retired" }));
+    expect(names()).toEqual(["Old vanRetired"]);
+  });
+
+  it("finds a van by the engineer who drives it", async () => {
+    renderVans("Office", { "/vans": { vans } });
+    await screen.findByText("Van 2");
+
+    await userEvent.type(screen.getByLabelText("Search vans"), "priya");
+    expect(names()).toEqual(["Van 2"]);
+
+    await userEvent.clear(screen.getByLabelText("Search vans"));
+    await userEvent.type(screen.getByLabelText("Search vans"), "nobody");
+    expect(screen.getByText("No vans matched that search")).toBeVisible();
+  });
+
+  it("shows only vans that need topping up", async () => {
+    renderVans("Office", { "/vans": { vans } });
+    await screen.findByText("Van 2");
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Show only vans that need topping up" }),
+    );
+    expect(names()).toEqual(["Van 1"]);
+  });
+
+  it("sorts by last top-up, newest first, then flips", async () => {
+    renderVans("Office", { "/vans": { vans } });
+    await screen.findByText("Van 2");
+    expect(names()).toEqual(["Van 1", "Van 2"]);
+
+    await userEvent.click(screen.getByRole("button", { name: "Last top-up" }));
+    expect(names()).toEqual(["Van 2", "Van 1"]);
+    await userEvent.click(screen.getByRole("button", { name: "Last top-up" }));
+    expect(names()).toEqual(["Van 1", "Van 2"]);
+  });
+
+  /* An engineer only ever sees their own van, so the office's controls must not appear for them. */
+  it("keeps the search and sort controls off an engineer's own van", async () => {
+    renderVans("Engineer", { "/vans": { vans: [summary] }, "/vans/van-1": { van: detail } });
+    await screen.findByRole("heading", { name: "My van" });
+
+    expect(screen.queryByLabelText("Search vans")).toBeNull();
+  });
+});
+
 describe("the vans page for an engineer", () => {
   it("shows what the van is short of, with the gap to its usual level", async () => {
     renderVans("Engineer", served);
