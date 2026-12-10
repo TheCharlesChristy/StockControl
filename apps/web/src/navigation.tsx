@@ -1,17 +1,10 @@
-import PlaylistAddCheckCircleRounded from "@mui/icons-material/PlaylistAddCheckCircleRounded";
-import DashboardRounded from "@mui/icons-material/DashboardRounded";
-import Inventory2Rounded from "@mui/icons-material/Inventory2Rounded";
-import ManageAccountsRounded from "@mui/icons-material/ManageAccountsRounded";
-import PlaylistAddCheckRounded from "@mui/icons-material/PlaylistAddCheckRounded";
-import ReceiptLongRounded from "@mui/icons-material/ReceiptLongRounded";
-import WorkOutlineRounded from "@mui/icons-material/WorkOutlineRounded";
 import AssessmentRounded from "@mui/icons-material/AssessmentRounded";
-import ShoppingCartRounded from "@mui/icons-material/ShoppingCartRounded";
-import FactCheckRounded from "@mui/icons-material/FactCheckRounded";
-import PaymentsRounded from "@mui/icons-material/PaymentsRounded";
+import HomeRounded from "@mui/icons-material/HomeRounded";
+import Inventory2Rounded from "@mui/icons-material/Inventory2Rounded";
 import LocalShippingRounded from "@mui/icons-material/LocalShippingRounded";
-import MapRounded from "@mui/icons-material/MapRounded";
-import AutoAwesomeRounded from "@mui/icons-material/AutoAwesomeRounded";
+import ManageAccountsRounded from "@mui/icons-material/ManageAccountsRounded";
+import ShoppingCartRounded from "@mui/icons-material/ShoppingCartRounded";
+import WorkOutlineRounded from "@mui/icons-material/WorkOutlineRounded";
 import type { SvgIconProps } from "@mui/material/SvgIcon";
 import type { ComponentType } from "react";
 
@@ -21,158 +14,385 @@ interface RoleHolder {
   readonly role: UserRole;
 }
 
-export interface NavigationItem {
+/**
+ * One page a section opens. Tabs are what used to be separate menu entries:
+ * the left-hand menu is for the half-dozen places somebody goes to work, and
+ * the pages that belong together sit one tab apart inside them.
+ */
+export interface SectionTab {
   readonly path: string;
   readonly label: string;
-  /** Shown as the item's tooltip, so a new section explains itself. */
+  /** The name in the browser tab, which keeps the page's long-standing name. */
+  readonly title: string;
+  /** Shown as a tooltip, so a tab explains itself. */
   readonly description: string;
-  /** Roles that may open the section. An empty list means every signed-in user. */
+  /** Roles that may open the page. An empty list means every signed-in user. */
   readonly roles: readonly UserRole[];
+  /** A page behind a server flag: absent entirely until the flag is on. */
+  readonly requiresFeature?: keyof SessionFeatures;
+  /**
+   * The Admin-only logs. These tabs share one layout that stays mounted, so
+   * their filters (which live in the address) are remembered per tab.
+   */
+  readonly remembersFilters?: boolean;
+}
+
+export interface NavigationSection {
+  readonly id: SectionId;
+  readonly label: string;
+  readonly description: string;
   readonly icon: ComponentType<SvgIconProps>;
-  /** A section behind a server flag: absent entirely until the flag is on,
-   * regardless of role. */
+  readonly tabs: readonly SectionTab[];
+}
+
+export type SectionId = "home" | "stock" | "jobs" | "van" | "buying" | "reports" | "admin";
+
+/**
+ * A page that has no tab of its own but belongs to a section, such as the
+ * Goods in flow that the Stock section's "Add stock" button opens.
+ */
+interface RelatedRoute {
+  readonly path: string;
+  readonly title: string;
+  readonly section: SectionId | undefined;
+  readonly roles: readonly UserRole[];
   readonly requiresFeature?: keyof SessionFeatures;
 }
 
 /*
  * Deny by default: a caller that forgets to pass the real, server-decided
- * features sees a flagged section as absent, never as present. The opposite
+ * features sees a flagged page as absent, never as present. The opposite
  * default would mean one missed call site quietly shows the review queue in a
  * deployment that has not turned the flag on.
  */
 const noFeatures: SessionFeatures = { stockCapture: false };
 
+const everyone: readonly UserRole[] = [];
+const office: readonly UserRole[] = ["Office", "Admin"];
+
 /**
  * Each role gets the sections it works in and nothing else. An Engineer's
- * Overview *is* the stock list, so a separate Inventory section would only be
- * the same table one click further away; Office and Admin keep it because they
- * also create and edit the catalogue from there.
+ * "Stock" is a search box and the map; Office and Admin also get the catalogue,
+ * vans and counts. The same address can sit in a different section for a
+ * different role (/vans is "My van" for an Engineer and a Stock tab for Office),
+ * which is why a section's tabs are filtered by role before anything uses them.
  */
-export const navigationItems: readonly NavigationItem[] = [
+export const navigationSections: readonly NavigationSection[] = [
   {
-    path: "/dashboard",
-    label: "Overview",
-    description: "Your stock, your jobs and what you have committed.",
-    roles: [],
-    icon: DashboardRounded,
+    id: "home",
+    label: "Home",
+    description: "What needs you today.",
+    icon: HomeRounded,
+    tabs: [
+      {
+        path: "/dashboard",
+        label: "Home",
+        title: "Overview",
+        description: "What needs you today.",
+        roles: everyone,
+      },
+    ],
   },
   {
-    path: "/inventory",
-    label: "Inventory",
-    description: "Find stock and see what is ready to use in each store.",
-    roles: ["Office", "Admin"],
+    id: "stock",
+    label: "Stock",
+    description: "Find stock, see where it is, and keep it counted.",
     icon: Inventory2Rounded,
+    tabs: [
+      {
+        path: "/stock",
+        label: "Find",
+        title: "Find stock",
+        description: "Search what is ready to use.",
+        roles: ["Engineer"],
+      },
+      {
+        path: "/inventory",
+        label: "Items",
+        title: "Inventory",
+        description: "Find stock and see what is ready to use in each store.",
+        roles: office,
+      },
+      {
+        path: "/locations",
+        label: "Map",
+        title: "Locations",
+        description: "Find stores, shelves and job sites on the map.",
+        roles: everyone,
+      },
+      {
+        path: "/vans",
+        label: "Vans",
+        title: "Vans",
+        description: "See what each van holds and ask for it to be topped up.",
+        roles: office,
+      },
+      {
+        path: "/stocktakes",
+        label: "Counts",
+        title: "Stock counts",
+        description: "Count a store or a van and correct stock to what is really there.",
+        roles: office,
+      },
+    ],
   },
   {
-    path: "/stock-capture",
-    label: "Goods in",
-    description: "Photograph or scan what has arrived and add it to stock in one go.",
-    roles: ["Office", "Admin"],
-    icon: PlaylistAddCheckCircleRounded,
-    requiresFeature: "stockCapture",
-  },
-  {
-    path: "/assistant",
-    label: "Assistant",
-    description:
-      "Chat with StockControl: ask about your stock, send a photo, or ask it to make a change.",
-    roles: ["Office", "Admin"],
-    icon: AutoAwesomeRounded,
-  },
-  {
-    path: "/jobs",
+    id: "jobs",
     label: "Jobs",
     description: "Reserve stock for jobs and collect it to site.",
-    roles: [],
     icon: WorkOutlineRounded,
+    tabs: [
+      {
+        path: "/jobs",
+        label: "Jobs",
+        title: "Jobs",
+        description: "Reserve stock for jobs and collect it to site.",
+        roles: everyone,
+      },
+      {
+        path: "/requests",
+        label: "Requests",
+        title: "Stock requests",
+        description: "Review requests from the team.",
+        roles: office,
+      },
+    ],
   },
   {
-    path: "/requests",
-    label: "Stock requests",
-    description: "Review requests from the team.",
-    roles: ["Office", "Admin"],
-    icon: PlaylistAddCheckRounded,
-  },
-  {
-    path: "/activity",
-    label: "Activity",
-    description: "See the full history of stock changes.",
-    roles: [],
-    icon: ReceiptLongRounded,
-  },
-  {
-    path: "/locations",
-    label: "Locations",
-    description: "Find stores, shelves and job sites on the map.",
-    roles: [],
-    icon: MapRounded,
-  },
-  {
-    path: "/vans",
-    label: "Vans",
-    description: "See what each van holds and ask for it to be topped up.",
-    roles: [],
+    id: "van",
+    label: "My van",
+    description: "What is in your van, and counting it.",
     icon: LocalShippingRounded,
+    tabs: [
+      {
+        path: "/vans",
+        label: "Van",
+        title: "Vans",
+        description: "See what your van holds and ask for it to be topped up.",
+        roles: ["Engineer"],
+      },
+      {
+        path: "/stocktakes",
+        label: "Counts",
+        title: "Stock counts",
+        description: "Count your van and correct stock to what is really there.",
+        roles: ["Engineer"],
+      },
+    ],
   },
   {
-    path: "/stocktakes",
-    label: "Stock counts",
-    description: "Count a store or a van and correct stock to what is really there.",
-    roles: [],
-    icon: FactCheckRounded,
-  },
-  {
-    path: "/purchasing",
-    label: "Purchasing",
+    id: "buying",
+    label: "Buying",
     description: "Turn what is running low into orders, and receive deliveries into stock.",
-    roles: ["Office", "Admin"],
     icon: ShoppingCartRounded,
+    tabs: [
+      {
+        path: "/purchasing",
+        label: "Buying",
+        title: "Purchasing",
+        description: "Turn what is running low into orders, and receive deliveries into stock.",
+        roles: office,
+      },
+    ],
   },
   {
-    path: "/reports",
+    id: "reports",
     label: "Reports",
-    description: "Stock value, job costs, usage and more, to download or print.",
-    roles: ["Office", "Admin"],
+    description: "Stock value, job costs, usage and the history of every change.",
     icon: AssessmentRounded,
+    tabs: [
+      {
+        path: "/reports",
+        label: "Reports",
+        title: "Reports",
+        description: "Stock value, job costs, usage and more, to download or print.",
+        roles: office,
+      },
+      {
+        path: "/activity",
+        label: "History",
+        title: "Activity",
+        description: "See the full history of stock changes.",
+        roles: office,
+        remembersFilters: true,
+      },
+      {
+        path: "/activity/chatgpt",
+        label: "ChatGPT",
+        title: "Activity",
+        description: "What ChatGPT has looked at and changed.",
+        roles: office,
+        requiresFeature: "mcpActivity",
+        remembersFilters: true,
+      },
+    ],
   },
   {
-    path: "/team",
-    label: "Team & access",
-    description: "Create users, set their role and review what they have done.",
-    roles: ["Admin"],
+    id: "admin",
+    label: "Admin",
+    description: "People, security and what the system costs.",
     icon: ManageAccountsRounded,
-  },
-  {
-    path: "/billing",
-    label: "Costs",
-    description: "See what hosting and AI cost, where it is heading, and how to spend less.",
-    roles: ["Admin"],
-    icon: PaymentsRounded,
+    tabs: [
+      {
+        path: "/team",
+        label: "Team",
+        title: "Team & access",
+        description: "Create users, set their role and review what they have done.",
+        roles: ["Admin"],
+      },
+      {
+        path: "/activity/security",
+        label: "Security",
+        title: "Activity",
+        description: "Sign-ins and security events.",
+        roles: ["Admin"],
+        remembersFilters: true,
+      },
+      {
+        path: "/activity/audit",
+        label: "Audit trail",
+        title: "Activity",
+        description: "Who changed what, in the system itself.",
+        roles: ["Admin"],
+        remembersFilters: true,
+      },
+      {
+        path: "/activity/usage",
+        label: "Usage",
+        title: "Activity",
+        description: "Who has been using the system, and how much.",
+        roles: ["Admin"],
+        remembersFilters: true,
+      },
+      {
+        path: "/billing",
+        label: "Costs",
+        title: "Costs",
+        description: "See what hosting and AI cost and where it is heading.",
+        roles: ["Admin"],
+      },
+    ],
   },
 ] as const;
 
-export function canAccessNavigationItem(
+const relatedRoutes: readonly RelatedRoute[] = [
+  {
+    path: "/stock-capture",
+    title: "Goods in",
+    section: "stock",
+    roles: office,
+    requiresFeature: "stockCapture",
+  },
+  { path: "/assistant", title: "Assistant", section: undefined, roles: office },
+];
+
+/** Every address that is gated by role or flag, for the route guard. */
+export interface GatedRoute {
+  readonly path: string;
+  readonly roles: readonly UserRole[];
+  readonly requiresFeature?: keyof SessionFeatures;
+}
+
+export const gatedRoutes: readonly GatedRoute[] = [
+  ...navigationSections.flatMap((section) => section.tabs),
+  ...relatedRoutes,
+];
+
+export function canAccessRoute(
   user: RoleHolder,
-  item: NavigationItem,
+  route: GatedRoute,
   features: SessionFeatures = noFeatures,
 ): boolean {
-  if (item.requiresFeature !== undefined && !features[item.requiresFeature]) {
+  if (route.requiresFeature !== undefined && !features[route.requiresFeature]) {
     return false;
   }
 
-  return item.roles.length === 0 || item.roles.includes(user.role);
+  return route.roles.length === 0 || route.roles.includes(user.role);
 }
 
-export function navigationForUser(
+/**
+ * The tabs of a section that this person may open. The same address may be
+ * listed by two sections for different roles, so a section never offers a tab
+ * the role cannot reach.
+ */
+export function tabsForUser(
+  user: RoleHolder,
+  section: NavigationSection,
+  features: SessionFeatures = noFeatures,
+): readonly SectionTab[] {
+  return section.tabs.filter((tab) => canAccessRoute(user, tab, features));
+}
+
+export interface VisibleSection extends NavigationSection {
+  readonly visibleTabs: readonly SectionTab[];
+  /** Where the menu entry goes: the section's first page for this role. */
+  readonly landingPath: string;
+}
+
+export function sectionsForUser(
   user: RoleHolder,
   features: SessionFeatures = noFeatures,
-): readonly NavigationItem[] {
-  return navigationItems.filter((item) => canAccessNavigationItem(user, item, features));
+): readonly VisibleSection[] {
+  return navigationSections.flatMap((section) => {
+    const visibleTabs = tabsForUser(user, section, features);
+    const landing = visibleTabs[0];
+
+    return landing === undefined ? [] : [{ ...section, visibleTabs, landingPath: landing.path }];
+  });
+}
+
+/**
+ * Where a page sits, for the highlighted menu entry, the header title and the
+ * tab strip. The longest matching address wins, so /inventory/import is an
+ * Items page and /activity/security is a Security page rather than History.
+ */
+export interface Placement {
+  readonly section: VisibleSection | undefined;
+  /** Set only when the page is exactly a tab, which is when the strip shows. */
+  readonly tab: SectionTab | undefined;
+  readonly title: string | undefined;
+}
+
+export function placeRoute(
+  user: RoleHolder,
+  pathname: string,
+  features: SessionFeatures = noFeatures,
+): Placement {
+  const sections = sectionsForUser(user, features);
+  const candidates: { readonly path: string; readonly placement: Placement }[] = [];
+
+  for (const section of sections) {
+    for (const tab of section.visibleTabs) {
+      candidates.push({
+        path: tab.path,
+        placement: { section, tab: pathname === tab.path ? tab : undefined, title: tab.title },
+      });
+    }
+  }
+
+  for (const route of relatedRoutes) {
+    if (canAccessRoute(user, route, features)) {
+      candidates.push({
+        path: route.path,
+        placement: {
+          section: sections.find((section) => section.id === route.section),
+          tab: undefined,
+          title: route.title,
+        },
+      });
+    }
+  }
+
+  const best = candidates
+    .filter(({ path }) => pathname === path || pathname.startsWith(`${path}/`))
+    .sort((left, right) => right.path.length - left.path.length)[0];
+
+  return best?.placement ?? { section: undefined, tab: undefined, title: undefined };
 }
 
 /**
  * ChatGPT activity is an Office and Admin view, and only exists where ChatGPT
- * access is switched on. It is a tab of Activity rather than a menu entry.
+ * access is switched on. It is a tab of Reports rather than a menu entry.
  */
 export function canSeeChatGptActivity(
   user: RoleHolder,

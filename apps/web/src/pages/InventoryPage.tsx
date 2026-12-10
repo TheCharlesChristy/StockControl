@@ -1,4 +1,3 @@
-import AddAPhotoRounded from "@mui/icons-material/AddAPhotoRounded";
 import AddRounded from "@mui/icons-material/AddRounded";
 import FileDownloadRounded from "@mui/icons-material/FileDownloadRounded";
 import UploadFileRounded from "@mui/icons-material/UploadFileRounded";
@@ -14,7 +13,7 @@ import { LoadingRows, PageHeader } from "../components/DataStates";
 import { InventoryTable, type InventoryTableHandle } from "../components/InventoryTable";
 
 export function InventoryPage(): ReactElement {
-  const { user, features } = useAuth();
+  const { user } = useAuth();
   const canManageCatalogue = useCapability("manageCatalogue");
   const canManageStock = useCapability("manageStock");
   const [creating, setCreating] = useState(false);
@@ -40,16 +39,6 @@ export function InventoryPage(): ReactElement {
             flexWrap="wrap"
             data-help-target="inventory-actions"
           >
-            {features.stockCapture && canManageStock && (
-              <Button
-                component={RouterLink}
-                to="/stock-capture"
-                variant="outlined"
-                startIcon={<AddAPhotoRounded />}
-              >
-                Goods in
-              </Button>
-            )}
             <Button
               variant="outlined"
               data-help-target="inventory-export"

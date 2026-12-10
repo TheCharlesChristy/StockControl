@@ -19,6 +19,7 @@ import {
   officeDashboard,
 } from "../test/fake-api";
 import { DashboardPage } from "./DashboardPage";
+import { FindStockPage } from "./FindStockPage";
 import { setPhoneViewport } from "../test/setup";
 import { InventoryPage } from "./InventoryPage";
 import { ItemDetailPage } from "./ItemDetailPage";
@@ -150,10 +151,11 @@ describe("dashboard", () => {
 
   /*
    * The Engineer dashboard is a different screen, not the same one with pieces
-   * hidden: no business totals, no low stock, no activity feed — just the stock
-   * list, their jobs, and what they have committed or asked for.
+   * hidden: no business totals, no low stock, no activity feed: just their
+   * jobs, and what they have committed or asked for. Looking a part up has its
+   * own place under Stock, so the list no longer pushes their jobs down the page.
    */
-  it("gives an Engineer their own stock, jobs and commitments instead", async () => {
+  it("gives an Engineer their own jobs and commitments instead", async () => {
     renderScreen(<DashboardPage />, {
       role: "Engineer",
       api: createFakeApiClient({ "/dashboard": engineerDashboard }),
@@ -161,8 +163,8 @@ describe("dashboard", () => {
 
     await screen.findByRole("heading", { name: /Good to see you/u });
 
-    expect(await screen.findByRole("table", { name: "Inventory" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Your jobs" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Your jobs" })).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Inventory" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Stock committed for you" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Your stock requests" })).toBeInTheDocument();
 
@@ -172,10 +174,7 @@ describe("dashboard", () => {
   });
 
   it("shows an Engineer how much of an item is reserved for them", async () => {
-    renderScreen(<DashboardPage />, {
-      role: "Engineer",
-      api: createFakeApiClient({ "/dashboard": engineerDashboard }),
-    });
+    renderScreen(<FindStockPage />, { role: "Engineer" });
 
     const table = await screen.findByRole("table", { name: "Inventory" });
 
@@ -925,10 +924,7 @@ describe("on a phone", () => {
   });
 
   it("still tells an Engineer how much is committed for them", async () => {
-    renderScreen(<DashboardPage />, {
-      role: "Engineer",
-      api: createFakeApiClient({ "/dashboard": engineerDashboard }),
-    });
+    renderScreen(<FindStockPage />, { role: "Engineer" });
 
     const list = await screen.findByRole("list", { name: "Inventory" });
     const card = within(list).getByText("M6 × 30 mm zinc-plated hex bolt").closest("li");

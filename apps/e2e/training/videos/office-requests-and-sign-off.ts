@@ -73,9 +73,10 @@ export const officeRequestsAndSignOff = defineVideo<RequestsScene>({
       "This video shows two jobs the office does most days: answering the team's requests for stock, and checking and closing jobs that engineers have finished.",
     );
     await rec.say(
-      "Open Stock requests from the menu. The Overview tells you how many are waiting for you.",
+      "Open Jobs from the menu, then the Requests tab. The number beside it, and on Home, is how many are waiting for you.",
       async () => {
-        await rec.tap(page.getByRole("link", { name: "Stock requests" }).first());
+        await rec.tap(page.getByRole("link", { name: /^Jobs/ }).first());
+        await rec.tap(page.getByRole("tab", { name: /^Requests/ }));
         await page.waitForURL(/\/requests$/);
       },
     );
@@ -114,8 +115,8 @@ export const officeRequestsAndSignOff = defineVideo<RequestsScene>({
       await rec.tap(page.getByRole("dialog").getByRole("button", { name: "Reject", exact: true }));
       await page.getByRole("dialog").waitFor({ state: "hidden" });
     });
-    await rec.say("Now for finished jobs. Open Jobs.", async () => {
-      await rec.tap(page.getByRole("link", { name: "Jobs", exact: true }).first());
+    await rec.say("Now for finished jobs. Open the Jobs tab.", async () => {
+      await rec.tap(page.getByRole("tab", { name: "Jobs", exact: true }));
       await page.waitForURL(/\/jobs$/);
     });
     await rec.say("Search for the job, by its number or the customer.", async () => {

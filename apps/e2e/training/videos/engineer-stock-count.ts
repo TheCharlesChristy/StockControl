@@ -26,9 +26,11 @@ export const engineerStockCount = defineVideo<CountScene>({
     await rec.say(
       "Now and then the office will ask you to count the stock in your van. This video shows how to do it.",
     );
-    await rec.say("Open the menu, and choose Stock counts.", async () => {
-      await rec.tap(page.getByRole("button", { name: "Open navigation" }));
-      await rec.tap(page.getByRole("dialog").getByRole("link", { name: "Stock counts" }));
+    await rec.say("Press My van at the bottom of the screen, then Counts.", async () => {
+      await rec.tap(
+        page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "My van" }),
+      );
+      await rec.tap(page.getByRole("tab", { name: "Counts" }));
       await page.waitForURL(/\/stocktakes$/);
     });
     await rec.say(

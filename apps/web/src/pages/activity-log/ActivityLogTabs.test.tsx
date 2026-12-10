@@ -212,24 +212,16 @@ describe("the Usage tab", () => {
   });
 });
 
-describe("who sees the tabs", () => {
-  it("gives an Admin the three tabs", async () => {
-    renderAt("/activity");
-
-    expect(await screen.findByRole("tab", { name: "Security" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Audit trail" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Usage" })).toBeInTheDocument();
-  });
-
+describe("who may open the log pages", () => {
   /*
-   * The server refuses these reads; this checks the screen does not even offer
-   * a tab that would only show an error to an Office user.
+   * The server refuses these reads; this checks the screen sends an Office user
+   * back to the movements instead of showing them an error. Whether a tab is
+   * offered at all is covered by navigation.test.tsx.
    */
-  it("shows an Office user no tabs and sends them back to the movements", async () => {
+  it("sends an Office user back to the movements", async () => {
     renderAt("/activity/security", "Office");
 
     expect(await screen.findByText("Movements list")).toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: "Security" })).not.toBeInTheDocument();
   });
 });
 

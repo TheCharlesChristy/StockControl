@@ -1,12 +1,9 @@
-import ExpandLessRounded from "@mui/icons-material/ExpandLessRounded";
-import ExpandMoreRounded from "@mui/icons-material/ExpandMoreRounded";
 import WarningAmberRounded from "@mui/icons-material/WarningAmberRounded";
 import {
   Alert,
   Box,
   Button,
   Chip,
-  Collapse,
   Divider,
   Link,
   List,
@@ -37,7 +34,6 @@ import {
   StatTileGrid,
   transactionKindLabels,
 } from "../components/DataStates";
-import { InventoryTable } from "../components/InventoryTable";
 import { ItemAvatar } from "../components/ItemAvatar";
 import { SetupChecklist } from "../components/SetupChecklist";
 import { StockLevelChip } from "../components/StockLevelChip";
@@ -143,37 +139,8 @@ function EngineerDashboard({
   readonly data: EngineerDashboardResponse;
   readonly onChanged: () => void;
 }): ReactElement {
-  const [itemsOpen, setItemsOpen] = useState(true);
-
   return (
     <Stack spacing={3}>
-      <Paper variant="outlined" data-help-target="dashboard-engineer-stock">
-        <Stack
-          direction="row"
-          alignItems="center"
-          justifyContent="space-between"
-          sx={{ px: 2.5, py: 2 }}
-        >
-          <Typography variant="h3" component="h2">
-            Stock
-          </Typography>
-          <Button
-            onClick={() => setItemsOpen((open) => !open)}
-            endIcon={itemsOpen ? <ExpandLessRounded /> : <ExpandMoreRounded />}
-            aria-expanded={itemsOpen}
-            aria-controls="dashboard-items"
-          >
-            {itemsOpen ? "Hide" : "Show"}
-          </Button>
-        </Stack>
-        <Divider />
-        <Collapse in={itemsOpen} id="dashboard-items">
-          <Box sx={{ p: 2.5 }}>
-            <InventoryTable showReservedForYou />
-          </Box>
-        </Collapse>
-      </Paper>
-
       <Box data-help-target="dashboard-engineer-jobs">
         <Panel title="Your jobs">
           {data.myJobs.length === 0 ? (
@@ -555,7 +522,7 @@ export function DashboardPage(): ReactElement | null {
         title={`Good to see you, ${firstName}`}
         description={
           isEngineer
-            ? "The stock you can draw on, the jobs you are working, and what you have committed."
+            ? "The jobs you are working, and what you have committed. To look something up, use Stock."
             : "What needs attention, what is coming up, and what people have asked for."
         }
       />

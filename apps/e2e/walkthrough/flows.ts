@@ -64,21 +64,28 @@ async function visitLocations(tour: Tour): Promise<void> {
   await tour.pause(1500);
 }
 
+/** On a phone, the bottom bar (and More, for Office and Admin); on a desktop, the sidebar is always there. */
 async function showMenu(tour: Tour): Promise<void> {
   if (tour.phone) {
-    await tour.page.getByRole("button", { name: "Open navigation" }).click();
-    await tour.pause(1500);
-    await tour.page.keyboard.press("Escape");
-    await tour.pause(500);
+    await tour.pause(1200);
+    const more = tour.page.getByRole("button", { name: "More" });
+    if (await more.isVisible().catch(() => false)) {
+      await more.click();
+      await tour.pause(1500);
+      await tour.page.keyboard.press("Escape");
+      await tour.pause(500);
+    }
   }
 }
 
 async function signOut(tour: Tour): Promise<void> {
   if (tour.phone) {
-    await tour.page.getByRole("button", { name: "Open navigation" }).click();
+    await tour.page.getByRole("button", { name: "Your account" }).click();
     await tour.pause(600);
+    await tour.page.getByRole("menuitem", { name: "Sign out" }).click();
+  } else {
+    await tour.page.getByRole("button", { name: "Sign out" }).click();
   }
-  await tour.page.getByRole("button", { name: "Sign out" }).click();
   await tour.page.waitForURL(/sign-in/);
 }
 
@@ -545,7 +552,7 @@ export async function officeTour(tour: Tour): Promise<void> {
   await tour.step("Navigation menu (no Team or Costs)", async () => {
     await showMenu(tour);
     if (!tour.phone) {
-      await expect(page.getByRole("link", { name: "Team & access" })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Admin", exact: true })).toHaveCount(0);
       await expect(page.getByRole("link", { name: "Costs" })).toHaveCount(0);
     }
   });
@@ -615,8 +622,9 @@ export async function engineerTour(tour: Tour): Promise<void> {
       password: settings.password,
     }),
   );
-  await tour.step("Overview is the stock list", () => visit(tour, "/dashboard"));
-  await tour.step("Search the stock list", async () => {
+  await tour.step("Home: my jobs and what is committed", () => visit(tour, "/dashboard"));
+  await tour.step("Stock: search the stock list", async () => {
+    await tour.go("/stock");
     const search = page.getByLabel("Search inventory");
     await search.click();
     await search.pressSequentially("cable", { delay: 120 });
@@ -638,7 +646,7 @@ export async function engineerTour(tour: Tour): Promise<void> {
     await tour.scrollThrough();
   });
   await tour.step("Open a part and look at asking for stock", async () => {
-    await tour.go("/dashboard");
+    await tour.go("/stock");
     await page.getByRole("link", { name: /ITM-/ }).first().click();
     await page.waitForURL(/\/inventory\/[0-9a-f-]+$/);
     await tour.pause(1000);

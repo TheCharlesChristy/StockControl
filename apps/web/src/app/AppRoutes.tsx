@@ -6,10 +6,11 @@ import { CHANGE_PASSWORD_PATH, RequireAuthentication, SignedOutOnly } from "../a
 import { AccessDeniedPage, ErrorPage, LoadingPage, NotFoundPage } from "../components/RouteStates";
 import { AppShell } from "../layout/AppShell";
 import { LegalFrame } from "../legal/LegalFrame";
-import { canAccessNavigationItem, navigationItems } from "../navigation";
+import { canAccessRoute, gatedRoutes } from "../navigation";
 import { AssistantPage } from "../features/assistant/AssistantPage";
 import { DashboardPage } from "../pages/DashboardPage";
 import { ImportItemsPage } from "../pages/ImportItemsPage";
+import { FindStockPage } from "../pages/FindStockPage";
 import { InventoryPage } from "../pages/InventoryPage";
 import { ItemDetailPage } from "../pages/ItemDetailPage";
 import { JobDetailPage } from "../pages/JobDetailPage";
@@ -87,13 +88,13 @@ interface GuardedProps {
  */
 function Guarded({ path, children }: GuardedProps): ReactElement | null {
   const { user, features } = useAuth();
-  const item = navigationItems.find((candidate) => candidate.path === path);
+  const item = gatedRoutes.find((candidate) => candidate.path === path);
 
   if (user === null) {
     return null;
   }
 
-  if (item !== undefined && !canAccessNavigationItem(user, item, features)) {
+  if (item !== undefined && !canAccessRoute(user, item, features)) {
     return <AccessDeniedPage />;
   }
 
@@ -175,6 +176,7 @@ export function AppRoutes(): ReactElement {
               }
             />
             <Route path="/ai" element={<Navigate to="/assistant" replace />} />
+            <Route path="/stock" element={<FindStockPage />} />
             <Route path="/jobs" element={<JobsPage />} />
             <Route path="/jobs/:jobId" element={<JobDetailPage />} />
             <Route path="/stocktakes" element={<StocktakesPage />} />

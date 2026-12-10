@@ -55,14 +55,13 @@ transactions next to it rather than being an invented number.
 
 The application is shaped around the role signed in, not switched on and off by hiding buttons.
 
-- **Engineer** — Overview, Jobs and Transactions. Their Overview _is_ the stock list: a collapsible
-  table showing what is in stock, what is committed, and how much is committed for them, plus
-  the jobs they are assigned to with the stock on each site, their own reservations and their own
-  requests. Their transaction lists — the log, and an item's history — are narrowed to their own
+- **Engineer** — Home, Stock, Jobs and My van. Stock has a search of what is in stock, what is
+  committed, and how much is committed for them; Home shows the jobs they are assigned to with the
+  stock on each site, their own reservations and their own requests. Their transaction lists — the log, and an item's history — are narrowed to their own
   actions by the server, not by the browser.
-- **Office** — adds Inventory, the stock-request queue, and the whole audit log. Their Overview is
+- **Office** — adds the catalogue (Stock > Items), the stock-request queue (Jobs > Requests), Buying, and the whole audit log (Reports > History). Their Overview is
   what needs deciding: low stock, requests waiting, jobs coming up and reserved stock.
-- **Admin** — the same as Office, plus Team & access: search the team, open a person to edit their
+- **Admin** — the same as Office, plus the Admin section (Team, Security, Audit trail, Usage and Costs). In Team: search the team, open a person to edit their
   email, name and role, review what they have been doing, and disable or delete the account.
 
 Every role gets the scan button in the bottom-right corner. It opens the camera to read an item's
@@ -115,8 +114,8 @@ Roughly fifteen minutes, following the same path the automated journey takes.
    from the demonstration is there, with who made it and when. Nothing in the log can be edited or
    deleted — a mistake is corrected with a new adjustment. **Export CSV** takes the filtered view
    with you.
-9. **Change roles.** Sign in as `engineer.one@example.com`. The stock table is now the Overview, the
-   Inventory section is gone, and Transactions shows only what that engineer did — sign in as
+9. **Change roles.** Sign in as `engineer.one@example.com`. Stock is now a search box and the map, the
+   catalogue is gone, and History shows only what that engineer did — sign in as
    `engineer.two@example.com` and it is a different list. Open an item and press **Request stock**;
    sign back in as Office and the request is on the dashboard waiting to be approved. Approving one
    that names a job reserves the stock against it.

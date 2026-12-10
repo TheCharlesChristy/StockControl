@@ -5,13 +5,10 @@ showing the same dashboard with controls removed.
 
 ## Engineer view
 
-The Engineer Overview is a working stock list:
+The Engineer's Home is about their work. To look up a part, open **Stock**, which has the search box
+(by item code, name, barcode, or manufacturer part number), the stock by location behind each
+arrow, and links to [Item details](item-details.md).
 
-- Use the **Search inventory** field to search by item code, name, barcode, or manufacturer part
-  number.
-- Select the arrow beside an item to show its stock by location.
-- Use the page controls to move through the catalogue.
-- Select an item code to open [Item details](item-details.md).
 - Review **Your jobs** to open an assigned job and see stock already at its site.
 - Review **Stock committed for you** to see reservations and outstanding quantities.
 - Review **Your stock requests** to see requests you have submitted and their status.
