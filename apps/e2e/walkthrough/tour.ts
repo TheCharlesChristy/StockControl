@@ -3,6 +3,9 @@ import path from "node:path";
 
 import type { Browser, BrowserContext, Locator, Page, TestInfo } from "@playwright/test";
 
+import { humanise, smoothScroll } from "./human.js";
+import { settings } from "./settings.js";
+
 /*
  * The plumbing for the walkthrough: one recorded browser per role, a caption
  * burned into the video for every step, and a step runner that carries on after
@@ -30,24 +33,7 @@ export interface StepResult {
   readonly error?: string;
 }
 
-export const settings = {
-  baseUrl: (process.env.WALKTHROUGH_URL ?? "http://localhost:5173").replace(/\/+$/, ""),
-  password: process.env.WALKTHROUGH_PASSWORD ?? "demo-password",
-  admin: process.env.WALKTHROUGH_ADMIN ?? "admin.owner",
-  office: process.env.WALKTHROUGH_OFFICE ?? "office.desk",
-  engineer: process.env.WALKTHROUGH_ENGINEER ?? "engineer.one",
-  /** Paid AI steps (the Assistant, "Read this invoice") run unless this is "0". */
-  ai: process.env.WALKTHROUGH_AI !== "0",
-  /** Multiplies every pause. 0.5 is twice as fast, 2 is twice as slow. */
-  pace: Number(process.env.WALKTHROUGH_PACE ?? "1"),
-  outputDir: path.resolve(
-    import.meta.dirname,
-    "..",
-    process.env.WALKTHROUGH_OUTPUT ?? "walkthrough-output",
-  ),
-  /** Stamps the records the run creates so they are easy to find and delete. */
-  stamp: new Date().toISOString().slice(5, 16).replace("T", " "),
-};
+export { settings };
 
 /** A role whose username is "skip" is left out of the run. */
 export function skipped(role: "admin" | "office" | "engineer"): boolean {
@@ -78,7 +64,7 @@ const CAPTION_SCRIPT = `
 
   const dot = () => {
     const d = document.createElement("div");
-    d.style.cssText = "position:fixed;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;border:3px solid #f97316;background:rgba(249,115,22,.25);z-index:2147483646;pointer-events:none;transition:transform .12s";
+    d.style.cssText = "position:fixed;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;border:3px solid #f97316;background:rgba(249,115,22,.25);z-index:2147483646;pointer-events:none;transition:transform .12s";
     document.documentElement.appendChild(d);
     return d;
   };
@@ -128,6 +114,7 @@ export class Tour {
     await context.addInitScript(CAPTION_SCRIPT);
     const page = await context.newPage();
     page.setDefaultTimeout(10_000);
+    humanise(page);
     return new Tour(page, context, viewport, role, folder);
   }
 
@@ -265,6 +252,7 @@ export class Tour {
   async go(target: string): Promise<void> {
     await this.page.goto(target);
     await this.page.waitForLoadState("load");
+    await this.pause(500);
     await this.page
       .locator('[aria-busy="true"], [role="progressbar"]')
       .first()
@@ -272,15 +260,12 @@ export class Tour {
       .catch(() => undefined);
   }
 
-  /** Scrolls down and back so the viewer sees the whole page. */
+  /** Scrolls down and back, smoothly, so the viewer sees the whole page. */
   async scrollThrough(): Promise<void> {
-    const steps = this.phone ? 3 : 2;
-    await this.page.mouse.move(this.phone ? 195 : 800, 450);
-    for (let index = 0; index < steps; index += 1) {
-      await this.page.mouse.wheel(0, this.phone ? 500 : 450);
-      await this.pause(500);
-    }
-    await this.page.mouse.wheel(0, -10_000);
+    const distance = this.phone ? 1500 : 900;
+    await smoothScroll(this.page, distance);
+    await this.pause(500);
+    await smoothScroll(this.page, -distance * 2);
     await this.pause(400);
   }
 

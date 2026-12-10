@@ -20,8 +20,11 @@ WALKTHROUGH_PASSWORD='<the password of the test users>' \
 pnpm walkthrough
 ```
 
-Desktop and phone run side by side (two workers), about 5 minutes in all at
-`WALKTHROUGH_PACE=0.5`. For less:
+The video moves like a person is using the app: the pointer glides to each
+button, text is typed a character at a time, and pages scroll smoothly. That takes
+time, so a full run is about 12 minutes with desktop and phone side by side
+(two workers). For a quick check rather than a video, use `WALKTHROUGH_PACE=0.4`
+(about 4 minutes). For less:
 
 - One size: `pnpm walkthrough:desktop` or `pnpm walkthrough:mobile`.
 - One role: `pnpm walkthrough -g admin` (Office needs the job Admin finished,
