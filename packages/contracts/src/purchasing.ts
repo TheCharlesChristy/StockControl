@@ -21,9 +21,15 @@ export interface SupplierView {
 
 /** Units held to three places in the API; shown without trailing zeros. */
 const trimmed = (value: string): string => {
-  const text = value.includes(".") ? value.replace(/\.?0+$/u, "") : value;
+  if (!value.includes(".")) return value.length === 0 ? "0" : value;
 
-  return text.length === 0 ? "0" : text;
+  /* A scan from the end, not a regular expression: this takes strings from the API, and a pattern ending in 0+ backtracks badly on a long run of zeros. */
+  let end = value.length;
+
+  while (end > 0 && value[end - 1] === "0") end -= 1;
+  if (end > 0 && value[end - 1] === ".") end -= 1;
+
+  return end === 0 ? "0" : value.slice(0, end);
 };
 
 /**
