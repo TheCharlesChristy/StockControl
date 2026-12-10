@@ -46,6 +46,24 @@ async function visit(tour: Tour, target: string, heading?: string | RegExp): Pro
   await tour.scrollThrough();
 }
 
+/*
+ * The map needs a list of maps and then the map itself, so on a remote server it
+ * is still a spinner when a fixed pause ends, and the recording shows an empty
+ * page. Wait for whichever of the map or its "no map yet" message arrives.
+ */
+async function waitForLocations(tour: Tour): Promise<void> {
+  const { page } = tour;
+  await expect(
+    page.getByRole("region", { name: "Location map" }).or(page.getByText("No map yet")),
+  ).toBeVisible({ timeout: 30_000 });
+}
+
+async function visitLocations(tour: Tour): Promise<void> {
+  await tour.go("/locations");
+  await waitForLocations(tour);
+  await tour.pause(1500);
+}
+
 async function showMenu(tour: Tour): Promise<void> {
   if (tour.phone) {
     await tour.page.getByRole("button", { name: "Open navigation" }).click();
@@ -271,8 +289,7 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
   });
   await tour.step("Activity: ChatGPT tab", () => visit(tour, "/activity/chatgpt"));
   await tour.step("Locations map and search", async () => {
-    await tour.go("/locations");
-    await tour.pause(1200);
+    await visitLocations(tour);
     const search = page.getByLabel("Search locations and items");
     await search.click();
     await search.pressSequentially("store", { delay: 120 });
@@ -554,7 +571,7 @@ export async function officeTour(tour: Tour): Promise<void> {
   });
   await tour.step("Stock requests", () => visit(tour, "/requests", "Requests from the team"));
   await tour.step("Activity", () => visit(tour, "/activity"));
-  await tour.step("Locations", () => visit(tour, "/locations"));
+  await tour.step("Locations", () => visitLocations(tour));
   await tour.step("Vans", () => visit(tour, "/vans"));
   await tour.step("Stock counts", () => visit(tour, "/stocktakes"));
   await tour.step("Purchasing: orders", () => visit(tour, "/purchasing"));
@@ -613,7 +630,7 @@ export async function engineerTour(tour: Tour): Promise<void> {
   });
   await tour.step("My van", () => visit(tour, "/vans"));
   await tour.step("Stock counts of my van", () => visit(tour, "/stocktakes"));
-  await tour.step("Locations", () => visit(tour, "/locations"));
+  await tour.step("Locations", () => visitLocations(tour));
   await tour.step("My activity", () => visit(tour, "/activity", "Your activity"));
   await tour.step("Office pages are refused to an Engineer", async () => {
     for (const target of [

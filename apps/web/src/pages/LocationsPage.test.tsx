@@ -725,3 +725,75 @@ describe("having no map yet", () => {
     await flush();
   });
 });
+
+describe("while the map is on its way", () => {
+  function renderWith(
+    api: ReturnType<typeof createFakeApiClient>,
+    role: "Admin" | "Engineer" = "Engineer",
+  ): void {
+    render(
+      <StockControlProviders authClient={new StubAuthClient(role)} apiClient={api}>
+        <MemoryRouter initialEntries={["/locations"]}>
+          <Routes>
+            <Route path="/locations" element={<LocationsPage />} />
+          </Routes>
+        </MemoryRouter>
+      </StockControlProviders>,
+    );
+  }
+
+  /*
+   * A slow connection once showed "The map could not be loaded" for as long as
+   * the map itself took to arrive, because the request for it was first made
+   * before the list of maps had said which one to ask for. The page must say it
+   * is loading until it has actually failed.
+   */
+  it("says it is loading, never that it failed, until the map arrives", async () => {
+    const api = createFakeApiClient();
+    let release: (map: Awaited<ReturnType<typeof api.getMap>>) => void = () => undefined;
+    const getMap = vi.spyOn(api, "getMap").mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        }),
+    );
+    renderWith(api);
+
+    expect(await screen.findByRole("status")).toHaveTextContent("Loading the map");
+    await waitFor(() => {
+      expect(getMap).toHaveBeenCalled();
+    });
+    await flush();
+    expect(screen.queryByText("The map could not be loaded")).not.toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Loading the map");
+
+    await act(async () => {
+      release(testMap);
+      await Promise.resolve();
+    });
+    expect(await screen.findByRole("application", { name: /Main warehouse map/u })).toBeVisible();
+  });
+
+  it("says plainly that it failed, and loads again when asked to try again", async () => {
+    const api = createFakeApiClient();
+    const getMap = vi.spyOn(api, "getMap").mockRejectedValueOnce(new Error("offline"));
+    renderWith(api);
+
+    expect(await screen.findByText("The map could not be loaded")).toBeInTheDocument();
+    expect(screen.getByText(/Nothing has been changed/u)).toBeInTheDocument();
+
+    getMap.mockResolvedValue(testMap);
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+
+    expect(await screen.findByRole("application", { name: /Main warehouse map/u })).toBeVisible();
+    expect(screen.queryByText("The map could not be loaded")).not.toBeInTheDocument();
+  });
+
+  it("tells someone who cannot create maps who to ask, rather than showing nothing", async () => {
+    renderWith(createFakeApiClient({ "/maps": [] }), "Engineer");
+
+    expect(await screen.findByText("No map yet")).toBeInTheDocument();
+    expect(screen.getByText(/Ask an Office or Admin user to create one/u)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create a map" })).not.toBeInTheDocument();
+  });
+});

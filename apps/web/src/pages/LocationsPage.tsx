@@ -113,6 +113,19 @@ const visuallyHiddenSx = {
  * re-rendering the page.
  */
 export function LocationsPage(): ReactElement {
+  /*
+   * "Try again" starts the screen afresh. The loading hook keeps showing the
+   * last failure until the next answer arrives, so retrying in place left the
+   * error on screen with no sign that anything was happening.
+   */
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback((): void => {
+    setAttempt((count) => count + 1);
+  }, []);
+  return <LocationsScreen key={attempt} onRetry={retry} />;
+}
+
+function LocationsScreen({ onRetry }: { readonly onRetry: () => void }): ReactElement {
   const api = useApi();
   /*
    * Editing the map is one capability, resolved through the shared role map
@@ -162,12 +175,17 @@ export function LocationsPage(): ReactElement {
   const persistedMapId = editor.persisted?.id ?? null;
   const persistedRevision = editor.persisted?.revision ?? -1;
 
+  /*
+   * Resolves to nothing, rather than rejecting, while the list of maps is still
+   * on its way. A rejection here left the resource in its "error" state, and the
+   * hook does not go back to "loading" for the next request, so a slow
+   * connection showed "The map could not be loaded" for as long as the map
+   * itself took to arrive.
+   */
   const mapResource = useResource(
     useCallback(
       (signal: AbortSignal) =>
-        selectedMapId === null
-          ? Promise.reject(new Error("No map"))
-          : api.getMap(selectedMapId, signal),
+        selectedMapId === null ? Promise.resolve(null) : api.getMap(selectedMapId, signal),
       [api, selectedMapId],
     ),
   );
@@ -196,7 +214,7 @@ export function LocationsPage(): ReactElement {
    */
   useEffect(() => {
     const fetched = mapResource.data;
-    if (fetched === undefined) return;
+    if (fetched === undefined || fetched === null) return;
     if (fetched.id === persistedMapId && fetched.revision <= persistedRevision) return;
     dispatch({ type: "load", map: fetched });
   }, [mapResource.data, persistedMapId, persistedRevision]);
@@ -613,10 +631,6 @@ export function LocationsPage(): ReactElement {
     (mapList.status === "error" ||
       (selectedMapId !== null && mapResource.status === "error" && draft?.id !== selectedMapId));
   const loadingMap = !noMaps && !mapFailed && (draft === null || draft.id !== selectedMapId);
-  const retryLoading = useCallback((): void => {
-    if (mapList.status === "error") mapList.reload();
-    else mapResource.reload();
-  }, [mapList, mapResource]);
 
   const otherMapId = picked?.otherMapId ?? null;
   const otherMap = otherMapId === null ? undefined : maps.find((map) => map.id === otherMapId);
@@ -985,15 +999,27 @@ export function LocationsPage(): ReactElement {
               <Typography variant="h3" component="h2">
                 The map could not be loaded
               </Typography>
-              <Button variant="outlined" onClick={retryLoading}>
+              <Typography color="text.secondary" sx={{ maxWidth: 420 }}>
+                Check your connection, then try again. Nothing has been changed.
+              </Typography>
+              <Button variant="outlined" onClick={onRetry}>
                 Try again
               </Button>
             </>
           ) : (
-            <>
-              <CircularProgress size={28} aria-label="Loading the map" />
-              <Typography color="text.secondary">Loading the map…</Typography>
-            </>
+            <Stack
+              role="status"
+              aria-live="polite"
+              alignItems="center"
+              spacing={1.5}
+              sx={{ minWidth: 220 }}
+            >
+              <CircularProgress size={36} thickness={4.5} aria-hidden="true" />
+              <Typography fontWeight={700}>Loading the map…</Typography>
+              <Typography variant="body2" color="text.secondary">
+                Finding the shelves and stores.
+              </Typography>
+            </Stack>
           )}
         </Stack>
       )}
