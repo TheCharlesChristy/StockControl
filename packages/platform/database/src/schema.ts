@@ -64,6 +64,37 @@ export interface UsersTable {
   readonly updated_at: Generated<Date>;
 }
 
+export type SecurityEventKind =
+  "SignInSucceeded" | "SignInFailed" | "SignInLocked" | "PasswordChanged";
+
+/** Who tried to sign in, from where. Insert-only to the API; `user_id` is null for an unknown name. */
+export interface SecurityEventsTable {
+  readonly id: ImmutableColumn<string>;
+  readonly occurred_at: GeneratedImmutableColumn<Date>;
+  readonly kind: ImmutableColumn<SecurityEventKind>;
+  readonly user_id: ImmutableColumn<string | null>;
+  readonly ip_address: ImmutableColumn<string>;
+  readonly device_label: ImmutableColumn<string>;
+  readonly new_browser: ImmutableColumn<boolean>;
+  readonly new_network: ImmutableColumn<boolean>;
+  readonly unusual_hour: ImmutableColumn<boolean>;
+}
+
+export type AuditAction =
+  "Created" | "Changed" | "Removed" | "Exported" | "RoleChanged" | "AccountChanged";
+
+/** One change somebody made, described from the route that ran and never from what they typed. */
+export interface AuditEventsTable {
+  readonly id: ImmutableColumn<string>;
+  readonly occurred_at: GeneratedImmutableColumn<Date>;
+  readonly actor_user_id: ImmutableColumn<string>;
+  readonly area: ImmutableColumn<string>;
+  readonly action: ImmutableColumn<AuditAction>;
+  readonly summary: ImmutableColumn<string>;
+  readonly record_id: ImmutableColumn<string | null>;
+  readonly device_label: ImmutableColumn<string>;
+}
+
 export interface SessionsTable {
   readonly id: ImmutableColumn<string>;
   readonly user_id: ImmutableColumn<string>;
@@ -831,6 +862,8 @@ export interface StockControlDatabase {
   readonly purchase_order_lines: PurchaseOrderLinesTable;
   readonly supplier_invoices: SupplierInvoicesTable;
   readonly supplier_invoice_lines: SupplierInvoiceLinesTable;
+  readonly security_events: SecurityEventsTable;
+  readonly audit_events: AuditEventsTable;
   readonly item_photos: ItemPhotosTable;
   readonly migration_integrity: MigrationIntegrityTable;
   readonly mcp_command_receipts: McpCommandReceiptsTable;

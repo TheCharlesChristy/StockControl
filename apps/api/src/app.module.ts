@@ -1,5 +1,5 @@
 import { Module, type Provider } from "@nestjs/common";
-import { APP_GUARD, Reflector } from "@nestjs/core";
+import { APP_GUARD, APP_INTERCEPTOR, Reflector } from "@nestjs/core";
 
 import {
   GetLiveness,
@@ -41,6 +41,10 @@ import { ExpiredSessionSweeper } from "./auth/expired-session-sweeper";
 import { loadPublicAppOrigin, RequestOriginGuard } from "./auth/request-origin.guard";
 import { SessionService } from "./auth/session-service";
 import { SignInRateLimiter } from "./auth/sign-in-rate-limiter";
+import { ActivityLogController } from "./activity-log/activity-log.controller";
+import { ActivityLogService } from "./activity-log/activity-log.service";
+import { ActivityRecorder } from "./activity-log/activity-recorder";
+import { AuditInterceptor } from "./activity-log/audit.interceptor";
 import { AiUsageReader } from "./billing/ai-usage-reader";
 import { loadBillingConfiguration } from "./billing/billing-configuration";
 import { BillingController } from "./billing/billing.controller";
@@ -168,6 +172,23 @@ const providers: Provider[] = [
     provide: API_TOKENS.sessionService,
     useFactory: (database: Database) => new SessionService(database),
     inject: [SYSTEM_TOKENS.database],
+  },
+  {
+    provide: API_TOKENS.activityRecorder,
+    useFactory: (database: Database, logger: StructuredLogger) =>
+      new ActivityRecorder(database, logger),
+    inject: [SYSTEM_TOKENS.database, SYSTEM_TOKENS.logger],
+  },
+  {
+    provide: API_TOKENS.activityLogService,
+    useFactory: (database: Database) => new ActivityLogService(database),
+    inject: [SYSTEM_TOKENS.database],
+  },
+  {
+    /* Global, so a route added tomorrow is recorded without anybody remembering to. */
+    provide: APP_INTERCEPTOR,
+    useFactory: (recorder: ActivityRecorder) => new AuditInterceptor(recorder),
+    inject: [API_TOKENS.activityRecorder],
   },
   {
     provide: API_TOKENS.signInRateLimiter,
@@ -525,6 +546,7 @@ const mcpProviders: Provider[] = mcpEnabled
     AuthController,
     DashboardController,
     BillingController,
+    ActivityLogController,
     InventoryController,
     ItemImportController,
     JobsController,

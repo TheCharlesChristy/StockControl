@@ -146,6 +146,8 @@ describe("in-app alerts", () => {
       "job_assignments",
       "locations",
       "jobs",
+      "security_events",
+      "audit_events",
       "sessions",
       "users",
     ] as const) {

@@ -24,6 +24,7 @@ export const capabilities = [
   "useAi",
   "managePurchasing",
   "viewReports",
+  "viewActivityLog",
 ] as const;
 
 export type Capability = (typeof capabilities)[number];
@@ -60,7 +61,19 @@ const office: readonly Capability[] = [
  * `viewBilling` is Admin-only because it exposes what the business pays its
  * hosting and AI providers, which is the owner's information, not the stockroom's.
  */
-const admin: readonly Capability[] = [...office, "manageUsers", "manageLocations", "viewBilling"];
+/**
+ * `viewActivityLog` is Admin-only because it shows how each named colleague
+ * signs in and what they change. That is staff monitoring, and the fewer
+ * people who can do it the easier it is to defend. Office can see stock
+ * movements, which is a different thing.
+ */
+const admin: readonly Capability[] = [
+  ...office,
+  "manageUsers",
+  "manageLocations",
+  "viewBilling",
+  "viewActivityLog",
+];
 
 export const ROLE_CAPABILITIES: Readonly<Record<UserRole, readonly Capability[]>> = Object.freeze({
   Engineer: Object.freeze(engineer),

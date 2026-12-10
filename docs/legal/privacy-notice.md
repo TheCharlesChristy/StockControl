@@ -45,7 +45,21 @@ way that cannot be turned back into a password.
 from your profile at any time.
 
 **When you sign in** — enough to keep you signed in and to stop somebody
-guessing their way into your account.
+guessing their way into your account. Each sign-in, and each failed attempt,
+is recorded with the time, the network address, and a short description of your
+browser such as "Chrome on Android". Nothing more is kept about your browser,
+and nothing about where you physically are. That record is kept for 90 days.
+Your Admin can see it, so that an account being guessed at, or used from a
+browser nobody has used before, can be noticed. You can see your own recent
+sign-ins in your profile, which is how you would notice one that was not you.
+
+**Changes you make in the app.** Every change made in StockControl is recorded
+with who made it, when, and the same short browser description: for example
+that an account was turned off, or a job was closed. It does not record which
+pages you looked at, how long you spent anywhere, or what you typed into a
+form. Your Admin can see this record, and it is kept for 12 months. It is used
+to answer "who changed that", and it is not used to measure how hard anybody is
+working.
 
 **Your connection.** Like any website, the servers see the address of the
 device you connect from and the page you asked for. That is used to keep the

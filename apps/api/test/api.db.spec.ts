@@ -194,6 +194,8 @@ beforeAll(async () => {
   await runMigrations(migrator, { runtimeRole });
 
   await clearBusinessData();
+  await schema().deleteFrom("security_events").execute();
+  await schema().deleteFrom("audit_events").execute();
   await schema().deleteFrom("sessions").execute();
   await schema().deleteFrom("user_profile_photos").execute();
   await schema().deleteFrom("alert_preferences").execute();

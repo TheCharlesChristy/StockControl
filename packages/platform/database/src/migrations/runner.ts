@@ -53,6 +53,9 @@ export const RUNTIME_TABLE_PRIVILEGES = Object.freeze({
   stocktake_lines: ["select", "insert", "update"],
   supplier_invoices: ["select", "insert", "update"],
   supplier_invoice_lines: ["select", "insert", "update", "delete"],
+  // Who tried to sign in, and every change made: the API can add to these and read them, never edit or erase them.
+  security_events: ["select", "insert"],
+  audit_events: ["select", "insert"],
   item_photos: ["select", "insert", "update", "delete"],
   /*
    * Assisted stock capture. Delete is granted where a row is temporary

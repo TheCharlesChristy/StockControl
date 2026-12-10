@@ -21,6 +21,8 @@ export interface RetentionWindows {
   readonly chatDays: number;
   /** In-app alerts, which are read once and then only clutter. */
   readonly alertDays: number;
+  /** Who tried to sign in and from what address: shorter than the audit trail because it holds an IP. */
+  readonly securityDays: number;
 }
 
 /** Twelve months, which is what ADR 0010 commits to for assistant activity. */
@@ -49,6 +51,13 @@ export const DEFAULT_CHAT_DAYS = 90;
 export const DEFAULT_ALERT_DAYS = 90;
 
 /**
+ * Ninety days. A sign-in record carries an IP address, so it is kept only as
+ * long as it can still answer "was that somebody else last month". The changes
+ * a person made are in the audit trail for a year; this is the narrower record.
+ */
+export const DEFAULT_SECURITY_DAYS = 90;
+
+/**
  * Six years, which is HMRC's period for business records and so how long the
  * stock ledger and the people named on it are kept. Fixed rather than an
  * environment variable: it is a legal minimum, not a preference, and a window
@@ -75,6 +84,7 @@ export const DEFAULT_RETENTION_WINDOWS: RetentionWindows = Object.freeze({
   captureDays: DEFAULT_CAPTURE_DAYS,
   chatDays: DEFAULT_CHAT_DAYS,
   alertDays: DEFAULT_ALERT_DAYS,
+  securityDays: DEFAULT_SECURITY_DAYS,
 });
 
 /**
@@ -216,6 +226,18 @@ export const RETENTION_RULES: readonly RetentionRule[] = Object.freeze([
     window: "chatDays",
     scope: { kind: "own", column: "updated_at" },
     reason: "A chat nobody has added to for a quarter is not a record anyone needs to keep.",
+  },
+  {
+    table: "security_events",
+    window: "securityDays",
+    scope: { kind: "own", column: "occurred_at" },
+    reason: "Who tried to sign in and from what address; useful for weeks, not years.",
+  },
+  {
+    table: "audit_events",
+    window: "auditDays",
+    scope: { kind: "own", column: "occurred_at" },
+    reason: "Who changed what outside the ledger. A year covers a disputed change.",
   },
   {
     table: "alerts",
@@ -386,6 +408,7 @@ export const loadRetentionWindows = (
   captureDays: readWindow(environment, "RETENTION_CAPTURE_DAYS", DEFAULT_CAPTURE_DAYS),
   chatDays: readWindow(environment, "RETENTION_CHAT_DAYS", DEFAULT_CHAT_DAYS),
   alertDays: readWindow(environment, "RETENTION_ALERT_DAYS", DEFAULT_ALERT_DAYS),
+  securityDays: readWindow(environment, "RETENTION_SECURITY_DAYS", DEFAULT_SECURITY_DAYS),
 });
 
 /** The parent kinds a `parent`-scoped rule can follow. */

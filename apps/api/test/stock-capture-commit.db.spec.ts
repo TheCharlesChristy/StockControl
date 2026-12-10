@@ -247,6 +247,8 @@ describe("assisted stock capture: commitEntry", () => {
     await schema().deleteFrom("van_assignments").execute();
     await schema().deleteFrom("van_levels").execute();
     await schema().deleteFrom("locations").execute();
+    await schema().deleteFrom("security_events").execute();
+    await schema().deleteFrom("audit_events").execute();
     await schema().deleteFrom("sessions").execute();
     await schema().deleteFrom("alert_preferences").execute();
     await schema().deleteFrom("alerts").execute();
@@ -333,6 +335,8 @@ describe("assisted stock capture: commitEntry", () => {
     await schema().deleteFrom("stock_levels").execute();
     await schema().deleteFrom("items").execute();
     await schema().deleteFrom("locations").execute();
+    await schema().deleteFrom("security_events").where("user_id", "in", actorIds).execute();
+    await schema().deleteFrom("audit_events").where("actor_user_id", "in", actorIds).execute();
     await schema().deleteFrom("sessions").where("user_id", "in", actorIds).execute();
     await schema().deleteFrom("alert_preferences").execute();
     await schema().deleteFrom("alerts").execute();

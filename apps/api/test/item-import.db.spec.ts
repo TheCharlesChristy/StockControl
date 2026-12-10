@@ -112,6 +112,8 @@ describe("importing a parts list", () => {
       "locations",
       "alerts",
       "alert_preferences",
+      "security_events",
+      "audit_events",
       "sessions",
       "users",
     ] as const) {

@@ -6,6 +6,7 @@ import {
   DEFAULT_CAPTURE_DAYS,
   DEFAULT_ALERT_DAYS,
   DEFAULT_CHAT_DAYS,
+  DEFAULT_SECURITY_DAYS,
   DEFAULT_RETENTION_WINDOWS,
   RETENTION_RULES,
   RetentionConfigurationError,
@@ -109,6 +110,7 @@ describe("retention windows from the environment", () => {
       captureDays: DEFAULT_CAPTURE_DAYS,
       chatDays: DEFAULT_CHAT_DAYS,
       alertDays: DEFAULT_ALERT_DAYS,
+      securityDays: DEFAULT_SECURITY_DAYS,
     });
   });
 

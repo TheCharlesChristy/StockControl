@@ -129,6 +129,8 @@ describe("item costs and what a job cost", () => {
       "jobs",
       "alerts",
       "alert_preferences",
+      "security_events",
+      "audit_events",
       "sessions",
       "users",
     ] as const) {
