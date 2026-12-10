@@ -480,6 +480,13 @@ export async function findItemByCode(
   }
 
   const upper = trimmed.toUpperCase();
+  /*
+   * A scanner reads an EAN-13 that starts with 0 as the 12-digit UPC-A it also
+   * is, and a label can be stored either way. GS1 defines the two as the same
+   * product, so digit-only codes are compared padded to 14 digits. Without it,
+   * a barcode that is on the box and in the catalogue is "not recognised".
+   */
+  const gtin = /^\d{8,14}$/u.test(trimmed) ? trimmed.padStart(14, "0") : null;
 
   return database
     .withSchema(SCHEMA)
@@ -490,6 +497,15 @@ export async function findItemByCode(
         builder(sql<string>`upper(reference)`, "=", upper),
         builder(sql<string>`upper(coalesce(barcode, ''))`, "=", upper),
         builder(sql<string>`upper(coalesce(part_number, ''))`, "=", upper),
+        ...(gtin === null
+          ? []
+          : [
+              builder(
+                sql<string>`case when barcode ~ '^[0-9]{8,14}$' then lpad(barcode, 14, '0') end`,
+                "=",
+                gtin,
+              ),
+            ]),
       ]),
     )
     .orderBy(sql`case when upper(reference) = ${upper} then 0 else 1 end`)

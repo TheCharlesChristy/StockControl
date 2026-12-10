@@ -9,6 +9,9 @@
     "playwright.config.ts",
     "tests/**/*.ts",
     "playwright.walkthrough.config.ts",
-    "walkthrough/**/*.ts"
+    "walkthrough/**/*.ts",
+    "playwright.training.config.ts",
+    "training/**/*.ts",
+    "shared/**/*.ts"
   ]
 }
