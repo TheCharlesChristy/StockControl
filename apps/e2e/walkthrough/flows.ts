@@ -151,7 +151,17 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
     await page.getByRole("menuitem", { name: "Transfer between stores", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await chooseFirstOption(page, dialog, "From location");
-    await chooseFirstOption(page, dialog, "To location");
+    await dialog.getByRole("combobox", { name: "To location" }).click();
+    const destination = page.getByRole("option").first();
+    if (!(await destination.isVisible({ timeout: 3000 }).catch(() => false))) {
+      /* A transfer needs a second place to move stock to. */
+      await tour.caption("Only one store here, so the transfer is skipped");
+      await tour.pause(2500);
+      await page.keyboard.press("Escape");
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      return;
+    }
+    await destination.click();
     await dialog.getByLabel("Quantity").fill("10");
     await tour.pause(700);
     await dialog.getByRole("button", { name: "Transfer", exact: true }).click();
@@ -483,10 +493,7 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
     await page.getByRole("button", { name: "Cancel" }).click();
   });
   await tour.step("Open a person's page", async () => {
-    await page
-      .getByRole("link", { name: /Sam|Priya|Olivia/ })
-      .first()
-      .click();
+    await page.locator('main a[href^="/team/"]').first().click();
     await page.waitForURL(/\/team\/[0-9a-f-]+$/);
     await tour.pause(1000);
     await tour.scrollThrough();
@@ -601,7 +608,13 @@ export async function engineerTour(tour: Tour): Promise<void> {
   await tour.step("Navigation menu (engineer sections only)", () => showMenu(tour));
   await tour.step("Jobs", () => visit(tour, "/jobs", "Jobs and their stock"));
   await tour.step("Open a job and see its stock", async () => {
-    await page.getByRole("main").getByRole("link", { name: /^J-/ }).first().click();
+    const job = page.locator('main a[href^="/jobs/"]').first();
+    if (!(await job.isVisible({ timeout: 5000 }).catch(() => false))) {
+      await tour.caption("This engineer can see no jobs here, so this step is skipped");
+      await tour.pause(2500);
+      return;
+    }
+    await job.click();
     await page.waitForURL(/\/jobs\/[0-9a-f-]+$/);
     await tour.pause(1000);
     await tour.scrollThrough();
