@@ -357,6 +357,8 @@ test("a scanned item opens after signing in, on a phone", async ({ page, context
   await page.waitForURL(/\/inventory\/[0-9a-f-]+$/);
 
   const itemUrl = page.url();
+  /* The label is folded away until it is asked for. */
+  await page.getByRole("button", { name: /Label, QR code and barcode/ }).click();
   await expect(page.getByRole("img", { name: /QR code linking to/ })).toBeVisible();
 
   /* The QR code encodes this page's own address, so that is what a camera opens. */
@@ -374,6 +376,7 @@ test("a scanned item opens after signing in, on a phone", async ({ page, context
   await page.getByRole("button", { name: "Sign in" }).click();
 
   await expect(page).toHaveURL(itemUrl);
+  await page.getByRole("button", { name: /Label, QR code and barcode/ }).click();
   await expect(page.getByRole("img", { name: /QR code linking to/ })).toBeVisible();
 
   /* An Engineer who arrives by camera still only gets an Engineer's controls. */
@@ -510,6 +513,7 @@ test("the transaction log accounts for activity with its actor", async ({ page }
   );
 
   /* The filter takes the reference people read off a label, not an internal id. */
+  await page.getByRole("button", { name: "Filters" }).click();
   await page.getByLabel("Item", { exact: true }).fill("ITM-0001");
   await expect(log.locator("tbody tr").first()).toBeVisible();
   await expect(log.locator("tbody tr").first()).toContainText(
