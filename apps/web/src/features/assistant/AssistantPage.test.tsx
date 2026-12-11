@@ -125,6 +125,13 @@ function renderPage(script: Script = {}): Calls {
   return calls;
 }
 
+// The footnote under the box names the provider once the status has loaded.
+const ready = (): Promise<HTMLElement> =>
+  screen.findByText(/shares your message with api.example.com/u);
+const openChats = async (): Promise<HTMLElement> => {
+  await userEvent.click(await screen.findByRole("button", { name: /^Your chats/u }));
+  return screen.findByRole("presentation");
+};
 const box = (): HTMLElement => screen.getByLabelText("Message to the assistant");
 const sends = (calls: Calls): number =>
   calls.requests.filter((request) => request === "POST /assistant/messages").length;
@@ -156,7 +163,7 @@ describe("the assistant page", () => {
             },
           ),
       });
-      await screen.findByText(/gpt-test at/u);
+      await ready();
       const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
       await userEvent.upload(input, new File(["photo"], "part.jpg", { type: "image/jpeg" }));
       await screen.findByRole("img", { name: "Photo 1 to send" });
@@ -203,7 +210,7 @@ describe("the assistant page", () => {
           }),
         }),
     });
-    await screen.findByText(/gpt-test at/u);
+    await ready();
     await userEvent.type(box(), "Find the elbow");
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
     expect(await screen.findByRole("link", { name: "Open item · ITM-0040" })).toHaveAttribute(
@@ -217,30 +224,58 @@ describe("the assistant page", () => {
   // page, and choosing a suggestion, must never reach the provider.
   // Charles could not tell how to reach earlier chats or start another on a
   // phone: the only control was an unlabelled icon.
-  it("on a phone, shows New chat and a labelled Chats bar that opens the list", async () => {
+  it("on a phone, shows a labelled chats button and New chat, and the list opens as a sheet", async () => {
     setPhoneViewport();
     renderPage({
       conversations: [{ id: "c-9", title: "Old chat", updatedAt: "2026-12-01T10:00:00.000Z" }],
     });
 
-    // The wide-screen sidebar has one too; CSS hides it, which jsdom cannot see.
-    expect((await screen.findAllByRole("button", { name: "New chat" })).length).toBeGreaterThan(1);
-    const bar = screen.getByRole("button", { name: /Chat.*Chats \(1\)/u });
-    await userEvent.click(bar);
-
-    const sheet = await screen.findByRole("presentation");
+    expect(await screen.findByRole("button", { name: "New chat" })).toBeInTheDocument();
+    const sheet = await openChats();
     expect(within(sheet).getByText("Your chats")).toBeInTheDocument();
-    expect(within(sheet).getByText("Earlier")).toBeInTheDocument();
+    expect(within(sheet).getByText("Older")).toBeInTheDocument();
     await userEvent.click(within(sheet).getByRole("button", { name: /^Old chat/u }));
     await waitFor(() => {
-      expect(screen.getByRole("button", { name: /Chat.*Old chat/u })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /Current chat: Old chat/u })).toBeInTheDocument();
     });
+  });
+
+  it("finds a chat by part of its title", async () => {
+    renderPage({
+      conversations: [
+        { id: "c-1", title: "Copper pipe reorder", updatedAt: "2026-12-01T10:00:00.000Z" },
+        { id: "c-2", title: "Van 2 stock check", updatedAt: "2026-12-01T09:00:00.000Z" },
+      ],
+    });
+    const list = await openChats();
+
+    await userEvent.type(within(list).getByRole("searchbox", { name: "Search your chats" }), "VAN");
+
+    expect(within(list).getByText("Van 2 stock check")).toBeInTheDocument();
+    expect(within(list).queryByText("Copper pipe reorder")).not.toBeInTheDocument();
+
+    await userEvent.clear(within(list).getByRole("searchbox", { name: "Search your chats" }));
+    await userEvent.type(within(list).getByRole("searchbox", { name: "Search your chats" }), "zzz");
+    expect(within(list).getByText(/No chats match/u)).toBeInTheDocument();
+  });
+
+  it("copies an answer", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    renderPage();
+    await ready();
+    await userEvent.type(box(), "How many elbows?{Enter}");
+
+    await userEvent.click(await screen.findByRole("button", { name: "Copy answer" }));
+
+    expect(writeText).toHaveBeenCalledWith("There are 40 elbows in Main store.");
+    expect(await screen.findByRole("button", { name: "Copied" })).toBeInTheDocument();
   });
 
   it("sends nothing when it opens, and a suggestion only fills in the message box", async () => {
     const calls = renderPage();
 
-    await screen.findByText(/gpt-test at api.example.com/u);
+    await ready();
     await userEvent.click(screen.getByRole("button", { name: "What is in the inventory?" }));
 
     expect(box()).toHaveValue("What is in the inventory?");
@@ -250,7 +285,9 @@ describe("the assistant page", () => {
   it("says what Send does before it is pressed, including where the message goes", async () => {
     renderPage();
 
-    expect(await screen.findByText(/sends your message to api.example.com/u)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/shares your message with api.example.com and may use AI credit/u),
+    ).toBeInTheDocument();
   });
 
   it("shows a streamed answer, and what was looked up", async () => {
@@ -276,12 +313,14 @@ describe("the assistant page", () => {
           },
         ),
     });
-    await screen.findByText(/gpt-test at/u);
+    await ready();
 
     await userEvent.type(box(), "How many elbows?");
     await userEvent.click(screen.getByRole("button", { name: "Send" }));
 
     expect(await screen.findByText("There are 40 elbows in Main store.")).toBeInTheDocument();
+    // Lookups fold away once the answer is in; they open on request.
+    await userEvent.click(screen.getByRole("button", { name: "Looked at 1 thing" }));
     expect(screen.getByText(/Looked up stock/u)).toBeInTheDocument();
     expect(screen.queryByText(/of AI credit/u)).not.toBeInTheDocument();
     expect(sends(calls)).toBe(1);
@@ -291,7 +330,7 @@ describe("the assistant page", () => {
 
   it("sends with Enter, and keeps Shift+Enter for a new line", async () => {
     const calls = renderPage();
-    await screen.findByText(/gpt-test at/u);
+    await ready();
 
     await userEvent.type(box(), "line one{Shift>}{Enter}{/Shift}line two");
     expect(box()).toHaveValue("line one\nline two");
@@ -311,7 +350,7 @@ describe("the assistant page", () => {
           message: reply({ text: "I have set that up.", actions: [proposal()] }),
         }),
     });
-    await screen.findByText(/gpt-test at/u);
+    await ready();
     await userEvent.type(box(), "move 6 elbows to the van{Enter}");
 
     const card = await screen.findByRole("group", { name: "Proposed change" });
@@ -329,7 +368,7 @@ describe("the assistant page", () => {
     const calls = renderPage({
       send: () => stream({ type: "done", message: reply({ actions: [proposal()] }) }),
     });
-    await screen.findByText(/gpt-test at/u);
+    await ready();
     await userEvent.type(box(), "move them{Enter}");
 
     await userEvent.click(await screen.findByRole("button", { name: "Cancel" }));
@@ -344,7 +383,7 @@ describe("the assistant page", () => {
       decide: () =>
         json(proposal({ status: "Failed", outcome: "There is only 2 ea left in Main store." })),
     });
-    await screen.findByText(/gpt-test at/u);
+    await ready();
     await userEvent.type(box(), "move them{Enter}");
 
     await userEvent.click(await screen.findByRole("button", { name: "Confirm" }));
@@ -365,7 +404,7 @@ describe("the assistant page", () => {
           429,
         ),
     });
-    await screen.findByText(/gpt-test at/u);
+    await ready();
 
     await userEvent.type(box(), "What is low?{Enter}");
 
@@ -384,7 +423,7 @@ describe("the assistant page", () => {
           { type: "error", code: "ai.timed_out", message: "The AI provider did not answer." },
         ),
     });
-    await screen.findByText(/gpt-test at/u);
+    await ready();
 
     await userEvent.type(box(), "hello{Enter}");
 
@@ -411,14 +450,16 @@ describe("the assistant page", () => {
 
     expect(await screen.findByText(/spending limit has been reached/u)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
-    expect(await screen.findByText("Old chat")).toBeInTheDocument();
+    const list = await openChats();
+    expect(within(list).getByText("Old chat")).toBeInTheDocument();
   });
 
   it("opens a saved chat without calling the provider", async () => {
     const client = renderPage({
       conversations: [{ id: "c-9", title: "Old chat", updatedAt: "2026-12-01T10:00:00.000Z" }],
     });
-    await userEvent.click((await screen.findAllByText("Old chat"))[0] as HTMLElement);
+    const list = await openChats();
+    await userEvent.click(within(list).getByText("Old chat"));
 
     // The conversation fetch answers 404 in this script; the point is what was not called.
     await waitFor(() => {
@@ -432,14 +473,11 @@ describe("the assistant page", () => {
       conversations: [{ id: "c-9", title: "Old chat", updatedAt: "2026-12-01T10:00:00.000Z" }],
     });
 
-    await userEvent.click(
-      (await screen.findAllByRole("button", { name: "Delete chat: Old chat" }))[0] as HTMLElement,
-    );
+    const list = await openChats();
+    await userEvent.click(within(list).getByRole("button", { name: "Delete chat: Old chat" }));
     expect(calls.requests).not.toContain("DELETE /assistant/conversations/c-9");
 
-    await userEvent.click(
-      (await screen.findAllByRole("button", { name: "Delete?" }))[0] as HTMLElement,
-    );
+    await userEvent.click(within(list).getByRole("button", { name: "Delete?" }));
     await waitFor(() => {
       expect(calls.requests).toContain("DELETE /assistant/conversations/c-9");
     });

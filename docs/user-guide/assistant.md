@@ -22,7 +22,7 @@ Please keep customer names and addresses out of anything you type.
 
 - **Questions**: "What is in the inventory?", "What are we running low on?", "How many 22 mm elbows
   are in the vans?", "What was delivered this week?", "What should I reorder?". Looking things up is
-  free, and you see each lookup it made under the answer.
+  free, and each answer says "Looked at 2 things": select it to see the lookups behind the answer.
 - **Changes**: "Move 6 elbows to the van." The Assistant never changes anything itself. It shows a
   **Proposed change** card with real names and quantities, and nothing happens until you press
   **Confirm**. Confirming is free, runs as you, and is recorded under your name like any other change.
@@ -37,11 +37,16 @@ Changes to users, deleting locations or photos, and map editing are not somethin
 
 ## Your chats
 
-Chats are saved on the left so you can pick one up again. They are private to you (not even an
-administrator reads them in the app), you can delete any one with the bin icon, and they are removed
-automatically after 90 days.
+The name of the current chat sits beside the page title at the top. Select it to open your chats,
+search them by name, pick one up again, or delete one with the bin icon. The pencil beside it
+starts a new chat. On a phone the same list opens from the bar above the conversation. Chats are
+private to you (not even an administrator reads them in the app) and are removed automatically after
+90 days. The same list shows the model, the provider and this month's spend.
+
+Under each answer, the copy button puts the answer on your clipboard. If you scroll up while an
+answer is being written, the page stops following it and shows a "Jump to latest" button.
 
 ## Treat answers as suggestions
 
-The AI can be wrong. Look at the lookups under an answer, and check quantities and names on the
+The AI can be wrong. Open "Looked at…" under an answer to see the lookups, and check quantities and names on the
 Proposed change card before you press Confirm.
