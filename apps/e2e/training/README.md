@@ -136,6 +136,9 @@ Each video is one file in `videos/`. A step is
 `await rec.say("what the voice says", async () => { /* what the screen does */ })`.
 The voice starts first, the action follows half a second later, and the next step
 waits until the voice would have finished. `rec.tap`, `rec.type`, `rec.scroll`
-and `rec.spotlight` move a visible pointer so the viewer can follow. Narration
+and `rec.spotlight` move a visible pointer so the viewer can follow. The movement
+(a pointer that glides, typing one key at a time, eased scrolling) is
+`walkthrough/human.ts`, the same code the walkthrough uses; `WALKTHROUGH_PACE`
+scales it. Do not write a second version. Narration
 that a voice would read badly (symbols, long numbers, a link) is refused when
 the video runs.
