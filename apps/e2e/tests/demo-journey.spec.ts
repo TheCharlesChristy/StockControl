@@ -429,7 +429,8 @@ test("an Engineer requests stock and the Office decides it", async ({ page }) =>
 
   await expect(dialog).toHaveCount(0);
   await page.goto("/dashboard");
-  await expect(page.getByRole("heading", { name: "Your stock requests" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your requests" })).toBeVisible();
+  await page.getByRole("button", { name: "View" }).click();
   await expect(page.getByText(note)).toBeVisible();
 
   await page.getByRole("button", { name: "Sign out" }).click();

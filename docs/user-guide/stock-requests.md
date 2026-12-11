@@ -17,7 +17,7 @@ that approval should reserve the stock for that job.
 
 ## Track or withdraw your request
 
-Engineers can see their requests on Overview under **Your stock requests**. On a pending request you
+Engineers can see their requests on Home under **Your requests** (select **View**). On a pending request you
 created, select **Withdraw request** and confirm if it is no longer needed. Withdrawal removes it
 from the review queue but preserves the withdrawal in the item history.
 

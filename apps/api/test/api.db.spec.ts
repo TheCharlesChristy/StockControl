@@ -1068,7 +1068,12 @@ describe("dashboard", () => {
       openReservations: expect.any(Array),
       pendingRequests: expect.any(Array),
       recentTransactions: expect.any(Array),
-      counts: expect.any(Object),
+      counts: {
+        pendingRequests: expect.any(Number),
+        lowStock: expect.any(Number),
+        jobsAwaitingSignOff: expect.any(Number),
+        ordersOnTheWay: expect.any(Number),
+      },
     });
   });
 });

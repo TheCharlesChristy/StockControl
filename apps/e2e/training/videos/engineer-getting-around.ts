@@ -34,7 +34,7 @@ export const engineerGettingAround = defineVideo({
       await page.waitForURL((url) => !url.pathname.includes("sign-in"));
     });
     await rec.say(
-      "This is Home. It shows the jobs you are on, and the stock that has been set aside for you.",
+      "This is Home. It has a search box for finding a part, and the jobs you are on, with what has been set aside for you on each one.",
       async () => {
         await expect(page.getByRole("heading", { name: /Good to see you/ })).toBeVisible();
         await rec.scroll(380);

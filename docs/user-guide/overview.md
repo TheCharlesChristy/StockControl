@@ -5,32 +5,37 @@ showing the same dashboard with controls removed.
 
 ## Engineer view
 
-The Engineer's Home is about their work. To look up a part, open **Stock**, which has the search box
-(by item code, name, barcode, or manufacturer part number), the stock by location behind each
-arrow, and links to [Item details](item-details.md).
+The Engineer's Home is short on purpose: a search box and your jobs.
 
-- Review **Your jobs** to open an assigned job and see stock already at its site.
-- Review **Stock committed for you** to see reservations and outstanding quantities.
-- Review **Your stock requests** to see requests you have submitted and their status.
+- Type a name, code or barcode into **Find a part, code or barcode** and press Enter. The **Stock**
+  page opens with that search already filled in (item code, name, barcode, or manufacturer part
+  number), the stock by location behind each arrow, and links to [Item details](item-details.md).
+- **Your jobs** has a card for each job you are on, with how many items are reserved for you and how
+  many are on site. Select **Show stock for** a job to see the site stock and what is still waiting
+  to be collected. A job you have finished and the office has not yet signed off says so.
+- **Your requests** says how many are waiting and how many were approved. Select **View** to see each
+  request and its decision.
 
 The Engineer view does not show business-wide low-stock totals, the full activity feed, or the
 Office request queue.
 
 ## Office and Admin view
 
-Office and Admin users see the decisions that need attention:
+Office and Admin users see what is waiting on them. Four tiles along the top each count one thing
+and open the page already showing it:
 
-- **Low on stock** links to items below their configured low-stock minimum.
-- **Stock requests** links to the request queue and shows pending demand.
-- **Jobs coming up** links to the Jobs page.
-- **Stock waiting to be collected** shows open reservations. Use its toggle to focus on your own
-  reservations or see the wider queue.
-- **Recent activity** shows the latest stock changes and links to the full [Transactions](transactions.md)
-  page.
+- **Requests to decide** opens the Requests tab under Jobs.
+- **Items low on stock** opens Reorder under Buying.
+- **Jobs to sign off** opens Jobs showing finished jobs the office has not yet signed off.
+- **Orders on their way** opens Buying, for orders sent and not yet fully received.
 
-Select an item, job, or request link to move directly to the relevant workflow. Use the page
-sections as a work queue: resolve pending requests, check low stock, then review upcoming jobs and
-reservations.
+A tile with nothing in it goes quiet, and when all four are empty the page says nothing is waiting
+on you. Below the tiles, only lists with something in them appear, each limited to five rows with a
+link to the rest: **Stock requests**, **Low on stock**, **Stock left on closed jobs** and **Jobs
+coming up**.
+
+Under **Also worth a look**, select a heading to open **Stock waiting to be collected** (use its
+toggle to focus on your own reservations) or **Recent activity**, which links to the full log.
 
 ## After a change
 

@@ -1,6 +1,6 @@
 import { Box } from "@mui/material";
 import type { ReactElement } from "react";
-import { Navigate } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 
 import { useAuth } from "../auth/AuthContext";
 import { PageHeader } from "../components/DataStates";
@@ -16,6 +16,7 @@ import { InventoryTable } from "../components/InventoryTable";
  */
 export function FindStockPage(): ReactElement | null {
   const { user } = useAuth();
+  const [params] = useSearchParams();
 
   if (user === null) {
     return null;
@@ -33,7 +34,7 @@ export function FindStockPage(): ReactElement | null {
         description="Search by name, code, barcode or part number. Ready to use is what is in stores and not already committed to a job."
       />
       <Box data-help-target="find-stock-table">
-        <InventoryTable showReservedForYou />
+        <InventoryTable showReservedForYou initialSearch={params.get("search") ?? ""} />
       </Box>
     </Box>
   );

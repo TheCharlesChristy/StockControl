@@ -26,7 +26,7 @@ import {
 } from "@mui/material";
 import type { JobStatus } from "@stockcontrol/contracts";
 import { useCallback, useDeferredValue, useState, type FormEvent, type ReactElement } from "react";
-import { Link as RouterLink, useNavigate } from "react-router-dom";
+import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
 
 import { ApiError } from "../api/ApiClient";
 import { useApi, useResource } from "../api/ApiContext";
@@ -42,7 +42,8 @@ import {
 import { PhoneList, PhoneListItem } from "../components/PhoneList";
 import { usePhone } from "../components/usePhone";
 
-type Filter = JobStatus | "All";
+/** "SignOff" is Open jobs an engineer has finished and the office has yet to sign off. */
+type Filter = JobStatus | "All" | "SignOff";
 
 /** Mounted only while open, so its fields need no resetting. */
 function CreateJobDialog({ onClose }: { readonly onClose: () => void }): ReactElement {
@@ -129,7 +130,10 @@ export function JobsPage(): ReactElement {
   const api = useApi();
   const { user } = useAuth();
   const canManageJobs = useCapability("manageJobs");
-  const [filter, setFilter] = useState<Filter>("Open");
+  const [params] = useSearchParams();
+  const [filter, setFilter] = useState<Filter>(
+    params.get("filter") === "signoff" ? "SignOff" : "Open",
+  );
   const [search, setSearch] = useState("");
   /* An Engineer opens this page to find their own work, so start there. */
   const [mineOnly, setMineOnly] = useState(user?.role === "Engineer");
@@ -141,7 +145,7 @@ export function JobsPage(): ReactElement {
     (signal: AbortSignal) =>
       api.listJobs(
         {
-          ...(filter === "All" ? {} : { status: filter }),
+          ...(filter === "All" ? {} : { status: filter === "SignOff" ? "Open" : filter }),
           search: deferredSearch,
           ...(assignedTo === undefined ? {} : { assignedTo }),
         },
@@ -150,7 +154,8 @@ export function JobsPage(): ReactElement {
     [api, filter, deferredSearch, assignedTo],
   );
   const jobs = useResource(load);
-  const rows = jobs.data?.jobs ?? [];
+  const loaded = jobs.data?.jobs ?? [];
+  const rows = filter === "SignOff" ? loaded.filter((job) => job.finishedAt !== null) : loaded;
 
   return (
     <Box>
@@ -208,6 +213,7 @@ export function JobsPage(): ReactElement {
           aria-label="Filter jobs by status"
         >
           <ToggleButton value="Open">Open</ToggleButton>
+          {user?.role !== "Engineer" && <ToggleButton value="SignOff">To sign off</ToggleButton>}
           <ToggleButton value="Closed">Closed</ToggleButton>
           <ToggleButton value="All">All</ToggleButton>
         </ToggleButtonGroup>
