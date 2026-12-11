@@ -1,6 +1,12 @@
-import { defineVideo } from "../runner.js";
+import { defineVideo, type Scene } from "../runner.js";
+import { displayNameOf } from "../scenes.js";
 
-export const adminTeamAndAccess = defineVideo({
+interface TeamScene extends Scene {
+  readonly officeName: string;
+  readonly engineerName: string;
+}
+
+export const adminTeamAndAccess = defineVideo<TeamScene>({
   id: "admin-team-and-access",
   title: "Manage your team and what each person can do",
   role: "Admin",
@@ -9,7 +15,12 @@ export const adminTeamAndAccess = defineVideo({
   summary:
     "The three roles, adding a person, changing a role, and what happens when someone leaves.",
   startPath: "/dashboard",
-  run: async (rec) => {
+  /* The people in the list depend on whose data this is, so the names are read, not assumed. */
+  setup: async (as) => ({
+    officeName: await displayNameOf(await as("office")),
+    engineerName: await displayNameOf(await as("engineer")),
+  }),
+  run: async (rec, { officeName, engineerName }) => {
     const { page } = rec;
 
     await rec.say(
@@ -64,7 +75,7 @@ export const adminTeamAndAccess = defineVideo({
       "To change somebody's role, use the box in their row. You cannot change your own role, or switch yourself off, so nobody can lock the company out by accident.",
       async () => {
         await rec.spotlight(
-          page.getByRole("row", { name: /Olivia Desk/ }).getByRole("combobox"),
+          page.getByRole("row", { name: new RegExp(officeName) }).getByRole("combobox"),
           3000,
         );
       },
@@ -72,11 +83,14 @@ export const adminTeamAndAccess = defineVideo({
     await rec.say(
       "The tick in the Active column switches a person on or off. Switching somebody off signs them out straight away. Their history is kept, so the records still say who did what.",
       async () => {
-        await rec.spotlight(page.getByRole("checkbox", { name: /Active: Olivia Desk/ }), 3200);
+        await rec.spotlight(
+          page.getByRole("checkbox", { name: new RegExp(`Active: ${officeName}`) }),
+          3200,
+        );
       },
     );
     await rec.say("Press a name to open that person's page.", async () => {
-      await rec.tap(page.getByRole("link", { name: "Sam Field" }));
+      await rec.tap(page.getByRole("link", { name: engineerName, exact: true }));
       await page.waitForURL(/\/team\/[0-9a-f-]+$/);
     });
     await rec.say(

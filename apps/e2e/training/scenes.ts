@@ -43,16 +43,36 @@ interface Lookup {
   };
 }
 
-/** A part with a barcode and plenty in a store, so scanning it finds it and taking some leaves plenty. */
+/** A valid EAN-13, so a part can be given a scannable barcode that the app really reads. */
+function freshBarcode(): string {
+  const body = `5099${String(Date.now()).slice(-8)}`;
+  let total = 0;
+  for (let position = 0; position < body.length; position += 1) {
+    total += Number(body[position]) * (position % 2 === 0 ? 1 : 3);
+  }
+  return `${body}${String((10 - (total % 10)) % 10)}`;
+}
+
+/**
+ * A part with a barcode and plenty in a store, so scanning it finds it and taking some leaves
+ * plenty. The demo data creates parts without barcodes, so when none has one a part is given
+ * one, which is what an office would do when labelling a shelf.
+ */
 export async function stockedItem(prep: Prep, options: { barcode: boolean }): Promise<StockedItem> {
   const { rows } = await prep.api<{ rows: readonly ItemRow[] }>("GET", "/items?limit=100");
-  const wanted = rows.find(
-    (row) =>
-      Number(row.available) >= 100 &&
-      (options.barcode ? /^\d{13}$/u.test(row.barcode ?? "") : true),
-  );
+  const plenty = rows.filter((row) => Number(row.available) >= 100);
+  const wanted = options.barcode
+    ? (plenty.find((row) => /^\d{13}$/u.test(row.barcode ?? "")) ?? plenty[0])
+    : plenty[0];
   if (wanted === undefined) {
-    throw new Error("No part with a barcode and plenty in stock was found to demonstrate with.");
+    throw new Error("No part with plenty in stock was found to demonstrate with.");
+  }
+  if (options.barcode && !/^\d{13}$/u.test(wanted.barcode ?? "")) {
+    const { item: found } = await prep.api<Lookup>(
+      "GET",
+      `/items/lookup?code=${encodeURIComponent(wanted.reference)}`,
+    );
+    await prep.api("PATCH", `/items/${found.id}`, { barcode: freshBarcode() });
   }
   const { item } = await prep.api<Lookup>(
     "GET",
@@ -129,6 +149,15 @@ export async function assignJob(prep: Prep, jobId: string, userId: string): Prom
 export async function ownId(prep: Prep): Promise<string> {
   const { session } = await prep.api<{ session: { user: { id: string } } }>("GET", "/auth/session");
   return session.user.id;
+}
+
+/** The signed-in person's name as the app shows it. */
+export async function displayNameOf(prep: Prep): Promise<string> {
+  const { session } = await prep.api<{ session: { user: { displayName: string } } }>(
+    "GET",
+    "/auth/session",
+  );
+  return session.user.displayName;
 }
 
 export async function bookOut(

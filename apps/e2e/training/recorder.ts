@@ -123,9 +123,14 @@ export class Recording {
     fs.rmSync(rawDir, { recursive: true, force: true });
     fs.mkdirSync(rawDir, { recursive: true });
 
-    /* A phone is recorded at twice its width so small print stays readable. */
     const size = phone ? { width: 390, height: 844 } : { width: 1280, height: 720 };
-    const video = phone ? { width: 780, height: 1688 } : size;
+    /*
+     * The recording is the size of the screen. Asking for a bigger one does not
+     * make it sharper: the browser puts the page in the top-left corner of a
+     * grey canvas, so a phone video was a quarter picture and three quarters
+     * grey. A phone is enlarged afterwards instead (see `finish`).
+     */
+    const video = size;
     const context = await browser.newContext({
       baseURL: settings.baseUrl,
       viewport: size,
@@ -278,6 +283,7 @@ export class Recording {
         "-t",
         durationSeconds.toFixed(2),
         "-an",
+        ...(this.meta.viewport === "phone" ? ["-vf", "scale=780:1688:flags=lanczos"] : []),
         "-c:v",
         "libx264",
         "-preset",

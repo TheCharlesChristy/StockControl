@@ -10,7 +10,8 @@
     "walkthrough:desktop": "playwright test -c playwright.walkthrough.config.ts --project=desktop",
     "walkthrough:mobile": "playwright test -c playwright.walkthrough.config.ts --project=mobile",
     "training": "playwright test -c playwright.training.config.ts",
-    "training:mux": "node training/mux.ts"
+    "training:mux": "node training/mux.ts",
+    "training:voice": "node training/voice.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.62.1",

@@ -36,10 +36,15 @@ export const adminReportsActivityAndCosts = defineVideo({
         await rec.scroll(350);
       },
     );
-    await rec.say("Now open History. It is the second tab along the top of Reports.", async () => {
-      await rec.tap(page.getByRole("tab", { name: "History" }));
-      await page.waitForURL(/\/activity/);
-    });
+    await rec.say(
+      "Go back to Reports, then open History. It is the second tab along the top.",
+      async () => {
+        /* A report's own page has no tabs, so the way back is the menu. */
+        await rec.tap(page.getByRole("link", { name: "Reports", exact: true }).first());
+        await rec.tap(page.getByRole("tab", { name: "History" }));
+        await page.waitForURL(/\/activity/);
+      },
+    );
     await rec.say(
       "History lists every stock movement, and who made it. Nothing here can be edited or deleted. A mistake is put right with a new entry, so the original stays visible.",
       async () => {

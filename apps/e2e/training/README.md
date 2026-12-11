@@ -28,7 +28,8 @@ they use it; Office and Admin are recorded at desktop size.
 
 ```bash
 cd apps/e2e
-npx playwright install chromium        # once; ffmpeg must also be installed
+npx playwright install chromium        # once
+sudo apt install ffmpeg                # once; on a Mac: brew install ffmpeg. Recording fails without it
 
 TRAINING_URL=https://<your-staging-web-url> \
 TRAINING_PASSWORD='<the password of the test users>' \
@@ -76,6 +77,32 @@ ripple where a finger lands, so what the voice says is the only text and the
 subtitles can be turned off.
 
 ## Making the voice
+
+### With one OpenAI key
+
+```bash
+cd apps/e2e
+OPENAI_API_KEY=sk-... pnpm training:voice --dry-run     # what it would make, sends nothing
+OPENAI_API_KEY=sk-... pnpm training:voice               # makes every clip
+TRAINING_AUDIO=training-output/audio pnpm training      # record again, steps timed to the clips
+pnpm training:mux --audio training-output/audio         # writes <id>.voiced.mp4
+```
+
+It sends each cue's text to OpenAI's speech API (`POST /v1/audio/speech`) and saves
+`training-output/audio/<video id>/<cue id>.mp3`. A clip that is already up to
+date is kept, so changing one cue and running again pays for one clip. This
+spends money, so it only runs when you run it. Options: `--voice` (default
+`marin`; others are cedar, alloy, ash, ballad, coral, echo, fable, nova, onyx,
+sage, shimmer, verse), `--model` (default `gpt-4o-mini-tts`), `--speed`,
+`--instructions` (how it should sound), `--only <video id>`, `--force`.
+`--voice cedar` and a few cues with `--only` is a cheap way to audition.
+
+OpenAI's usage policy requires telling listeners the voice is AI-generated, so
+say so near the videos in the app. OpenAI lists `gpt-4o-mini-tts` as deprecated
+with a shutdown date of 6 January 2027; if it has gone, pass `--model` with
+whichever speech model the `/v1/audio/speech` reference lists then.
+
+### With another provider
 
 1. Open `voice-over-scripts.md`. Each line is one cue and has an id such as
    `engineer-book-out-03`.
