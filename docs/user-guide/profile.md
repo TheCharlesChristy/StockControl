@@ -17,6 +17,12 @@ email, and role are managed by an Admin from [Team & access](team-and-access.md)
 If the upload fails, keep the page open and read the error message. Try a supported image or report
 the problem using [Report an issue](report-an-issue.md).
 
+## What is folded away
+
+The photo and password are always on the page. **Alerts**, **Your recent sign-ins**, **Your
+information** (the download of everything held about you) and **Your rights** are closed until you
+select their heading. A link that names one of them, such as the bell's alert settings, opens it.
+
 ## Change your password
 
 1. Select **Change password**.

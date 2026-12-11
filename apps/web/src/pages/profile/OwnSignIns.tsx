@@ -15,10 +15,7 @@ export function OwnSignIns(): ReactElement {
   const resource = useResource((signal) => api.getOwnSignIns(signal));
 
   return (
-    <Stack spacing={1} alignItems="flex-start" id="sign-ins" sx={{ scrollMarginTop: 92 }}>
-      <Typography variant="h4" component="h3">
-        Your recent sign-ins
-      </Typography>
+    <Stack spacing={1} alignItems="flex-start">
       <Typography variant="body2" color="text.secondary">
         Your Admin can see when and from what device you sign in, and the changes you make in the
         app. It is kept to help keep accounts safe, and you can see the same record here. Not you?

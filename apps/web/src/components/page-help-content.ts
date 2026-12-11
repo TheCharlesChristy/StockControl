@@ -207,7 +207,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
       [
         guidedStep(
           "Read before moving stock",
-          "Check the stock summary and the Stock by location table before choosing an operation. Reserved stock is committed to jobs; Ready to use is what remains available in stores.",
+          "Ready to use is the number at the top, with the other totals in a line beneath it. Check it and the Stock by location table before choosing an operation. Reserved stock is committed to jobs.",
           '[data-help-target="item-stock-balances"]',
           "Stock summary and locations",
         ),
@@ -215,7 +215,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
           "Choose the operation that matches the movement",
           role === "Engineer"
             ? "Use Take from store when you are taking stock for your work, or Request stock when you need the Office team to provide more. Reserve and collect belong on a job page."
-            : "Use Receive for incoming stock, Take from store for an issue, and More actions for a store transfer, counted correction, item edit, or archive.",
+            : "Use Receive for incoming stock, Take from store for an issue, and More actions for showing the item on the map, reserving it for a job, a store transfer, counted correction, item edit, or archive.",
           role === "Engineer"
             ? '[data-help-target="item-take"]'
             : '[data-help-target="item-receive"]',
@@ -223,7 +223,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         ),
         guidedStep(
           "Trace and identify the item",
-          "Show on map opens the storage map. The Scan panel contains the QR code or barcode for this item; Print label prints it. See the full log opens the transaction history.",
+          "Show on map is under More actions. Open Label, QR code and barcode to see the code for this item and print its label. See the full log opens the transaction history.",
           '[data-help-target="item-scan"]',
           "Scan and print label panel",
         ),
@@ -264,8 +264,8 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         guidedStep(
           "Check status and assignees",
           role === "Engineer"
-            ? "Read the status and stock counts, then check that you are assigned to the job. Ask Office or Admin users to change assignments."
-            : "Use the Assignees panel to add or remove active team members. Assigned people see the job on their Overview.",
+            ? "Read the status line, then check on the People tab that you are assigned to the job. Ask Office or Admin users to change assignments."
+            : "Open the People tab to add or remove active team members. Assigned people see the job on their Home.",
           '[data-help-target="job-summary"]',
           "Job status and summary",
         ),
@@ -277,9 +277,9 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         ),
         guidedStep(
           "Collect or release each commitment",
-          "In Stock committed to this job, select Collect to site to move stock from a store to the job site. Collection can be partial and repeated; Release remaining makes the uncollected quantity available again.",
+          "On the Stock tab, each item shows what is reserved, on site and left to collect. Select Collect to site to move stock from a store to the job site. Collection can be partial and repeated; Release remaining makes the uncollected quantity available again.",
           '[data-help-target="job-reservations"]',
-          "Reservations table",
+          "Stock list",
         ),
         ...(role === "Engineer"
           ? []

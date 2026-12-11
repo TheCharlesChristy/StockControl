@@ -49,7 +49,7 @@ function renderJob(role: UserRole, job: JobDetailView): void {
       authClient={createStubAuthClient({ role })}
       apiClient={createFakeApiClient({ [`/jobs/${job.id}`]: { job } })}
     >
-      <MemoryRouter initialEntries={[`/jobs/${job.id}`]}>
+      <MemoryRouter initialEntries={[`/jobs/${job.id}?tab=cost`]}>
         <Routes>
           <Route path="/jobs/:jobId" element={<JobDetailPage />} />
         </Routes>
@@ -144,6 +144,8 @@ describe("an item's cost box", () => {
         stockWorth: "260.4000",
       },
     });
+
+    await userEvent.click(await screen.findByRole("button", { name: "Cost" }));
 
     expect(await screen.findByText("£0.62")).toBeInTheDocument();
     expect(screen.getByText("£0.64 (PO-0021)")).toBeInTheDocument();
