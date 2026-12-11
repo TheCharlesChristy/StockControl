@@ -380,41 +380,35 @@ export function TransactionsPage(): ReactElement {
       )}
 
       <Paper variant="outlined" sx={{ mb: 2.5, p: { xs: 1.5, sm: 2 } }}>
-        {phone ? (
-          <Stack spacing={1}>
-            <Button
-              variant="outlined"
-              startIcon={<TuneRounded />}
-              onClick={() => {
-                setFiltersOpen((open) => !open);
-              }}
-              aria-expanded={filtersOpen}
-              aria-controls="transactions-filter-panel"
-              sx={{ minHeight: 44, alignSelf: "flex-start" }}
-            >
-              {activeFilters.length === 0 ? "Filters" : `Filters (${activeFilters.length})`}
-            </Button>
-            {!filtersOpen && activeFilters.length > 0 && (
-              <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
-                {activeFilters.map((filter) => (
-                  <Chip
-                    key={filter.key}
-                    label={filter.label}
-                    onDelete={() => {
-                      setFilter(filter.key, "");
-                    }}
-                  />
-                ))}
-              </Stack>
-            )}
-          </Stack>
-        ) : (
-          <Typography variant="subtitle2" sx={{ mb: 1.25, fontWeight: 800 }}>
-            Narrow the list
-          </Typography>
-        )}
-        <Collapse in={!phone || filtersOpen} id="transactions-filter-panel">
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5, mt: phone ? 1.5 : 0 }}>
+        <Stack spacing={1}>
+          <Button
+            variant="outlined"
+            startIcon={<TuneRounded />}
+            onClick={() => {
+              setFiltersOpen((open) => !open);
+            }}
+            aria-expanded={filtersOpen}
+            aria-controls="transactions-filter-panel"
+            sx={{ minHeight: 44, alignSelf: "flex-start" }}
+          >
+            {activeFilters.length === 0 ? "Filters" : `Filters (${activeFilters.length})`}
+          </Button>
+          {!filtersOpen && activeFilters.length > 0 && (
+            <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+              {activeFilters.map((filter) => (
+                <Chip
+                  key={filter.key}
+                  label={filter.label}
+                  onDelete={() => {
+                    setFilter(filter.key, "");
+                  }}
+                />
+              ))}
+            </Stack>
+          )}
+        </Stack>
+        <Collapse in={filtersOpen} id="transactions-filter-panel">
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5, mt: 1.5 }}>
             Search by the item code, name, barcode, or part number. Dates use{" "}
             <strong>dd/mm/yyyy</strong>, or choose a quick range below.
           </Typography>

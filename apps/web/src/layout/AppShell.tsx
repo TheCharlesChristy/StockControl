@@ -213,6 +213,8 @@ export function AppShell(): ReactElement | null {
     : (placement?.section?.label ??
       placement?.title ??
       OTHER_PAGE_TITLES[location.pathname] ??
+      /* An Engineer's item pages have no tab of their own, but they belong to Stock. */
+      (location.pathname.startsWith("/inventory/") ? "Stock" : undefined) ??
       "StockControl");
   const showTabs =
     placement?.section !== undefined &&

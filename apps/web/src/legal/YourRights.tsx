@@ -50,7 +50,14 @@ const REQUEST_KINDS: readonly RequestKind[] = [
  * gatekeeping, and an email the person sent is theirs to keep as proof of the
  * date. The one-month clock starts when the business receives it.
  */
-export function YourRights({ username }: { username: string }): ReactElement {
+export function YourRights({
+  username,
+  hideHeading = false,
+}: {
+  username: string;
+  /** For a caller that already shows the title, such as a folded section. */
+  hideHeading?: boolean;
+}): ReactElement {
   const installation = readInstallation();
   const email = emailAddressOf(installation.contact);
   const [kindValue, setKindValue] = useState(REQUEST_KINDS[0]?.value ?? "correct");
@@ -68,10 +75,17 @@ export function YourRights({ username }: { username: string }): ReactElement {
       : `mailto:${email}?subject=${encodeURIComponent("A request about my information")}&body=${encodeURIComponent(body)}`;
 
   return (
-    <Stack spacing={1} alignItems="flex-start" component="section" aria-labelledby="your-rights">
-      <Typography variant="h4" component="h3" id="your-rights" sx={{ scrollMarginTop: 92 }}>
-        Your rights
-      </Typography>
+    <Stack
+      spacing={1}
+      alignItems="flex-start"
+      component="section"
+      {...(hideHeading ? { "aria-label": "Your rights" } : { "aria-labelledby": "your-rights" })}
+    >
+      {!hideHeading && (
+        <Typography variant="h4" component="h3" id="your-rights" sx={{ scrollMarginTop: 92 }}>
+          Your rights
+        </Typography>
+      )}
       <Typography variant="body2" color="text.secondary">
         You can ask to have anything wrong corrected, your information deleted, how it is used
         paused, or to object to how it is used. Some things cannot be done — stock movements have to

@@ -34,9 +34,27 @@ async function signedInName(page: Page): Promise<string> {
   ).trim();
 }
 
-/** The figure shown on a labelled statistic tile, e.g. "40 each". */
-function stat(page: Page, label: string): Locator {
-  return page.getByRole("group", { name: label, exact: true }).getByRole("paragraph");
+const statPhrases: Readonly<Record<string, string>> = {
+  "Total in stock": "in total",
+  "In stores": "in stores",
+  "At job sites": "at job sites",
+  "Committed to jobs": "committed to jobs",
+};
+
+/**
+ * One of the item page's figures. "Ready to use" is the large number at the
+ * top; the others read as a line beneath it, such as "40 each in total".
+ */
+async function expectStat(page: Page, label: string, value: string): Promise<void> {
+  const phrase = statPhrases[label];
+
+  if (phrase === undefined) {
+    await expect(
+      page.getByText(label, { exact: true }).locator("xpath=following-sibling::p[1]"),
+    ).toHaveText(value);
+  } else {
+    await expect(page.getByText(`${value} ${phrase}`, { exact: true })).toBeVisible();
+  }
 }
 
 /**
@@ -158,7 +176,7 @@ test("the demo journey: create, receive, reserve, collect, and account for it", 
   const itemUrl = page.url();
 
   await expect(page.getByText("No stock is held anywhere for this item yet.")).toBeVisible();
-  await expect(stat(page, "Total in stock")).toHaveText("0 each");
+  await expectStat(page, "Total in stock", "0 each");
 
   /* Receive 40 into a store: on hand and available both become 40. */
   await runOperation(page, { open: "Receive", submit: "Receive" }, async (dialog) => {
@@ -166,9 +184,9 @@ test("the demo journey: create, receive, reserve, collect, and account for it", 
     await dialog.getByLabel("Quantity").fill("40");
   });
 
-  await expect(stat(page, "Total in stock")).toHaveText("40 each");
-  await expect(stat(page, "In stores")).toHaveText("40 each");
-  await expect(stat(page, "Ready to use")).toHaveText("40 each");
+  await expectStat(page, "Total in stock", "40 each");
+  await expectStat(page, "In stores", "40 each");
+  await expectStat(page, "Ready to use", "40 each");
 
   /* Reserve 15 against a job: availability drops, on hand does not move. */
   await page.goto("/jobs");
@@ -185,15 +203,15 @@ test("the demo journey: create, receive, reserve, collect, and account for it", 
   await expect(reserveDialog).toBeHidden();
 
   const reservationRow = page
-    .getByRole("table", { name: "Reservations" })
-    .locator("tbody tr")
+    .getByRole("list", { name: "Job stock" })
+    .getByRole("listitem")
     .filter({ hasText: reference });
-  await expect(reservationRow).toContainText("Open");
+  await expect(reservationRow).toContainText("Reserved 15 each");
 
   await page.goto(itemUrl);
-  await expect(stat(page, "Total in stock")).toHaveText("40 each");
-  await expect(stat(page, "Committed to jobs")).toHaveText("15 each");
-  await expect(stat(page, "Ready to use")).toHaveText("25 each");
+  await expectStat(page, "Total in stock", "40 each");
+  await expectStat(page, "Committed to jobs", "15 each");
+  await expectStat(page, "Ready to use", "25 each");
 
   /* Collect 6 of the 15: the remaining 9 stays reserved. */
   await page.goto(jobUrl);
@@ -205,14 +223,10 @@ test("the demo journey: create, receive, reserve, collect, and account for it", 
   await collectDialog.getByRole("button", { name: "Collect to site", exact: true }).click();
   await expect(collectDialog).toBeHidden();
 
-  /* Reserved, collected, outstanding — and still open on the remainder. */
-  await expect(reservationRow.locator("td").nth(1)).toHaveText("15 each");
-  await expect(reservationRow.locator("td").nth(2)).toHaveText("6 each");
-  await expect(reservationRow.locator("td").nth(3)).toHaveText("9 each");
-  await expect(reservationRow).toContainText("Open");
-  await expect(
-    page.getByRole("table", { name: "Stock at the job site" }).filter({ hasText: reference }),
-  ).toBeVisible();
+  /* Reserved, on site and still to collect sit on the same line. */
+  await expect(reservationRow).toContainText("Reserved 15 each");
+  await expect(reservationRow).toContainText("On site 6 each");
+  await expect(reservationRow).toContainText("9 each left");
 
   /*
    * Collecting moved stock to the job site without changing the total, and
@@ -220,11 +234,11 @@ test("the demo journey: create, receive, reserve, collect, and account for it", 
    * reservation shrank by the same amount.
    */
   await page.goto(itemUrl);
-  await expect(stat(page, "Total in stock")).toHaveText("40 each");
-  await expect(stat(page, "In stores")).toHaveText("34 each");
-  await expect(stat(page, "At job sites")).toHaveText("6 each");
-  await expect(stat(page, "Committed to jobs")).toHaveText("9 each");
-  await expect(stat(page, "Ready to use")).toHaveText("25 each");
+  await expectStat(page, "Total in stock", "40 each");
+  await expectStat(page, "In stores", "34 each");
+  await expectStat(page, "At job sites", "6 each");
+  await expectStat(page, "Committed to jobs", "9 each");
+  await expectStat(page, "Ready to use", "25 each");
 
   /* Every one of those changes is in the log, against the person who made it. */
   const actor = await signedInName(page);
@@ -266,7 +280,7 @@ test("transferring keeps the total, and an adjustment records its reason", async
   );
 
   /* Two locations now, and not one unit more or less than before. */
-  await expect(stat(page, "Total in stock")).toHaveText("40 each");
+  await expectStat(page, "Total in stock", "40 each");
   await expect(
     page.getByRole("table", { name: "Stock by location" }).locator("tbody tr"),
   ).toHaveCount(2);
@@ -281,7 +295,7 @@ test("transferring keeps the total, and an adjustment records its reason", async
     },
   );
 
-  await expect(stat(page, "Total in stock")).toHaveText("35 each");
+  await expectStat(page, "Total in stock", "35 each");
   await expect(
     page
       .getByRole("table", { name: "Recent transactions" })
@@ -331,7 +345,7 @@ test("an over-issue is refused with what is actually on the shelf", async ({ pag
 
   /* Refused means refused: nothing was taken. */
   await dialog.getByRole("button", { name: "Cancel" }).click();
-  await expect(stat(page, "Total in stock")).toHaveText("12 each");
+  await expectStat(page, "Total in stock", "12 each");
 });
 
 /* Acceptance items 2 and 7: a phone-sized visitor scanning a label cold. */

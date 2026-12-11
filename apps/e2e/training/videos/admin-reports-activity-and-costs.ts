@@ -49,10 +49,14 @@ export const adminReportsActivityAndCosts = defineVideo({
         );
       },
     );
-    await rec.say("Narrow the list with the search boxes, or press Last 7 days.", async () => {
-      await rec.tap(page.getByRole("button", { name: "Last 7 days" }));
-      await page.waitForTimeout(1200);
-    });
+    await rec.say(
+      "To narrow the list, press Filters, then use the search boxes, or press Last 7 days.",
+      async () => {
+        await rec.tap(page.getByRole("button", { name: "Filters" }));
+        await rec.tap(page.getByRole("button", { name: "Last 7 days" }));
+        await page.waitForTimeout(1200);
+      },
+    );
     await rec.say(
       "The records of who signed in and what they changed are under Admin. The Security tab shows sign-ins, failed attempts, and changes to people's access.",
       async () => {

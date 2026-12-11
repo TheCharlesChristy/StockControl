@@ -229,7 +229,7 @@ describe("your own sign-ins", () => {
   it("shows when and from what, and which one is this device", async () => {
     renderAt("/profile", "Engineer");
 
-    expect(await screen.findByText("Your recent sign-ins")).toBeInTheDocument();
+    expect(await screen.findByText(/Your Admin can see when and from what/u)).toBeInTheDocument();
     expect(await screen.findAllByText(/Chrome on Android/u)).toHaveLength(2);
     expect(screen.getByText("This device")).toBeInTheDocument();
   });

@@ -235,7 +235,10 @@ describe("reopening a closed job", () => {
     renderJob("Office", closedJob);
 
     expect(await screen.findByTestId("signed-off")).toHaveTextContent(/Dana Office signed it off/u);
-    expect(screen.getByTestId("job-history")).toHaveTextContent(/Signed off by Dana Office/u);
+    await userEvent.click(screen.getByRole("tab", { name: "Activity" }));
+    expect(await screen.findByTestId("job-history")).toHaveTextContent(
+      /Signed off by Dana Office/u,
+    );
     expect(screen.getByRole("button", { name: "Reopen job" })).toBeVisible();
   });
 

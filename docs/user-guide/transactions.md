@@ -18,6 +18,8 @@ page can similarly open the log filtered to one person.
 
 ## Filter the log
 
+Press **Filters** to open the filters; with any set, the button shows how many.
+
 - **Item:** enter an item reference, such as `ITM-0001`.
 - **Action:** choose Receive, Issue, Transfer, Adjust, Reserve, Collect, or Release.
 - **Who:** Office and Admin users can choose a person.

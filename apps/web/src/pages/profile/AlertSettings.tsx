@@ -32,10 +32,7 @@ export function AlertSettings(): ReactElement {
   };
 
   return (
-    <Stack spacing={1} alignItems="flex-start" id="alerts" sx={{ scrollMarginTop: 92 }}>
-      <Typography variant="h4" component="h3">
-        Alerts
-      </Typography>
+    <Stack spacing={1} alignItems="flex-start">
       <Typography variant="body2" color="text.secondary">
         Choose what the bell tells you about. Alerts stay inside StockControl: nothing is emailed or
         sent to your phone.

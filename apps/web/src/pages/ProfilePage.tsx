@@ -1,4 +1,5 @@
 import { AlertSettings } from "./profile/AlertSettings";
+import { ProfileSection } from "./profile/ProfileSection";
 import { OwnSignIns } from "./profile/OwnSignIns";
 import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded";
 import DownloadRounded from "@mui/icons-material/DownloadRounded";
@@ -206,39 +207,36 @@ export function ProfilePage(): ReactElement {
             Change password
           </Button>
         </Stack>
-        <Divider sx={{ my: 3 }} />
-        <AlertSettings />
-        <Divider sx={{ my: 3 }} />
-        <OwnSignIns />
-        <Divider sx={{ my: 3 }} />
-        <Stack
-          spacing={1}
-          alignItems="flex-start"
-          id="your-information"
-          sx={{ scrollMarginTop: 92 }}
-        >
-          <Typography variant="h4" component="h3">
-            Your information
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            You can take a copy of everything StockControl holds about you, at any time and without
-            asking anyone. The <RouterLink to={PRIVACY_PATH}>privacy notice</RouterLink> explains
-            what is kept, why, and for how long, and{" "}
-            <RouterLink to={LEGAL_PATH}>privacy and legal</RouterLink> has everything else in one
-            place.
-          </Typography>
-          <Button
-            variant="outlined"
-            startIcon={<DownloadRounded />}
-            onClick={downloadPersonalData}
-            disabled={busy}
-            sx={{ mt: 1 }}
-          >
-            Download my information
-          </Button>
-        </Stack>
-        <Divider sx={{ my: 3 }} />
-        <YourRights username={user.username} />
+        <Divider sx={{ mt: 3 }} />
+        <ProfileSection id="alerts" title="Alerts">
+          <AlertSettings />
+        </ProfileSection>
+        <ProfileSection id="sign-ins" title="Your recent sign-ins">
+          <OwnSignIns />
+        </ProfileSection>
+        <ProfileSection id="your-information" title="Your information">
+          <Stack spacing={1} alignItems="flex-start">
+            <Typography variant="body2" color="text.secondary">
+              You can take a copy of everything StockControl holds about you, at any time and
+              without asking anyone. The <RouterLink to={PRIVACY_PATH}>privacy notice</RouterLink>{" "}
+              explains what is kept, why, and for how long, and{" "}
+              <RouterLink to={LEGAL_PATH}>privacy and legal</RouterLink> has everything else in one
+              place.
+            </Typography>
+            <Button
+              variant="outlined"
+              startIcon={<DownloadRounded />}
+              onClick={downloadPersonalData}
+              disabled={busy}
+              sx={{ mt: 1 }}
+            >
+              Download my information
+            </Button>
+          </Stack>
+        </ProfileSection>
+        <ProfileSection id="your-rights" title="Your rights">
+          <YourRights username={user.username} hideHeading />
+        </ProfileSection>
       </Paper>
     </Box>
   );

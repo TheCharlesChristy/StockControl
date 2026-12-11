@@ -47,10 +47,10 @@ export const engineerPutBack = defineVideo<PutBackScene>({
       await page.waitForURL(/\/jobs\/[0-9a-f-]+$/);
     });
     await rec.say(
-      "Scroll down to Stock already at site. This is everything that has been taken to the job and not yet used up.",
+      "This is the stock list for the job. Each line shows what has been reserved, and what is on site now: everything taken to the job and not yet used up.",
       async () => {
         await rec.scroll(900);
-        await rec.spotlight(page.getByRole("table", { name: "Stock at the job site" }), 2600);
+        await rec.spotlight(page.getByRole("list", { name: "Job stock" }), 2600);
       },
     );
     await rec.say("Find the part you have left over, and press Put back.", async () => {
@@ -80,7 +80,7 @@ export const engineerPutBack = defineVideo<PutBackScene>({
     await rec.say(
       "The job now shows four left at the site, and the six are back in stock for the next person.",
       async () => {
-        await rec.spotlight(page.getByRole("table", { name: "Stock at the job site" }), 2600);
+        await rec.spotlight(page.getByRole("list", { name: "Job stock" }), 2600);
       },
     );
   },

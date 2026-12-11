@@ -298,6 +298,7 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
   await tour.step("Stock requests", () => visit(tour, "/requests", "Requests from the team"));
   await tour.step("Activity log", async () => {
     await visit(tour, "/activity", "Every change, and who made it");
+    await page.getByRole("button", { name: "Filters" }).click();
     const week = page.getByRole("button", { name: "Last 7 days" });
     if (await week.isVisible().catch(() => false)) {
       await week.click();

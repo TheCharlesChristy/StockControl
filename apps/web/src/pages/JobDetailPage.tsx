@@ -10,16 +10,17 @@ import {
   DialogContentText,
   DialogTitle,
   Divider,
-  Link,
   MenuItem,
   Paper,
   Stack,
+  Tab,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
   TableRow,
+  Tabs,
   TextField,
   Typography,
 } from "@mui/material";
@@ -44,8 +45,6 @@ import {
   formatQuantity,
   LoadingRows,
   PageHeader,
-  StatTile,
-  StatTileGrid,
   transactionKindLabels,
 } from "../components/DataStates";
 import { ReserveDialog } from "../components/ReserveDialog";
@@ -53,6 +52,7 @@ import { StockOperationDialog } from "../components/StockOperationDialog";
 import { ItemAvatar } from "../components/ItemAvatar";
 import { JobCosting } from "./jobs/JobCosting";
 import { FinishJobDialog, JobReasonDialog, PutBackDialog } from "./jobs/JobStockDialogs";
+import { JobStockList } from "./jobs/JobStockList";
 import { decimalInputSlotProps, decimalText } from "../components/decimal-input";
 
 function asApiError(caught: unknown): ApiError {
@@ -396,6 +396,11 @@ function AssigneesPanel({
   );
 }
 
+type JobTab = "stock" | "cost" | "people" | "activity";
+
+/** The latest few movements are enough on the job itself; the rest is one press away. */
+const ACTIVITY_ROWS = 5;
+
 /*
  * Keyed by the address so that going from one record to another starts a fresh
  * page. The loader keeps what it last fetched on screen while it fetches, which
@@ -440,7 +445,11 @@ function JobDetailPageContent(): ReactElement {
   const [finishing, setFinishing] = useState(false);
   const [sendingBack, setSendingBack] = useState(false);
   const [reopening, setReopening] = useState(false);
+  const [showEarlier, setShowEarlier] = useState(false);
+  const [showAllActivity, setShowAllActivity] = useState(false);
   const { user } = useAuth();
+  /* The Cost tab only exists for people the server sent costs to, so ask for it by name only then. */
+  const requestedTab = params.get("tab");
 
   const startReturn = (itemId: string, siteLocationId: string): void => {
     setReturnError(null);
@@ -491,6 +500,13 @@ function JobDetailPageContent(): ReactElement {
   const openReservations = (data?.reservations ?? []).filter(
     (reservation) => reservation.status === "Open",
   );
+  const earlier = (data?.reservations ?? []).filter((reservation) => reservation.status !== "Open");
+  const tab: JobTab =
+    requestedTab === "people" || requestedTab === "activity"
+      ? requestedTab
+      : requestedTab === "cost" && data?.costing !== null && data?.costing !== undefined
+        ? "cost"
+        : "stock";
 
   return (
     <Box>
@@ -612,292 +628,217 @@ function JobDetailPageContent(): ReactElement {
               </Alert>
             )}
 
-            {data.status === "Open" && data.jobSiteStock.length > 0 && (
-              <Alert severity="info">
-                {data.jobSiteStock.length} item
-                {data.jobSiteStock.length === 1 ? " is" : "s are"} sitting at this job site. Closing
-                the job releases stock still committed to it but leaves that stock where it is.
-              </Alert>
-            )}
-
-            <StatTileGrid helpTarget="job-summary">
-              <StatTile
-                label="Status"
-                value={
+            <Stack
+              direction="row"
+              useFlexGap
+              flexWrap="wrap"
+              columnGap={3}
+              rowGap={0.5}
+              alignItems="center"
+              data-help-target="job-summary"
+            >
+              <Chip
+                label={
                   data.status === "Open" && data.finish !== null
                     ? "Waiting for sign-off"
                     : data.status
                 }
-                tone={data.status === "Open" ? "primary" : "neutral"}
-                caption={data.closedAt === null ? undefined : `Closed ${formatDate(data.closedAt)}`}
+                color={data.status === "Open" ? "primary" : "default"}
               />
-              <StatTile label="Open commitments" value={String(openReservations.length)} />
-              <StatTile label="Items at site" value={String(data.jobSiteStock.length)} />
-            </StatTileGrid>
+              <Typography variant="body2" color="text.secondary">
+                {openReservations.length} open commitment
+                {openReservations.length === 1 ? "" : "s"} · {data.jobSiteStock.length} item
+                {data.jobSiteStock.length === 1 ? "" : "s"} at site
+                {data.closedAt === null ? "" : ` · closed ${formatDate(data.closedAt)}`}
+              </Typography>
+            </Stack>
 
-            <AssigneesPanel job={data} canManage={canManageJobs} onChanged={job.reload} />
+            <Tabs
+              value={tab}
+              onChange={(_event, next: JobTab) => {
+                setParams(
+                  (current) => {
+                    const updated = new URLSearchParams(current);
+                    if (next === "stock") {
+                      updated.delete("tab");
+                    } else {
+                      updated.set("tab", next);
+                    }
+                    return updated;
+                  },
+                  { replace: true },
+                );
+              }}
+              variant="scrollable"
+              scrollButtons={false}
+              aria-label="Job sections"
+            >
+              <Tab value="stock" label="Stock" />
+              {data.costing !== null && <Tab value="cost" label="Cost" />}
+              <Tab value="people" label="People" />
+              <Tab value="activity" label="Activity" />
+            </Tabs>
 
-            {data.events.length > 0 && (
-              <Paper variant="outlined" data-testid="job-history">
-                <Typography variant="h3" component="h2" sx={{ px: 2.5, py: 2 }}>
-                  History
-                </Typography>
-                <Divider />
-                <Stack
-                  component="ul"
-                  spacing={1.5}
-                  sx={{ m: 0, px: 2.5, py: 2, listStyle: "none" }}
-                >
-                  {data.events.map((event) => (
-                    <Typography component="li" key={`${event.kind}-${event.at}`}>
-                      <strong>{jobEventLabel(event.kind)}</strong> by {event.actorName} on{" "}
-                      {formatDateTime(event.at)}
-                      {event.note !== null && <>: “{event.note}”</>}
+            {tab === "stock" && (
+              <Stack spacing={2}>
+                <Paper variant="outlined">
+                  <Typography variant="h3" component="h2" sx={{ px: 2.5, py: 2 }}>
+                    Stock for this job
+                  </Typography>
+                  <Divider />
+                  <JobStockList
+                    job={data}
+                    focusId={focusId}
+                    canCollect={canCollect}
+                    canRelease={canRelease}
+                    canManageStock={canManageStock}
+                    onCollect={setCollecting}
+                    onRelease={setReleasing}
+                    onPutBack={setPuttingBack}
+                    onReturn={startReturn}
+                  />
+                </Paper>
+
+                {returnError !== null && (
+                  <Alert severity="error" role="alert" onClose={() => setReturnError(null)}>
+                    {returnError}
+                  </Alert>
+                )}
+
+                {earlier.length > 0 && (
+                  <Box>
+                    <Button
+                      size="small"
+                      aria-expanded={showEarlier}
+                      onClick={() => setShowEarlier((open) => !open)}
+                      sx={{ minHeight: 44 }}
+                    >
+                      {showEarlier ? "Hide" : "Show"} earlier commitments ({earlier.length})
+                    </Button>
+                    {showEarlier && (
+                      <Stack component="ul" spacing={1} sx={{ m: 0, pl: 2.5 }}>
+                        {earlier.map((reservation) => (
+                          <Typography component="li" variant="body2" key={reservation.id}>
+                            {reservation.itemReference} — {reservation.itemName}:{" "}
+                            {formatQuantity(reservation.quantityReserved)} {reservation.unit},{" "}
+                            {formatQuantity(reservation.quantityCollected)} collected ·{" "}
+                            {reservation.status} · {reservation.createdByName}
+                          </Typography>
+                        ))}
+                      </Stack>
+                    )}
+                  </Box>
+                )}
+              </Stack>
+            )}
+
+            {tab === "cost" && data.costing !== null && (
+              <JobCosting costing={data.costing} jobNumber={data.number} />
+            )}
+
+            {tab === "people" && (
+              <AssigneesPanel job={data} canManage={canManageJobs} onChanged={job.reload} />
+            )}
+
+            {tab === "activity" && (
+              <Stack spacing={2}>
+                {data.events.length > 0 && (
+                  <Paper variant="outlined" data-testid="job-history">
+                    <Typography variant="h3" component="h2" sx={{ px: 2.5, py: 2 }}>
+                      History
                     </Typography>
-                  ))}
-                </Stack>
-              </Paper>
-            )}
+                    <Divider />
+                    <Stack
+                      component="ul"
+                      spacing={1.5}
+                      sx={{ m: 0, px: 2.5, py: 2, listStyle: "none" }}
+                    >
+                      {data.events.map((event) => (
+                        <Typography component="li" key={`${event.kind}-${event.at}`}>
+                          <strong>{jobEventLabel(event.kind)}</strong> by {event.actorName} on{" "}
+                          {formatDateTime(event.at)}
+                          {event.note !== null && <>: “{event.note}”</>}
+                        </Typography>
+                      ))}
+                    </Stack>
+                  </Paper>
+                )}
 
-            {data.costing !== null && <JobCosting costing={data.costing} jobNumber={data.number} />}
-
-            <Paper variant="outlined">
-              <Typography variant="h3" component="h2" sx={{ px: 2.5, py: 2 }}>
-                Stock committed to this job
-              </Typography>
-              <Divider />
-              {data.reservations.length === 0 ? (
-                <Box sx={{ px: 2.5, py: 3 }}>
-                  <Typography color="text.secondary">
-                    Nothing is committed to this job yet.
+                <Paper variant="outlined">
+                  <Typography variant="h3" component="h2" sx={{ px: 2.5, py: 2 }}>
+                    Stock movements
                   </Typography>
-                </Box>
-              ) : (
-                <TableContainer data-help-target="job-reservations">
-                  <Table size="small" aria-label="Reservations">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell>Item</TableCell>
-                        <TableCell align="right">Committed</TableCell>
-                        <TableCell align="right">At site</TableCell>
-                        <TableCell align="right">Remaining</TableCell>
-                        <TableCell>Status</TableCell>
-                        <TableCell>Committed by</TableCell>
-                        <TableCell align="right" />
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {data.reservations.map((reservation) => (
-                        <TableRow
-                          key={reservation.id}
-                          id={`reservation-${reservation.id}`}
-                          tabIndex={reservation.id === focusId ? -1 : undefined}
-                          selected={reservation.id === focusId}
-                        >
-                          <TableCell>
-                            <Stack direction="row" spacing={1} alignItems="center">
-                              <ItemAvatar
-                                name={reservation.itemName}
-                                photoUrl={reservation.itemPhotoUrl}
-                                size={32}
-                              />
-                              <Box>
-                                <Link
-                                  component={RouterLink}
-                                  to={`/inventory/${reservation.itemId}`}
-                                  underline="hover"
-                                >
-                                  {reservation.itemReference}
-                                </Link>
-                                <Typography variant="body2" color="text.secondary">
-                                  {reservation.itemName}
-                                </Typography>
-                              </Box>
-                            </Stack>
-                          </TableCell>
-                          {/*
-                           * With the unit, because "127 · 50.8 · 76.2" on its
-                           * own does not say whether those are metres or items,
-                           * and the reservation has always carried it.
-                           */}
-                          <TableCell align="right">
-                            {formatQuantity(reservation.quantityReserved)} {reservation.unit}
-                          </TableCell>
-                          <TableCell align="right">
-                            {formatQuantity(reservation.quantityCollected)} {reservation.unit}
-                          </TableCell>
-                          <TableCell align="right" sx={{ fontWeight: 750 }}>
-                            {formatQuantity(reservation.quantityOutstanding)} {reservation.unit}
-                          </TableCell>
-                          <TableCell>
-                            <Chip
-                              label={reservation.status}
-                              size="small"
-                              variant="outlined"
-                              color={reservation.status === "Open" ? "primary" : "default"}
-                            />
-                          </TableCell>
-                          <TableCell>{reservation.createdByName}</TableCell>
-                          <TableCell align="right">
-                            {reservation.status === "Open" && (
-                              <Stack direction="row" spacing={1} justifyContent="flex-end">
-                                {canCollect && (
-                                  <Button size="small" onClick={() => setCollecting(reservation)}>
-                                    Collect to site
-                                  </Button>
-                                )}
-                                {canRelease && (
-                                  <Button
-                                    size="small"
-                                    color="warning"
-                                    onClick={() => setReleasing(reservation)}
-                                  >
-                                    Release remaining
-                                  </Button>
-                                )}
-                              </Stack>
-                            )}
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              )}
-            </Paper>
-
-            <Paper variant="outlined">
-              <Typography variant="h3" component="h2" sx={{ px: 2.5, py: 2 }}>
-                Stock already at site
-              </Typography>
-              <Divider />
-              {data.jobSiteStock.length === 0 ? (
-                <Box sx={{ px: 2.5, py: 3 }}>
-                  <Typography color="text.secondary">
-                    Nothing has been collected onto this site.
-                  </Typography>
-                </Box>
-              ) : (
-                <TableContainer>
-                  <Table size="small" aria-label="Stock at the job site">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell>Item</TableCell>
-                        <TableCell align="right">Quantity</TableCell>
-                        {((data.status === "Closed" && canManageStock) ||
-                          (data.status === "Open" && canCollect)) && <TableCell />}
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {data.jobSiteStock.map((balance) => (
-                        <TableRow key={`${balance.locationId}-${balance.locationName}`}>
-                          <TableCell>{balance.locationName}</TableCell>
-                          <TableCell align="right">
-                            {formatQuantity(balance.quantity)}
-                            {balance.unit === undefined ? "" : ` ${balance.unit}`}
-                          </TableCell>
-                          {data.status === "Open" && canCollect && (
-                            <TableCell align="right">
-                              {balance.itemId !== undefined && (
-                                <Button
-                                  size="small"
-                                  sx={{ minHeight: 44 }}
-                                  onClick={() => setPuttingBack(balance)}
-                                >
-                                  Put back
-                                </Button>
-                              )}
-                            </TableCell>
-                          )}
-                          {data.status === "Closed" && canManageStock && (
-                            <TableCell align="right">
-                              {balance.itemId !== undefined && (
-                                <Button
-                                  size="small"
-                                  sx={{ minHeight: 44 }}
-                                  onClick={() =>
-                                    startReturn(balance.itemId ?? "", balance.locationId)
-                                  }
-                                >
-                                  Return to a store
-                                </Button>
-                              )}
-                            </TableCell>
-                          )}
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              )}
-            </Paper>
-
-            {returnError !== null && (
-              <Alert severity="error" role="alert" onClose={() => setReturnError(null)}>
-                {returnError}
-              </Alert>
+                  <Divider />
+                  {data.recentTransactions.length === 0 ? (
+                    <Box sx={{ px: 2.5, py: 3 }}>
+                      <Typography color="text.secondary">Nothing has happened yet.</Typography>
+                    </Box>
+                  ) : (
+                    <>
+                      <TableContainer>
+                        <Table size="small" aria-label="Job activity">
+                          <TableHead>
+                            <TableRow>
+                              <TableCell>When</TableCell>
+                              <TableCell>What</TableCell>
+                              <TableCell>Item</TableCell>
+                              <TableCell align="right">Quantity</TableCell>
+                              <TableCell>Who</TableCell>
+                            </TableRow>
+                          </TableHead>
+                          <TableBody>
+                            {data.recentTransactions
+                              .slice(0, showAllActivity ? undefined : ACTIVITY_ROWS)
+                              .map((transaction) => (
+                                <TableRow key={transaction.id}>
+                                  <TableCell sx={{ whiteSpace: "nowrap" }}>
+                                    {formatDateTime(transaction.occurredAt)}
+                                  </TableCell>
+                                  <TableCell>
+                                    <Chip
+                                      label={transactionKindLabels[transaction.kind]}
+                                      size="small"
+                                      variant="outlined"
+                                    />
+                                  </TableCell>
+                                  <TableCell>
+                                    <Stack direction="row" spacing={1} alignItems="center">
+                                      <ItemAvatar
+                                        name={transaction.itemName}
+                                        photoUrl={transaction.itemPhotoUrl}
+                                        size={32}
+                                      />
+                                      <Box>
+                                        <Typography>{transaction.itemReference}</Typography>
+                                        <Typography variant="body2" color="text.secondary">
+                                          {transaction.itemName}
+                                        </Typography>
+                                      </Box>
+                                    </Stack>
+                                  </TableCell>
+                                  <TableCell align="right">
+                                    {formatQuantity(transaction.quantity)} {transaction.unit}
+                                  </TableCell>
+                                  <TableCell>{transaction.actorName}</TableCell>
+                                </TableRow>
+                              ))}
+                          </TableBody>
+                        </Table>
+                      </TableContainer>
+                      {data.recentTransactions.length > ACTIVITY_ROWS && (
+                        <Box sx={{ px: 1.5, py: 1 }}>
+                          <Button size="small" onClick={() => setShowAllActivity((all) => !all)}>
+                            {showAllActivity
+                              ? "Show fewer"
+                              : `See all ${String(data.recentTransactions.length)}`}
+                          </Button>
+                        </Box>
+                      )}
+                    </>
+                  )}
+                </Paper>
+              </Stack>
             )}
-
-            <Paper variant="outlined">
-              <Typography variant="h3" component="h2" sx={{ px: 2.5, py: 2 }}>
-                Activity
-              </Typography>
-              <Divider />
-              {data.recentTransactions.length === 0 ? (
-                <Box sx={{ px: 2.5, py: 3 }}>
-                  <Typography color="text.secondary">Nothing has happened yet.</Typography>
-                </Box>
-              ) : (
-                <TableContainer>
-                  <Table size="small" aria-label="Job activity">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell>When</TableCell>
-                        <TableCell>What</TableCell>
-                        <TableCell>Item</TableCell>
-                        <TableCell align="right">Quantity</TableCell>
-                        <TableCell>Who</TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {data.recentTransactions.map((transaction) => (
-                        <TableRow key={transaction.id}>
-                          <TableCell sx={{ whiteSpace: "nowrap" }}>
-                            {formatDateTime(transaction.occurredAt)}
-                          </TableCell>
-                          <TableCell>
-                            <Chip
-                              label={transactionKindLabels[transaction.kind]}
-                              size="small"
-                              variant="outlined"
-                            />
-                          </TableCell>
-                          <TableCell>
-                            <Stack direction="row" spacing={1} alignItems="center">
-                              <ItemAvatar
-                                name={transaction.itemName}
-                                photoUrl={transaction.itemPhotoUrl}
-                                size={32}
-                              />
-                              <Box>
-                                <Typography>{transaction.itemReference}</Typography>
-                                <Typography variant="body2" color="text.secondary">
-                                  {transaction.itemName}
-                                </Typography>
-                              </Box>
-                            </Stack>
-                          </TableCell>
-                          <TableCell align="right">
-                            {formatQuantity(transaction.quantity)} {transaction.unit}
-                          </TableCell>
-                          <TableCell>{transaction.actorName}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              )}
-            </Paper>
           </Stack>
 
           {reserving && (
