@@ -38,7 +38,7 @@
     "@vitejs/plugin-react": "^5.2.0",
     "@vitest/coverage-v8": "catalog:",
     "axe-core": "4.13.0",
-    "jsdom": "^30.0.1",
+    "jsdom": "^31.0.1",
     "typescript": "catalog:",
     "vite": "^8.2.4",
     "vitest": "catalog:"
