@@ -70,13 +70,22 @@ if (apiKey === "" && !dryRun) {
   console.error("Set OPENAI_API_KEY first, for example: OPENAI_API_KEY=sk-... pnpm training:voice");
   process.exit(1);
 }
-if (!fs.existsSync(out)) {
+/* Opening it and handling the failure, rather than checking first, leaves no gap for the folder to
+ * change between the check and the use. */
+function listOrNull(folder: string): string[] | null {
+  try {
+    return fs.readdirSync(folder);
+  } catch {
+    return null;
+  }
+}
+const found = listOrNull(out);
+if (found === null) {
   console.error(`${out} does not exist. Record the videos first with pnpm training.`);
   process.exit(1);
 }
 
-const narrations = fs
-  .readdirSync(out)
+const narrations = found
   .filter((name) => name.endsWith(".narration.json"))
   .sort()
   .map((name) => JSON.parse(fs.readFileSync(path.join(out, name), "utf8")) as Narration)
@@ -88,9 +97,14 @@ if (narrations.length === 0) {
 }
 
 const manifestFile = path.join(audio, "voice-manifest.json");
-const manifest: Record<string, string> = fs.existsSync(manifestFile)
-  ? (JSON.parse(fs.readFileSync(manifestFile, "utf8")) as Record<string, string>)
-  : {};
+function readManifest(): Record<string, string> {
+  try {
+    return JSON.parse(fs.readFileSync(manifestFile, "utf8")) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+const manifest = readManifest();
 
 /* Everything that changes how a clip sounds, so changing any of it makes a new clip. */
 function fingerprint(text: string): string {
@@ -99,6 +113,18 @@ function fingerprint(text: string): string {
     .digest("hex")
     .slice(0, 16);
 }
+
+/* A clip counts only if it has bytes, so an interrupted write is made again. */
+function hasClip(file: string): boolean {
+  try {
+    return fs.statSync(file).size > 0;
+  } catch {
+    return false;
+  }
+}
+
+/* Ids become folder and file names, so anything that is not a plain id is refused. */
+const SAFE_ID = /^[a-z0-9][a-z0-9-]*$/u;
 
 async function speak(text: string): Promise<Buffer> {
   for (let attempt = 0; ; attempt += 1) {
@@ -138,6 +164,11 @@ let characters = 0;
 let failed = 0;
 
 for (const narration of narrations) {
+  if (!SAFE_ID.test(narration.video) || narration.cues.some((cue) => !SAFE_ID.test(cue.id))) {
+    console.error(`${narration.video} has an id that is not a plain name; skipped.`);
+    failed += 1;
+    continue;
+  }
   console.log(`${narration.video} (${String(narration.cues.length)} cues)`);
   fs.mkdirSync(path.join(audio, narration.video), { recursive: true });
 
@@ -153,7 +184,7 @@ for (const narration of narrations) {
     const key = `${narration.video}/${cue.id}`;
     const print = fingerprint(cue.text);
 
-    if (!force && fs.existsSync(file) && manifest[key] === print) {
+    if (!force && manifest[key] === print && hasClip(file)) {
       kept += 1;
       continue;
     }
