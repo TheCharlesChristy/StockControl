@@ -118,6 +118,19 @@ function renderProbe(client: AuthClient): void {
 const statusText = (): string =>
   screen.getByRole("status", { name: "Authentication status" }).textContent;
 
+/*
+ * The expiry listener is attached in an effect that runs after the status turns
+ * "authenticated". On a loaded CI runner waitFor can see the new status before
+ * that effect has run, and an event dispatched in that gap reaches nobody, so
+ * the test failed with one session check instead of two. Flushing the effects
+ * first removes the race without changing what is being tested.
+ */
+async function settleEffects(): Promise<void> {
+  await act(async () => {
+    await Promise.resolve();
+  });
+}
+
 describe("AuthProvider", () => {
   it("reports checking until the initial session lookup settles", async () => {
     const deferred = createDeferred<SessionOutcome | null>();
@@ -200,6 +213,7 @@ describe("AuthProvider", () => {
       expect(statusText()).toBe("authenticated");
     });
 
+    await settleEffects();
     session = null;
     act(() => {
       window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
@@ -221,6 +235,7 @@ describe("AuthProvider", () => {
       expect(statusText()).toBe("authenticated");
     });
 
+    await settleEffects();
     offline = true;
     act(() => {
       window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
