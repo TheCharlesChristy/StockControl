@@ -1,43 +1,26 @@
-import AddRounded from "@mui/icons-material/AddRounded";
-import AddPhotoAlternateRounded from "@mui/icons-material/AddPhotoAlternateRounded";
-import AutoAwesomeRounded from "@mui/icons-material/AutoAwesomeRounded";
-import CloseRounded from "@mui/icons-material/CloseRounded";
-import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded";
-import SendRounded from "@mui/icons-material/SendRounded";
-import StopRounded from "@mui/icons-material/StopRounded";
+import ArrowDownwardRounded from "@mui/icons-material/ArrowDownwardRounded";
+import CheckRounded from "@mui/icons-material/CheckRounded";
+import ContentCopyRounded from "@mui/icons-material/ContentCopyRounded";
 import {
   Alert,
   Box,
   Button,
   Chip,
   IconButton,
-  List,
-  ListItemButton,
-  ListItemText,
-  ListSubheader,
-  Paper,
   Skeleton,
   Stack,
-  TextField,
   Tooltip,
   Typography,
   useMediaQuery,
   useTheme,
 } from "@mui/material";
+import { MAX_AI_IMAGES, type AiImageInput } from "@stockcontrol/contracts";
 import {
-  MAX_AI_IMAGES,
-  MAX_ASSISTANT_MESSAGE_CHARACTERS,
-  type AiImageInput,
-  type AiStatusResponse,
-} from "@stockcontrol/contracts";
-import {
-  Fragment,
   useCallback,
   useEffect,
   useRef,
   useState,
   type ChangeEvent,
-  type KeyboardEvent,
   type ReactElement,
 } from "react";
 
@@ -48,12 +31,15 @@ import { useCapability } from "../../auth/useCapability";
 import { offerCaptureHandoff } from "../stock-capture/handoff";
 import { useApi, useResource } from "../../api/ApiContext";
 import { prepareAiImage } from "../../components/ai/ai-images";
-import { SwitcherBar, SwitcherSheet } from "../../components/SwitcherBar";
+import { useHeaderSlot } from "../../layout/HeaderSlot";
 import { ActionCard } from "./ActionCard";
-import { formatUsd } from "./cost";
+import { ChatMenu } from "./ChatMenu";
+import { Composer, type PendingPhoto } from "./Composer";
 import { Markdown } from "./Markdown";
+import { cursorSx, fadeInSx, shimmerSx } from "./motion";
 import { StepList } from "./StepList";
 import { useAssistant, type FailedSend, type ThreadMessage } from "./use-assistant";
+import { useSmoothText, withoutUnfinishedTableRow } from "./use-smooth-text";
 
 const SUGGESTIONS = [
   "What is in the inventory?",
@@ -62,21 +48,54 @@ const SUGGESTIONS = [
   "What was delivered this week?",
 ] as const;
 
-interface PendingPhoto {
-  readonly image: AiImageInput;
-  readonly previewUrl: string;
-}
+const visuallyHidden = {
+  position: "absolute",
+  width: 1,
+  height: 1,
+  overflow: "hidden",
+  clip: "rect(0 0 0 0)",
+  whiteSpace: "nowrap",
+} as const;
 
-function StatusLine({ status }: { readonly status: AiStatusResponse }): ReactElement {
+/** Reading width: wide enough for a table, narrow enough to read a sentence. */
+const COLUMN = 760;
+
+function CopyButton({ text }: { readonly text: string }): ReactElement {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return undefined;
+    const timer = window.setTimeout(() => {
+      setCopied(false);
+    }, 2000);
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [copied]);
+  const copy = (): void => {
+    // Not every browser context offers the clipboard (plain http, some in-app
+    // browsers); say nothing rather than claim a copy that did not happen.
+    navigator.clipboard.writeText(text).then(
+      () => {
+        setCopied(true);
+      },
+      () => undefined,
+    );
+  };
   return (
-    <Typography variant="caption" color="text.secondary">
-      {status.model} at {status.providerHost}. This month: {formatUsd(status.monthSpendUsd)}
-      {status.monthlyLimitUsd === null ? "" : ` of ${formatUsd(status.monthlyLimitUsd)}`}.
-    </Typography>
+    <Tooltip title={copied ? "Copied" : "Copy answer"}>
+      <IconButton
+        size="small"
+        aria-label={copied ? "Copied" : "Copy answer"}
+        onClick={copy}
+        sx={{ color: "text.secondary", width: 36, height: 36 }}
+      >
+        {copied ? <CheckRounded fontSize="small" /> : <ContentCopyRounded fontSize="small" />}
+      </IconButton>
+    </Tooltip>
   );
 }
 
-function Bubble({
+function Message({
   message,
   deciding,
   onDecide,
@@ -91,6 +110,9 @@ function Bubble({
   readonly onPhotoReceipt: (message: ThreadMessage) => void;
   readonly onDecide: (actionId: string, decision: "confirm" | "cancel") => void;
 }): ReactElement {
+  const streaming = message.streaming === true;
+  const revealed = useSmoothText(message.text, streaming);
+  const shown = streaming ? withoutUnfinishedTableRow(revealed) : revealed;
   const items = Array.from(
     new Map(
       message.steps.flatMap((step) => step.items ?? []).map((item) => [item.id, item]),
@@ -99,215 +121,98 @@ function Bubble({
 
   if (message.role === "user") {
     return (
-      <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
-        <Paper
-          elevation={0}
+      <Box sx={{ display: "flex", justifyContent: "flex-end", ...fadeInSx }}>
+        <Box
           sx={{
             px: 2,
-            py: 1.25,
-            maxWidth: { xs: "92%", md: "75%" },
-            bgcolor: "primary.main",
-            color: "primary.contrastText",
-            borderRadius: 3,
-            borderBottomRightRadius: 6,
+            py: 1.1,
+            maxWidth: { xs: "88%", md: "75%" },
+            bgcolor: "#EEF1F6",
+            borderRadius: "20px",
           }}
         >
           <Typography sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
             {message.text}
           </Typography>
           {message.imageCount > 0 && (
-            <Typography variant="caption" sx={{ opacity: 0.85 }}>
+            <Typography variant="caption" color="text.secondary">
               {message.imageCount === 1
                 ? "1 photo attached"
                 : `${String(message.imageCount)} photos attached`}
             </Typography>
           )}
-        </Paper>
+        </Box>
       </Box>
     );
   }
 
-  const waiting =
-    message.streaming === true && message.text.length === 0 && message.steps.length === 0;
+  const waiting = streaming && message.text.length === 0 && message.steps.length === 0;
   return (
-    <Stack direction="row" spacing={1.5} alignItems="flex-start">
-      <Box
-        aria-hidden
-        sx={{
-          mt: 0.25,
-          width: 30,
-          height: 30,
-          flexShrink: 0,
-          borderRadius: "50%",
-          bgcolor: "primary.main",
-          color: "primary.contrastText",
-          display: "grid",
-          placeItems: "center",
-        }}
-      >
-        <AutoAwesomeRounded sx={{ fontSize: 17 }} />
-      </Box>
-      <Box sx={{ minWidth: 0, flex: 1 }}>
-        <StepList steps={message.steps} />
-        {waiting && (
-          <Typography color="text.secondary" role="status">
-            Thinking…
-          </Typography>
-        )}
-        {message.text.length > 0 && <Markdown text={message.text} />}
-        {message.streaming === true && message.text.length > 0 && (
-          <Typography component="span" color="text.secondary" aria-hidden>
-            ▍
-          </Typography>
-        )}
-        {message.actions.length > 0 && (
-          <Stack spacing={1.25} sx={{ mt: 1.25 }}>
-            {message.actions.map((action) => (
-              <ActionCard
-                key={action.id}
-                action={action}
-                working={deciding.has(action.id)}
-                onDecide={(decision) => {
-                  onDecide(action.id, decision);
-                }}
-              />
-            ))}
-          </Stack>
-        )}
-        {items.length > 0 && (
-          <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1} sx={{ mt: 1 }}>
-            {items.map((item) => (
-              <Button
-                key={item.id}
-                size="small"
-                variant="outlined"
-                component={RouterLink}
-                to={`/inventory/${encodeURIComponent(item.id)}`}
-              >
-                Open item · {item.reference}
-              </Button>
-            ))}
-          </Stack>
-        )}
-        {canReceivePhotos &&
-          previousHadPhotos &&
-          message.streaming !== true &&
-          (message.liveImages !== undefined && message.liveImages.length > 0 ? (
+    <Box sx={{ minWidth: 0, ...fadeInSx }}>
+      <StepList steps={message.steps} working={streaming} />
+      {waiting && (
+        <Typography role="status" sx={{ ...shimmerSx, fontWeight: 600 }}>
+          Thinking…
+        </Typography>
+      )}
+      {shown.length > 0 && <Markdown text={shown} />}
+      {streaming && (shown.length > 0 || message.steps.length > 0) && (
+        <Box component="span" aria-hidden sx={cursorSx} />
+      )}
+      {message.actions.length > 0 && (
+        <Stack spacing={1.25} sx={{ mt: 1.25 }}>
+          {message.actions.map((action) => (
+            <ActionCard
+              key={action.id}
+              action={action}
+              working={deciding.has(action.id)}
+              onDecide={(decision) => {
+                onDecide(action.id, decision);
+              }}
+            />
+          ))}
+        </Stack>
+      )}
+      {items.length > 0 && (
+        <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1} sx={{ mt: 1 }}>
+          {items.map((item) => (
             <Button
-              sx={{ mt: 1 }}
+              key={item.id}
               size="small"
               variant="outlined"
-              onClick={() => onPhotoReceipt(message)}
+              component={RouterLink}
+              to={`/inventory/${encodeURIComponent(item.id)}`}
             >
-              Start photo receipt
+              Open item · {item.reference}
             </Button>
-          ) : (
-            <Typography variant="caption" display="block" sx={{ mt: 1 }} color="text.secondary">
-              This chat no longer has the photo. Attach it again to start a photo receipt.
-            </Typography>
           ))}
-      </Box>
-    </Stack>
-  );
-}
-
-function HistoryList({
-  chat,
-  onPicked,
-}: {
-  readonly chat: ReturnType<typeof useAssistant>;
-  readonly onPicked?: () => void;
-}): ReactElement {
-  const [confirming, setConfirming] = useState<string | undefined>(undefined);
-  return (
-    <Stack sx={{ height: "100%", minHeight: 0 }}>
-      <Box sx={{ p: 1.5 }}>
-        <Button
-          fullWidth
-          variant="contained"
-          startIcon={<AddRounded />}
-          onClick={() => {
-            chat.startNew();
-            onPicked?.();
-          }}
-        >
-          New chat
-        </Button>
-      </Box>
-      <List dense sx={{ flex: 1, overflowY: "auto", px: 1 }} aria-label="Your chats">
-        {chat.conversations.length === 0 && (
-          <Typography variant="body2" color="text.secondary" sx={{ px: 1.5, py: 1 }}>
-            Your chats will appear here. They are private to you and removed after 90 days.
+        </Stack>
+      )}
+      {canReceivePhotos &&
+        previousHadPhotos &&
+        !streaming &&
+        (message.liveImages !== undefined && message.liveImages.length > 0 ? (
+          <Button
+            sx={{ mt: 1 }}
+            size="small"
+            variant="outlined"
+            onClick={() => onPhotoReceipt(message)}
+          >
+            Start photo receipt
+          </Button>
+        ) : (
+          <Typography variant="caption" display="block" sx={{ mt: 1 }} color="text.secondary">
+            This chat no longer has the photo. Attach it again to start a photo receipt.
           </Typography>
-        )}
-        {chat.conversations.map((conversation, index) => (
-          <Fragment key={conversation.id}>
-            {(index === 0 ||
-              isToday(conversation.updatedAt) !==
-                isToday(chat.conversations[index - 1]?.updatedAt ?? conversation.updatedAt)) && (
-              <ListSubheader
-                component="li"
-                disableSticky
-                sx={{ lineHeight: 2.4, bgcolor: "transparent" }}
-              >
-                {isToday(conversation.updatedAt) ? "Today" : "Earlier"}
-              </ListSubheader>
-            )}
-            <ListItemButton
-              selected={conversation.id === chat.conversationId}
-              onClick={() => {
-                chat.open(conversation.id);
-                onPicked?.();
-              }}
-              sx={{ borderRadius: 1.5, pr: 0.5 }}
-            >
-              <ListItemText
-                primary={conversation.title}
-                slotProps={{ primary: { noWrap: true } }}
-                secondary={new Date(conversation.updatedAt).toLocaleDateString("en-GB", {
-                  day: "numeric",
-                  month: "short",
-                })}
-              />
-              {confirming === conversation.id ? (
-                <Button
-                  size="small"
-                  color="error"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    setConfirming(undefined);
-                    void chat.remove(conversation.id);
-                  }}
-                  onBlur={() => {
-                    setConfirming(undefined);
-                  }}
-                >
-                  Delete?
-                </Button>
-              ) : (
-                <Tooltip title="Delete this chat">
-                  <IconButton
-                    size="small"
-                    aria-label={`Delete chat: ${conversation.title}`}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      setConfirming(conversation.id);
-                    }}
-                  >
-                    <DeleteOutlineRounded fontSize="small" />
-                  </IconButton>
-                </Tooltip>
-              )}
-            </ListItemButton>
-          </Fragment>
         ))}
-      </List>
-    </Stack>
+      {!streaming && message.text.length > 0 && (
+        <Box sx={{ mt: 0.5, ml: -0.75 }}>
+          <CopyButton text={message.text} />
+        </Box>
+      )}
+    </Box>
   );
 }
-
-const isToday = (iso: string): boolean =>
-  new Date(iso).toDateString() === new Date().toDateString();
 
 export function AssistantPage(): ReactElement {
   const api = useApi();
@@ -373,15 +278,14 @@ export function AssistantPage(): ReactElement {
   };
 
   const [photoError, setPhotoError] = useState<string | null>(null);
-  const [historyOpen, setHistoryOpen] = useState(false);
   const theme = useTheme();
   const phone = useMediaQuery(theme.breakpoints.down("md"));
-  const currentChat = chat.conversations.find(
-    (conversation) => conversation.id === chat.conversationId,
-  );
-  const bottom = useRef<HTMLDivElement>(null);
+  const headerSlot = useHeaderSlot();
   const scroller = useRef<HTMLDivElement>(null);
+  const content = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
+  const lastTop = useRef(0);
+  const [atBottom, setAtBottom] = useState(true);
 
   const info = status.data;
   const unavailable =
@@ -393,15 +297,39 @@ export function AssistantPage(): ReactElement {
           ? "limit"
           : undefined;
 
+  const toBottom = useCallback((): void => {
+    const element = scroller.current;
+    if (element !== null) element.scrollTop = element.scrollHeight;
+  }, []);
+
+  // Follow the answer only while the reader is at the bottom: somebody who
+  // scrolled up to re-read a table must not be dragged away from it.
   useEffect(() => {
-    if (pinned.current) bottom.current?.scrollIntoView({ block: "end" });
-  }, [chat.messages]);
+    if (pinned.current) toBottom();
+  }, [chat.messages, toBottom]);
+  useEffect(() => {
+    // Scrolling fires onScroll, which brings the "Jump to latest" state back in step.
+    pinned.current = true;
+    toBottom();
+  }, [chat.conversationId, toBottom]);
+  useEffect(() => {
+    const element = content.current;
+    if (element === null) return undefined;
+    const observer = new ResizeObserver(() => {
+      if (pinned.current) toBottom();
+    });
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, [toBottom]);
 
   const submit = (): void => {
     const text = draft.trim();
     if (chat.busy || unavailable !== undefined || (text.length === 0 && photos.length === 0))
       return;
     pinned.current = true;
+    setAtBottom(true);
     chat.send(
       text,
       photos.map((photo) => photo.image),
@@ -411,19 +339,12 @@ export function AssistantPage(): ReactElement {
     setPhotoError(null);
   };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-      event.preventDefault();
-      submit();
-    }
-  };
-
   const choosePhotos = (event: ChangeEvent<HTMLInputElement>): void => {
     const files = Array.from(event.target.files ?? []).slice(0, MAX_AI_IMAGES - photos.length);
     event.target.value = "";
     setPhotoError(null);
     Promise.all(files.map(prepareAiImage))
-      .then((images) => {
+      .then((images: AiImageInput[]) => {
         setPhotos((existing) =>
           [
             ...existing,
@@ -440,151 +361,109 @@ export function AssistantPage(): ReactElement {
   };
 
   const empty = chat.messages.length === 0 && !chat.loading;
+  // On a wide screen the greeting and the box sit together in the middle, as in
+  // ChatGPT; on a phone the box stays where the thumb is.
+  const centred = empty && !phone;
+  const column = {
+    width: "100%",
+    maxWidth: COLUMN,
+    mx: "auto",
+    px: { xs: 1.5, md: 2 },
+    boxSizing: "border-box",
+  } as const;
 
   return (
-    <Box sx={{ display: "flex", flex: 1, minHeight: 0, gap: 2 }}>
-      <Paper
-        variant="outlined"
-        component="nav"
-        aria-label="Chat history"
-        sx={{ width: 280, flexShrink: 0, display: { xs: "none", md: "block" }, overflow: "hidden" }}
-      >
-        <HistoryList chat={chat} />
-      </Paper>
-      <Stack sx={{ flex: 1, minWidth: 0, minHeight: 0 }} spacing={1.5}>
-        <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1.5}>
-          <Box sx={{ minWidth: 0 }}>
-            <Typography component="h1" variant="h2">
-              Assistant
-            </Typography>
-            {info === undefined ? (
-              <Skeleton width={260} />
-            ) : info.enabled ? (
-              <StatusLine status={info} />
-            ) : null}
-          </Box>
-          {phone && (
-            <Button
-              variant="contained"
-              startIcon={<AddRounded />}
-              onClick={chat.startNew}
-              sx={{ minHeight: 44, flex: "none" }}
-            >
-              New chat
-            </Button>
+    <Box
+      sx={{
+        display: "flex",
+        flexDirection: "column",
+        flex: 1,
+        minHeight: 0,
+        bgcolor: "background.paper",
+      }}
+    >
+      <Box component="h1" sx={visuallyHidden}>
+        Assistant
+      </Box>
+      <ChatMenu chat={chat} status={info} phone={phone} headerSlot={headerSlot} />
+
+      {(unavailable === "off" || unavailable === "limit") && (
+        <Box sx={{ ...column, mb: 1 }}>
+          {unavailable === "off" ? (
+            <Alert severity="info">
+              The assistant has not been set up yet. An administrator needs to add an AI provider
+              first.
+            </Alert>
+          ) : (
+            <Alert severity="warning">
+              This month&apos;s AI spending limit has been reached, so the assistant is paused until
+              next month or until an administrator raises the limit. Your chats are still here to
+              read.
+            </Alert>
           )}
-        </Stack>
-        {phone && (
-          <>
-            <SwitcherBar
-              kind="Chat"
-              title={currentChat?.title ?? "New chat"}
-              count={`Chats (${String(chat.conversations.length)})`}
-              onOpen={() => {
-                setHistoryOpen(true);
-              }}
-            />
-            <SwitcherSheet
-              open={historyOpen}
-              title="Your chats"
-              onClose={() => {
-                setHistoryOpen(false);
-              }}
-            >
-              <HistoryList
-                chat={chat}
-                onPicked={() => {
-                  setHistoryOpen(false);
-                }}
-              />
-            </SwitcherSheet>
-          </>
-        )}
+        </Box>
+      )}
 
-        {unavailable === "off" && (
-          <Alert severity="info">
-            The assistant has not been set up yet. An administrator needs to add an AI provider
-            first.
-          </Alert>
-        )}
-        {unavailable === "limit" && (
-          <Alert severity="warning">
-            This month&apos;s AI spending limit has been reached, so the assistant is paused until
-            next month or until an administrator raises the limit. Your chats are still here to
-            read.
-          </Alert>
-        )}
-
-        <Paper
-          variant="outlined"
+      <Box
+        sx={{
+          display: "flex",
+          flexDirection: "column",
+          flex: 1,
+          minHeight: 0,
+          justifyContent: centred ? "center" : "flex-start",
+          position: "relative",
+        }}
+      >
+        <Box
+          ref={scroller}
+          role="log"
+          aria-live="polite"
+          aria-label="Conversation"
+          onScroll={(event) => {
+            const element = event.currentTarget;
+            const near = element.scrollHeight - element.scrollTop - element.clientHeight < 80;
+            // Only a move upward is the reader leaving the bottom. Judging by
+            // distance alone mistook the page growing under a streaming answer
+            // for the reader scrolling away, and the page stopped following.
+            if (element.scrollTop < lastTop.current - 2) pinned.current = false;
+            else if (near) pinned.current = true;
+            lastTop.current = element.scrollTop;
+            setAtBottom(pinned.current);
+          }}
           sx={{
-            flex: 1,
+            order: 1,
+            flex: centred ? "none" : 1,
+            overflowY: "auto",
             minHeight: 0,
-            display: "flex",
-            flexDirection: "column",
-            overflow: "hidden",
+            display: empty ? "flex" : "block",
+            alignItems: "center",
+            justifyContent: "center",
           }}
         >
-          <Box
-            ref={scroller}
-            role="log"
-            aria-live="polite"
-            aria-label="Conversation"
-            onScroll={(event) => {
-              const element = event.currentTarget;
-              pinned.current =
-                element.scrollHeight - element.scrollTop - element.clientHeight < 120;
-            }}
-            sx={{ flex: 1, overflowY: "auto", p: { xs: 1.5, sm: 2.5 } }}
-          >
+          <Box ref={content} sx={{ ...column, py: 2 }}>
             {chat.loading && (
               <Stack spacing={1.5}>
                 <Skeleton
                   variant="rounded"
                   height={44}
                   width="55%"
-                  sx={{ alignSelf: "flex-end" }}
+                  sx={{ alignSelf: "flex-end", ml: "auto" }}
                 />
                 <Skeleton variant="rounded" height={90} />
               </Stack>
             )}
             {empty && (
-              <Stack
-                spacing={2}
-                alignItems="flex-start"
-                sx={{ maxWidth: 640, mx: "auto", mt: { xs: 2, sm: 6 } }}
+              <Typography
+                component="h2"
+                variant="h2"
+                sx={{ textAlign: "center", mb: centred ? 3 : 0, ...fadeInSx }}
               >
-                <Typography variant="h3" component="h2">
-                  What would you like to know?
-                </Typography>
-                <Typography color="text.secondary">
-                  Ask about your stock in your own words, send a photo of a delivery note or a part,
-                  or ask for a change such as moving stock to a van. Changes are shown to you first
-                  and only happen when you confirm them.
-                </Typography>
-                <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1}>
-                  {SUGGESTIONS.map((suggestion) => (
-                    <Chip
-                      key={suggestion}
-                      label={suggestion}
-                      variant="outlined"
-                      clickable
-                      disabled={unavailable !== undefined && unavailable !== "loading"}
-                      onClick={() => {
-                        setDraft(suggestion);
-                      }}
-                    />
-                  ))}
-                </Stack>
-                <Typography variant="caption" color="text.secondary">
-                  Choosing a suggestion only fills in the message box. Nothing is sent until you
-                  press Send.
-                </Typography>
-              </Stack>
+                What can I help with?
+              </Typography>
             )}
-            <Stack spacing={2.5}>
+            <Stack spacing={3}>
               {chat.messages.map((message, index) => (
-                <Bubble
+                <Message
                   key={message.id}
                   message={message}
                   deciding={chat.deciding}
@@ -595,151 +474,121 @@ export function AssistantPage(): ReactElement {
                 />
               ))}
             </Stack>
-            <div ref={bottom} />
           </Box>
+        </Box>
 
+        {!atBottom && !empty && (
+          <Tooltip title="Jump to latest">
+            <IconButton
+              aria-label="Jump to latest"
+              onClick={() => {
+                pinned.current = true;
+                setAtBottom(true);
+                toBottom();
+              }}
+              sx={{
+                position: "absolute",
+                left: "50%",
+                transform: "translateX(-50%)",
+                bottom: { xs: 132, md: 148 },
+                zIndex: 2,
+                bgcolor: "background.paper",
+                border: 1,
+                borderColor: "divider",
+                boxShadow: 2,
+                "&:hover": { bgcolor: "background.paper" },
+              }}
+            >
+              <ArrowDownwardRounded />
+            </IconButton>
+          </Tooltip>
+        )}
+
+        <Box
+          sx={{
+            ...column,
+            order: 3,
+            position: "relative",
+            // On a phone the bar's round Scan button stands a little above the bar.
+            pb: { xs: 3.5, md: 2 },
+            pt: 0.5,
+            // A soft edge, so the last line scrolls under the box instead of
+            // being cut off by it.
+            "&::before": centred
+              ? undefined
+              : {
+                  content: '""',
+                  position: "absolute",
+                  left: 0,
+                  right: 0,
+                  top: -24,
+                  height: 24,
+                  pointerEvents: "none",
+                  background: "linear-gradient(transparent, #fff)",
+                },
+          }}
+        >
           {chat.error !== null && (
-            <Alert severity="error" onClose={chat.clearError} sx={{ mx: 2, mb: 1 }}>
+            <Alert severity="error" onClose={chat.clearError} sx={{ mb: 1 }}>
               {chat.error}
             </Alert>
           )}
+          <Composer
+            draft={draft}
+            onDraft={setDraft}
+            photos={photos}
+            onRemovePhoto={(index) => {
+              setPhotos((existing) => existing.filter((_, position) => position !== index));
+            }}
+            onChoosePhotos={choosePhotos}
+            photoError={photoError}
+            onDismissPhotoError={() => {
+              setPhotoError(null);
+            }}
+            busy={chat.busy}
+            unavailable={unavailable}
+            status={info}
+            onSubmit={submit}
+            onStop={chat.stop}
+          />
+        </Box>
 
-          <Box sx={{ borderTop: 1, borderColor: "divider", p: { xs: 1.25, sm: 2 } }}>
-            {photos.length > 0 && (
-              <Stack direction="row" spacing={1} sx={{ mb: 1 }}>
-                {photos.map((photo, index) => (
-                  <Box
-                    key={photo.previewUrl.slice(-24) + String(index)}
-                    sx={{ position: "relative" }}
-                  >
-                    <Box
-                      component="img"
-                      src={photo.previewUrl}
-                      alt={`Photo ${String(index + 1)} to send`}
-                      sx={{
-                        width: 56,
-                        height: 56,
-                        objectFit: "cover",
-                        borderRadius: 1.5,
-                        border: 1,
-                        borderColor: "divider",
-                      }}
-                    />
-                    <IconButton
-                      size="small"
-                      aria-label={`Remove photo ${String(index + 1)}`}
-                      onClick={() => {
-                        setPhotos((existing) =>
-                          existing.filter((_, position) => position !== index),
-                        );
-                      }}
-                      sx={{
-                        position: "absolute",
-                        top: -8,
-                        right: -8,
-                        bgcolor: "background.paper",
-                        border: 1,
-                        borderColor: "divider",
-                        p: 0.25,
-                      }}
-                    >
-                      <CloseRounded sx={{ fontSize: 14 }} />
-                    </IconButton>
-                  </Box>
-                ))}
-              </Stack>
-            )}
-            {photoError !== null && (
-              <Alert
-                severity="error"
-                sx={{ mb: 1 }}
-                onClose={() => {
-                  setPhotoError(null);
+        {empty && (
+          <Stack
+            direction="row"
+            spacing={1}
+            aria-label="Suggestions"
+            role="group"
+            sx={{
+              ...column,
+              order: { xs: 2, md: 4 },
+              justifyContent: { md: "center" },
+              flexWrap: { xs: "nowrap", md: "wrap" },
+              rowGap: 1,
+              overflowX: { xs: "auto", md: "visible" },
+              pb: { xs: 1, md: 0 },
+              mt: { md: 0.5 },
+              scrollbarWidth: "none",
+              "&::-webkit-scrollbar": { display: "none" },
+              "& > *": { flex: "none" },
+            }}
+          >
+            {SUGGESTIONS.map((suggestion) => (
+              <Chip
+                key={suggestion}
+                label={suggestion}
+                variant="outlined"
+                clickable
+                disabled={unavailable !== undefined && unavailable !== "loading"}
+                onClick={() => {
+                  setDraft(suggestion);
                 }}
-              >
-                {photoError}
-              </Alert>
-            )}
-            <Stack direction="row" spacing={1} alignItems="flex-end">
-              <Tooltip
-                title={
-                  photos.length >= MAX_AI_IMAGES
-                    ? `Up to ${String(MAX_AI_IMAGES)} photos`
-                    : "Attach a photo"
-                }
-              >
-                <span>
-                  <IconButton
-                    component="label"
-                    aria-label="Attach a photo"
-                    disabled={photos.length >= MAX_AI_IMAGES || unavailable !== undefined}
-                  >
-                    <AddPhotoAlternateRounded />
-                    <input type="file" accept="image/*" multiple hidden onChange={choosePhotos} />
-                  </IconButton>
-                </span>
-              </Tooltip>
-              <TextField
-                fullWidth
-                multiline
-                maxRows={6}
-                value={draft}
-                onChange={(event) => {
-                  setDraft(event.target.value);
-                }}
-                onKeyDown={onKeyDown}
-                placeholder="Ask about your stock, or ask for a change…"
-                disabled={unavailable === "off" || unavailable === "limit"}
-                slotProps={{
-                  htmlInput: {
-                    "aria-label": "Message to the assistant",
-                    maxLength: MAX_ASSISTANT_MESSAGE_CHARACTERS,
-                  },
-                }}
+                sx={{ height: 36, borderRadius: 99, bgcolor: "background.paper" }}
               />
-              {chat.busy ? (
-                <Button
-                  variant="outlined"
-                  color="inherit"
-                  startIcon={<StopRounded />}
-                  onClick={chat.stop}
-                  sx={{ flexShrink: 0 }}
-                >
-                  Stop
-                </Button>
-              ) : (
-                <Button
-                  variant="contained"
-                  endIcon={<SendRounded />}
-                  onClick={submit}
-                  disabled={
-                    unavailable !== undefined || (draft.trim().length === 0 && photos.length === 0)
-                  }
-                  aria-label="Send"
-                  sx={{
-                    flexShrink: 0,
-                    minWidth: { xs: 48, sm: 64 },
-                    px: { xs: 1, sm: 2 },
-                    "& .send-label": { display: { xs: "none", sm: "inline" } },
-                    "& .MuiButton-endIcon": { ml: { xs: 0, sm: 1 }, mr: { xs: 0, sm: -0.5 } },
-                  }}
-                >
-                  <span className="send-label">Send</span>
-                </Button>
-              )}
-            </Stack>
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              sx={{ display: "block", mt: 0.75 }}
-            >
-              {info?.enabled === true
-                ? `Pressing Send sends your message${photos.length > 0 ? " and photos" : ""} to ${info.providerHost ?? "the AI provider"} and may use AI credit. Looking things up is free; so is confirming a change.`
-                : "Pressing Send sends your message to the AI provider and may use AI credit."}
-            </Typography>
-          </Box>
-        </Paper>
-      </Stack>
+            ))}
+          </Stack>
+        )}
+      </Box>
     </Box>
   );
 }

@@ -475,7 +475,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         ),
         guidedStep(
           "Check what it looked up",
-          "Under each answer you can see the lookups it made. Looking things up is free.",
+          "Select “Looked at…” above an answer to see the lookups it made. Looking things up is free.",
         ),
         guidedStep(
           "Nothing changes until you confirm",
@@ -483,7 +483,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         ),
         guidedStep(
           "Your chats are private",
-          "Old chats are listed on the left. Only you can see them, you can delete one at any time, and they are removed after 90 days.",
+          "Select the chat name at the top to find an old chat by name. Only you can see them, you can delete one at any time, and they are removed after 90 days.",
         ),
       ],
     );

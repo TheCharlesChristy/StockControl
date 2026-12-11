@@ -44,6 +44,7 @@ import { LegalLinks } from "../legal/LegalLinks";
 import { LEGAL_PATH } from "../app/paths";
 import { placeRoute, sectionsForUser, type SectionId } from "../navigation";
 import { BOTTOM_BAR_HEIGHT, BottomBar } from "./BottomBar";
+import { HeaderSlotContext } from "./HeaderSlot";
 import { GOODS_IN_PATH, SectionTabs } from "./SectionTabs";
 
 const drawerWidth = 272;
@@ -108,6 +109,7 @@ export function AppShell(): ReactElement | null {
   const navigate = useNavigate();
   const [scanOpen, setScanOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
   const [accountMenuAnchor, setAccountMenuAnchor] = useState<HTMLElement | null>(null);
   const [reportIssueOpen, setReportIssueOpen] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
@@ -200,7 +202,8 @@ export function AppShell(): ReactElement | null {
    * full-height frame.
    */
   const isMapPage = location.pathname === "/locations";
-  const isLocationWorkspace = isMapPage || location.pathname === "/assistant";
+  const isAssistantPage = location.pathname === "/assistant";
+  const isLocationWorkspace = isMapPage || isAssistantPage;
   /*
    * The capture page opens the same scan sheet from inside its own batch, so a
    * scan button that opened a second, batch-less one would be the same control
@@ -389,22 +392,26 @@ export function AppShell(): ReactElement | null {
         }}
       >
         <Toolbar sx={{ minHeight: { xs: 64, sm: 70 } }}>
-          <Box sx={{ minWidth: 0, flex: 1 }}>
-            <Typography
-              variant="caption"
-              color="text.secondary"
-              sx={{
-                display: "block",
-                fontWeight: 750,
-                letterSpacing: "0.04em",
-              }}
-            >
-              StockControl
-            </Typography>
-            <Typography noWrap component="p" sx={{ fontWeight: 800, lineHeight: 1.25 }}>
-              {pageTitle}
-            </Typography>
-          </Box>
+          <Stack direction="row" alignItems="center" spacing={1.5} sx={{ minWidth: 0, flex: 1 }}>
+            <Box sx={{ minWidth: 0, flex: "0 1 auto" }}>
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{
+                  display: "block",
+                  fontWeight: 750,
+                  letterSpacing: "0.04em",
+                }}
+              >
+                StockControl
+              </Typography>
+              <Typography noWrap component="p" sx={{ fontWeight: 800, lineHeight: 1.25 }}>
+                {pageTitle}
+              </Typography>
+            </Box>
+            {/* A page may put its own "which one" control here; see HeaderSlot. */}
+            <Box ref={setTitleSlot} sx={{ minWidth: 0, flex: "0 1 auto", display: "flex" }} />
+          </Stack>
           <Stack direction="row" spacing={{ xs: 0.25, sm: 1 }} alignItems="center">
             <GlobalSearch />
             {isOffice && (
@@ -564,17 +571,24 @@ export function AppShell(): ReactElement | null {
         id="main-content"
         tabIndex={-1}
         sx={{
-          minHeight: "100dvh",
+          /*
+           * The chat pins its box to the bottom of the page, so on a phone the
+           * page must end where the bar begins; 100dvh would run it underneath.
+           */
+          minHeight: isAssistantPage
+            ? { xs: `calc(100dvh - ${BAR_CLEARANCE})`, md: "100dvh" }
+            : "100dvh",
           height: isLocationWorkspace
             ? { xs: `calc(100dvh - ${BAR_CLEARANCE})`, md: "100dvh" }
             : undefined,
           ml: { md: `${drawerWidth}px` },
           pt: { xs: "64px", sm: "70px" },
-          overflow: isMapPage
-            ? "hidden"
-            : isLocationWorkspace
-              ? { xs: "auto", lg: "hidden" }
-              : undefined,
+          overflow:
+            isMapPage || isAssistantPage
+              ? "hidden"
+              : isLocationWorkspace
+                ? { xs: "auto", lg: "hidden" }
+                : undefined,
           backgroundImage:
             "radial-gradient(circle at 95% 2%, rgba(0,48,157,0.06), transparent 28%)",
         }}
@@ -582,21 +596,27 @@ export function AppShell(): ReactElement | null {
         <Box
           sx={{
             width: "100%",
-            maxWidth: isMapPage ? "none" : 1480,
+            maxWidth: isMapPage || isAssistantPage ? "none" : 1480,
             mx: "auto",
-            px: isMapPage ? 0 : { xs: 2, sm: 3, lg: 4 },
-            py: isMapPage ? 0 : isLocationWorkspace ? { xs: 1.5, md: 2 } : { xs: 2.5, md: 4 },
+            px: isMapPage || isAssistantPage ? 0 : { xs: 2, sm: 3, lg: 4 },
+            py:
+              isMapPage || isAssistantPage
+                ? 0
+                : isLocationWorkspace
+                  ? { xs: 1.5, md: 2 }
+                  : { xs: 2.5, md: 4 },
             /*
              * Room for what floats over the bottom of the page: the bar on a
              * phone, the scan button on a desktop. Without it the last row of a
              * long table is the one you scrolled all the way down to read and
              * cannot.
              */
-            pb: isMapPage
-              ? 0
-              : isLocationWorkspace
-                ? { xs: 1.5, md: 2 }
-                : { xs: `calc(${BAR_CLEARANCE} + 24px)`, md: 12 },
+            pb:
+              isMapPage || isAssistantPage
+                ? 0
+                : isLocationWorkspace
+                  ? { xs: 1.5, md: 2 }
+                  : { xs: `calc(${BAR_CLEARANCE} + 24px)`, md: 12 },
             height: isLocationWorkspace ? "100%" : undefined,
             display: isLocationWorkspace ? "flex" : undefined,
             flexDirection: isLocationWorkspace ? "column" : undefined,
@@ -616,7 +636,9 @@ export function AppShell(): ReactElement | null {
               edgeToEdge={isMapPage}
             />
           )}
-          <Outlet />
+          <HeaderSlotContext.Provider value={titleSlot}>
+            <Outlet />
+          </HeaderSlotContext.Provider>
 
           {/*
             Where a person looks for it. The notice is no use to anybody if
