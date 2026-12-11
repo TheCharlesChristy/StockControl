@@ -20,7 +20,7 @@ import { ActivityLogOnly, ActivityPage } from "../ActivityPage";
 import { OwnSignIns } from "../profile/OwnSignIns";
 import { AuditTab } from "./AuditTab";
 import { SecurityTab } from "./SecurityTab";
-import { UsageTab } from "./UsageTab";
+import { fillDays, UsageTab } from "./UsageTab";
 
 const sessionFor = (role: UserRole): AuthenticatedSession => ({
   user: {
@@ -209,6 +209,29 @@ describe("the Usage tab", () => {
     expect(screen.getByText("No data yet")).toBeInTheDocument();
     expect(screen.getByText("purchase orders")).toBeInTheDocument();
     expect(screen.getByText(/no per-person ranking/u)).toBeInTheDocument();
+  });
+});
+
+describe("the Changes per day chart", () => {
+  // Failure mode: with a single busy day the API returns one row, and the chart
+  // drew it as one bar filling the whole width.
+  it("gives every day in the window a bar, with zero for quiet days", () => {
+    const series = fillDays(
+      [{ day: "2026-12-10", count: 138 }],
+      7,
+      new Date("2026-12-11T09:00:00Z"),
+    );
+
+    expect(series.map((entry) => entry.day)).toEqual([
+      "2026-12-05",
+      "2026-12-06",
+      "2026-12-07",
+      "2026-12-08",
+      "2026-12-09",
+      "2026-12-10",
+      "2026-12-11",
+    ]);
+    expect(series.map((entry) => entry.count)).toEqual([0, 0, 0, 0, 0, 138, 0]);
   });
 });
 
