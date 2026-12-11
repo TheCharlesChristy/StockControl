@@ -45,6 +45,105 @@ function Bar({
   );
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The API only returns days that had changes, so a quiet week would otherwise
+ * draw as a few fat bars side by side with nothing to say they are days apart.
+ * Days are UTC because that is how the server groups them.
+ */
+export function fillDays(
+  perDay: readonly { readonly day: string; readonly count: number }[],
+  days: number,
+  now: Date,
+): { readonly day: string; readonly count: number }[] {
+  const counts = new Map(perDay.map((entry) => [entry.day, entry.count]));
+  const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  return Array.from({ length: days }, (_, index) => {
+    const day = new Date(todayUtc - (days - 1 - index) * DAY_MS).toISOString().slice(0, 10);
+    return { day, count: counts.get(day) ?? 0 };
+  });
+}
+
+const shortDate = (day: string): string =>
+  new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
+
+function ChangesChart({
+  days,
+  perDay,
+}: {
+  readonly days: number;
+  readonly perDay: readonly { readonly day: string; readonly count: number }[];
+}): ReactElement {
+  const series = fillDays(perDay, days, new Date());
+  const busiest = Math.max(1, ...series.map((entry) => entry.count));
+  const first = series[0]?.day ?? "";
+  const last = series[series.length - 1]?.day ?? "";
+  const middle = series[Math.floor(series.length / 2)]?.day ?? "";
+
+  return (
+    <Box
+      role="img"
+      aria-label={`Changes made each day over the last ${days} days. The busiest day had ${busiest}.`}
+      sx={{ mt: 1.5 }}
+    >
+      <Box sx={{ display: "grid", gridTemplateColumns: "auto 1fr", columnGap: 1 }}>
+        <Box
+          sx={{ display: "flex", flexDirection: "column", justifyContent: "space-between", py: 0 }}
+        >
+          <Typography variant="caption" color="text.secondary" align="right">
+            {busiest.toLocaleString()}
+          </Typography>
+          <Typography variant="caption" color="text.secondary" align="right">
+            0
+          </Typography>
+        </Box>
+        <Box
+          sx={{
+            display: "flex",
+            alignItems: "flex-end",
+            gap: days > 30 ? "1px" : "2px",
+            height: 130,
+            borderBottom: 1,
+            borderLeft: 1,
+            borderColor: "divider",
+            px: "2px",
+            backgroundImage: (theme) =>
+              `linear-gradient(${theme.palette.divider} 1px, transparent 1px)`,
+            backgroundSize: "100% 50%",
+          }}
+        >
+          {series.map((entry) => (
+            <Box
+              key={entry.day}
+              title={`${shortDate(entry.day)}: ${entry.count.toLocaleString()}`}
+              sx={{
+                flex: 1,
+                minWidth: "1px",
+                bgcolor: "primary.main",
+                borderRadius: "2px 2px 0 0",
+                height: entry.count === 0 ? 0 : `${Math.max(2, (entry.count / busiest) * 100)}%`,
+              }}
+            />
+          ))}
+        </Box>
+        <span />
+        <Box sx={{ display: "flex", justifyContent: "space-between", mt: 0.5 }}>
+          {[first, middle, last].map((day, index) => (
+            <Typography key={index} variant="caption" color="text.secondary">
+              {shortDate(day)}
+            </Typography>
+          ))}
+        </Box>
+      </Box>
+    </Box>
+  );
+}
+
 const percent = (value: number | null): string => (value === null ? "No data yet" : `${value}%`);
 
 /**
@@ -56,7 +155,6 @@ export function UsageTab(): ReactElement {
   const days = useWindowDays(30);
   const usage = useResource((signal) => api.getActivityUsage(days, signal));
   const data = usage.data;
-  const busiest = Math.max(1, ...(data?.perDay.map((day) => day.count) ?? [0]));
   const topFeature = Math.max(1, ...(data?.features.map((feature) => feature.count) ?? [0]));
 
   return (
@@ -83,25 +181,7 @@ export function UsageTab(): ReactElement {
             <Typography variant="h4" component="h2">
               Changes per day
             </Typography>
-            <Box
-              role="img"
-              aria-label={`Changes made each day over the last ${days} days. The busiest day had ${busiest}.`}
-              sx={{ display: "flex", alignItems: "flex-end", gap: "3px", height: 130, mt: 1.5 }}
-            >
-              {data.perDay.map((day) => (
-                <Box
-                  key={day.day}
-                  title={`${day.day}: ${day.count}`}
-                  sx={{
-                    flex: 1,
-                    minWidth: 2,
-                    bgcolor: "primary.main",
-                    borderRadius: "3px 3px 0 0",
-                    height: `${Math.max(2, (day.count / busiest) * 100)}%`,
-                  }}
-                />
-              ))}
-            </Box>
+            <ChangesChart days={days} perDay={data.perDay} />
           </Paper>
           <Box
             sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, gap: 2.5 }}
