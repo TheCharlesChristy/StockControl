@@ -36,7 +36,9 @@ export const engineerAskForStock = defineVideo<AskScene>({
       "If you run short of something, you do not need to ring the office. Ask for it in the app. This video shows how.",
     );
     await rec.say("First find the part. Search for its name or its code.", async () => {
-      await rec.type(page.getByLabel("Search inventory"), item.reference);
+      await rec.type(page.getByLabel("Find a part, code or barcode"), item.reference);
+      await page.keyboard.press("Enter");
+      await page.waitForURL(/\/stock\?search=/);
       await page.waitForTimeout(1200);
     });
     await rec.say("Press the part to open it.", async () => {

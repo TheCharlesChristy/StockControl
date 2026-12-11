@@ -91,7 +91,7 @@ export const officeSupplierInvoice = defineVideo<InvoiceScene>({
       await rec.tap(page.getByRole("button", { name: "Save and confirm the figures" }));
     });
     await rec.say(
-      "The invoice is confirmed. You can find all your invoices, and which ones are paid, on the Invoices tab of Purchasing.",
+      "The invoice is confirmed. You can find all your invoices, and which ones are paid, on the Invoices tab of the Buying page.",
       async () => {
         await rec.go("/purchasing?tab=invoices");
       },

@@ -46,8 +46,11 @@ export const adminAssistant = defineVideo({
       },
     );
     await rec.say(
-      "Read the answer, and the steps it took to get there. If a figure matters, press through to the item and check it for yourself.",
+      "Read the answer. Above it, the words Looked at show what it checked. Press them to see each lookup. If a figure matters, press through to the item and check it for yourself.",
       async () => {
+        const lookups = page.getByRole("button", { name: /^Looked at/ });
+        /* An answer that needed no lookup has nothing folded above it. */
+        if (await lookups.first().isVisible()) await rec.tap(lookups.first());
         await rec.scroll(300);
       },
     );

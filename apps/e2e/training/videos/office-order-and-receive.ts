@@ -22,7 +22,7 @@ export const officeOrderAndReceive = defineVideo<OrderScene>({
       "This video follows an order from start to finish: add a supplier, order from them, and book in what arrives.",
     );
     await rec.say(
-      "Purchasing has your orders, your suppliers, and a list of what is running low. Let us add a supplier first.",
+      "Buying has your orders, your suppliers, and a list of what is running low. Let us add a supplier first.",
       async () => {
         await rec.tap(page.getByRole("tab", { name: /Suppliers/ }));
       },

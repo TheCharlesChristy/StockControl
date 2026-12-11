@@ -45,7 +45,7 @@ export const engineerBookOut = defineVideo<BookOutScene>({
       "This is how you book stock out of the store and onto a job, using your phone. It only takes a few seconds.",
     );
     await rec.say(
-      "Start with the scan button, at the bottom right. It is on every page.",
+      "Start with the round scan button in the middle of the bar along the bottom. It is there on every page.",
       async () => {
         await rec.spotlight(scan, 1600);
         await rec.tap(scan);
@@ -66,7 +66,23 @@ export const engineerBookOut = defineVideo<BookOutScene>({
     await rec.say(
       "Now choose the job it is for. Your own jobs are listed first. If yours is not there, press Find another job.",
       async () => {
-        await rec.tap(page.getByRole("button", { name: job.name }));
+        /*
+         * Only three of the engineer's own jobs are offered as buttons, and the
+         * demo data already gives them three. A job that is not one of the
+         * three is found the way the narration says: Find another job.
+         */
+        const chip = page.getByRole("button", { name: job.name });
+        if (await chip.isVisible()) {
+          await rec.tap(chip);
+        } else {
+          await rec.tap(page.getByRole("button", { name: "Find another job" }));
+          await rec.type(page.getByLabel("Find a job"), job.number);
+          await rec.tap(
+            page
+              .getByRole("list", { name: "Matching jobs" })
+              .getByRole("button", { name: new RegExp(job.number) }),
+          );
+        }
       },
     );
     await rec.say(
