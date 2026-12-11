@@ -1,5 +1,11 @@
 # StockControl
 
+<!-- GitHub plays a video inline only from an uploaded attachment, so a poster that opens the file stands in. -->
+
+[![Watch the 20-second StockControl launch video](docs/media/launch-video.jpg)](docs/media/launch-video.mp4)
+
+_Watch the 20-second launch video: scan a box, book it to a job, and see it in the history and on the map._
+
 StockControl is an inventory-management application for small businesses with substantial stock
 holdings. This repository holds a **demonstrable MVP that runs locally and as a small Railway
 production installation**: you can see what stock exists and where, move it, commit it to a job,
