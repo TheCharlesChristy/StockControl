@@ -1,0 +1,190 @@
+/*
+ * Makes the voice-over with OpenAI's speech API, one clip per narration cue.
+ *
+ *   OPENAI_API_KEY=sk-... node training/voice.ts [--out training-output] [--audio training-output/audio]
+ *                         [--only engineer-book-out] [--voice marin] [--model gpt-4o-mini-tts]
+ *                         [--speed 1] [--instructions "..."] [--force] [--dry-run]
+ *
+ * Clips are written where `training:mux` and `TRAINING_AUDIO` expect them:
+ *
+ *   <audio folder>/engineer-book-out/engineer-book-out-01.mp3
+ *
+ * This spends money, so it only ever runs when you run it. A clip whose text,
+ * voice, model, speed and style are unchanged since the last run is kept, so
+ * editing one cue and running again pays for one clip, not the lot. `--dry-run`
+ * says what would be made and sends nothing.
+ *
+ * Endpoint, parameters and limits were checked against OpenAI's speech
+ * reference on 10 Dec 2026: POST /v1/audio/speech with model, input (up to 4096
+ * characters), voice, and, for gpt-4o-mini-tts, instructions. This file stands
+ * alone because Node runs it directly, without a build step.
+ */
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+
+interface Cue {
+  readonly id: string;
+  readonly text: string;
+}
+
+interface Narration {
+  readonly video: string;
+  readonly cues: readonly Cue[];
+}
+
+/* Plain, unhurried and British, because the scripts are written in UK English and read by a
+ * colleague showing somebody a tool, not by an announcer. */
+const DEFAULT_INSTRUCTIONS =
+  "Speak in warm, clear British English, like a helpful colleague showing someone how to use a tool. Keep a calm, even pace with natural pauses between sentences. Sound friendly, never dramatic or salesy.";
+
+/* OpenAI's limit on `input`; every cue is far shorter, but a changed script should fail loudly. */
+const MAX_INPUT = 4096;
+const RETRY_AFTER_MS = [2000, 6000, 15000];
+
+function option(name: string): string | undefined {
+  const index = process.argv.indexOf(`--${name}`);
+  return index === -1 ? undefined : process.argv[index + 1];
+}
+const flag = (name: string): boolean => process.argv.includes(`--${name}`);
+
+const out = path.resolve(option("out") ?? process.env.TRAINING_OUTPUT ?? "training-output");
+const audio = path.resolve(
+  option("audio") ?? process.env.TRAINING_AUDIO ?? path.join(out, "audio"),
+);
+const only = option("only");
+const voice = option("voice") ?? process.env.TRAINING_VOICE ?? "marin";
+const model = option("model") ?? process.env.TRAINING_TTS_MODEL ?? "gpt-4o-mini-tts";
+const speed = Number(option("speed") ?? "1");
+const instructions = option("instructions") ?? DEFAULT_INSTRUCTIONS;
+const force = flag("force");
+const dryRun = flag("dry-run");
+const baseUrl = (process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1").replace(/\/+$/u, "");
+
+if (!Number.isFinite(speed) || speed < 0.25 || speed > 4) {
+  console.error("--speed must be between 0.25 and 4.");
+  process.exit(1);
+}
+const apiKey = process.env.OPENAI_API_KEY ?? "";
+if (apiKey === "" && !dryRun) {
+  console.error("Set OPENAI_API_KEY first, for example: OPENAI_API_KEY=sk-... pnpm training:voice");
+  process.exit(1);
+}
+if (!fs.existsSync(out)) {
+  console.error(`${out} does not exist. Record the videos first with pnpm training.`);
+  process.exit(1);
+}
+
+const narrations = fs
+  .readdirSync(out)
+  .filter((name) => name.endsWith(".narration.json"))
+  .sort()
+  .map((name) => JSON.parse(fs.readFileSync(path.join(out, name), "utf8")) as Narration)
+  .filter((narration) => only === undefined || narration.video === only);
+
+if (narrations.length === 0) {
+  console.error(only === undefined ? `No narration files in ${out}.` : `No narration for ${only}.`);
+  process.exit(1);
+}
+
+const manifestFile = path.join(audio, "voice-manifest.json");
+const manifest: Record<string, string> = fs.existsSync(manifestFile)
+  ? (JSON.parse(fs.readFileSync(manifestFile, "utf8")) as Record<string, string>)
+  : {};
+
+/* Everything that changes how a clip sounds, so changing any of it makes a new clip. */
+function fingerprint(text: string): string {
+  return createHash("sha256")
+    .update(JSON.stringify({ text, voice, model, speed, instructions }))
+    .digest("hex")
+    .slice(0, 16);
+}
+
+async function speak(text: string): Promise<Buffer> {
+  for (let attempt = 0; ; attempt += 1) {
+    const response = await fetch(`${baseUrl}/audio/speech`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model,
+        input: text,
+        voice,
+        response_format: "mp3",
+        speed,
+        /* tts-1 and tts-1-hd reject instructions. */
+        ...(model.startsWith("tts-1") ? {} : { instructions }),
+      }),
+    });
+    if (response.ok) {
+      return Buffer.from(await response.arrayBuffer());
+    }
+    const retryable = response.status === 429 || response.status >= 500;
+    const wait = RETRY_AFTER_MS[attempt];
+    if (!retryable || wait === undefined) {
+      /* Only the status and OpenAI's own error text; never the request, which carries the key. */
+      const detail = await response.text().catch(() => "");
+      throw new Error(`OpenAI answered ${String(response.status)}: ${detail.slice(0, 300)}`);
+    }
+    console.warn(
+      `  OpenAI answered ${String(response.status)}; trying again in ${String(wait / 1000)}s.`,
+    );
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+}
+
+let made = 0;
+let kept = 0;
+let characters = 0;
+let failed = 0;
+
+for (const narration of narrations) {
+  console.log(`${narration.video} (${String(narration.cues.length)} cues)`);
+  fs.mkdirSync(path.join(audio, narration.video), { recursive: true });
+
+  for (const cue of narration.cues) {
+    if (cue.text.length > MAX_INPUT) {
+      console.error(
+        `  ${cue.id} is ${String(cue.text.length)} characters; the limit is ${String(MAX_INPUT)}.`,
+      );
+      failed += 1;
+      continue;
+    }
+    const file = path.join(audio, narration.video, `${cue.id}.mp3`);
+    const key = `${narration.video}/${cue.id}`;
+    const print = fingerprint(cue.text);
+
+    if (!force && fs.existsSync(file) && manifest[key] === print) {
+      kept += 1;
+      continue;
+    }
+    characters += cue.text.length;
+    if (dryRun) {
+      console.log(`  would make ${cue.id} (${String(cue.text.length)} characters)`);
+      made += 1;
+      continue;
+    }
+    try {
+      fs.writeFileSync(file, await speak(cue.text));
+      manifest[key] = print;
+      /* Saved after every clip so an interruption never loses what was already paid for. */
+      fs.writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
+      made += 1;
+      console.log(`  made ${cue.id}`);
+    } catch (error) {
+      console.error(
+        `  ${cue.id} failed: ${error instanceof Error ? error.message : "unknown error"}`,
+      );
+      failed += 1;
+    }
+  }
+}
+
+console.log(
+  `\n${dryRun ? "Would make" : "Made"} ${String(made)} clip(s), ${String(characters)} characters. Kept ${String(kept)} that were already up to date.${failed === 0 ? "" : ` ${String(failed)} failed: run it again to retry just those.`}`,
+);
+if (!dryRun && made > 0) {
+  console.log(
+    `\nNext: re-record so each step lasts as long as its clip, then put the voice on the picture:\n  TRAINING_AUDIO=${audio} pnpm training\n  pnpm training:mux --audio ${audio}`,
+  );
+}
+process.exit(failed === 0 ? 0 : 1);
