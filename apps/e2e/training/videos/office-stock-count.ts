@@ -48,7 +48,7 @@ export const officeStockCount = defineVideo<CountScene>({
       await page.waitForURL(/\/stocktakes\/[0-9a-f-]+$/);
     });
     await rec.say(
-      "This is the list of parts to count. Whoever counts is not shown the figure the system expects, so the count is honest. For a van, the engineer counts it on their phone. We will skip ahead to when they have finished.",
+      "This is the list of parts to count. Whoever counts is not shown the figure the system expects. For a van, the engineer counts it on their phone. We will skip ahead to when they have finished.",
       async () => {
         await rec.spotlight(page.getByRole("list", { name: "Parts to count" }), 3000);
         const id = /\/stocktakes\/([0-9a-f-]+)$/u.exec(page.url())?.[1];

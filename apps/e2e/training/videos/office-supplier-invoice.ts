@@ -35,7 +35,7 @@ export const officeSupplierInvoice = defineVideo<InvoiceScene>({
     const { page } = rec;
 
     await rec.say(
-      "When the supplier's invoice arrives, you attach it to the order, so you can see what you have been charged and what you were expecting to pay.",
+      "When the supplier's invoice arrives, attach it to the order, so you can compare what you were charged with what you expected to pay.",
     );
     await rec.say("Open the order the invoice is for.", async () => {
       await rec.go(`/purchasing/orders/${orderId}`);
@@ -64,7 +64,7 @@ export const officeSupplierInvoice = defineVideo<InvoiceScene>({
         await expect(page.getByLabel("Invoice number")).not.toHaveValue("", { timeout: 120_000 });
       });
       await rec.say(
-        "The figures have been filled in. It can make mistakes, so always check them against the invoice.",
+        "The figures have been filled in. It can make mistakes, so check them against the invoice.",
         async () => {
           await rec.scroll(350);
         },
