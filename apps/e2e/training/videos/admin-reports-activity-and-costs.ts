@@ -92,11 +92,8 @@ export const adminReportsActivityAndCosts = defineVideo({
         await rec.scroll(400);
       },
     );
-    await rec.say(
-      "Opening this page never uses the AI service, so it costs nothing to look.",
-      async () => {
-        await rec.scroll(-400);
-      },
-    );
+    await rec.say("Opening this page does not use the AI service.", async () => {
+      await rec.scroll(-400);
+    });
   },
 });

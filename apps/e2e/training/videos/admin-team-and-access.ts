@@ -39,12 +39,6 @@ export const adminTeamAndAccess = defineVideo<TeamScene>({
         await rec.spotlight(page.getByRole("table", { name: "Users" }), 3000);
       },
     );
-    await rec.say(
-      "Each role is checked by the system on every request. Hiding a button is not what keeps anybody out.",
-      async () => {
-        await page.waitForTimeout(300);
-      },
-    );
     await rec.say("To add somebody, press New user.", async () => {
       await rec.tap(page.getByRole("button", { name: "New user" }));
     });
@@ -72,7 +66,7 @@ export const adminTeamAndAccess = defineVideo<TeamScene>({
       await page.getByRole("dialog").waitFor({ state: "hidden" });
     });
     await rec.say(
-      "To change somebody's role, use the box in their row. You cannot change your own role, or switch yourself off, so nobody can lock the company out by accident.",
+      "To change somebody's role, use the box in their row.You cannot change your own role, or switch yourself off.",
       async () => {
         await rec.spotlight(
           page.getByRole("row", { name: new RegExp(officeName) }).getByRole("combobox"),

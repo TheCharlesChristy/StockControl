@@ -3,7 +3,7 @@
  *
  *   OPENAI_API_KEY=sk-... node training/voice.ts [--out training-output] [--audio training-output/audio]
  *                         [--only engineer-book-out] [--voice marin] [--model gpt-4o-mini-tts]
- *                         [--speed 1] [--instructions "..."] [--force] [--dry-run]
+ *                         [--speed 1] [--instructions "..."] [--limit 3] [--force] [--dry-run]
  *
  * Clips are written where `training:mux` and `TRAINING_AUDIO` expect them:
  *
@@ -33,10 +33,11 @@ interface Narration {
   readonly cues: readonly Cue[];
 }
 
-/* Plain, unhurried and British, because the scripts are written in UK English and read by a
- * colleague showing somebody a tool, not by an announcer. */
+/* The accent comes from these instructions, not from the voice name: OpenAI's voices have no
+ * stated accent, and gpt-4o-mini-tts is steered by prompt. The tone is deliberately flat, because
+ * the videos teach and must not sound like they are selling. */
 const DEFAULT_INSTRUCTIONS =
-  "Speak in warm, clear British English, like a helpful colleague showing someone how to use a tool. Keep a calm, even pace with natural pauses between sentences. Sound friendly, never dramatic or salesy.";
+  "Speak with a natural British English accent, standard southern British as a BBC presenter would, and British pronunciation throughout. Not American. Sound calm, neutral and matter-of-fact, like a colleague quietly showing someone how to use a tool. Keep an even, unhurried pace with short natural pauses between sentences. No enthusiasm, no sales tone, no rising American intonation.";
 
 /* OpenAI's limit on `input`; every cue is far shorter, but a changed script should fail loudly. */
 const MAX_INPUT = 4096;
@@ -58,6 +59,8 @@ const model = option("model") ?? process.env.TRAINING_TTS_MODEL ?? "gpt-4o-mini-
 const speed = Number(option("speed") ?? "1");
 const instructions = option("instructions") ?? DEFAULT_INSTRUCTIONS;
 const force = flag("force");
+/* For auditioning a voice cheaply: only the first few cues. */
+const limit = option("limit") === undefined ? Infinity : Number(option("limit"));
 const dryRun = flag("dry-run");
 const baseUrl = (process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1").replace(/\/+$/u, "");
 
@@ -162,6 +165,7 @@ let made = 0;
 let kept = 0;
 let characters = 0;
 let failed = 0;
+let considered = 0;
 
 for (const narration of narrations) {
   if (!SAFE_ID.test(narration.video) || narration.cues.some((cue) => !SAFE_ID.test(cue.id))) {
@@ -173,6 +177,10 @@ for (const narration of narrations) {
   fs.mkdirSync(path.join(audio, narration.video), { recursive: true });
 
   for (const cue of narration.cues) {
+    if (considered >= limit) {
+      break;
+    }
+    considered += 1;
     if (cue.text.length > MAX_INPUT) {
       console.error(
         `  ${cue.id} is ${String(cue.text.length)} characters; the limit is ${String(MAX_INPUT)}.`,

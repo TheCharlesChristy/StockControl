@@ -42,7 +42,7 @@ export const engineerBookOut = defineVideo<BookOutScene>({
     const panel = page.getByRole("dialog").getByText(item.name);
 
     await rec.say(
-      "This is how you book stock out of the store and onto a job, using your phone. It only takes a few seconds.",
+      "This shows how to book stock out of the store and onto a job, using your phone.",
     );
     await rec.say(
       "Start with the round scan button in the middle of the bar along the bottom. It is there on every page.",

@@ -17,18 +17,13 @@ export const engineerGettingAround = defineVideo({
     const { page } = rec;
     const who = account("engineer");
 
-    await rec.say(
-      "Welcome to StockControl. In this video you will sign in, and see where everything is. It takes about two minutes.",
-    );
+    await rec.say("This video shows how to sign in, and where to find things.");
     await rec.say("Type the username your office gave you.", async () => {
       await rec.type(page.getByLabel("Username"), who.username);
     });
-    await rec.say(
-      "Then your password. The dots are there so nobody looking over your shoulder can read it.",
-      async () => {
-        await rec.type(page.getByLabel("Password", { exact: true }), who.password);
-      },
-    );
+    await rec.say("Then your password. It is hidden as you type.", async () => {
+      await rec.type(page.getByLabel("Password", { exact: true }), who.password);
+    });
     await rec.say("Press Sign in.", async () => {
       await rec.tap(page.getByRole("button", { name: "Sign in" }));
       await page.waitForURL((url) => !url.pathname.includes("sign-in"));

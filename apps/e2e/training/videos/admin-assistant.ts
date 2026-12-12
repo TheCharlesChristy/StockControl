@@ -15,9 +15,7 @@ export const adminAssistant = defineVideo({
     const { page } = rec;
     const box = page.getByRole("textbox", { name: "Message to the assistant" });
 
-    await rec.say(
-      "The Assistant answers questions about your stock in plain English. This video shows what it can do, and what to be careful of.",
-    );
+    await rec.say("This video shows how to ask the Assistant a question about your stock.");
     await rec.say(
       "Press the sparkle button at the top of the screen to ask the Assistant.",
       async () => {
@@ -55,7 +53,7 @@ export const adminAssistant = defineVideo({
       },
     );
     await rec.say(
-      "The Assistant can also suggest changes, such as creating a request. It never makes a change on its own. It shows you what it intends to do, and nothing happens until you press Confirm.",
+      "The Assistant can also suggest changes, such as creating a request. It shows you what it intends to do, and nothing happens until you press Confirm.",
       async () => {
         await page.waitForTimeout(400);
       },

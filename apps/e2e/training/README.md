@@ -94,8 +94,9 @@ date is kept, so changing one cue and running again pays for one clip. This
 spends money, so it only runs when you run it. Options: `--voice` (default
 `marin`; others are cedar, alloy, ash, ballad, coral, echo, fable, nova, onyx,
 sage, shimmer, verse), `--model` (default `gpt-4o-mini-tts`), `--speed`,
-`--instructions` (how it should sound), `--only <video id>`, `--force`.
-`--voice cedar` and a few cues with `--only` is a cheap way to audition.
+`--instructions` (how it should sound; this is what sets the British accent and the
+flat, non-salesy tone), `--only <video id>`, `--limit <n>` (first n cues only), `--force`.
+To audition a voice cheaply: `pnpm training:voice --only engineer-book-out --limit 2 --voice cedar --audio /tmp/try`.
 
 OpenAI's usage policy requires telling listeners the voice is AI-generated, so
 say so near the videos in the app. OpenAI lists `gpt-4o-mini-tts` as deprecated

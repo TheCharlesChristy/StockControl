@@ -41,7 +41,7 @@ export const engineerStockCount = defineVideo<CountScene>({
       },
     );
     await rec.say(
-      "You are not shown what the system thinks is in the van. That is on purpose. Count what you can actually see.",
+      "You are not shown what the system expects to be in the van. Count what you can see.",
       async () => {
         await rec.spotlight(page.getByRole("alert").first(), 3200);
       },

@@ -63,7 +63,7 @@ export const officeReceiveAndMoveStock = defineVideo({
       },
     );
     await rec.say(
-      "Press Receive. The stock is now counted, and the change is recorded against your name.",
+      "Press Receive. The stock is added, and the change is recorded against your name.",
       async () => {
         await rec.tap(
           page.getByRole("dialog").getByRole("button", { name: "Receive", exact: true }),
@@ -118,7 +118,7 @@ export const officeReceiveAndMoveStock = defineVideo({
       await page.getByRole("dialog").waitFor({ state: "hidden" });
     });
     await rec.say(
-      "Everything you have just done is listed lower down this page, with the time and who did it. Nothing is ever changed without leaving a trace.",
+      "Everything you have just done is listed lower down this page, with the time and who did it.",
       async () => {
         await rec.scroll(500);
         await expect(
