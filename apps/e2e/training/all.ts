@@ -60,4 +60,6 @@ if (reuse && scripts) {
 run("Making the voice", process.execPath, ["training/voice.ts", "--audio", audio]);
 run("Recording again to the voice's timing", playwright, record, { TRAINING_AUDIO: audio });
 run("Laying the voice on the video", process.execPath, ["training/mux.ts", "--audio", audio]);
-console.log(`\nFinished. The voiced videos are in ${out} as <video>.voiced.mp4.`);
+console.log(
+  `\nFinished. The voiced videos are in ${path.join(out, "voiced")}, the silent ones in ${path.join(out, "silent")}.`,
+);
