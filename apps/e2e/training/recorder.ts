@@ -315,7 +315,6 @@ export class Recording {
     fs.rmSync(this.rawDir, { recursive: true, force: true });
 
     this.writeNarration(folder, durationSeconds);
-    rebuildIndex(folder);
     return { durationSeconds };
   }
 
@@ -400,7 +399,8 @@ function clock(seconds: number): string {
  * Rebuilt from the narration files, so a re-recorded video simply replaces its
  * own entry.
  */
-function rebuildIndex(folder: string): void {
+/* Run once after all videos, not by each: videos recorded together would read each other's half-written files. */
+export function rebuildIndex(folder: string): void {
   const all = fs
     .readdirSync(folder)
     .filter((name) => name.endsWith(".narration.json"))

@@ -4,6 +4,7 @@
  *   OPENAI_API_KEY=sk-... node training/voice.ts [--out training-output] [--audio training-output/audio]
  *                         [--only engineer-book-out] [--voice marin] [--model gpt-4o-mini-tts]
  *                         [--speed 1] [--instructions "..."] [--limit 3] [--force] [--dry-run]
+ *                         [--parallel 6]
  *
  * Clips are written where `training:mux` and `TRAINING_AUDIO` expect them:
  *
@@ -129,8 +130,15 @@ function hasClip(file: string): boolean {
 /* Ids become folder and file names, so anything that is not a plain id is refused. */
 const SAFE_ID = /^[a-z0-9][a-z0-9-]*$/u;
 
+/* When OpenAI says slow down, every request waits, not just the one that was told. */
+let pausedUntil = 0;
+
 async function speak(text: string): Promise<Buffer> {
   for (let attempt = 0; ; attempt += 1) {
+    const hold = pausedUntil - Date.now();
+    if (hold > 0) {
+      await new Promise((resolve) => setTimeout(resolve, hold));
+    }
     const response = await fetch(`${baseUrl}/audio/speech`, {
       method: "POST",
       headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
@@ -148,16 +156,19 @@ async function speak(text: string): Promise<Buffer> {
       return Buffer.from(await response.arrayBuffer());
     }
     const retryable = response.status === 429 || response.status >= 500;
-    const wait = RETRY_AFTER_MS[attempt];
-    if (!retryable || wait === undefined) {
+    const fallback = RETRY_AFTER_MS[attempt];
+    if (!retryable || fallback === undefined) {
       /* Only the status and OpenAI's own error text; never the request, which carries the key. */
       const detail = await response.text().catch(() => "");
       throw new Error(`OpenAI answered ${String(response.status)}: ${detail.slice(0, 300)}`);
     }
+    /* Retry-After is in seconds; a missing or odd value falls back to the schedule above. */
+    const told = Number(response.headers.get("retry-after"));
+    const wait = Number.isFinite(told) && told > 0 ? Math.min(told * 1000, 60_000) : fallback;
+    pausedUntil = Math.max(pausedUntil, Date.now() + wait);
     console.warn(
-      `  OpenAI answered ${String(response.status)}; trying again in ${String(wait / 1000)}s.`,
+      `  OpenAI answered ${String(response.status)}; waiting ${String(wait / 1000)}s before going on.`,
     );
-    await new Promise((resolve) => setTimeout(resolve, wait));
   }
 }
 
@@ -167,6 +178,16 @@ let characters = 0;
 let failed = 0;
 let considered = 0;
 
+interface Job {
+  readonly id: string;
+  readonly text: string;
+  readonly file: string;
+  readonly key: string;
+  readonly print: string;
+}
+const jobs: Job[] = [];
+
+/* Decided one by one, in order, so --limit and --dry-run behave as they always did. */
 for (const narration of narrations) {
   if (!SAFE_ID.test(narration.video) || narration.cues.some((cue) => !SAFE_ID.test(cue.id))) {
     console.error(`${narration.video} has an id that is not a plain name; skipped.`);
@@ -202,21 +223,41 @@ for (const narration of narrations) {
       made += 1;
       continue;
     }
+    jobs.push({ id: cue.id, text: cue.text, file, key, print });
+  }
+}
+
+/* Clips are independent, so several are made at once. OpenAI's published limit for gpt-4o-mini-tts is
+ * 2,000 requests a minute on its lowest paid tier, which this stays far below; 429s are handled above. */
+const parallel = Math.max(
+  1,
+  Number(option("parallel") ?? process.env.TRAINING_VOICE_PARALLEL ?? "6"),
+);
+let next = 0;
+async function worker(): Promise<void> {
+  for (;;) {
+    const job = jobs[next];
+    next += 1;
+    if (job === undefined) {
+      return;
+    }
     try {
-      fs.writeFileSync(file, await speak(cue.text));
-      manifest[key] = print;
-      /* Saved after every clip so an interruption never loses what was already paid for. */
+      fs.writeFileSync(job.file, await speak(job.text));
+      manifest[job.key] = job.print;
+      /* Saved after every clip so an interruption never loses what was already paid for. The write is
+       * synchronous, so two clips finishing together cannot interleave their saves. */
       fs.writeFileSync(manifestFile, `${JSON.stringify(manifest, null, 2)}\n`);
       made += 1;
-      console.log(`  made ${cue.id}`);
+      console.log(`  made ${job.id}`);
     } catch (error) {
       console.error(
-        `  ${cue.id} failed: ${error instanceof Error ? error.message : "unknown error"}`,
+        `  ${job.id} failed: ${error instanceof Error ? error.message : "unknown error"}`,
       );
       failed += 1;
     }
   }
 }
+await Promise.all(Array.from({ length: Math.min(parallel, jobs.length) }, () => worker()));
 
 console.log(
   `\n${dryRun ? "Would make" : "Made"} ${String(made)} clip(s), ${String(characters)} characters. Kept ${String(kept)} that were already up to date.${failed === 0 ? "" : ` ${String(failed)} failed: run it again to retry just those.`}`,

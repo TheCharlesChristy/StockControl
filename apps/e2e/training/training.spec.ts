@@ -8,9 +8,20 @@ import { videos } from "./videos/index.js";
  * one. A video that fails is not written at all: a recording that does not match
  * its narration is worse than none.
  */
-test.describe.configure({ mode: "default" });
+test.describe.configure({ mode: "parallel" });
 
-for (const video of videos) {
+/*
+ * Videos that need an engineer can only run two at a time, so they are dealt out alternately with the
+ * rest. Listed in one block they would fill every worker and leave most of them waiting.
+ */
+const needEngineer = videos.filter((video) => video.usesEngineer);
+const others = videos.filter((video) => !video.usesEngineer);
+const ordered = needEngineer.flatMap((video, index) =>
+  others[index] === undefined ? [video] : [video, others[index]],
+);
+ordered.push(...others.slice(needEngineer.length));
+
+for (const video of ordered) {
   test(`${video.id}: ${video.title}`, async () => {
     test.skip(
       video.requiresAi && !settings.ai,

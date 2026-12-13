@@ -25,6 +25,7 @@ export const officeRequestsAndSignOff = defineVideo<RequestsScene>({
   title: "Answer stock requests and sign off a finished job",
   role: "Office",
   roleKey: "office",
+  usesEngineer: true,
   viewport: "desktop",
   summary:
     "Approve or reject what the team asks for, then check and close a job an engineer has finished.",
@@ -39,9 +40,7 @@ export const officeRequestsAndSignOff = defineVideo<RequestsScene>({
       trainingName("Elm Court extension"),
       "Training Customer",
     );
-    const job = await createJob(office, trainingName("Station Road rewire"), "Training Customer", {
-      tidy: false,
-    });
+    const job = await createJob(office, trainingName("Station Road rewire"), "Training Customer");
     await assignJob(office, requestJob.id, engineerId);
     await assignJob(office, job.id, engineerId);
     const [first, second, third] = items;

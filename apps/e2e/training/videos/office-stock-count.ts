@@ -18,6 +18,7 @@ export const officeStockCount = defineVideo<CountScene>({
   title: "Run a stock count",
   role: "Office",
   roleKey: "office",
+  usesEngineer: true,
   viewport: "desktop",
   summary:
     "Start a count of a store or van, review the differences when it has been counted, and post them.",
