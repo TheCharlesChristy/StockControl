@@ -89,11 +89,13 @@ left in `training-output/failed/`.
 
 ## What you get
 
-For every video, in `training-output/`:
+For every video, in `training-output/`. The silent videos are in `silent/` and the
+voiced ones, once you have made them, in `voiced/`, under the same name:
 
 | File                  | What it is                                                      |
 | --------------------- | --------------------------------------------------------------- |
-| `<id>.mp4`            | The picture, no sound, H.264, ready to play in a browser        |
+| `silent/<id>.mp4`     | The picture, no sound, H.264, ready to play in a browser        |
+| `voiced/<id>.mp4`     | The same with the voice on it (after `training:mux`)            |
 | `<id>.narration.json` | The voice-over cues with their start and end times (the source) |
 | `<id>.narration.txt`  | The whole voice-over as plain text, one paragraph per cue       |
 | `<id>.vtt`            | Subtitles with the same times, for captions in the app          |
@@ -116,7 +118,7 @@ cd apps/e2e
 OPENAI_API_KEY=sk-... pnpm training:voice --dry-run     # what it would make, sends nothing
 OPENAI_API_KEY=sk-... pnpm training:voice               # makes every clip
 TRAINING_AUDIO=training-output/audio pnpm training      # record again, steps timed to the clips
-pnpm training:mux --audio training-output/audio         # writes <id>.voiced.mp4
+pnpm training:mux --audio training-output/audio         # writes voiced/<id>.mp4
 ```
 
 It sends each cue's text to OpenAI's speech API (`POST /v1/audio/speech`) and saves
@@ -152,7 +154,7 @@ whichever speech model the `/v1/audio/speech` reference lists then.
    pnpm training:mux --audio path/to/audio
    ```
 
-   which writes `<id>.voiced.mp4` beside each silent video. `--only <id>` does
+   which writes `voiced/<id>.mp4` for each silent video. `--only <id>` does
    one video.
 
 If your provider only produces one long recording per video, `narration.txt`

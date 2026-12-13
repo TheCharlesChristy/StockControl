@@ -269,7 +269,9 @@ export class Recording {
     await video.saveAs(raw);
     await video.delete().catch(() => undefined);
 
-    const mp4 = path.join(folder, `${this.meta.id}.mp4`);
+    /* Silent videos have a folder of their own, and the voiced ones another, so they are easy to tell apart. */
+    fs.mkdirSync(path.join(folder, "silent"), { recursive: true });
+    const mp4 = path.join(folder, "silent", `${this.meta.id}.mp4`);
     execFileSync(
       "ffmpeg",
       [
@@ -421,7 +423,7 @@ export function rebuildIndex(folder: string): void {
         viewport: entry.viewport,
         summary: entry.summary,
         durationSeconds: entry.durationSeconds,
-        video: `${entry.video}.mp4`,
+        video: `silent/${entry.video}.mp4`,
         poster: `${entry.video}.poster.jpg`,
         captions: `${entry.video}.vtt`,
         narration: `${entry.video}.narration.json`,
@@ -442,7 +444,7 @@ export function rebuildIndex(folder: string): void {
       `## ${entry.title}`,
       "",
       `${entry.role}, ${entry.viewport === "phone" ? "phone" : "desktop"}, ${clock(entry.durationSeconds)}. ${entry.summary}`,
-      `File: \`${entry.video}.mp4\`. Timing: ${entry.timing}.`,
+      `File: \`silent/${entry.video}.mp4\`. Timing: ${entry.timing}.`,
       "",
     );
     for (const cue of entry.cues) {

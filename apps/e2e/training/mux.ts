@@ -113,14 +113,25 @@ async function mix(narration: Narration): Promise<void> {
     return `[${String(index + 1)}:a]adelay=${String(milliseconds)}|${String(milliseconds)}[a${String(index)}]`;
   });
   const mixed = clips.map((_, index) => `[a${String(index)}]`).join("");
-  const finalFile = path.join(out, `${narration.video}.voiced.mp4`);
+  fs.mkdirSync(path.join(out, "voiced"), { recursive: true });
+  const finalFile = path.join(out, "voiced", `${narration.video}.mp4`);
+  /* Recordings made before the silent folder existed sit beside the narration. */
+  const silentFile = [
+    path.join(out, "silent", `${narration.video}.mp4`),
+    path.join(out, `${narration.video}.mp4`),
+  ].find((file) => fs.existsSync(file));
+  if (silentFile === undefined) {
+    console.warn(`${narration.video}: no silent video found in ${out}, skipped.`);
+    problems += 1;
+    return;
+  }
 
   await ffmpeg([
     "-y",
     "-v",
     "error",
     "-i",
-    path.join(out, `${narration.video}.mp4`),
+    silentFile,
     ...clips.flatMap((clip) => ["-i", clip.file]),
     "-filter_complex",
     `${filters.join(";")};${mixed}amix=inputs=${String(clips.length)}:normalize=0:duration=longest[voice]`,
