@@ -61,18 +61,14 @@ function freshBarcode(): string {
 export async function stockedItem(prep: Prep, options: { barcode: boolean }): Promise<StockedItem> {
   const { rows } = await prep.api<{ rows: readonly ItemRow[] }>("GET", "/items?limit=100");
   const plenty = rows.filter((row) => Number(row.available) >= 100);
+  /* A part that already has a barcode is only read. Giving one to a shared part would let two videos
+   * recorded together overwrite each other's barcode, so a part without one is made fresh instead. */
   const wanted = options.barcode
-    ? (plenty.find((row) => /^\d{13}$/u.test(row.barcode ?? "")) ?? plenty[0])
+    ? plenty.find((row) => /^\d{13}$/u.test(row.barcode ?? ""))
     : plenty[0];
   if (wanted === undefined) {
-    throw new Error("No part with plenty in stock was found to demonstrate with.");
-  }
-  if (options.barcode && !/^\d{13}$/u.test(wanted.barcode ?? "")) {
-    const { item: found } = await prep.api<Lookup>(
-      "GET",
-      `/items/lookup?code=${encodeURIComponent(wanted.reference)}`,
-    );
-    await prep.api("PATCH", `/items/${found.id}`, { barcode: freshBarcode() });
+    const store = await findStore(prep, undefined);
+    return createStockedItem(prep, store, 1);
   }
   const { item } = await prep.api<Lookup>(
     "GET",
@@ -106,10 +102,27 @@ export function trainingName(what: string): string {
   return `Training ${settings.stamp} ${what}`;
 }
 
+/*
+ * What a video made and should take away again when it ends. An engineer's own jobs are shown in
+ * number order and only the first few fit on the scan sheet, so jobs and vans left by one video
+ * would push the next video's out of sight. Each video clears only its own, which is what lets
+ * several be recorded at once; `tidyTrainingJobs` and `tidyTrainingVans` sweep up a crashed run's.
+ */
+const cleanups: ((office: Prep) => Promise<void>)[] = [];
+
+export function pendingCleanups(): number {
+  return cleanups.length;
+}
+
+export async function runCleanups(office: Prep): Promise<void> {
+  const todo = cleanups.splice(0);
+  for (const cleanup of todo.reverse()) {
+    await cleanup(office).catch(() => undefined);
+  }
+}
+
 /**
- * Closes the open jobs earlier recordings left behind. An engineer's own jobs
- * are shown in number order and only the first few fit on the scan sheet, so
- * without this a job made today would sit past the end of the list.
+ * Closes the open jobs earlier recordings left behind, once, before any video starts.
  */
 export async function tidyTrainingJobs(prep: Prep): Promise<void> {
   const { jobs } = await prep.api<{ jobs: readonly { id: string; name: string }[] }>(
@@ -121,15 +134,7 @@ export async function tidyTrainingJobs(prep: Prep): Promise<void> {
   }
 }
 
-export async function createJob(
-  prep: Prep,
-  name: string,
-  customer: string,
-  options: { readonly tidy?: boolean } = {},
-): Promise<TrainingJob> {
-  if (options.tidy !== false) {
-    await tidyTrainingJobs(prep);
-  }
+export async function createJob(prep: Prep, name: string, customer: string): Promise<TrainingJob> {
   const { job } = await prep.api<{ job: { id: string; number: string; name: string } }>(
     "POST",
     "/jobs",
@@ -138,6 +143,7 @@ export async function createJob(
       customer,
     },
   );
+  cleanups.push((office) => office.api("POST", `/jobs/${job.id}/close`));
   return { id: job.id, number: job.number, name: job.name };
 }
 
@@ -178,7 +184,20 @@ export interface TrainingVan {
   readonly name: string;
 }
 
-/** Retires the vans and open counts earlier recordings left, so an engineer's page shows only today's. */
+/** Cancels a van's open counts and retires it, so an engineer's page shows only today's. */
+async function retireVan(prep: Prep, vanId: string): Promise<void> {
+  const { stocktakes } = await prep.api<{
+    stocktakes: readonly { id: string; locationId: string; status: string }[];
+  }>("GET", "/stocktakes");
+  for (const count of stocktakes.filter(
+    (candidate) => candidate.locationId === vanId && candidate.status === "Counting",
+  )) {
+    await prep.api("POST", `/stocktakes/${count.id}/cancel`).catch(() => undefined);
+  }
+  await prep.api("PATCH", `/vans/${vanId}`, { isActive: false });
+}
+
+/** Retires every "Training" van, once, before any video starts. */
 export async function tidyTrainingVans(prep: Prep): Promise<void> {
   const { vans } = await prep.api<{
     vans: readonly { id: string; name: string; isActive: boolean }[];
@@ -186,15 +205,7 @@ export async function tidyTrainingVans(prep: Prep): Promise<void> {
   for (const van of vans.filter(
     (candidate) => candidate.name.startsWith("Training ") && candidate.isActive,
   )) {
-    const { stocktakes } = await prep.api<{
-      stocktakes: readonly { id: string; locationId: string; status: string }[];
-    }>("GET", "/stocktakes");
-    for (const count of stocktakes.filter(
-      (candidate) => candidate.locationId === van.id && candidate.status === "Counting",
-    )) {
-      await prep.api("POST", `/stocktakes/${count.id}/cancel`).catch(() => undefined);
-    }
-    await prep.api("PATCH", `/vans/${van.id}`, { isActive: false }).catch(() => undefined);
+    await retireVan(prep, van.id).catch(() => undefined);
   }
 }
 
@@ -205,7 +216,6 @@ export async function createVan(
   name: string,
   parts: readonly StockedItem[],
 ): Promise<TrainingVan> {
-  await tidyTrainingVans(office);
   const { van } = await office.api<{ van: { id: string } }>("POST", "/vans", { name });
   await office.api("PUT", `/vans/${van.id}/drivers`, { userIds: [engineerId] });
   await office.api("PUT", `/vans/${van.id}/levels`, {
@@ -220,6 +230,7 @@ export async function createVan(
       quantity: String(16 + index * 8),
     });
   }
+  cleanups.push((prep) => retireVan(prep, van.id));
   return { id: van.id, name };
 }
 
@@ -254,7 +265,55 @@ export async function stockedItems(prep: Prep, count: number): Promise<readonly 
       });
     }
   }
+  /* Staging holds only what its demo data made, which can be fewer parts than a scene needs. */
+  const spare = await findStore(prep, found[0]?.locationId);
+  while (found.length < count) {
+    found.push(await createStockedItem(prep, spare, found.length + 1));
+  }
   return found;
+}
+
+async function findStore(
+  prep: Prep,
+  preferredId: string | undefined,
+): Promise<{ readonly id: string; readonly name: string }> {
+  const { locations } = await prep.api<{
+    locations: readonly { id: string; name: string; kind: string; isActive: boolean }[];
+  }>("GET", "/locations");
+  const stores = locations.filter((location) => location.kind === "Store" && location.isActive);
+  const store = stores.find((location) => location.id === preferredId) ?? stores[0];
+  if (store === undefined) {
+    throw new Error("No store was found to put a training part into.");
+  }
+  return store;
+}
+
+/** A new part with plenty in a store, made the way an office would: add it, then receive stock. */
+async function createStockedItem(
+  prep: Prep,
+  store: { readonly id: string; readonly name: string },
+  number: number,
+): Promise<StockedItem> {
+  const { item } = await prep.api<Lookup>("POST", "/items", {
+    name: trainingName(`copper fitting ${number}`),
+    unit: "ea",
+    barcode: freshBarcode(),
+  });
+  await prep.api("POST", "/stock/receive", {
+    itemId: item.id,
+    locationId: store.id,
+    quantity: "300",
+  });
+  return {
+    id: item.id,
+    reference: item.reference,
+    name: item.name,
+    unit: item.unit,
+    barcode: item.barcode,
+    locationId: store.id,
+    locationName: store.name,
+    quantity: 300,
+  };
 }
 
 export interface TrainingSupplier {

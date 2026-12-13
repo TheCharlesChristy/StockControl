@@ -46,11 +46,42 @@ walkthrough are understood too, so one set of variables serves both.
 | `TRAINING_URL`                             | `http://localhost:5173`                      | The web address to record. Must be the address the API allows.                 |
 | `TRAINING_PASSWORD`                        | `demo-password`                              | Password for the three demo accounts.                                          |
 | `TRAINING_ADMIN` / `_OFFICE` / `_ENGINEER` | `admin.owner`, `office.desk`, `engineer.one` | The accounts to sign in as.                                                    |
+| `TRAINING_WORKERS`                         | half the cores, up to 4                      | Videos recorded at once. See "Fast" below.                                     |
+| `TRAINING_ENGINEER2`                       | the engineer with `1` changed to `2`         | The second engineer, for videos recorded together.                             |
 | `TRAINING_AI`                              | on                                           | `0` skips the two videos that make a paid AI call.                             |
 | `TRAINING_WPM`                             | `150`                                        | How fast the voice is assumed to speak. See "Timing" below.                    |
 | `TRAINING_AUDIO`                           | none                                         | A folder of generated clips; makes each step last exactly as long as its clip. |
 | `TRAINING_OUTPUT`                          | `training-output`                            | Output folder, relative to `apps/e2e`.                                         |
 | `PLAYWRIGHT_CHROMIUM_EXECUTABLE`           | (Playwright's own)                           | Use an already installed Chromium.                                             |
+
+### Fast: videos are recorded several at a time
+
+`TRAINING_WORKERS` sets how many (default: half your processor cores, at most 4).
+Each is a real browser recording in real time, so more than your machine can
+drive makes the pictures stutter. The collisions that would cause are handled:
+
+- Old `Training ...` jobs and vans are cleared once, before any video starts, and each
+  video removes what it made when it ends. Nothing is cleared in the middle of a run.
+- A video that puts jobs or a van on an engineer takes one of the two demo engineers
+  for its whole run, because an engineer's own jobs are capped at three on the scan
+  sheet. The second is `TRAINING_ENGINEER2`, or the first with its `1` changed to `2`
+  (`demo.engineer1` gives `demo.engineer2`). With only one engineer those videos run
+  one at a time.
+- A part that only one video may own (one with a barcode) is made fresh instead of
+  edited in place, and if the app has fewer than three parts with plenty in stock the
+  scene makes the missing ones.
+
+### Everything in one go
+
+```bash
+OPENAI_API_KEY=sk-... pnpm training:all
+```
+
+Runs the four steps below in order (record, voice, record again to the voice's
+timing, mux) and stops at the first that fails. `-- -g engineer` after it limits the
+recording to some videos. `--reuse` skips the first recording when the narration
+from an earlier one is there and has not changed; the voice step keeps clips that
+are up to date, so a second run spends nothing.
 
 A video that fails part-way is **not written**: a recording that no longer
 matches its narration is worse than none. A screenshot of where it stopped is
@@ -95,7 +126,9 @@ spends money, so it only runs when you run it. Options: `--voice` (default
 `marin`; others are cedar, alloy, ash, ballad, coral, echo, fable, nova, onyx,
 sage, shimmer, verse), `--model` (default `gpt-4o-mini-tts`), `--speed`,
 `--instructions` (how it should sound; this is what sets the British accent and the
-flat, non-salesy tone), `--only <video id>`, `--limit <n>` (first n cues only), `--force`.
+flat, non-salesy tone), `--parallel <n>` (clips made at once, default 6; OpenAI's docs
+put the lowest paid tier at 2,000 requests a minute, and the script waits as long as
+OpenAI's Retry-After asks if it is told to slow down), `--only <video id>`, `--limit <n>` (first n cues only), `--force`.
 To audition a voice cheaply: `pnpm training:voice --only engineer-book-out --limit 2 --voice cedar --audio /tmp/try`.
 
 OpenAI's usage policy requires telling listeners the voice is AI-generated, so
@@ -146,8 +179,9 @@ words of a cue, generate that clip again and record again.
 Everything is named `Training <date time> ...` so it is easy to find and delete
 in a staging copy: jobs, a van and its stock count, a supplier with an order and
 an invoice, a new part, and the stock movements they cause. Before it makes a
-job, van or count it closes the open `Training ...` jobs and retires the
-`Training ...` vans earlier runs left, so the engineer's lists stay short. It
+job, van or count the run starts by closing the open `Training ...` jobs and
+retiring the `Training ...` vans earlier runs left, and each video closes its own
+jobs and retires its own van when it ends, so the engineer's lists stay short. It
 also posts one stock count of its own van, and approves, rejects, orders and
 receives stock for parts that already exist, so run it on staging, not on
 production.

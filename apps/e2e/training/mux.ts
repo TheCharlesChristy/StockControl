@@ -12,7 +12,8 @@
  * Each clip is placed where its cue starts. This file stands alone (no imports
  * from the recorder) because Node runs it directly, without a build step.
  */
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+import os from "node:os";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -62,7 +63,19 @@ const narrations = fs
 
 let problems = 0;
 
-for (const narration of narrations) {
+/* Each video is a separate ffmpeg run, so several go at once. The picture is copied, not re-encoded,
+ * so this is light work, but there is no reason to queue it. */
+function ffmpeg(args: readonly string[]): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn("ffmpeg", args, { stdio: "inherit" });
+    child.on("error", reject);
+    child.on("close", (code) =>
+      code === 0 ? resolve() : reject(new Error(`ffmpeg stopped with code ${String(code)}`)),
+    );
+  });
+}
+
+async function mix(narration: Narration): Promise<void> {
   const clips = narration.cues.flatMap((cue, index) => {
     const found = EXTENSIONS.map((extension) =>
       path.join(audio, narration.video, `${cue.id}${extension}`),
@@ -86,7 +99,7 @@ for (const narration of narrations) {
       `${narration.video}: no audio found in ${path.join(audio, narration.video)}, skipped.`,
     );
     problems += 1;
-    continue;
+    return;
   }
   if (clips.length < narration.cues.length) {
     console.warn(
@@ -102,35 +115,52 @@ for (const narration of narrations) {
   const mixed = clips.map((_, index) => `[a${String(index)}]`).join("");
   const finalFile = path.join(out, `${narration.video}.voiced.mp4`);
 
-  execFileSync(
-    "ffmpeg",
-    [
-      "-y",
-      "-v",
-      "error",
-      "-i",
-      path.join(out, `${narration.video}.mp4`),
-      ...clips.flatMap((clip) => ["-i", clip.file]),
-      "-filter_complex",
-      `${filters.join(";")};${mixed}amix=inputs=${String(clips.length)}:normalize=0:duration=longest[voice]`,
-      "-map",
-      "0:v",
-      "-map",
-      "[voice]",
-      "-c:v",
-      "copy",
-      "-c:a",
-      "aac",
-      "-b:a",
-      "128k",
-      "-movflags",
-      "+faststart",
-      finalFile,
-    ],
-    { stdio: "inherit" },
-  );
+  await ffmpeg([
+    "-y",
+    "-v",
+    "error",
+    "-i",
+    path.join(out, `${narration.video}.mp4`),
+    ...clips.flatMap((clip) => ["-i", clip.file]),
+    "-filter_complex",
+    `${filters.join(";")};${mixed}amix=inputs=${String(clips.length)}:normalize=0:duration=longest[voice]`,
+    "-map",
+    "0:v",
+    "-map",
+    "[voice]",
+    "-c:v",
+    "copy",
+    "-c:a",
+    "aac",
+    "-b:a",
+    "128k",
+    "-movflags",
+    "+faststart",
+    finalFile,
+  ]);
   console.log(`${narration.video}: ${path.basename(finalFile)} (${String(clips.length)} clips)`);
 }
+
+const parallel = Math.max(1, Number(option("parallel") ?? os.cpus().length));
+let nextVideo = 0;
+async function lane(): Promise<void> {
+  for (;;) {
+    const narration = narrations[nextVideo];
+    nextVideo += 1;
+    if (narration === undefined) {
+      return;
+    }
+    try {
+      await mix(narration);
+    } catch (error) {
+      console.error(
+        `${narration.video}: ${error instanceof Error ? error.message : "could not be mixed"}`,
+      );
+      problems += 1;
+    }
+  }
+}
+await Promise.all(Array.from({ length: Math.min(parallel, narrations.length) }, () => lane()));
 
 if (narrations.length === 0) {
   console.error(`No narration files found in ${out}. Record the videos first.`);

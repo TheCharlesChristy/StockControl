@@ -1,5 +1,7 @@
 import { defineConfig } from "@playwright/test";
 
+import { settings } from "./training/config.js";
+
 /*
  * Separate from playwright.config.ts on purpose, like the walkthrough's: these
  * record videos for people to watch and point at any running copy of the app
@@ -9,7 +11,11 @@ import { defineConfig } from "@playwright/test";
 export default defineConfig({
   testDir: "./training",
   testMatch: "*.spec.ts",
-  workers: 1,
+  globalSetup: "./training/global-setup.ts",
+  globalTeardown: "./training/global-teardown.ts",
+  /* One video per worker. Videos for the same engineer wait for each other: see training/lanes.ts. */
+  workers: settings.workers,
+  fullyParallel: true,
   retries: 0,
   reporter: "list",
   outputDir: "training-output/.test-results",
