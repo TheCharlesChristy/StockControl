@@ -24,7 +24,7 @@
   },
   "dependencies": {
     "@stockcontrol/platform-database": "workspace:*",
-    "kysely": "^0.28.0"
+    "kysely": "^0.29.9"
   },
   "devDependencies": {
     "@types/node": "^26.2.0",
