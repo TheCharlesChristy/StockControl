@@ -8,6 +8,7 @@ import { ApiClient } from "../../api/ApiClient";
 import { ApiProvider } from "../../api/ApiContext";
 import { AuthProvider } from "../../auth/AuthContext";
 import { createStubAuthClient } from "../../test/auth";
+import { offlineHooks } from "../../test/offline";
 import {
   createFakeApiClient,
   testItemDetail,
@@ -162,6 +163,33 @@ describe("booking stock from a scan", () => {
    * convenience for the seconds when it is, so it names the lines to take back
    * and then says so plainly.
    */
+  /*
+   * Booked from a loft with no signal: nothing has happened to the stock yet, so
+   * the screen must not say it has, and there is no undo to offer.
+   */
+  it("says it is saved on the phone, not booked, when there is no signal", async () => {
+    const hooks = offlineHooks();
+    const requests: RecordedRequest[] = [];
+    const api = createFakeApiClient({ ...jobsOfMine }, (request) => requests.push(request));
+    api.attachOffline(hooks);
+    renderPanel({ api });
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: /book out 1 to retail unit fit-out/iu }),
+    );
+
+    expect(await screen.findByRole("status")).toHaveTextContent(/saved on this phone/iu);
+    expect(screen.queryByRole("button", { name: /undo/iu })).not.toBeInTheDocument();
+    expect(hooks.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "book-out",
+        path: "/jobs/job-1/book-out",
+        summary: expect.stringContaining("Retail unit fit-out") as string,
+      }),
+    );
+    expect(requests.some((request) => request.path.endsWith("/book-out"))).toBe(false);
+  });
+
   it("offers a short undo after booking out, and says when it has been taken back", async () => {
     const requests: RecordedRequest[] = [];
     renderPanel({

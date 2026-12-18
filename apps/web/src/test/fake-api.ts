@@ -63,6 +63,7 @@ export const testTransaction: TransactionView = {
   actorUserId: "test-office",
   actorName: "Olivia Desk",
   occurredAt: "2026-07-29T09:00:00.000Z",
+  performedOfflineAt: null,
 };
 
 export const testItemDetail: ItemDetailView = {

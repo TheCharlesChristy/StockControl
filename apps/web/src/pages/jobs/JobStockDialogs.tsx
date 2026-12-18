@@ -119,7 +119,11 @@ export function PutBackDialog({ job, balance, onClose, onDone }: PutBackDialogPr
     setError(null);
 
     void api
-      .putBack(job.id, { itemId: balance.itemId, quantity, destinationLocationId: chosen })
+      .putBack(
+        job.id,
+        { itemId: balance.itemId, quantity, destinationLocationId: chosen },
+        `Put back ${formatQuantity(quantity)} from ${job.name}`,
+      )
       .then(onDone)
       .catch((caught: unknown) => setError(asApiError(caught)))
       .finally(() => setSaving(false));
@@ -225,14 +229,18 @@ export function FinishJobDialog({ job, onClose, onDone }: FinishJobDialogProps):
     setError(null);
 
     void api
-      .finishJob(job.id, {
-        ...(anythingPutBack ? { destinationLocationId: chosen } : {}),
-        lines: parts.map((balance) => ({
-          itemId: balance.itemId ?? "",
-          used: answerFor(balance).used || "0",
-          putBack: answerFor(balance).putBack || "0",
-        })),
-      })
+      .finishJob(
+        job.id,
+        {
+          ...(anythingPutBack ? { destinationLocationId: chosen } : {}),
+          lines: parts.map((balance) => ({
+            itemId: balance.itemId ?? "",
+            used: answerFor(balance).used || "0",
+            putBack: answerFor(balance).putBack || "0",
+          })),
+        },
+        `Finish ${job.name}`,
+      )
       .then(onDone)
       .catch((caught: unknown) => {
         setError(asApiError(caught));

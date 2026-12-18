@@ -1,5 +1,6 @@
 import AddRounded from "@mui/icons-material/AddRounded";
 import CheckCircleRounded from "@mui/icons-material/CheckCircleRounded";
+import CloudOffRounded from "@mui/icons-material/CloudOffRounded";
 import RemoveRounded from "@mui/icons-material/RemoveRounded";
 import {
   Alert,
@@ -16,7 +17,7 @@ import type { BookOutResponse, ItemDetailView, JobSummaryView } from "@stockcont
 import { undoWindowSeconds } from "@stockcontrol/contracts";
 import { useCallback, useEffect, useState, type ReactElement } from "react";
 
-import { ApiError } from "../../api/ApiClient";
+import { ApiError, isQueued } from "../../api/ApiClient";
 import { useApi, useResource } from "../../api/ApiContext";
 import { useAuth } from "../../auth/AuthContext";
 import { formatQuantity } from "../../components/DataStates";
@@ -187,6 +188,8 @@ export function BookOutPanel({
     readonly undoIds: readonly string[];
     readonly bookedAt: number;
     readonly undone: boolean;
+    /** Saved on this phone to send later, so nothing has happened to the stock yet. */
+    readonly queued: boolean;
   } | null>(null);
 
   const userId = user?.id;
@@ -228,11 +231,28 @@ export function BookOutPanel({
     const run =
       selected === NO_JOB
         ? api.issue({ itemId: item.id, locationId: source.locationId, quantity })
-        : api.bookOut(selected, { itemId: item.id, sourceLocationId: source.locationId, quantity });
+        : api.bookOut(
+            selected,
+            { itemId: item.id, sourceLocationId: source.locationId, quantity },
+            `Book ${formatQuantity(quantity)} × ${item.name} to ${selectedJob?.name ?? "a job"}`,
+          );
 
     void run
       .then((result) => {
         if (selectedJob !== undefined) memoryOf(user?.id).lastJob = selectedJob;
+        if (isQueued(result)) {
+          setBooked({
+            quantity,
+            jobName: selectedJob?.name ?? null,
+            stillHeld: "0",
+            undoIds: [],
+            bookedAt: Date.now(),
+            undone: false,
+            queued: true,
+          });
+
+          return;
+        }
         setBooked({
           quantity,
           jobName: selectedJob?.name ?? null,
@@ -244,6 +264,7 @@ export function BookOutPanel({
           ],
           bookedAt: Date.now(),
           undone: false,
+          queued: false,
         });
       })
       .catch((caught: unknown) => {
@@ -281,6 +302,24 @@ export function BookOutPanel({
         <Typography variant="body2" color="text.secondary">
           {formatQuantity(booked.quantity)} {item.name} went back to{" "}
           {source?.locationName ?? "where it came from"}. Nothing is booked.
+        </Typography>
+        <Button variant="contained" onClick={onScanNext} sx={{ width: "100%", minHeight: 48 }}>
+          Scan next
+        </Button>
+      </Stack>
+    );
+  }
+
+  if (booked !== null && booked.queued) {
+    return (
+      <Stack spacing={1.5} alignItems="center" role="status" sx={{ textAlign: "center" }}>
+        <CloudOffRounded color="warning" sx={{ fontSize: 40 }} />
+        <Typography variant="h3" component="p">
+          Saved on this phone
+        </Typography>
+        <Typography variant="body2" color="text.secondary">
+          {formatQuantity(booked.quantity)} × {item.name} for {booked.jobName ?? "the job"} will be
+          booked as soon as you have signal. You can keep working.
         </Typography>
         <Button variant="contained" onClick={onScanNext} sx={{ width: "100%", minHeight: 48 }}>
           Scan next

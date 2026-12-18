@@ -118,6 +118,8 @@ export interface TransactionView {
   readonly actorUserId: string;
   readonly actorName: string;
   readonly occurredAt: string;
+  /** When the person did it, if their phone had no signal and sent it later. */
+  readonly performedOfflineAt: string | null;
 }
 
 export interface PagedResult<Row> {

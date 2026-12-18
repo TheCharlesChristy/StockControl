@@ -19,7 +19,8 @@ the problem using [Report an issue](report-an-issue.md).
 
 ## What is folded away
 
-The photo and password are always on the page. **Alerts**, **Your recent sign-ins**, **Your
+The photo and password are always on the page. **Alerts**, **Working offline** (Engineers only, see
+[Working offline](working-offline.md)), **Your recent sign-ins**, **Your
 information** (the download of everything held about you) and **Your rights** are closed until you
 select their heading. A link that names one of them, such as the bell's alert settings, opens it.
 

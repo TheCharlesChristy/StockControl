@@ -1,6 +1,8 @@
 import { AlertSettings } from "./profile/AlertSettings";
 import { ProfileSection } from "./profile/ProfileSection";
 import { OwnSignIns } from "./profile/OwnSignIns";
+import { useOffline } from "../offline/OfflineContext";
+import { OfflineSettings } from "../offline/OfflineUi";
 import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded";
 import DownloadRounded from "@mui/icons-material/DownloadRounded";
 import LockResetRounded from "@mui/icons-material/LockResetRounded";
@@ -34,6 +36,7 @@ export function ProfilePage(): ReactElement {
   useScrollToHash();
   const api = useApi();
   const { user, refresh } = useAuth();
+  const offline = useOffline();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
@@ -211,6 +214,11 @@ export function ProfilePage(): ReactElement {
         <ProfileSection id="alerts" title="Alerts">
           <AlertSettings />
         </ProfileSection>
+        {offline.available && (
+          <ProfileSection id="offline" title="Working offline">
+            <OfflineSettings />
+          </ProfileSection>
+        )}
         <ProfileSection id="sign-ins" title="Your recent sign-ins">
           <OwnSignIns />
         </ProfileSection>

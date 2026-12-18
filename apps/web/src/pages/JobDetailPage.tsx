@@ -42,6 +42,7 @@ import { useCapability } from "../auth/useCapability";
 import {
   ErrorState,
   formatDateTime,
+  formatTransactionTime,
   formatQuantity,
   LoadingRows,
   PageHeader,
@@ -792,7 +793,7 @@ function JobDetailPageContent(): ReactElement {
                               .map((transaction) => (
                                 <TableRow key={transaction.id}>
                                   <TableCell sx={{ whiteSpace: "nowrap" }}>
-                                    {formatDateTime(transaction.occurredAt)}
+                                    {formatTransactionTime(transaction)}
                                   </TableCell>
                                   <TableCell>
                                     <Chip

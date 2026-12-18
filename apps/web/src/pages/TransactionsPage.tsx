@@ -40,7 +40,7 @@ import { downloadCsv, fetchAllRows, toCsv } from "../csv";
 import {
   EmptyState,
   ErrorState,
-  formatDateTime,
+  formatTransactionTime,
   formatQuantity,
   LoadingRows,
   PageHeader,
@@ -98,7 +98,7 @@ function TransactionCard({
           </Typography>
           <Typography variant="body2" color="text.secondary">
             {seesEveryone ? `${transaction.actorName} · ` : ""}
-            {formatDateTime(transaction.occurredAt)}
+            {formatTransactionTime(transaction)}
           </Typography>
         </Box>
         <Typography sx={{ fontSize: "1.1rem", fontWeight: 750, whiteSpace: "nowrap" }}>
@@ -572,7 +572,7 @@ export function TransactionsPage(): ReactElement {
                   {rows.map((transaction) => (
                     <TableRow key={transaction.id} hover>
                       <TableCell sx={{ whiteSpace: "nowrap" }}>
-                        {formatDateTime(transaction.occurredAt)}
+                        {formatTransactionTime(transaction)}
                       </TableCell>
                       <TableCell>
                         <Chip

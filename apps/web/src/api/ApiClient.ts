@@ -205,6 +205,22 @@ function toQueryString(query: Query | undefined): string {
   return rendered.length === 0 ? "" : `?${rendered}`;
 }
 
+/**
+ * The pages an engineer needs on a job and nothing else. Costs, people,
+ * billing and the assistant are never kept on a phone for later.
+ */
+const SAVABLE_PATHS = [
+  /^\/dashboard$/u,
+  /^\/items(\/[^/]+)?$/u,
+  /^\/items\/lookup$/u,
+  /^\/jobs(\/[^/]+)?$/u,
+  /^\/locations$/u,
+  /^\/vans(\/[^/]+)?$/u,
+] as const;
+
+export const isSavable = (path: string): boolean =>
+  SAVABLE_PATHS.some((pattern) => pattern.test(path));
+
 type FetchImplementation = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
 /**
@@ -222,7 +238,58 @@ const signalExpiry = (status: number, path: string): void => {
   window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
 };
 
+/**
+ * What a command held back for want of signal looks like to the screen that
+ * sent it: not a result, because nothing has happened to the stock yet.
+ */
+export interface QueuedResult {
+  readonly queued: true;
+  readonly commandId: string;
+}
+
+export const isQueued = (result: object): result is QueuedResult =>
+  "queued" in result && (result as { queued?: unknown }).queued === true;
+
+/** What the offline layer asks of the client; the client does not know how it is done. */
+export interface OfflineHooks {
+  /** Whether this phone has been set up to work offline, and by whom. */
+  readonly active: boolean;
+  /** The last request or probe failed for want of signal. */
+  readonly knownOffline: boolean;
+  remember(key: string, data: unknown): void;
+  recall(key: string): Promise<unknown>;
+  noteNetworkFailure(): void;
+  noteReachable(): void;
+  enqueue(command: {
+    readonly id: string;
+    readonly kind: "book-out" | "put-back" | "finish";
+    readonly path: string;
+    readonly body: Readonly<Record<string, unknown>>;
+    readonly summary: string;
+    readonly performedAt: string;
+  }): Promise<void>;
+}
+
+/** How long a command waits for the network before it is saved for later instead. */
+const COMMAND_TIMEOUT_MS = 15_000;
+
+/**
+ * Whether a failure means "could not reach the server", as opposed to the
+ * server answering with a refusal. Only the first is worth saving for later.
+ */
+const isNetworkFailure = (caught: unknown): boolean =>
+  !(caught instanceof ApiError) &&
+  (caught instanceof TypeError ||
+    (caught instanceof DOMException &&
+      (caught.name === "TimeoutError" || caught.name === "AbortError")));
+
 export class ApiClient {
+  private offline: OfflineHooks | null = null;
+
+  public attachOffline(hooks: OfflineHooks): void {
+    this.offline = hooks;
+  }
+
   public constructor(
     private readonly fetchImplementation: FetchImplementation = globalThis.fetch.bind(globalThis),
     private readonly baseUrl = "/api/v1",
@@ -237,9 +304,12 @@ export class ApiClient {
       readonly signal?: AbortSignal;
     } = {},
   ): Promise<Result> {
-    const response = await this.fetchImplementation(
-      `${this.baseUrl}${path}${toQueryString(options.query)}`,
-      {
+    const url = `${this.baseUrl}${path}${toQueryString(options.query)}`;
+    const offline = method === "GET" && isSavable(path) ? this.offline : null;
+    let response: Response;
+
+    try {
+      response = await this.fetchImplementation(url, {
         method,
         credentials: "include",
         headers: {
@@ -248,8 +318,20 @@ export class ApiClient {
         },
         ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
         ...(options.signal === undefined ? {} : { signal: options.signal }),
-      },
-    );
+      });
+    } catch (caught) {
+      /* Only a failure to reach the server, not the screen giving up on a request it no longer needs. */
+      if (options.signal?.aborted !== true && isNetworkFailure(caught)) {
+        this.offline?.noteNetworkFailure();
+        const saved = offline === null ? undefined : await offline.recall(url);
+
+        if (saved !== undefined) return saved as Result;
+      }
+
+      throw caught;
+    }
+
+    this.offline?.noteReachable();
 
     const text = await response.text();
     /*
@@ -288,7 +370,66 @@ export class ApiClient {
       );
     }
 
+    offline?.remember(url, parsed);
+
     return parsed as Result;
+  }
+
+  /**
+   * Sends a stock command that an engineer may be making from a place with no
+   * signal. If the server cannot be reached it is saved on the phone and sent
+   * when signal returns; the same id goes with it either way, so if the first
+   * try did reach the server and only the reply was lost, the second send is
+   * recognised and does nothing.
+   *
+   * With offline working switched off this is a plain request.
+   */
+  private async sendOrQueue<Result extends object>(
+    kind: "book-out" | "put-back" | "finish",
+    path: string,
+    body: Readonly<Record<string, unknown>>,
+    summary: string,
+  ): Promise<Result | QueuedResult> {
+    const offline = this.offline;
+
+    if (offline === null || !offline.active) {
+      return this.send<Result>("POST", path, { body });
+    }
+
+    const id = crypto.randomUUID();
+    const performedAt = new Date().toISOString();
+    const queue = async (): Promise<QueuedResult> => {
+      await offline.enqueue({ id, kind, path, body, summary, performedAt });
+
+      return { queued: true, commandId: id };
+    };
+
+    if (offline.knownOffline) return queue();
+
+    try {
+      return await this.send<Result>("POST", path, {
+        body: { ...body, clientCommandId: id },
+        signal: AbortSignal.timeout(COMMAND_TIMEOUT_MS),
+      });
+    } catch (caught) {
+      if (!isNetworkFailure(caught)) throw caught;
+      offline.noteNetworkFailure();
+
+      return queue();
+    }
+  }
+
+  /** Sends a command that was saved on the phone, exactly as it was made. */
+  public sendQueued(
+    path: string,
+    body: Readonly<Record<string, unknown>>,
+    id: string,
+    performedAt: string,
+  ): Promise<unknown> {
+    return this.send("POST", path, {
+      body: { ...body, clientCommandId: id, performedAt },
+      signal: AbortSignal.timeout(COMMAND_TIMEOUT_MS * 2),
+    });
   }
 
   /**
@@ -551,8 +692,9 @@ export class ApiClient {
       readonly sourceLocationId: string;
       readonly quantity: string;
     },
-  ): Promise<BookOutResponse> {
-    return this.send("POST", `/jobs/${jobId}/book-out`, { body });
+    summary = "Book out stock",
+  ): Promise<BookOutResponse | QueuedResult> {
+    return this.sendOrQueue<BookOutResponse>("book-out", `/jobs/${jobId}/book-out`, body, summary);
   }
 
   /** Takes back a book-out (or a take with no job) in the seconds after it was made. */
@@ -567,8 +709,14 @@ export class ApiClient {
       readonly quantity: string;
       readonly destinationLocationId: string;
     },
-  ): Promise<StockOperationResponse> {
-    return this.send("POST", `/jobs/${jobId}/put-back`, { body });
+    summary = "Put stock back",
+  ): Promise<StockOperationResponse | QueuedResult> {
+    return this.sendOrQueue<StockOperationResponse>(
+      "put-back",
+      `/jobs/${jobId}/put-back`,
+      body,
+      summary,
+    );
   }
 
   public async sendJobBack(jobId: string, reason: string): Promise<JobDetailView> {
@@ -587,12 +735,19 @@ export class ApiClient {
     return job;
   }
 
-  public async finishJob(jobId: string, body: FinishJobRequest): Promise<JobDetailView> {
-    const { job } = await this.send<{ job: JobDetailView }>("POST", `/jobs/${jobId}/finish`, {
-      body,
-    });
+  public async finishJob(
+    jobId: string,
+    body: FinishJobRequest,
+    summary = "Finish a job",
+  ): Promise<JobDetailView | QueuedResult> {
+    const result = await this.sendOrQueue<{ job: JobDetailView }>(
+      "finish",
+      `/jobs/${jobId}/finish`,
+      { ...body },
+      summary,
+    );
 
-    return job;
+    return isQueued(result) ? result : result.job;
   }
 
   public collect(

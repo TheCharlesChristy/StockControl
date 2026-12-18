@@ -1,11 +1,14 @@
 import { CssBaseline, GlobalStyles, ThemeProvider } from "@mui/material";
-import type { ReactElement, ReactNode } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { BrowserRouter } from "react-router-dom";
 
 import type { ApiClient } from "../api/ApiClient";
 import { ApiProvider } from "../api/ApiContext";
 import { AuthProvider } from "../auth/AuthContext";
 import type { AuthClient } from "../auth/auth-types";
+import type { OfflineEngine } from "../offline/engine";
+import { createOfflineApp } from "../offline/offline-clients";
+import { OfflineProvider } from "../offline/OfflineContext";
 import { stockControlTheme } from "../theme";
 import { AppRoutes } from "./AppRoutes";
 import { ApplicationErrorBoundary } from "./ErrorBoundaries";
@@ -87,12 +90,15 @@ const printStyles = (
 interface StockControlProvidersProps {
   readonly authClient?: AuthClient | undefined;
   readonly apiClient?: ApiClient | undefined;
+  /** Present only in the real app: tests run without any of the offline machinery. */
+  readonly offlineEngine?: OfflineEngine | undefined;
   readonly children: ReactNode;
 }
 
 export function StockControlProviders({
   authClient,
   apiClient,
+  offlineEngine,
   children,
 }: StockControlProvidersProps): ReactElement {
   return (
@@ -100,16 +106,20 @@ export function StockControlProviders({
       <CssBaseline />
       {printStyles}
       <AuthProvider client={authClient}>
-        <ApiProvider client={apiClient}>{children}</ApiProvider>
+        <ApiProvider client={apiClient}>
+          <OfflineProvider engine={offlineEngine}>{children}</OfflineProvider>
+        </ApiProvider>
       </AuthProvider>
     </ThemeProvider>
   );
 }
 
 export function App(): ReactElement {
+  const [{ apiClient, authClient, engine }] = useState(() => createOfflineApp());
+
   return (
     <ApplicationErrorBoundary>
-      <StockControlProviders>
+      <StockControlProviders authClient={authClient} apiClient={apiClient} offlineEngine={engine}>
         <BrowserRouter>
           <AppRoutes />
         </BrowserRouter>

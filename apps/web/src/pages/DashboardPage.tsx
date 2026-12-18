@@ -33,7 +33,7 @@ import { useAuth } from "../auth/AuthContext";
 import { useCapability } from "../auth/useCapability";
 import {
   ErrorState,
-  formatDateTime,
+  formatTransactionTime,
   formatQuantity,
   LoadingRows,
   PageHeader,
@@ -722,7 +722,7 @@ function OfficeDashboard({
                       }
                       secondary={
                         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
-                          {transaction.actorName} · {formatDateTime(transaction.occurredAt)}
+                          {transaction.actorName} · {formatTransactionTime(transaction)}
                         </Typography>
                       }
                     />

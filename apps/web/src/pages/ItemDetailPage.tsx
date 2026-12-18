@@ -43,7 +43,7 @@ import { ApiError } from "../api/ApiClient";
 import { CreateItemDialog } from "../components/CreateItemDialog";
 import {
   ErrorState,
-  formatDateTime,
+  formatTransactionTime,
   balanceKindLabel,
   formatQuantity,
   LoadingRows,
@@ -874,7 +874,7 @@ function ItemDetailPageContent(): ReactElement {
                       {data.recentTransactions.slice(0, 5).map((transaction) => (
                         <TableRow key={transaction.id}>
                           <TableCell sx={{ whiteSpace: "nowrap" }}>
-                            {formatDateTime(transaction.occurredAt)}
+                            {formatTransactionTime(transaction)}
                           </TableCell>
                           <TableCell>
                             <Chip

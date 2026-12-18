@@ -45,6 +45,22 @@ export function formatDateTime(iso: string): string {
   });
 }
 
+/**
+ * When a ledger line happened. A booking made without signal is placed in the
+ * ledger when it reached the server, but the office should read when the
+ * engineer really did it, so both are shown.
+ */
+export function formatTransactionTime(transaction: {
+  readonly occurredAt: string;
+  readonly performedOfflineAt?: string | null;
+}): string {
+  const arrived = formatDateTime(transaction.occurredAt);
+
+  return transaction.performedOfflineAt === undefined || transaction.performedOfflineAt === null
+    ? arrived
+    : `${arrived} (done offline, ${formatDateTime(transaction.performedOfflineAt)})`;
+}
+
 export function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, {
     day: "numeric",
