@@ -7,7 +7,12 @@ import {
   AppBar,
   Avatar,
   Box,
+  Button,
   Chip,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   Divider,
   Drawer,
   IconButton,
@@ -41,6 +46,8 @@ import { ScanFab, ScanSheetHost } from "../components/ScanFab";
 import { QUEUE_CHANGED_EVENT } from "../features/stock-capture/queue-events";
 import { isLegalPath } from "../legal/documents";
 import { LegalLinks } from "../legal/LegalLinks";
+import { useOffline } from "../offline/OfflineContext";
+import { OfflinePrompt, OfflineStatusBar } from "../offline/OfflineUi";
 import { LEGAL_PATH } from "../app/paths";
 import { placeRoute, sectionsForUser, type SectionId } from "../navigation";
 import { BOTTOM_BAR_HEIGHT, BottomBar } from "./BottomBar";
@@ -113,6 +120,8 @@ export function AppShell(): ReactElement | null {
   const [accountMenuAnchor, setAccountMenuAnchor] = useState<HTMLElement | null>(null);
   const [reportIssueOpen, setReportIssueOpen] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const offline = useOffline();
   const loadIssueReporting = useCallback(
     (signal: AbortSignal) => api.issueReportingConfiguration(signal),
     [api],
@@ -179,8 +188,13 @@ export function AppShell(): ReactElement | null {
    * next sign-in starts at the dashboard rather than resuming wherever the last
    * person happened to stop.
    */
-  const handleSignOut = (): void => {
+  const handleSignOut = (confirmed = false): void => {
     setAccountMenuAnchor(null);
+    if (!confirmed && offline.queue.length > 0) {
+      setConfirmSignOut(true);
+
+      return;
+    }
     signOut().then(
       () => {
         void navigate("/sign-in", { replace: true, state: null });
@@ -341,7 +355,7 @@ export function AppShell(): ReactElement | null {
           <Tooltip title="Sign out">
             <IconButton
               size="small"
-              onClick={handleSignOut}
+              onClick={() => handleSignOut()}
               aria-label="Sign out"
               sx={{ color: "rgba(255,255,255,0.72)" }}
             >
@@ -541,7 +555,7 @@ export function AppShell(): ReactElement | null {
           Privacy and legal
         </MenuItem>
         <Divider />
-        <MenuItem onClick={handleSignOut} sx={{ minHeight: 48, color: "error.main" }}>
+        <MenuItem onClick={() => handleSignOut()} sx={{ minHeight: 48, color: "error.main" }}>
           Sign out
         </MenuItem>
       </Menu>
@@ -623,6 +637,7 @@ export function AppShell(): ReactElement | null {
             boxSizing: "border-box",
           }}
         >
+          <OfflineStatusBar />
           {showTabs && (
             <SectionTabs
               section={placement.section}
@@ -667,6 +682,30 @@ export function AppShell(): ReactElement | null {
         />
       )}
       <ScanSheetHost open={scanOpen} onClose={() => setScanOpen(false)} />
+      <OfflinePrompt />
+      <Dialog open={confirmSignOut} onClose={() => setConfirmSignOut(false)}>
+        <DialogTitle>Sign out with things still to send?</DialogTitle>
+        <DialogContent>
+          <Typography>
+            {offline.queue.length === 1
+              ? "One action is saved on this phone and has not been sent."
+              : `${String(offline.queue.length)} actions are saved on this phone and have not been sent.`}{" "}
+            They stay here and are sent the next time you sign in with a signal.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setConfirmSignOut(false)}>Stay signed in</Button>
+          <Button
+            color="error"
+            onClick={() => {
+              setConfirmSignOut(false);
+              handleSignOut(true);
+            }}
+          >
+            Sign out anyway
+          </Button>
+        </DialogActions>
+      </Dialog>
       {issueReportingEnabled && reportIssueOpen && (
         <ReportIssueDialog page={location.pathname} onClose={() => setReportIssueOpen(false)} />
       )}

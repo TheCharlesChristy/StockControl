@@ -263,6 +263,12 @@ export const PERSONAL_DATA_SOURCES: readonly PersonalDataSource[] = Object.freez
     orderBy: "committed_at",
   },
   {
+    label: "Actions your phone sent after being offline",
+    table: "command_receipts",
+    scope: { kind: "direct", columns: ["actor_user_id"] },
+    orderBy: "received_at",
+  },
+  {
     label: "AI requests you made",
     table: "ai_usage_events",
     scope: { kind: "direct", columns: ["actor_user_id"] },

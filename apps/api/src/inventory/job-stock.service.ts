@@ -12,6 +12,7 @@ import type { Kysely } from "kysely";
 
 import { officeUserIds, raiseAlert } from "../persistence/alerts-store";
 import { currentFinish, recordJobEvent } from "../persistence/job-events-store";
+import { runOnce, type OfflineIntent } from "../persistence/offline-commands";
 import {
   lockItemSnapshot,
   lockJobRow,
@@ -67,6 +68,7 @@ export interface PutBackCommand extends ActorCommand {
   readonly itemId: string;
   readonly quantity: Quantity;
   readonly destinationLocationId: string;
+  readonly offline?: OfflineIntent;
 }
 
 export interface FinishJobCommand extends ActorCommand {
@@ -78,6 +80,7 @@ export interface FinishJobCommand extends ActorCommand {
   readonly onlyIfAssigned: boolean;
   readonly destinationLocationId: string | null;
   readonly lines: FinishJobRequest["lines"];
+  readonly offline?: OfflineIntent;
 }
 
 /**
@@ -325,7 +328,9 @@ export class JobStockService {
 
   /** Moves stock still on a job site back to a store, or to a van the person drives. */
   public async putBack(command: PutBackCommand): Promise<StockOperationResponse> {
-    return this.database.transaction().execute((tx) => this.putBackInTransaction(tx, command));
+    return runOnce(this.database, command.offline, command.actorUserId, "put-back", (tx) =>
+      this.putBackInTransaction(tx, command),
+    );
   }
 
   private async putBackInTransaction(
@@ -360,7 +365,11 @@ export class JobStockService {
    * closes one, because closing releases what nobody collected.
    */
   public async finish(command: FinishJobCommand): Promise<void> {
-    await this.database.transaction().execute((tx) => this.finishInTransaction(tx, command));
+    await runOnce(this.database, command.offline, command.actorUserId, "finish", async (tx) => {
+      await this.finishInTransaction(tx, command);
+
+      return {};
+    });
   }
 
   /**

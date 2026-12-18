@@ -1365,6 +1365,7 @@ const transactionSchema = {
     actorUserId: idSchema,
     actorName: { type: "string" },
     occurredAt: { type: "string", format: "date-time" },
+    performedOfflineAt: { type: ["string", "null"], format: "date-time" },
   },
   required: [
     "id",
@@ -1382,6 +1383,7 @@ const transactionSchema = {
     "actorUserId",
     "actorName",
     "occurredAt",
+    "performedOfflineAt",
   ],
 } as const;
 

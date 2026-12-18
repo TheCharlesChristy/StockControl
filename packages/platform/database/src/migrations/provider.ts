@@ -65,6 +65,10 @@ import {
 } from "./0027-supplier-invoices";
 import { activityLogMigration, activityLogMigrationIntegrity } from "./0028-activity-log";
 import { supplierPacksMigration, supplierPacksMigrationIntegrity } from "./0029-supplier-packs";
+import {
+  offlineCommandsMigration,
+  offlineCommandsMigrationIntegrity,
+} from "./0030-offline-commands";
 import type { MigrationIntegrityDescriptor } from "./integrity";
 
 export const MIGRATION_NAMES = [
@@ -97,6 +101,7 @@ export const MIGRATION_NAMES = [
   "0027_supplier_invoices",
   "0028_activity_log",
   "0029_supplier_packs",
+  "0030_offline_commands",
 ] as const;
 
 const migrations: Readonly<Record<(typeof MIGRATION_NAMES)[number], Migration>> = Object.freeze({
@@ -129,6 +134,7 @@ const migrations: Readonly<Record<(typeof MIGRATION_NAMES)[number], Migration>> 
   "0027_supplier_invoices": supplierInvoicesMigration,
   "0028_activity_log": activityLogMigration,
   "0029_supplier_packs": supplierPacksMigration,
+  "0030_offline_commands": offlineCommandsMigration,
 });
 
 export const MIGRATION_INTEGRITY_MANIFEST = Object.freeze({
@@ -161,6 +167,7 @@ export const MIGRATION_INTEGRITY_MANIFEST = Object.freeze({
   "0027_supplier_invoices": supplierInvoicesMigrationIntegrity,
   "0028_activity_log": activityLogMigrationIntegrity,
   "0029_supplier_packs": supplierPacksMigrationIntegrity,
+  "0030_offline_commands": offlineCommandsMigrationIntegrity,
 }) satisfies Readonly<Record<(typeof MIGRATION_NAMES)[number], MigrationIntegrityDescriptor>>;
 
 export class StockControlMigrationProvider implements MigrationProvider {

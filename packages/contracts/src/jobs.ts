@@ -165,7 +165,17 @@ export interface ReleaseReservationRequest {
   readonly reason: string;
 }
 
-export interface PutBackRequest {
+/**
+ * What a phone adds to a command it held back for want of signal. The id makes
+ * a second send of the same command harmless; the time is when the person did
+ * it, shown beside the ledger line and never used to order it.
+ */
+export interface OfflineCommandFields {
+  readonly clientCommandId?: string;
+  readonly performedAt?: string;
+}
+
+export interface PutBackRequest extends OfflineCommandFields {
   readonly itemId: string;
   readonly quantity: string;
   /** A store, or a van the person drives. */
@@ -182,7 +192,7 @@ export interface FinishJobLineRequest {
  * Whatever is on site and not listed as used or put back is left there. Every
  * part with stock on site is given a line so the choice is never implied.
  */
-export interface FinishJobRequest {
+export interface FinishJobRequest extends OfflineCommandFields {
   readonly destinationLocationId?: string;
   readonly lines: readonly FinishJobLineRequest[];
 }

@@ -9,6 +9,7 @@ import type { StockControlDatabase } from "@stockcontrol/platform-database";
 import type { Kysely } from "kysely";
 
 import { currentFinish, recordJobEvent } from "../persistence/job-events-store";
+import { runOnce, type OfflineIntent } from "../persistence/offline-commands";
 import { findItemDetail, type ItemDetailOptions } from "../persistence/read-models";
 import {
   applyEffect,
@@ -104,6 +105,8 @@ export interface BookToJobCommand extends ActorCommand {
   readonly itemId: string;
   readonly sourceLocationId: string;
   readonly quantity: Quantity;
+  /** Set when a phone queued this without signal and may send it more than once. */
+  readonly offline?: OfflineIntent;
 }
 
 export class StockService {
@@ -284,7 +287,9 @@ export class StockService {
   }
 
   public async bookToJob(command: BookToJobCommand): Promise<BookOutResponse> {
-    return this.database.transaction().execute((tx) => this.bookToJobInTransaction(tx, command));
+    return runOnce(this.database, command.offline, command.actorUserId, "book-out", (tx) =>
+      this.bookToJobInTransaction(tx, command),
+    );
   }
 
   /**

@@ -616,6 +616,20 @@ export interface TransactionsTable {
   readonly unit_cost: ImmutableColumn<string | null>;
   readonly actor_user_id: ImmutableColumn<string>;
   readonly occurred_at: GeneratedImmutableColumn<Date>;
+  /** When the person did it, by their phone's clock, if it was queued without signal. */
+  readonly performed_offline_at: GeneratedImmutableColumn<Date | null>;
+}
+
+/** Proves a command sent from a phone, possibly more than once, took effect once. */
+export interface CommandReceiptsTable {
+  readonly id: ImmutableColumn<string>;
+  readonly actor_user_id: ImmutableColumn<string>;
+  readonly kind: ImmutableColumn<string>;
+  readonly client_command_id: ImmutableColumn<string>;
+  readonly request_fingerprint: ImmutableColumn<string>;
+  readonly performed_at: ImmutableColumn<Date | null>;
+  readonly result: JSONColumnType<JsonObject, string, never>;
+  readonly received_at: GeneratedImmutableColumn<Date>;
 }
 
 /*
@@ -879,6 +893,7 @@ export interface StockControlDatabase {
   readonly audit_events: AuditEventsTable;
   readonly item_photos: ItemPhotosTable;
   readonly migration_integrity: MigrationIntegrityTable;
+  readonly command_receipts: CommandReceiptsTable;
   readonly mcp_command_receipts: McpCommandReceiptsTable;
   readonly mcp_effect_links: McpEffectLinksTable;
   readonly mcp_tool_call_events: McpToolCallEventsTable;

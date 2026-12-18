@@ -4,8 +4,10 @@ import type { JobDetailView, UserRole } from "@stockcontrol/contracts";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
+import type { ApiClient } from "../../api/ApiClient";
 import { StockControlProviders } from "../../app/App";
 import { createStubAuthClient } from "../../test/auth";
+import { offlineHooks } from "../../test/offline";
 import { createFakeApiClient, testItem, testJob, type RecordedRequest } from "../../test/fake-api";
 import { JobDetailPage } from "../JobDetailPage";
 
@@ -60,15 +62,16 @@ function renderJob(
   job: JobDetailView,
   recorded: RecordedRequest[] = [],
   extra: Readonly<Record<string, unknown>> = {},
+  configure: (api: ApiClient) => void = () => undefined,
 ): void {
+  const api = createFakeApiClient(
+    { [`/jobs/${job.id}`]: { job }, ...places, ...extra },
+    (request) => recorded.push(request),
+  );
+  configure(api);
+
   render(
-    <StockControlProviders
-      authClient={createStubAuthClient({ role })}
-      apiClient={createFakeApiClient(
-        { [`/jobs/${job.id}`]: { job }, ...places, ...extra },
-        (request) => recorded.push(request),
-      )}
-    >
+    <StockControlProviders authClient={createStubAuthClient({ role })} apiClient={api}>
       <MemoryRouter initialEntries={[`/jobs/${job.id}`]}>
         <Routes>
           <Route path="/jobs/:jobId" element={<JobDetailPage />} />
@@ -264,6 +267,50 @@ describe("reopening a closed job", () => {
       expect(recorded.find((request) => request.path.endsWith("/reopen"))?.body).toEqual({
         reason: "Called back",
       }),
+    );
+  });
+});
+
+describe("putting back and finishing with no signal", () => {
+  /*
+   * Nothing reaches the server and nothing is lost: the engineer finishes the
+   * job in the basement and the phone keeps the finish until it can send it.
+   */
+  it("saves a put-back on the phone instead of failing", async () => {
+    const hooks = offlineHooks();
+    const recorded: RecordedRequest[] = [];
+    renderJob("Engineer", openJob, recorded, {}, (api) => api.attachOffline(hooks));
+
+    await userEvent.click(await screen.findByRole("button", { name: "Put back" }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByRole("combobox", { name: "Put it back into" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Put back" }));
+
+    await waitFor(() =>
+      expect(hooks.enqueue).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "put-back",
+          path: `/jobs/${openJob.id}/put-back`,
+          body: { itemId: testItem.id, quantity: "6", destinationLocationId: "van-mine" },
+        }),
+      ),
+    );
+    expect(recorded.some((request) => request.path.endsWith("/put-back"))).toBe(false);
+  });
+
+  it("saves a finished job on the phone instead of failing", async () => {
+    const hooks = offlineHooks();
+    renderJob("Engineer", openJob, [], {}, (api) => api.attachOffline(hooks));
+
+    await userEvent.click(await screen.findByRole("button", { name: "Finish job" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Next" }));
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Finish job" }));
+
+    await waitFor(() =>
+      expect(hooks.enqueue).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "finish", path: `/jobs/${openJob.id}/finish` }),
+      ),
     );
   });
 });

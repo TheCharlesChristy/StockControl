@@ -240,6 +240,13 @@ export const RETENTION_RULES: readonly RetentionRule[] = Object.freeze([
     reason: "Who changed what outside the ledger. A year covers a disputed change.",
   },
   {
+    table: "command_receipts",
+    window: "auditDays",
+    scope: { kind: "own", column: "received_at" },
+    reason:
+      "Proves a retried action from a phone landed once. A phone retries within days, never a year later.",
+  },
+  {
     table: "alerts",
     window: "alertDays",
     scope: { kind: "own", column: "created_at" },

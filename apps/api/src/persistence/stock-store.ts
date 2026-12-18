@@ -5,6 +5,7 @@ import { sql, type Kysely, type Transaction } from "kysely";
 
 import type { ItemStockSnapshot, LocationBalance } from "../stock/availability";
 import { raiseStockAlerts } from "./alerts-store";
+import { currentPerformedOfflineAt } from "./offline-commands";
 import type {
   ItemFacts,
   JobFacts,
@@ -343,6 +344,7 @@ export async function applyEffect(
       unit_cost: costAtTheTime(effect.transaction),
       actor_user_id: effect.transaction.actorUserId,
       occurred_at: occurredAt,
+      performed_offline_at: currentPerformedOfflineAt(),
     })
     .execute();
 

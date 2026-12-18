@@ -26,6 +26,7 @@ import {
 } from "../inventory/request-parsing";
 import type { JobStockService } from "../inventory/job-stock.service";
 import { requireQuantity, type StockService } from "../inventory/stock.service";
+import { parseOfflineIntent } from "../persistence/offline-commands";
 import type { JobDetailOptions, JobsService } from "./jobs.service";
 
 /** An Engineer sees their own record of a job's movements, not everyone's. */
@@ -190,14 +191,19 @@ export class JobsController {
     requireCapability(request, "reserve");
     const user = requireCapability(request, "collect");
     const body = bodyOf(rawBody);
+    const itemId = requireText(body, "itemId", "an item");
+    const sourceLocationId = requireText(body, "sourceLocationId", "the location to take it from");
+    const quantity = requireText(body, "quantity", "a quantity");
+    const offline = parseOfflineIntent(body, [id, itemId, sourceLocationId, quantity]);
 
     return this.stock.bookToJob({
       actorUserId: user.id,
       scopeActivityToActor: !canViewAllActivity(request),
       jobId: id,
-      itemId: requireText(body, "itemId", "an item"),
-      sourceLocationId: requireText(body, "sourceLocationId", "the location to take it from"),
-      quantity: requireQuantity(requireText(body, "quantity", "a quantity")),
+      itemId,
+      sourceLocationId,
+      quantity: requireQuantity(quantity),
+      ...(offline === undefined ? {} : { offline }),
     });
   }
 
@@ -232,14 +238,23 @@ export class JobsController {
   ): Promise<StockOperationResponse> {
     const user = requireCapability(request, "collect");
     const body = bodyOf(rawBody);
+    const itemId = requireText(body, "itemId", "an item");
+    const quantity = requireText(body, "quantity", "a quantity");
+    const destinationLocationId = requireText(
+      body,
+      "destinationLocationId",
+      "where to put it back",
+    );
+    const offline = parseOfflineIntent(body, [id, itemId, quantity, destinationLocationId]);
 
     return this.jobStock.putBack({
       actorUserId: user.id,
       scopeActivityToActor: !canViewAllActivity(request),
       jobId: id,
-      itemId: requireText(body, "itemId", "an item"),
-      quantity: requireQuantity(requireText(body, "quantity", "a quantity")),
-      destinationLocationId: requireText(body, "destinationLocationId", "where to put it back"),
+      itemId,
+      quantity: requireQuantity(quantity),
+      destinationLocationId,
+      ...(offline === undefined ? {} : { offline }),
     });
   }
 
@@ -266,21 +281,26 @@ export class JobsController {
       );
     }
 
+    const destinationLocationId = optionalText(body, "destinationLocationId") ?? null;
+    const parsedLines = lines.map((line: unknown) => {
+      const entry = bodyOf(line);
+
+      return {
+        itemId: requireText(entry, "itemId", "an item"),
+        used: requireText(entry, "used", "a quantity used"),
+        putBack: requireText(entry, "putBack", "a quantity to put back"),
+      };
+    });
+    const offline = parseOfflineIntent(body, [id, destinationLocationId, parsedLines]);
+
     await this.jobStock.finish({
       actorUserId: user.id,
       scopeActivityToActor: !canViewAllActivity(request),
       jobId: id,
       onlyIfAssigned: !roleHasCapability(user.role, "manageJobs"),
-      destinationLocationId: optionalText(body, "destinationLocationId") ?? null,
-      lines: lines.map((line: unknown) => {
-        const entry = bodyOf(line);
-
-        return {
-          itemId: requireText(entry, "itemId", "an item"),
-          used: requireText(entry, "used", "a quantity used"),
-          putBack: requireText(entry, "putBack", "a quantity to put back"),
-        };
-      }),
+      destinationLocationId,
+      lines: parsedLines,
+      ...(offline === undefined ? {} : { offline }),
     });
 
     return { job: await this.jobs.detail(id, viewerOf(request)) };

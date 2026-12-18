@@ -69,6 +69,8 @@ export const RUNTIME_TABLE_PRIVILEGES = Object.freeze({
    */
   item_visual_examples: ["select", "insert", "update", "delete"],
   migration_integrity: [],
+  // Written with the movement it vouches for and never changed; retention clears it under the migrator role.
+  command_receipts: ["select", "insert"],
   mcp_command_receipts: ["select", "insert"],
   mcp_effect_links: ["select", "insert"],
   mcp_tool_call_events: ["select", "insert"],

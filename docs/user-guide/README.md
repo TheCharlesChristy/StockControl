@@ -13,7 +13,8 @@ available to each role.
 ### Engineer
 
 Start with [Overview](overview.md), then read [Item details](item-details.md), [Jobs](jobs.md),
-[Job details](job-details.md), [Stock requests](stock-requests.md), and [Scanning items](scan-an-item.md).
+[Job details](job-details.md), [Stock requests](stock-requests.md), [Scanning items](scan-an-item.md),
+and [Working offline](working-offline.md).
 Engineers can view stock, issue it, reserve and collect it for jobs, and ask Office users for stock.
 Their activity views show their own actions.
 

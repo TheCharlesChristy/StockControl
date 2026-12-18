@@ -649,6 +649,7 @@ export async function listTransactions(
       "transactions.quantity as quantity",
       "transactions.reason as reason",
       "transactions.occurred_at as occurred_at",
+      "transactions.performed_offline_at as performed_offline_at",
       "items.reference as item_reference",
       "items.name as item_name",
       "item_photos.id as item_photo_id",
@@ -683,6 +684,7 @@ export async function listTransactions(
       actorUserId: row.actor_user_id,
       actorName: row.actor_name,
       occurredAt: row.occurred_at.toISOString(),
+      performedOfflineAt: row.performed_offline_at?.toISOString() ?? null,
     })),
   };
 }

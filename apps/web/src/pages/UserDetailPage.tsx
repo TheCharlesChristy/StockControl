@@ -39,6 +39,7 @@ import { useAuth } from "../auth/AuthContext";
 import {
   ErrorState,
   formatDateTime,
+  formatTransactionTime,
   formatQuantity,
   LoadingRows,
   PageHeader,
@@ -535,7 +536,7 @@ function UserDetailPageContent(): ReactElement {
                       {data.recentTransactions.map((transaction) => (
                         <TableRow key={transaction.id}>
                           <TableCell sx={{ whiteSpace: "nowrap" }}>
-                            {formatDateTime(transaction.occurredAt)}
+                            {formatTransactionTime(transaction)}
                           </TableCell>
                           <TableCell>
                             <Chip label={transaction.kind} size="small" variant="outlined" />
