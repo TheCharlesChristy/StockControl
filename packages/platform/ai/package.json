@@ -24,10 +24,10 @@
   },
   "dependencies": {
     "@stockcontrol/platform-database": "workspace:*",
-    "kysely": "^0.28.0"
+    "kysely": "^0.29.9"
   },
   "devDependencies": {
-    "@types/node": "^26.2.0",
+    "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
