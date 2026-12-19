@@ -3,6 +3,7 @@ import {
   use,
   useEffect,
   useMemo,
+  useRef,
   useSyncExternalStore,
   type ReactElement,
   type ReactNode,
@@ -131,4 +132,20 @@ export function useOffline(): OfflineControls {
           },
     [engine, state],
   );
+}
+
+/**
+ * Asks a screen to load again when saved actions have just been sent. What it
+ * shows was read before they reached the server, so without this the numbers
+ * stay as they were until the person reloads, and a second collect looks needed.
+ */
+export function useReloadWhenSent(reload: () => unknown): void {
+  const { sentCount } = useOffline();
+  const seen = useRef(sentCount);
+
+  useEffect(() => {
+    if (sentCount === seen.current) return;
+    seen.current = sentCount;
+    void reload();
+  }, [sentCount, reload]);
 }

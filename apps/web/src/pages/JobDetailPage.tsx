@@ -37,6 +37,7 @@ import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom
 
 import { ApiError } from "../api/ApiClient";
 import { useApi, useResource } from "../api/ApiContext";
+import { useReloadWhenSent } from "../offline/OfflineContext";
 import { useAuth } from "../auth/AuthContext";
 import { useCapability } from "../auth/useCapability";
 import {
@@ -465,6 +466,7 @@ function JobDetailPageContent(): ReactElement {
 
   const load = useCallback((signal: AbortSignal) => api.getJob(jobId, signal), [api, jobId]);
   const job = useResource(load);
+  useReloadWhenSent(job.reload);
   const data = job.data;
   const focusedReservation = data?.reservations.find(
     (reservation) => reservation.id === reservationId,

@@ -23,6 +23,7 @@ import { useCallback, useState, type ReactElement } from "react";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 
 import { useApi, useResource } from "../api/ApiContext";
+import { useReloadWhenSent } from "../offline/OfflineContext";
 import { useCapability } from "../auth/useCapability";
 import {
   EmptyState,
@@ -246,6 +247,7 @@ function MyVan({ van }: { readonly van: VanSummaryView }): ReactElement {
   const api = useApi();
   const load = useCallback((signal: AbortSignal) => api.getVan(van.id, signal), [api, van.id]);
   const detail = useResource(load);
+  useReloadWhenSent(detail.reload);
   const [restocking, setRestocking] = useState(false);
   const [sent, setSent] = useState(false);
   const below = detail.data?.lines.filter((line) => line.belowLevel) ?? [];
@@ -353,6 +355,7 @@ export function VansPage(): ReactElement {
   const canManage = useCapability("manageStock");
   const load = useCallback((signal: AbortSignal) => api.listVans(signal), [api]);
   const vans = useResource(load);
+  useReloadWhenSent(vans.reload);
   const [creating, setCreating] = useState(false);
   const list = vans.data ?? [];
 

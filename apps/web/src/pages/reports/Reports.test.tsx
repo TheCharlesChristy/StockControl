@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReportView, UserRole } from "@stockcontrol/contracts";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -246,6 +246,37 @@ describe("a report", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Print" }));
 
     expect(rowsAtPrint).toEqual([1 + 80]);
+  });
+
+  /*
+   * Found on a real flow: after Print the table stayed unpaged until a reload, which
+   * is the 100,000 px page the paging exists to avoid.
+   */
+  it("goes back to 50 at a time once printing is over", async () => {
+    const rows = Array.from({ length: 80 }, (_, index) => [`Part ${String(index + 1)}`, "1"]);
+    vi.spyOn(window, "print").mockImplementation(() => undefined);
+    renderReport("stock-value", {
+      "/reports/stock-value": {
+        report: {
+          ...movements,
+          id: "stock-value",
+          rows,
+          totals: null,
+          truncated: false,
+          notes: [],
+        },
+      },
+      "/locations": { locations: [] },
+    });
+
+    await userEvent.click(await screen.findByRole("button", { name: "Print" }));
+    expect(screen.getAllByRole("row")).toHaveLength(1 + 80);
+
+    act(() => {
+      window.dispatchEvent(new Event("afterprint"));
+    });
+
+    expect(screen.getAllByRole("row")).toHaveLength(1 + 50);
   });
 
   it("says so when there is nothing to show", async () => {

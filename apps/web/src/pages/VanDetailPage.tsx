@@ -5,6 +5,7 @@ import { useCallback, useState, type ReactElement } from "react";
 import { Link as RouterLink, useParams } from "react-router-dom";
 
 import { useApi, useResource } from "../api/ApiContext";
+import { useReloadWhenSent } from "../offline/OfflineContext";
 import { asApiError } from "../api/as-api-error";
 import { useAuth } from "../auth/AuthContext";
 import { useCapability } from "../auth/useCapability";
@@ -30,6 +31,7 @@ export function VanDetailPage(): ReactElement {
   const canManage = useCapability("manageStock");
   const load = useCallback((signal: AbortSignal) => api.getVan(vanId, signal), [api, vanId]);
   const resource = useResource(load);
+  useReloadWhenSent(resource.reload);
   const van = resource.data;
   const [dialog, setDialog] = useState<Dialogs>(null);
   const [notice, setNotice] = useState<string | null>(null);

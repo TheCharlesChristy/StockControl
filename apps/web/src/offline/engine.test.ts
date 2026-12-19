@@ -217,6 +217,61 @@ describe("saving what an engineer did without signal", () => {
     expect(engine.getSnapshot().sentCount).toBe(0);
   });
 
+  /*
+   * Found on a real flow: one 502 while the API was restarting turned a saved
+   * booking into "Not sent, tell the office" with only a Remove button, and the
+   * booking was lost. A server that is not ready says nothing about the action.
+   */
+  it("keeps an action waiting, in order, when the server is only temporarily unwell", async () => {
+    let unwell = true;
+    const posts: string[] = [];
+    const { engine, connection } = setup({
+      enabled: true,
+      fetch: (_address, init) => {
+        if (init?.method === "POST") posts.push(String(init.method));
+
+        return Promise.resolve(
+          unwell && init?.method === "POST" ? json({ detail: "Bad Gateway" }, 502) : json({}),
+        );
+      },
+    });
+    await signedIn(engine);
+    connection.drop();
+    await engine.enqueue(booking);
+    await engine.enqueue({ ...booking, id: "22222222-2222-4222-8222-222222222222" });
+
+    await connection.restore();
+    await vi.waitFor(() => expect(engine.getSnapshot().sending).toBe(false));
+
+    expect(engine.getSnapshot().queue.map((command) => command.status)).toEqual([
+      "waiting",
+      "waiting",
+    ]);
+    expect(posts).toHaveLength(1);
+
+    unwell = false;
+    await engine.flush();
+
+    expect(engine.getSnapshot().queue).toEqual([]);
+    expect(engine.getSnapshot().sentCount).toBe(2);
+  });
+
+  it("stops quietly retrying an action the server keeps failing on", async () => {
+    const { engine, connection } = setup({
+      enabled: true,
+      fetch: () => Promise.resolve(json({ detail: "Something broke." }, 500)),
+    });
+    await signedIn(engine);
+    connection.drop();
+    await engine.enqueue(booking);
+    await connection.restore();
+    await vi.waitFor(() => expect(engine.getSnapshot().sending).toBe(false));
+
+    for (let attempt = 0; attempt < 9; attempt += 1) await engine.flush();
+
+    expect(engine.getSnapshot().queue[0]?.status).toBe("needs-attention");
+  });
+
   it("stops and keeps the rest in order when signal goes again part-way", async () => {
     let calls = 0;
     const { engine, connection } = setup({
