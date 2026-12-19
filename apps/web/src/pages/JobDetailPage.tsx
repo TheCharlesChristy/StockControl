@@ -95,7 +95,11 @@ function CollectDialog({
     setError(undefined);
 
     void api
-      .collect(reservation.id, { sourceLocationId: selectedSourceLocationId, quantity })
+      .collect(
+        reservation.id,
+        { sourceLocationId: selectedSourceLocationId, quantity },
+        `Collect ${formatQuantity(quantity)} × ${reservation.itemName} to site`,
+      )
       .then(() => {
         onDone();
         onClose();

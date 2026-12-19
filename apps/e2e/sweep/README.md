@@ -68,23 +68,21 @@ empty copy of the app does not look fully tested.
 It walks the real sequence: lose signal before offline mode is on (the prompt
 appears, decline it), switch offline mode on in the profile and wait for the save,
 then cut the network and reload the job, Home, Jobs, Vans and Stock list from
-what the phone saved. With no signal it books one part out through the scan
-sheet (a typed code stands in for the camera), checks the bar counts it as
-waiting, restores signal, waits for it to be sent, checks the job page shows one
-more on site, and puts it back.
+what the phone saved. With no signal it collects one part to site from the job
+page and books one out through the scan sheet (a typed code stands in for the
+camera), checks the bar counts both as waiting, restores signal, waits for them
+to be sent, checks the job page shows two more on site, and puts them back.
 
 The network is cut with the browser's offline switch, which is what airplane
 mode does to a page, but it is not a real phone. Safari on iOS and a real
-airplane-mode phone are not covered. "Collect to site" on the job page is not
-saved for later (only the scan sheet's book out, put back and finish are), so the
-sweep does not try it.
+airplane-mode phone are not covered.
 
 It needs an Engineer with an open job that still has stock to collect. If there
 is none it says so and skips the booking part.
 
 ## What it leaves behind
 
-One extra booking and its put-back in the activity log for that engineer's job,
+Two extra bookings and their put-back in the activity log for that engineer's job,
 plus the engineer's phone profile switch (per browser, so nothing on the server).
 Nothing else is created.
 

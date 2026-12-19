@@ -20,7 +20,7 @@ already looked at.
 
 - Opening the app, your jobs and their stock, your van, and items you have looked at or that are on
   your jobs or in your van.
-- **Book out**, **Put back** and **Finish job**. A note on screen says "Saved on this phone".
+- **Book out**, **Collect to site** (on a job), **Put back** and **Finish job**. A note on screen says "Saved on this phone".
 
 What does not work: signing in, searching for anything new, taking stock with no job, undoing a
 booking, photographs, requests and everything Office users do. These say they could not reach
