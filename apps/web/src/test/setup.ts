@@ -84,3 +84,11 @@ afterEach((): void => {
   document.title = "";
   setDesktopViewport(true);
 });
+
+/*
+ * jsdom has no object URLs. Vitest fills the gap with a shim that reads Blob
+ * internals, which jsdom 31 stopped exposing, so every photo preview threw.
+ * Tests that care which URLs were made spy on these and replace them.
+ */
+URL.createObjectURL = vi.fn(() => "blob:test-preview");
+URL.revokeObjectURL = vi.fn();

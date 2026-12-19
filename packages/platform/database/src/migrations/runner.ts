@@ -1,4 +1,5 @@
-import { Migrator, sql, type Kysely, type MigrationResult } from "kysely";
+import { sql, type Kysely } from "kysely";
+import { Migrator, type MigrationResult } from "kysely/migration";
 
 import type { StockControlDatabase } from "../schema";
 import { STOCKCONTROL_SCHEMA } from "../schema";

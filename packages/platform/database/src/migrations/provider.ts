@@ -1,4 +1,4 @@
-import type { Migration, MigrationProvider } from "kysely";
+import type { Migration, MigrationProvider } from "kysely/migration";
 
 import { foundationMigration, foundationMigrationIntegrity } from "./0001-foundation";
 import { stockMigration, stockMigrationIntegrity } from "./0002-stock";

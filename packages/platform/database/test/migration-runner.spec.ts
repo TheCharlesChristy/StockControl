@@ -45,7 +45,12 @@ const runnerMocks = vi.hoisted(() => {
   };
 });
 
+/* Kysely 0.29 moved the migrator to its own entry point. */
 vi.mock("kysely", () => ({
+  sql: runnerMocks.sqlTag,
+}));
+
+vi.mock("kysely/migration", () => ({
   Migrator: class MockMigrator {
     public constructor(public readonly options: unknown) {
       runnerMocks.constructedMigrators.push(this);
@@ -55,7 +60,6 @@ vi.mock("kysely", () => ({
       return runnerMocks.migrateToLatest();
     }
   },
-  sql: runnerMocks.sqlTag,
 }));
 
 import {
