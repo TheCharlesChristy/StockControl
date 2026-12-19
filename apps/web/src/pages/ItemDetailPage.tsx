@@ -37,6 +37,7 @@ import { useCallback, useState, type ChangeEvent, type ReactElement, type ReactN
 import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
 
 import { useApi, useResource } from "../api/ApiContext";
+import { useReloadWhenSent } from "../offline/OfflineContext";
 import { useAuth } from "../auth/AuthContext";
 import { useCapability } from "../auth/useCapability";
 import { ApiError } from "../api/ApiClient";
@@ -311,6 +312,7 @@ function ItemDetailPageContent(): ReactElement {
   const loadItem = useCallback((signal: AbortSignal) => api.getItem(itemId, signal), [api, itemId]);
   const loadLocations = useCallback((signal: AbortSignal) => api.listLocations(signal), [api]);
   const item = useResource(loadItem);
+  useReloadWhenSent(item.reload);
   const locations = useResource(loadLocations);
 
   const data = item.data;

@@ -15,6 +15,21 @@ const STOCK_PAGE_SIZE = 25;
 /** How many items get their full record saved ahead of time. */
 const PREFETCH_ITEM_LIMIT = 60;
 
+/**
+ * A server that is restarting, overloaded or behind a proxy that has lost it
+ * answers 5xx, 408 or 429. Nothing is wrong with the saved action itself, and
+ * sending it again is safe because the same command id comes with it.
+ */
+const isTemporary = (error: ApiError): boolean =>
+  error.status >= 500 || error.status === 408 || error.status === 429;
+
+/**
+ * After this many temporary failures in a row the action is shown to the person
+ * rather than retried quietly for ever: a server that has answered 5xx to the
+ * same action for several minutes is not going to be fixed by waiting.
+ */
+const TEMPORARY_FAILURES_BEFORE_ATTENTION = 10;
+
 const ENABLED = "enabled";
 const SESSION_KEY = "session";
 
@@ -129,6 +144,8 @@ export class OfflineEngine implements OfflineHooks {
   private unsubscribeBrowser: (() => void) | undefined;
   private started: Promise<void> | undefined;
   private reachable = true;
+  /** Temporary failures per saved action since the app opened. */
+  private readonly temporaryFailures = new Map<string, number>();
 
   public constructor(options: OfflineEngineOptions) {
     this.storage = options.storage;
@@ -391,6 +408,7 @@ export class OfflineEngine implements OfflineHooks {
         try {
           await this.api.sendQueued(command.path, command.body, command.id, command.performedAt);
           await this.storage.deleteQueued(command.id);
+          this.temporaryFailures.delete(command.id);
           this.set({
             queue: this.state.queue.filter((entry) => entry.id !== command.id),
             sentCount: this.state.sentCount + 1,
@@ -404,6 +422,19 @@ export class OfflineEngine implements OfflineHooks {
           }
           /* Not signed in any more: nothing here is wrong, it just cannot be sent yet. */
           if (caught.isUnauthenticated) return;
+
+          /*
+           * The server could not take it just now, which says nothing about the
+           * action. Keep it, and everything behind it, in order; the next
+           * attempt comes from the timer, from signal returning, or from the
+           * app being opened again.
+           */
+          if (isTemporary(caught)) {
+            const failures = (this.temporaryFailures.get(command.id) ?? 0) + 1;
+
+            this.temporaryFailures.set(command.id, failures);
+            if (failures < TEMPORARY_FAILURES_BEFORE_ATTENTION) return;
+          }
 
           const refused: QueuedCommand = {
             ...command,

@@ -165,8 +165,19 @@ function ReportBody(): ReactElement {
               <Button
                 startIcon={<PrintRounded />}
                 onClick={() => {
-                  /* A printout must carry every row, not just the page on screen. */
+                  const wasShowingAll = showAll;
+
+                  /*
+                   * A printout must carry every row, not just the page on screen. Paging
+                   * comes back when printing ends, so a phone is not left holding a
+                   * 20,000-row table. It waits for the browser's own "afterprint" rather
+                   * than for print() to return, because some phones return at once and
+                   * would lose the rows before the preview is drawn.
+                   */
                   flushSync(() => setShowAll(true));
+                  window.addEventListener("afterprint", () => setShowAll(wasShowingAll), {
+                    once: true,
+                  });
                   window.print();
                 }}
               >
