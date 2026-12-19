@@ -48,10 +48,14 @@ const SUGGESTIONS = [
   "What was delivered this week?",
 ] as const;
 
+/*
+ * Pixels spelled out: in MUI's sx a bare 1 means 100%, which made this heading
+ * as wide as the page and gave the Assistant a sideways scroll on a desktop.
+ */
 const visuallyHidden = {
   position: "absolute",
-  width: 1,
-  height: 1,
+  width: "1px",
+  height: "1px",
   overflow: "hidden",
   clip: "rect(0 0 0 0)",
   whiteSpace: "nowrap",

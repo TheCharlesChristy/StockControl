@@ -46,4 +46,5 @@ Thumbs.db
 __pycache__/
 *.pyc
 walkthrough-output/
+sweep-output/
 training-output/

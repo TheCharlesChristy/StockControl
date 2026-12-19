@@ -11,6 +11,8 @@
     "playwright.walkthrough.config.ts",
     "walkthrough/**/*.ts",
     "playwright.training.config.ts",
-    "training/**/*.ts"
+    "training/**/*.ts",
+    "playwright.sweep.config.ts",
+    "sweep/**/*.ts"
   ]
 }
