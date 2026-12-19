@@ -262,7 +262,7 @@ export interface OfflineHooks {
   noteReachable(): void;
   enqueue(command: {
     readonly id: string;
-    readonly kind: "book-out" | "put-back" | "finish";
+    readonly kind: "book-out" | "put-back" | "finish" | "collect";
     readonly path: string;
     readonly body: Readonly<Record<string, unknown>>;
     readonly summary: string;
@@ -385,7 +385,7 @@ export class ApiClient {
    * With offline working switched off this is a plain request.
    */
   private async sendOrQueue<Result extends object>(
-    kind: "book-out" | "put-back" | "finish",
+    kind: "book-out" | "put-back" | "finish" | "collect",
     path: string,
     body: Readonly<Record<string, unknown>>,
     summary: string,
@@ -750,11 +750,18 @@ export class ApiClient {
     return isQueued(result) ? result : result.job;
   }
 
+  /** Takes some of what is reserved for a job from a store to the job's site. */
   public collect(
     reservationId: string,
     body: { readonly sourceLocationId: string; readonly quantity: string },
-  ): Promise<StockOperationResponse> {
-    return this.send("POST", `/reservations/${reservationId}/collect`, { body });
+    summary = "Collect stock to site",
+  ): Promise<StockOperationResponse | QueuedResult> {
+    return this.sendOrQueue<StockOperationResponse>(
+      "collect",
+      `/reservations/${reservationId}/collect`,
+      body,
+      summary,
+    );
   }
 
   public release(

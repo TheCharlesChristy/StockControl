@@ -48,7 +48,7 @@ export function CookiePolicyPage(): ReactElement {
             ],
             [
               "Offline mode (stockcontrol-offline, a database in your browser, and a service worker)",
-              "Only if an engineer switches on Working offline in their profile, or says yes when asked after losing signal. It keeps a copy of the app so it opens with no signal, the jobs assigned to you and the stock records you are likely to need (names, quantities and places, never costs or other people's details), a copy of who you are signed in as, and any booking, put-back or finished job you made without signal, until it has been sent. Saved jobs and stock are removed when you sign out. Anything not yet sent stays so it is not lost, and is sent when you next sign in. Switching Working offline off removes all of it. You can also clear it by clearing this site's data in your browser.",
+              "Only if an engineer switches on Working offline in their profile, or says yes when asked after losing signal. It keeps a copy of the app so it opens with no signal, the jobs assigned to you and the stock records you are likely to need (names, quantities and places, never costs or other people's details), a copy of who you are signed in as, and any booking, collection, put-back or finished job you made without signal, until it has been sent. Saved jobs and stock are removed when you sign out. Anything not yet sent stays so it is not lost, and is sent when you next sign in. Switching Working offline off removes all of it. You can also clear it by clearing this site's data in your browser.",
             ],
           ]}
         />

@@ -298,6 +298,35 @@ describe("putting back and finishing with no signal", () => {
     expect(recorded.some((request) => request.path.endsWith("/put-back"))).toBe(false);
   });
 
+  // The job page's own Collect to site is what an engineer reaches for first, and
+  // it used to be the one stock move that said "Could not reach StockControl".
+  it("saves a collection to site on the phone instead of failing", async () => {
+    const hooks = offlineHooks();
+    const recorded: RecordedRequest[] = [];
+    renderJob("Engineer", openJob, recorded, {}, (api) => api.attachOffline(hooks));
+
+    await userEvent.click((await screen.findAllByRole("button", { name: "Collect to site" }))[0]!);
+    const dialog = await screen.findByRole("dialog");
+    const submit = within(dialog).getByRole("button", { name: "Collect to site" });
+    await waitFor(() => expect(submit).toBeEnabled());
+    await userEvent.click(submit);
+
+    await waitFor(() =>
+      expect(hooks.enqueue).toHaveBeenCalledWith(
+        expect.objectContaining({
+          kind: "collect",
+          path: expect.stringMatching(/^\/reservations\/.+\/collect$/u) as string,
+          body: {
+            sourceLocationId: expect.any(String) as string,
+            quantity: expect.any(String) as string,
+          },
+        }),
+      ),
+    );
+    expect(recorded.some((request) => request.path.endsWith("/collect"))).toBe(false);
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+
   it("saves a finished job on the phone instead of failing", async () => {
     const hooks = offlineHooks();
     renderJob("Engineer", openJob, [], {}, (api) => api.attachOffline(hooks));

@@ -328,6 +328,44 @@ describe("a command queued on a phone without signal", () => {
     expect(Date.now() - (line.performed_offline_at?.getTime() ?? 0)).toBeLessThan(60_000);
   });
 
+  /*
+   * Collect to site from the job page has no "reserve" step to make a second
+   * send harmless: without the receipt it would collect twice, or be refused
+   * as exceeding what was reserved, and the phone would show it as failed.
+   */
+  it("collects to site once however many times it is sent", async () => {
+    const reserved = await post<StockOperationResponse>(office, `/jobs/${jobId}/reservations`, {
+      itemId,
+      quantity: "3",
+    });
+    const reservationId = (
+      await schema()
+        .selectFrom("reservations")
+        .select("id")
+        .where("job_id", "=", jobId)
+        .where("item_id", "=", itemId)
+        .where("status", "=", "Open")
+        .orderBy("created_at", "desc")
+        .executeTakeFirstOrThrow()
+    ).id;
+    const clientCommandId = randomUUID();
+    const sendCollect = (quantity = "3"): Promise<{ readonly status: number }> =>
+      post(engineer, `/reservations/${reservationId}/collect`, {
+        sourceLocationId: storeId,
+        quantity,
+        clientCommandId,
+        performedAt: new Date(Date.now() - 600_000).toISOString(),
+      });
+    const siteBefore = Number(await levelAt(jobSiteId));
+
+    expect(reserved.status).toBe(201);
+    expect((await sendCollect()).status).toBe(201);
+    expect((await sendCollect()).status).toBe(201);
+    expect(Number(await levelAt(jobSiteId))).toBe(siteBefore + 3);
+    /* The same id with other details is a different request and is refused. */
+    expect((await sendCollect("2")).status).toBe(409);
+  });
+
   it("puts back once however many times it is sent", async () => {
     const clientCommandId = randomUUID();
     const sendPutBack = (): Promise<{ readonly status: number }> =>

@@ -6,7 +6,7 @@
  * tested without a browser's database.
  */
 
-export type QueuedKind = "book-out" | "put-back" | "finish";
+export type QueuedKind = "book-out" | "put-back" | "finish" | "collect";
 
 export interface QueuedCommand {
   /** Also the id the server uses to recognise a second send of the same command. */

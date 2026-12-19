@@ -188,8 +188,8 @@ export function OfflinePrompt(): ReactElement | null {
       <DialogContent>
         <Stack spacing={1.5}>
           <Typography>
-            Turn on offline mode and anything you book out, put back or finish is saved on this
-            phone and sent when you are back online.
+            Turn on offline mode and anything you book out, collect, put back or finish is saved on
+            this phone and sent when you are back online.
           </Typography>
           <Typography variant="body2" color="text.secondary">
             It only works for jobs and stock this phone has already seen, so turning it on now saves
@@ -224,8 +224,8 @@ export function OfflineSettings(): ReactElement | null {
     <Stack spacing={1} alignItems="flex-start">
       <Typography variant="body2" color="text.secondary">
         Keep working in a basement, a loft or a van with no signal. Your jobs and the stock you use
-        are saved on this phone, and anything you book out, put back or finish waits here and is
-        sent when you are back online. This is a setting for this phone only.
+        are saved on this phone, and anything you book out, collect, put back or finish waits here
+        and is sent when you are back online. This is a setting for this phone only.
       </Typography>
       <FormControlLabel
         control={

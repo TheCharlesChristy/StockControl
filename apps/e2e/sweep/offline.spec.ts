@@ -10,8 +10,9 @@ import { signIn } from "./sign-in.js";
  * exists. `setOffline` cuts the browser's network exactly as airplane mode does
  * for a page, but it is not a real phone: Safari on iOS is not covered here.
  *
- * It changes stock by one unit and changes it back: one part is collected to
- * site offline, sent when signal returns, and then put back.
+ * It changes stock by two units and changes it back: one part is collected to
+ * site from the job page and one is booked out from the scan sheet, both with no
+ * signal, sent when signal returns, and then put back.
  */
 
 const NO_SIGNAL = /No signal\./;
@@ -134,10 +135,21 @@ test("engineer: offline mode end to end", async ({ browser }, testInfo) => {
       });
     }
 
+    await sweep.step("No signal: collect 1 to site is saved, not sent", jobPath, async () => {
+      await page.goto(jobPath);
+      await collectable.first().getByRole("button", { name: "Collect to site" }).click();
+      const dialog = page.getByRole("dialog");
+      /* The stores come from what the phone saved; wait until one is chosen. */
+      await expect(dialog.getByRole("combobox", { name: /Take from store/ })).not.toBeEmpty();
+      await dialog.getByLabel(/Quantity/).fill("1");
+      await dialog.getByRole("button", { name: "Collect to site" }).click();
+      await expect(dialog).toBeHidden();
+      await expect(page.getByText("Saved on this phone").first()).toBeVisible();
+    });
+
     /*
-     * "Collect to site" on the job page needs the server, so it is the scan
-     * sheet's "Book out" that is saved for later. A typed code stands in for the
-     * camera, which a headless browser does not have.
+     * The scan sheet's "Book out" is saved for later in the same way. A typed
+     * code stands in for the camera, which a headless browser does not have.
      */
     await sweep.step("No signal: book out 1 is saved, not sent", jobPath, async () => {
       await page.goto(jobPath);
@@ -153,7 +165,7 @@ test("engineer: offline mode end to end", async ({ browser }, testInfo) => {
     await sweep.step("The bar counts the action waiting", jobPath, async () => {
       await page.getByRole("button", { name: "Close" }).click();
       await expect(page.getByRole("status").filter({ hasText: NO_SIGNAL })).toContainText(
-        "1 action is waiting",
+        "2 actions are waiting",
       );
     });
 
@@ -170,10 +182,10 @@ test("engineer: offline mode end to end", async ({ browser }, testInfo) => {
       });
     });
 
-    await sweep.step("The booking reached the server: one more is on site", jobPath, async () => {
+    await sweep.step("Both reached the server: two more are on site", jobPath, async () => {
       await page.goto(jobPath);
       await expect(page.getByRole("list", { name: "Job stock" })).toBeVisible();
-      expect(await onSite(page, title)).toBe(before + 1);
+      expect(await onSite(page, title)).toBe(before + 2);
     });
 
     await sweep.step("Put the part back so stock is as it was", jobPath, async () => {
@@ -183,7 +195,7 @@ test("engineer: offline mode end to end", async ({ browser }, testInfo) => {
       });
       await row.getByRole("button", { name: "Put back" }).first().click();
       const dialog = page.getByRole("dialog");
-      await dialog.getByLabel("How many").fill("1");
+      await dialog.getByLabel("How many").fill("2");
       await dialog.getByRole("button", { name: "Put back" }).click();
       await expect(dialog).toBeHidden();
     });

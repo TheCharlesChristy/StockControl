@@ -349,13 +349,17 @@ export class JobsController {
   ): Promise<StockOperationResponse> {
     const user = requireCapability(request, "collect");
     const body = bodyOf(rawBody);
+    const sourceLocationId = requireText(body, "sourceLocationId", "the location to collect from");
+    const quantity = requireText(body, "quantity", "a quantity");
+    const offline = parseOfflineIntent(body, [id, sourceLocationId, quantity]);
 
     return this.stock.collect({
       actorUserId: user.id,
       scopeActivityToActor: !canViewAllActivity(request),
       reservationId: id,
-      sourceLocationId: requireText(body, "sourceLocationId", "the location to collect from"),
-      quantity: requireQuantity(requireText(body, "quantity", "a quantity")),
+      sourceLocationId,
+      quantity: requireQuantity(quantity),
+      ...(offline === undefined ? {} : { offline }),
     });
   }
 

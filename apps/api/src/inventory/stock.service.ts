@@ -93,6 +93,8 @@ export interface CollectCommand extends ActorCommand {
   readonly reservationId: string;
   readonly sourceLocationId: string;
   readonly quantity: Quantity;
+  /** Set when a phone queued this without signal and may send it more than once. */
+  readonly offline?: OfflineIntent;
 }
 
 export interface ReleaseCommand extends ActorCommand {
@@ -245,7 +247,9 @@ export class StockService {
   }
 
   public async collect(command: CollectCommand): Promise<StockOperationResponse> {
-    return this.database.transaction().execute((tx) => this.collectInTransaction(tx, command));
+    return runOnce(this.database, command.offline, command.actorUserId, "collect", (tx) =>
+      this.collectInTransaction(tx, command),
+    );
   }
 
   public async collectInTransaction(
