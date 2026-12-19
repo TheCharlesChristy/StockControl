@@ -190,6 +190,64 @@ describe("a report", () => {
     );
   });
 
+  /*
+   * Movements can hold 20,000 rows. Putting them all in the page froze phones and
+   * made a screen over 100,000 px tall, so the table shows 50 at a time.
+   */
+  it("shows a long report 50 rows at a time, keeps the totals, and can show all", async () => {
+    const rows = Array.from({ length: 120 }, (_, index) => [`Part ${String(index + 1)}`, "1"]);
+    renderReport("stock-value", {
+      "/reports/stock-value": {
+        report: {
+          ...movements,
+          id: "stock-value",
+          rows,
+          totals: ["Total", "120"],
+          truncated: false,
+          notes: [],
+        },
+      },
+      "/locations": { locations: [] },
+    });
+
+    const table = await screen.findByRole("table", { name: "Movements" });
+    expect(within(table).getAllByRole("row")).toHaveLength(1 + 50 + 1);
+    expect(screen.getByText("Showing 1 to 50 of 120 rows")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Go to page 3" }));
+    expect(screen.getByText("Showing 101 to 120 of 120 rows")).toBeInTheDocument();
+    expect(within(table).getByText("Part 120")).toBeInTheDocument();
+    expect(within(table).getByText("Total")).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Show all rows" }));
+    expect(within(table).getAllByRole("row")).toHaveLength(1 + 120 + 1);
+  });
+
+  it("prints every row, not just the page on screen", async () => {
+    const rows = Array.from({ length: 80 }, (_, index) => [`Part ${String(index + 1)}`, "1"]);
+    const rowsAtPrint: number[] = [];
+    vi.spyOn(window, "print").mockImplementation(() => {
+      rowsAtPrint.push(screen.getAllByRole("row").length);
+    });
+    renderReport("stock-value", {
+      "/reports/stock-value": {
+        report: {
+          ...movements,
+          id: "stock-value",
+          rows,
+          totals: null,
+          truncated: false,
+          notes: [],
+        },
+      },
+      "/locations": { locations: [] },
+    });
+
+    await userEvent.click(await screen.findByRole("button", { name: "Print" }));
+
+    expect(rowsAtPrint).toEqual([1 + 80]);
+  });
+
   it("says so when there is nothing to show", async () => {
     renderReport("usage", {
       "/reports/usage": {

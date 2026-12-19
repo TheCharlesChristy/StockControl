@@ -7,6 +7,7 @@ import {
   Button,
   IconButton,
   MenuItem,
+  Pagination,
   Paper,
   Stack,
   Table,
@@ -21,6 +22,7 @@ import {
 import type { ReportColumn, ReportId, ReportView } from "@stockcontrol/contracts";
 import { reportIds } from "@stockcontrol/contracts";
 import { useCallback, useState, type ReactElement } from "react";
+import { flushSync } from "react-dom";
 import { Link as RouterLink, useParams } from "react-router-dom";
 
 import { useApi, useResource } from "../../api/ApiContext";
@@ -34,6 +36,10 @@ import {
 } from "../../components/DataStates";
 import { downloadCsv, toCsv } from "../../csv";
 import { formatPounds } from "../../money";
+
+/* Reports are built whole on the server (totals, CSV and print need every row), but a
+   20,000-row Movements table in the page froze phones and made a 100,000 px scroll. */
+const PAGE_SIZE = 50;
 
 const DATED: ReadonlySet<ReportId> = new Set(["job-materials", "usage", "movements"]);
 
@@ -60,13 +66,22 @@ function csvOf(report: ReportView): string {
   );
 }
 
+/* Keyed by report so paging and "show all" never carry over from one report to the next. */
 export function ReportPage(): ReactElement {
+  const { reportId = "" } = useParams<{ reportId: string }>();
+
+  return <ReportBody key={reportId} />;
+}
+
+function ReportBody(): ReactElement {
   const api = useApi();
   const { reportId = "" } = useParams<{ reportId: string }>();
   const id = reportIds.find((candidate) => candidate === reportId);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [locationId, setLocationId] = useState("");
+  const [page, setPage] = useState(1);
+  const [showAll, setShowAll] = useState(false);
 
   const load = useCallback(
     async (signal: AbortSignal): Promise<ReportView> => {
@@ -110,6 +125,16 @@ export function ReportPage(): ReactElement {
 
   const report = result.data;
   const dated = DATED.has(id);
+  const pageCount = report === undefined ? 1 : Math.ceil(report.rows.length / PAGE_SIZE);
+  const current = Math.min(page, Math.max(pageCount, 1));
+  const paged = report !== undefined && report.rows.length > PAGE_SIZE && !showAll;
+  const visibleRows =
+    report === undefined
+      ? []
+      : paged
+        ? report.rows.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE)
+        : report.rows;
+  const firstShown = (current - 1) * PAGE_SIZE;
 
   return (
     <Box className="print-report">
@@ -137,7 +162,14 @@ export function ReportPage(): ReactElement {
               >
                 Download CSV
               </Button>
-              <Button startIcon={<PrintRounded />} onClick={() => window.print()}>
+              <Button
+                startIcon={<PrintRounded />}
+                onClick={() => {
+                  /* A printout must carry every row, not just the page on screen. */
+                  flushSync(() => setShowAll(true));
+                  window.print();
+                }}
+              >
                 Print
               </Button>
             </Stack>
@@ -159,7 +191,10 @@ export function ReportPage(): ReactElement {
                 type="date"
                 size="small"
                 value={from === "" ? (report?.from ?? "") : from}
-                onChange={(event) => setFrom(event.target.value)}
+                onChange={(event) => {
+                  setFrom(event.target.value);
+                  setPage(1);
+                }}
                 slotProps={{ inputLabel: { shrink: true } }}
               />
               <TextField
@@ -167,7 +202,10 @@ export function ReportPage(): ReactElement {
                 type="date"
                 size="small"
                 value={to === "" ? (report?.to ?? "") : to}
-                onChange={(event) => setTo(event.target.value)}
+                onChange={(event) => {
+                  setTo(event.target.value);
+                  setPage(1);
+                }}
                 slotProps={{ inputLabel: { shrink: true } }}
               />
             </>
@@ -178,7 +216,10 @@ export function ReportPage(): ReactElement {
               size="small"
               label="Location"
               value={locationId}
-              onChange={(event) => setLocationId(event.target.value)}
+              onChange={(event) => {
+                setLocationId(event.target.value);
+                setPage(1);
+              }}
               sx={{ minWidth: 240 }}
             >
               <MenuItem value="">All stores and vans</MenuItem>
@@ -239,8 +280,8 @@ export function ReportPage(): ReactElement {
                   </TableRow>
                 </TableHead>
                 <TableBody>
-                  {report.rows.map((row, index) => (
-                    <TableRow key={`${row.join("|")}#${String(index)}`} hover>
+                  {visibleRows.map((row, index) => (
+                    <TableRow key={`${row.join("|")}#${String(firstShown + index)}`} hover>
                       {report.columns.map((column, position) => (
                         <TableCell
                           key={column.key}
@@ -271,6 +312,33 @@ export function ReportPage(): ReactElement {
                 </TableBody>
               </Table>
             </TableContainer>
+          )}
+          {report.rows.length > PAGE_SIZE && (
+            <Stack
+              direction={{ xs: "column", sm: "row" }}
+              spacing={1}
+              alignItems="center"
+              justifyContent="space-between"
+              className="no-print"
+            >
+              <Typography color="text.secondary" variant="body2">
+                {paged
+                  ? `Showing ${String(firstShown + 1)} to ${String(Math.min(firstShown + PAGE_SIZE, report.rows.length))} of ${String(report.rows.length)} rows`
+                  : `Showing all ${String(report.rows.length)} rows`}
+              </Typography>
+              {paged && (
+                <Pagination
+                  page={current}
+                  count={pageCount}
+                  onChange={(_event, next) => setPage(next)}
+                  color="primary"
+                  siblingCount={0}
+                />
+              )}
+              <Button onClick={() => setShowAll((all) => !all)}>
+                {paged ? "Show all rows" : "Show 50 at a time"}
+              </Button>
+            </Stack>
           )}
         </Stack>
       )}
