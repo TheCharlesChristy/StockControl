@@ -49,7 +49,7 @@ export type SectionId = "home" | "stock" | "jobs" | "van" | "buying" | "reports"
 
 /**
  * A page that has no tab of its own but belongs to a section, such as the
- * Goods in flow that the Stock section's "Add stock" button opens.
+ * "Book in a delivery" page that the Stock section's button opens.
  */
 interface RelatedRoute {
   readonly path: string;
@@ -282,6 +282,12 @@ const relatedRoutes: readonly RelatedRoute[] = [
     section: "stock",
     roles: office,
     requiresFeature: "stockCapture",
+  },
+  {
+    path: "/book-in",
+    title: "Book in a delivery",
+    section: "buying",
+    roles: office,
   },
   { path: "/assistant", title: "Assistant", section: undefined, roles: office },
 ];

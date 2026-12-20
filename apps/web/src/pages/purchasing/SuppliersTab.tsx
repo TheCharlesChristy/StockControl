@@ -153,7 +153,7 @@ export function SuppliersTab(): ReactElement {
                     <Typography variant="body2" color="text.secondary">
                       {supplier.itemCount} {supplier.itemCount === 1 ? "part" : "parts"}
                       {supplier.openOrderCount > 0 &&
-                        ` · ${String(supplier.openOrderCount)} on order`}
+                        ` · ${String(supplier.openOrderCount)} open ${supplier.openOrderCount === 1 ? "order" : "orders"}`}
                       {!supplier.isActive && " · archived"}
                     </Typography>
                   </Box>

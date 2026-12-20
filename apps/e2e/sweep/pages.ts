@@ -57,6 +57,12 @@ const office: Visit[] = [
   },
   { label: "Import items", path: "/inventory/import", heading: "Import your parts list" },
   {
+    label: "Book in a delivery",
+    path: "/book-in",
+    title: "Book in a delivery",
+    heading: "Book in a delivery",
+  },
+  {
     label: "Goods in",
     path: "/stock-capture",
     title: "Goods in",

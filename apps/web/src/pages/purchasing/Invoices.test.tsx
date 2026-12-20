@@ -207,7 +207,7 @@ describe("invoices on an order", () => {
 
     expect(screen.getByText("Invoiced for more than arrived")).toBeInTheDocument();
     expect(screen.getByText("Price higher than ordered")).toBeInTheDocument();
-    expect(screen.getByText("Arrived, not invoiced")).toBeInTheDocument();
+    expect(screen.getByText("Delivered, no invoice yet")).toBeInTheDocument();
     expect(screen.getByText(/Carriage · £5.00 · invoice INV-77/u)).toBeInTheDocument();
     expect(screen.getByText(/so £49.40 more than has arrived/u)).toBeInTheDocument();
     expect(screen.getByText(/have not been confirmed by a person yet/u)).toBeInTheDocument();

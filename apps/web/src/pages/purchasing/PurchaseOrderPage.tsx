@@ -57,6 +57,7 @@ export function PurchaseOrderPage(): ReactElement {
   const [action, setAction] = useState<Action | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [booked, setBooked] = useState<PurchaseOrderDetailView | null>(null);
   const [supplier, setSupplier] = useState<SupplierDetailView | null>(null);
 
   const data = order.data;
@@ -129,6 +130,16 @@ export function PurchaseOrderPage(): ReactElement {
             </Alert>
           )}
 
+          {booked !== null && (
+            <Alert severity="success" className="no-print" onClose={() => setBooked(null)}>
+              Booked in.{" "}
+              {booked.status === "Received"
+                ? "Everything on this order has arrived."
+                : "Some of it is still to come."}{" "}
+              Got the supplier's invoice? Add it under Invoices below.
+            </Alert>
+          )}
+
           <StatTileGrid>
             <StatTile
               label="Order total"
@@ -159,7 +170,7 @@ export function PurchaseOrderPage(): ReactElement {
                 disabled={busy}
                 onClick={() => run(() => api.markPurchaseOrderSent(data.id))}
               >
-                Mark as sent
+                I have sent this order
               </Button>
             )}
             {!finished && (
@@ -168,7 +179,7 @@ export function PurchaseOrderPage(): ReactElement {
                 disabled={busy}
                 onClick={() => setAction("receive")}
               >
-                Receive delivery
+                Book in a delivery
               </Button>
             )}
             <Button
@@ -191,8 +202,8 @@ export function PurchaseOrderPage(): ReactElement {
             StockControl does not email suppliers. Download the order or print it, then send it from
             your own email
             {data.supplierEmail === null ? "" : ` (${data.supplierEmail})`}
-            {data.supplierPhone === null ? "" : `, or ring ${data.supplierPhone}`}. Press Mark as
-            sent once you have.
+            {data.supplierPhone === null ? "" : `, or ring ${data.supplierPhone}`}. Press I have
+            sent this order once you have.
           </Alert>
 
           {data.note !== null && (
@@ -302,8 +313,9 @@ export function PurchaseOrderPage(): ReactElement {
         <ReceiveOrderDialog
           order={data}
           onClose={() => setAction(null)}
-          onReceived={() => {
+          onReceived={(updated) => {
             setAction(null);
+            setBooked(updated);
             order.reload();
           }}
         />

@@ -443,17 +443,14 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
     await dialog.getByRole("button", { name: "Create draft order" }).click();
     await page.waitForURL(/\/purchasing\/orders\//);
     await tour.pause(1000);
-    await page.getByRole("button", { name: "Mark as sent" }).click();
+    await page.getByRole("button", { name: "I have sent this order" }).click();
     await tour.pause(1000);
   });
-  await tour.step("Receive the delivery into stock", async () => {
-    await page.getByRole("button", { name: "Receive delivery" }).click();
+  await tour.step("Book in the delivery", async () => {
+    await page.getByRole("button", { name: "Book in a delivery" }).click();
     const dialog = page.getByRole("dialog");
     await tour.pause(1000);
-    await dialog
-      .getByRole("button", { name: /Receive|Put/ })
-      .last()
-      .click();
+    await dialog.getByRole("button", { name: "Add to stock" }).last().click();
     await expect(dialog).toBeHidden();
   });
   await tour.step("Add the supplier's invoice (file only, nothing sent yet)", async () => {

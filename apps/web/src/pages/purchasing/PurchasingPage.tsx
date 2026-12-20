@@ -1,6 +1,6 @@
-import { Box, Tab, Tabs } from "@mui/material";
+import { Box, Button, Tab, Tabs } from "@mui/material";
 import type { ReactElement } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link as RouterLink, useSearchParams } from "react-router-dom";
 
 import { PageHeader } from "../../components/DataStates";
 import { InvoicesTab } from "./InvoicesTab";
@@ -26,6 +26,11 @@ export function PurchasingPage(): ReactElement {
       <PageHeader
         eyebrow="Purchasing"
         title="Orders and suppliers"
+        actions={
+          <Button variant="contained" component={RouterLink} to="/book-in">
+            Book in a delivery
+          </Button>
+        }
         description="Turn what is running low into draft orders, download them to send from your own email, receive deliveries into stock, and keep each supplier invoice against its order. StockControl never contacts a supplier itself."
       />
       <Tabs

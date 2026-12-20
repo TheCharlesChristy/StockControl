@@ -644,8 +644,8 @@ export function AppShell(): ReactElement | null {
               activePath={placement.tab.path}
               badges={{ "/requests": pendingRequestCount }}
               addStock={
-                placement.section.id === "stock" && queueVisible
-                  ? { waiting: waitingCount }
+                placement.section.id === "stock" && isOffice
+                  ? { waiting: queueVisible ? waitingCount : 0 }
                   : undefined
               }
               edgeToEdge={isMapPage}

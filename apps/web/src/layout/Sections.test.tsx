@@ -27,7 +27,7 @@ function renderAt(
 }
 
 describe("the tabs along the top of a section", () => {
-  it("shows Office the four pages of Stock, with Add stock beside them", async () => {
+  it("shows Office the four pages of Stock, with Book in a delivery beside them", async () => {
     setDesktopViewport(true);
     renderAt("/inventory", { role: "Office", features: { stockCapture: true } });
 
@@ -41,19 +41,23 @@ describe("the tabs along the top of a section", () => {
       "aria-selected",
       "true",
     );
-    expect(screen.getByRole("link", { name: /^add stock/iu })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /^book in a delivery/iu })).toHaveAttribute(
       "href",
-      "/stock-capture",
+      "/book-in",
     );
   });
 
-  // Add stock opens the Goods in flow, which only exists where capture is on.
-  it("leaves Add stock out where stock capture is switched off", async () => {
+  // Charles's first demo: the button was missing on a copy with photo capture off, so people had
+  // no obvious way to say a delivery had arrived. It must not depend on that switch.
+  it("shows Book in a delivery even where stock capture is switched off", async () => {
     setDesktopViewport(true);
     renderAt("/inventory", { role: "Office", features: { stockCapture: false } });
 
     await screen.findByRole("tablist", { name: "Stock pages" });
-    expect(screen.queryByRole("link", { name: /^add stock/iu })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^book in a delivery/iu })).toHaveAttribute(
+      "href",
+      "/book-in",
+    );
   });
 
   it("does not draw the strip over a page opened from a tab", async () => {

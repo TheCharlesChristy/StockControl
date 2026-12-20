@@ -26,7 +26,7 @@ export const paymentColours: Readonly<
 
 /** Said the way the office would say it to a supplier, not as a code. */
 export const flagLabels: Readonly<Record<InvoiceMatchFlag, string>> = {
-  NotInvoiced: "Arrived, not invoiced",
+  NotInvoiced: "Delivered, no invoice yet",
   InvoicedMoreThanReceived: "Invoiced for more than arrived",
   InvoicedMoreThanOrdered: "Invoiced for more than ordered",
   PriceHigher: "Price higher than ordered",
