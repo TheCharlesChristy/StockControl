@@ -115,7 +115,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
       [
         guidedStep(
           "Read the tiles",
-          "Each tile counts something waiting on you, and selecting it opens that page: requests to decide, items below their minimum, finished jobs to sign off, and orders still on their way.",
+          "Each tile counts something waiting on you, and selecting it opens that page: requests to decide, items below their minimum, finished jobs to sign off, and orders waiting for delivery.",
           '[data-help-target="dashboard-stats"]',
           "What is waiting on you",
         ),

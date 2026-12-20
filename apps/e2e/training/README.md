@@ -7,22 +7,22 @@ voice with any text-to-speech provider; this folder makes everything else.
 There are 14 videos. Engineers are recorded phone-sized, because that is how
 they use it; Office and Admin are recorded at desktop size.
 
-| Video                              | For      | Shows                                                       |
-| ---------------------------------- | -------- | ----------------------------------------------------------- |
-| `engineer-getting-around`          | Engineer | Signing in, the stock list, the menu, jobs, the help button |
-| `engineer-book-out`                | Engineer | Scanning a barcode and booking stock out to a job           |
-| `engineer-put-back`                | Engineer | Putting unused stock back from a job                        |
-| `engineer-ask-for-stock`           | Engineer | Asking the office for stock                                 |
-| `engineer-finish-job`              | Engineer | Saying what was used and returned, and finishing a job      |
-| `engineer-stock-count`             | Engineer | Counting the stock in their van                             |
-| `office-receive-and-move-stock`    | Office   | New part, receive, transfer, correct a count                |
-| `office-requests-and-sign-off`     | Office   | Approving or rejecting requests; signing off a finished job |
-| `office-order-and-receive`         | Office   | Supplier, order, mark sent, receive the delivery            |
-| `office-supplier-invoice`          | Office   | Adding an invoice and reading it (**paid AI call**)         |
-| `office-stock-count`               | Office   | A whole count: start, count, review, post                   |
-| `admin-team-and-access`            | Admin    | Roles, adding people, switching people off                  |
-| `admin-reports-activity-and-costs` | Admin    | Reports, the four Activity tabs, Costs                      |
-| `admin-assistant`                  | Admin    | Asking the Assistant a question (**paid AI call**)          |
+| Video                              | For      | Shows                                                                |
+| ---------------------------------- | -------- | -------------------------------------------------------------------- |
+| `engineer-getting-around`          | Engineer | Signing in, the stock list, the menu, jobs, the help button          |
+| `engineer-book-out`                | Engineer | Scanning a barcode and booking stock out to a job                    |
+| `engineer-put-back`                | Engineer | Putting unused stock back from a job                                 |
+| `engineer-ask-for-stock`           | Engineer | Asking the office for stock                                          |
+| `engineer-finish-job`              | Engineer | Saying what was used and returned, and finishing a job               |
+| `engineer-stock-count`             | Engineer | Counting the stock in their van                                      |
+| `office-receive-and-move-stock`    | Office   | New part, receive, transfer, correct a count                         |
+| `office-requests-and-sign-off`     | Office   | Approving or rejecting requests; signing off a finished job          |
+| `office-order-and-receive`         | Office   | Supplier, order, mark sent, book in the delivery                     |
+| `office-supplier-invoice`          | Office   | Adding an invoice, photo or typed, and reading it (**paid AI call**) |
+| `office-stock-count`               | Office   | A whole count: start, count, review, post                            |
+| `admin-team-and-access`            | Admin    | Roles, adding people, switching people off                           |
+| `admin-reports-activity-and-costs` | Admin    | Reports, the four Activity tabs, Costs                               |
+| `admin-assistant`                  | Admin    | Asking the Assistant a question (**paid AI call**)                   |
 
 ## Record them
 
