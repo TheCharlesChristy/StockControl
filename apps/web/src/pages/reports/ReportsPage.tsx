@@ -14,7 +14,7 @@ import { ErrorState, LoadingRows, PageHeader } from "../../components/DataStates
 export function ReportsPage(): ReactElement {
   const api = useApi();
   const load = useCallback((signal: AbortSignal) => api.listReports(signal), [api]);
-  const reports = useResource(load);
+  const reports = useResource(load, { rememberAs: "reports" });
 
   return (
     <Box>

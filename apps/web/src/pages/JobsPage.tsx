@@ -153,7 +153,9 @@ export function JobsPage(): ReactElement {
       ),
     [api, filter, deferredSearch, assignedTo],
   );
-  const jobs = useResource(load);
+  const jobs = useResource(load, {
+    rememberAs: `jobs:${filter}:${deferredSearch}:${assignedTo ?? "all"}`,
+  });
   const loaded = jobs.data?.jobs ?? [];
   const rows = filter === "SignOff" ? loaded.filter((job) => job.finishedAt !== null) : loaded;
 
