@@ -13,7 +13,7 @@ import {
   Paper,
   Typography,
 } from "@mui/material";
-import { useState, type ReactElement } from "react";
+import { useRef, useState, type PointerEvent, type ReactElement } from "react";
 import { Link as RouterLink } from "react-router-dom";
 
 import type { SectionId, VisibleSection } from "../navigation";
@@ -36,6 +36,9 @@ const slotSx = {
   "&.Mui-focusVisible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: -4 },
   '&[aria-current="page"]': { color: "primary.main" },
 } as const;
+
+/** Far enough to be a decision rather than a wobble of the thumb. */
+const DRAG_DECISION_PIXELS = 60;
 
 interface BottomBarProps {
   readonly sections: readonly VisibleSection[];
@@ -69,6 +72,10 @@ export function BottomBar({
   assistantSelected,
 }: BottomBarProps): ReactElement {
   const [moreOpen, setMoreOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const [dragOffset, setDragOffset] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const dragStart = useRef<number | null>(null);
   const byId = (id: SectionId): VisibleSection | undefined =>
     sections.find((section) => section.id === id);
   const leftIds: readonly SectionId[] = isEngineer ? ["home", "jobs"] : ["home", "stock"];
@@ -79,6 +86,46 @@ export function BottomBar({
   const moreSelected =
     assistantSelected ||
     (currentSection !== undefined && moreSections.some((section) => section.id === currentSection));
+
+  const closeMore = (): void => {
+    setMoreOpen(false);
+    setExpanded(false);
+    setDragOffset(0);
+  };
+
+  // Pointer capture keeps the drag alive when the finger leaves the handle,
+  // which it always does on a phone.
+  const startDrag = (event: PointerEvent<HTMLElement>): void => {
+    dragStart.current = event.clientY;
+    setDragging(true);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+  const moveDrag = (event: PointerEvent<HTMLElement>): void => {
+    if (dragStart.current === null) return;
+    const offset = event.clientY - dragStart.current;
+
+    // Dragging up past the top does nothing visible: the sheet grows on release.
+    setDragOffset(Math.max(offset, 0));
+  };
+  const endDrag = (event: PointerEvent<HTMLElement>): void => {
+    if (dragStart.current === null) return;
+    const offset = event.clientY - dragStart.current;
+
+    dragStart.current = null;
+    setDragging(false);
+    setDragOffset(0);
+    if (offset > DRAG_DECISION_PIXELS) {
+      if (expanded) setExpanded(false);
+      else closeMore();
+    } else if (offset < -DRAG_DECISION_PIXELS) {
+      setExpanded(true);
+    }
+  };
+  const cancelDrag = (): void => {
+    dragStart.current = null;
+    setDragging(false);
+    setDragOffset(0);
+  };
 
   const renderSection = (id: SectionId): ReactElement | null => {
     const section = byId(id);
@@ -173,30 +220,51 @@ export function BottomBar({
       <Drawer
         anchor="bottom"
         open={moreOpen}
-        onClose={() => setMoreOpen(false)}
+        onClose={closeMore}
         slotProps={{
           paper: {
             "aria-label": "More sections",
+            ...{ "data-expanded": expanded },
             sx: {
               borderTopLeftRadius: 20,
               borderTopRightRadius: 20,
               pb: "env(safe-area-inset-bottom)",
+              minHeight: expanded ? "85dvh" : undefined,
+              maxHeight: "95dvh",
+              transform: dragOffset > 0 ? `translateY(${String(dragOffset)}px)` : undefined,
+              // Following the finger needs no easing; settling afterwards does.
+              transition: (theme) =>
+                dragging
+                  ? "none"
+                  : theme.transitions.create(["transform", "min-height"], { duration: 200 }),
             },
           },
         }}
       >
+        {/* Without touch-action: none the browser claims a vertical drag for
+            scrolling and the pointer events stop after a few pixels. */}
         <Box
-          aria-hidden="true"
-          sx={{ width: 36, height: 4, borderRadius: 2, bgcolor: "divider", mx: "auto", mt: 1.5 }}
-        />
-        <Typography
-          variant="overline"
-          sx={{ px: 3, pt: 1, fontWeight: 800 }}
-          color="text.secondary"
+          data-testid="more-sheet-handle"
+          onPointerDown={startDrag}
+          onPointerMove={moveDrag}
+          onPointerUp={endDrag}
+          onPointerCancel={cancelDrag}
+          sx={{ touchAction: "none", cursor: "grab", pb: 0.5 }}
         >
-          More
-        </Typography>
-        <List sx={{ pt: 0, pb: 2 }}>
+          <Box
+            aria-hidden="true"
+            sx={{ width: 36, height: 4, borderRadius: 2, bgcolor: "divider", mx: "auto", mt: 1.5 }}
+          />
+          <Typography
+            variant="overline"
+            component="div"
+            sx={{ px: 3, pt: 1, pb: 1, fontWeight: 800 }}
+            color="text.secondary"
+          >
+            More
+          </Typography>
+        </Box>
+        <List sx={{ pt: 0, pb: 2, overflowY: "auto" }}>
           {moreSections.map((section) => {
             const Icon = section.icon;
 
@@ -206,7 +274,7 @@ export function BottomBar({
                 component={RouterLink}
                 to={section.landingPath}
                 selected={currentSection === section.id}
-                onClick={() => setMoreOpen(false)}
+                onClick={closeMore}
                 sx={{ minHeight: 56, px: 3 }}
               >
                 <ListItemIcon>
@@ -221,7 +289,7 @@ export function BottomBar({
               component={RouterLink}
               to="/assistant"
               selected={assistantSelected}
-              onClick={() => setMoreOpen(false)}
+              onClick={closeMore}
               sx={{ minHeight: 56, px: 3 }}
             >
               <ListItemIcon>

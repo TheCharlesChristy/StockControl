@@ -377,6 +377,38 @@ describe("StockControl application routes", () => {
     }
   });
 
+  // Regression: the grab handle on the More sheet looked draggable but did
+  // nothing, so the only way out was tapping the backdrop.
+  it("lets the More sheet be dragged up to enlarge it and down to dismiss it", async () => {
+    setDesktopViewport(false);
+    // jsdom has no pointer capture, which a real phone needs to keep the drag.
+    Element.prototype.setPointerCapture = vi.fn();
+    const user = userEvent.setup();
+    renderRoute("/dashboard", new FakeAuthClient(userForRole("Admin")));
+
+    const bar = await screen.findByRole("navigation", { name: "Main" });
+    await user.click(within(bar).getByRole("button", { name: "More" }));
+    const sheet = await screen.findByRole("dialog", { name: "More sections" });
+    const handle = within(sheet).getByTestId("more-sheet-handle");
+    const drag = (from: number, to: number): void => {
+      fireEvent.pointerDown(handle, { pointerId: 1, clientY: from });
+      fireEvent.pointerMove(handle, { pointerId: 1, clientY: to });
+      fireEvent.pointerUp(handle, { pointerId: 1, clientY: to });
+    };
+
+    drag(400, 300);
+    expect(sheet).toHaveAttribute("data-expanded", "true");
+
+    drag(300, 400);
+    expect(sheet).toHaveAttribute("data-expanded", "false");
+    expect(screen.getByRole("dialog", { name: "More sections" })).toBeInTheDocument();
+
+    drag(300, 400);
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "More sections" })).not.toBeInTheDocument();
+    });
+  });
+
   // An Engineer's whole app fits in the bar, so there is no More to hunt through.
   it("gives an Engineer four places and no More", async () => {
     setDesktopViewport(false);
