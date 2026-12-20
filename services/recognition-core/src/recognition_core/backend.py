@@ -29,15 +29,18 @@ from recognition_core.errors import ModelUnavailableError
 
 
 class OcrBackend(Protocol):
-    def recognise_text(self, pixels: np.ndarray) -> list[OcrLine]: ...
+    def recognise_text(self, pixels: np.ndarray) -> list[OcrLine]:
+        """Read the text in one image."""
 
 
 class EmbeddingBackend(Protocol):
-    def embed_image(self, pixels: np.ndarray) -> EmbeddingResult: ...
+    def embed_image(self, pixels: np.ndarray) -> EmbeddingResult:
+        """Describe one image as an embedding."""
 
 
 class CategoryBackend(Protocol):
-    def classify(self, embedding: EmbeddingResult) -> list[CategoryLabel]: ...
+    def classify(self, embedding: EmbeddingResult) -> list[CategoryLabel]:
+        """Give the likely categories for an embedding."""
 
 
 class _UnavailableOcrBackend:

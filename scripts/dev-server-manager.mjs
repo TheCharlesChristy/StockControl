@@ -228,9 +228,9 @@ const status = () => {
 
 const logs = () => {
   ensureStateDir();
-  if (!fs.existsSync(logFile)) {
-    fs.writeFileSync(logFile, "", "utf8");
-  }
+  // Appending nothing creates the file if it is missing and leaves it alone if not, so there is no
+  // gap between checking for it and creating it for another process to slip into.
+  fs.closeSync(fs.openSync(logFile, "a"));
 
   const content = fs.readFileSync(logFile, "utf8");
   const lines = content.split(/\r?\n/).filter((line) => line.length > 0);
