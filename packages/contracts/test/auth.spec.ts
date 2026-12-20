@@ -92,6 +92,25 @@ describe("email format", () => {
   it("refuses something that is plainly not an address", () => {
     expect(emailFormatErrors("not-an-email")).toEqual(["Enter a valid email address."]);
     expect(emailFormatErrors("sam@example")).toEqual(["Enter a valid email address."]);
+    expect(emailFormatErrors("sam@example.")).toEqual(["Enter a valid email address."]);
+    expect(emailFormatErrors("sam@.com")).toEqual(["Enter a valid email address."]);
+    expect(emailFormatErrors("@example.com")).toEqual(["Enter a valid email address."]);
+    expect(emailFormatErrors("a@b@example.com")).toEqual(["Enter a valid email address."]);
+    expect(emailFormatErrors("sam field@example.com")).toEqual(["Enter a valid email address."]);
+  });
+
+  /*
+   * The address check used to be one pattern that could backtrack badly on a long run of dots; this
+   * keeps it answering at once on the longest input the length rule lets through.
+   */
+  it("answers quickly on a long, dot-heavy address", () => {
+    const started = Date.now();
+
+    expect(emailFormatErrors(`a@${".".repeat(emailRules.maximumCharacters - 2)}`)).toEqual([]);
+    expect(emailFormatErrors(`a@${"a".repeat(emailRules.maximumCharacters - 3)}.`)).toEqual([
+      "Enter a valid email address.",
+    ]);
+    expect(Date.now() - started).toBeLessThan(200);
   });
 
   it("refuses an address longer than a mailbox can be", () => {

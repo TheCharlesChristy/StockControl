@@ -198,7 +198,9 @@ const generateCode = (name: string, taken: ReadonlySet<string>): string => {
     name
       .toUpperCase()
       .replaceAll(/[^A-Z0-9]+/gu, "-")
-      .replace(/^-+|-+$/gu, "")
+      .split("-")
+      .filter((part) => part !== "")
+      .join("-")
       .slice(0, 28) || "LOC";
   if (!taken.has(base)) return base;
   for (let suffix = 2; suffix < 10_000; suffix += 1) {

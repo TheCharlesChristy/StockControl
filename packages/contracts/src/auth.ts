@@ -62,7 +62,25 @@ export const usernameFormatErrors = (username: string): readonly string[] => {
   return [];
 };
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
+/*
+ * Written as plain checks rather than one pattern: the equivalent expression needs two adjacent
+ * quantified groups around the dot, which a scanner (rightly) cannot prove safe on a long input.
+ * Same rule, no backtracking: no whitespace, one "@" with something before it, and a dot in the
+ * domain with something on each side.
+ */
+const looksLikeEmail = (email: string): boolean => {
+  const at = email.indexOf("@");
+  if (at < 1 || at !== email.lastIndexOf("@") || /\s/u.test(email)) {
+    return false;
+  }
+  const domain = email.slice(at + 1);
+  for (let dot = domain.indexOf(".", 1); dot !== -1; dot = domain.indexOf(".", dot + 1)) {
+    if (dot < domain.length - 1) {
+      return true;
+    }
+  }
+  return false;
+};
 
 export const emailRules = Object.freeze({ maximumCharacters: 320 });
 
@@ -72,13 +90,7 @@ export const emailRules = Object.freeze({ maximumCharacters: 320 });
  * an address at all — a stricter rule would reject real mailboxes to no end.
  */
 export const emailFormatErrors = (email: string): readonly string[] => {
-  /*
-   * The length check runs first and short-circuits, because EMAIL_PATTERN's
-   * two adjacent `[^\s@]+` groups can backtrack polynomially on a long,
-   * dot-heavy string — bounding the input before the regex ever runs is what
-   * keeps that cheap.
-   */
-  if ([...email].length > emailRules.maximumCharacters || !EMAIL_PATTERN.test(email)) {
+  if ([...email].length > emailRules.maximumCharacters || !looksLikeEmail(email)) {
     return ["Enter a valid email address."];
   }
 
