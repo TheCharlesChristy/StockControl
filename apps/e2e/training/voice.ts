@@ -130,6 +130,26 @@ function hasClip(file: string): boolean {
 /* Ids become folder and file names, so anything that is not a plain id is refused. */
 const SAFE_ID = /^[a-z0-9][a-z0-9-]*$/u;
 
+/* Bytes that arrive over the network are not trusted just because the status was 200: a proxy error
+ * page or a truncated body would otherwise be saved as a clip and muxed into a video. An MP3 starts
+ * with an ID3 tag or with an MPEG frame sync, and a single cue is nowhere near the size cap. */
+const MAX_CLIP_BYTES = 20 * 1024 * 1024;
+function looksLikeMp3(bytes: Buffer): boolean {
+  if (bytes.length < 4 || bytes.length > MAX_CLIP_BYTES) {
+    return false;
+  }
+  const id3 = bytes.subarray(0, 3).toString("latin1") === "ID3";
+  const frameSync = bytes[0] === 0xff && ((bytes[1] ?? 0) & 0xe0) === 0xe0;
+  return id3 || frameSync;
+}
+
+/* Written beside the clip and renamed into place, so a clip that exists is a whole clip. */
+function saveClip(file: string, bytes: Buffer): void {
+  const partial = `${file}.part`;
+  fs.writeFileSync(partial, bytes);
+  fs.renameSync(partial, file);
+}
+
 /* When OpenAI says slow down, every request waits, not just the one that was told. */
 let pausedUntil = 0;
 
@@ -153,7 +173,13 @@ async function speak(text: string): Promise<Buffer> {
       }),
     });
     if (response.ok) {
-      return Buffer.from(await response.arrayBuffer());
+      const clip = Buffer.from(await response.arrayBuffer());
+      if (!looksLikeMp3(clip)) {
+        throw new Error(
+          "OpenAI answered 200 but the body is not an MP3 clip; nothing was written.",
+        );
+      }
+      return clip;
     }
     const retryable = response.status === 429 || response.status >= 500;
     const fallback = RETRY_AFTER_MS[attempt];
@@ -242,7 +268,7 @@ async function worker(): Promise<void> {
       return;
     }
     try {
-      fs.writeFileSync(job.file, await speak(job.text));
+      saveClip(job.file, await speak(job.text));
       manifest[job.key] = job.print;
       /* Saved after every clip so an interruption never loses what was already paid for. The write is
        * synchronous, so two clips finishing together cannot interleave their saves. */
