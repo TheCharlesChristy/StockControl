@@ -106,7 +106,7 @@ export function ReorderTab(): ReactElement {
   const api = useApi();
   const navigate = useNavigate();
   const load = useCallback((signal: AbortSignal) => api.getOrderSuggestions(signal), [api]);
-  const suggestions = useResource(load);
+  const suggestions = useResource(load, { rememberAs: "purchasing:reorder" });
   const [chosen, setChosen] = useState<Readonly<Record<string, Choice>>>({});
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);

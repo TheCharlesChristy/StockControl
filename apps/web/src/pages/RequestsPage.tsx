@@ -39,7 +39,7 @@ export function RequestsPage(): ReactElement {
       ),
     [api, status],
   );
-  const requests = useResource(load);
+  const requests = useResource(load, { rememberAs: `requests:${status}` });
   const data = requests.data;
 
   return (

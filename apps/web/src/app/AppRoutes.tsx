@@ -1,4 +1,4 @@
-import { Suspense, lazy, type ReactElement } from "react";
+import { Suspense, lazy, useEffect, type ComponentType, type ReactElement } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 
 import { useAuth } from "../auth/AuthContext";
@@ -63,19 +63,71 @@ import { RouteTransitionManager } from "./RouteTransitionManager";
  * The map editor and its twenty icon modules are worth their own chunk: no other
  * screen needs them, and most sessions never open this one.
  */
-const LocationsPage = lazy(async () => ({
-  default: (await import("../pages/LocationsPage")).LocationsPage,
-}));
+const loadLocationsPage = (): Promise<{ readonly default: ComponentType }> =>
+  import("../pages/LocationsPage").then((module) => ({ default: module.LocationsPage }));
+const LocationsPage = lazy(loadLocationsPage);
 
 /* Admin-only and rarely opened, so it stays out of everyone else's first load. */
-const BillingPage = lazy(async () => ({
-  default: (await import("../pages/BillingPage")).BillingPage,
-}));
+const loadBillingPage = (): Promise<{ readonly default: ComponentType }> =>
+  import("../pages/BillingPage").then((module) => ({ default: module.BillingPage }));
+const BillingPage = lazy(loadBillingPage);
 
 /* No other screen needs the camera/barcode/upload machinery this pulls in. */
-const GoodsInPage = lazy(async () => ({
-  default: (await import("../features/stock-capture/GoodsInPage")).GoodsInPage,
-}));
+const loadGoodsInPage = (): Promise<{ readonly default: ComponentType }> =>
+  import("../features/stock-capture/GoodsInPage").then((module) => ({
+    default: module.GoodsInPage,
+  }));
+const GoodsInPage = lazy(loadGoodsInPage);
+
+/**
+ * Fetches the separate screens once the browser is idle after sign-in, so the
+ * first tap on Map or Goods in does not wait on a download. Only the ones this
+ * person may open, and never ahead of anything they are actually waiting for.
+ */
+function PreloadScreens(): null {
+  const { user, features } = useAuth();
+
+  useEffect(() => {
+    if (user === null) {
+      return undefined;
+    }
+
+    const wanted = [
+      loadLocationsPage,
+      ...gatedRoutes
+        .filter((item) => canAccessRoute(user, item, features))
+        .flatMap((item) =>
+          item.path === "/billing"
+            ? [loadBillingPage]
+            : item.path === "/stock-capture"
+              ? [loadGoodsInPage]
+              : [],
+        ),
+    ];
+    const start = (): void => {
+      for (const load of wanted) {
+        /* A failed warm-up is not an error: the screen fetches again when opened. */
+        load().catch(() => undefined);
+      }
+    };
+
+    if (typeof window.requestIdleCallback === "function") {
+      const handle = window.requestIdleCallback(start, { timeout: 4000 });
+
+      return (): void => {
+        window.cancelIdleCallback(handle);
+      };
+    }
+
+    const timer = window.setTimeout(start, 2000);
+
+    return (): void => {
+      window.clearTimeout(timer);
+    };
+  }, [user, features]);
+
+  return null;
+}
 
 interface GuardedProps {
   readonly path: string;
@@ -105,6 +157,7 @@ export function AppRoutes(): ReactElement {
   return (
     <RouteErrorBoundary>
       <RouteTransitionManager />
+      <PreloadScreens />
       <Routes>
         <Route
           path="/sign-in"

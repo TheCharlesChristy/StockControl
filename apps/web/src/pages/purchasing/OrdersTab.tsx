@@ -72,7 +72,7 @@ export function OrdersTab(): ReactElement {
   const api = useApi();
   const phone = usePhone();
   const load = useCallback((signal: AbortSignal) => api.listPurchaseOrders({}, signal), [api]);
-  const orders = useResource(load);
+  const orders = useResource(load, { rememberAs: "purchasing:orders" });
   const [filter, setFilter] = useState<Filter>("open");
   const [search, setSearch] = useState("");
   const [supplierId, setSupplierId] = useState("");

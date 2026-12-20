@@ -354,7 +354,7 @@ export function VansPage(): ReactElement {
   const navigate = useNavigate();
   const canManage = useCapability("manageStock");
   const load = useCallback((signal: AbortSignal) => api.listVans(signal), [api]);
-  const vans = useResource(load);
+  const vans = useResource(load, { rememberAs: "vans" });
   useReloadWhenSent(vans.reload);
   const [creating, setCreating] = useState(false);
   const list = vans.data ?? [];

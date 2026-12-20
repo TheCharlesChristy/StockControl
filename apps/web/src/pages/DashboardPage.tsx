@@ -746,7 +746,7 @@ export function DashboardPage(): ReactElement | null {
   const api = useApi();
   const { user } = useAuth();
   const load = useCallback((signal: AbortSignal) => api.dashboard(signal), [api]);
-  const dashboard = useResource(load);
+  const dashboard = useResource(load, { rememberAs: "dashboard" });
 
   if (user === null) {
     return null;
