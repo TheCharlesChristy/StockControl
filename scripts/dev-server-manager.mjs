@@ -228,31 +228,36 @@ const status = () => {
 
 const logs = () => {
   ensureStateDir();
-  // Appending nothing creates the file if it is missing and leaves it alone if not, so there is no
-  // gap between checking for it and creating it for another process to slip into.
-  fs.closeSync(fs.openSync(logFile, "a"));
+  // One descriptor does everything: opening for append creates the file if it is missing and leaves
+  // it alone if not, and reading through the same descriptor means the file that was opened is the
+  // file that is read, however the path is changed in between.
+  const fd = fs.openSync(logFile, "a+");
 
-  const content = fs.readFileSync(logFile, "utf8");
+  const content = fs.readFileSync(fd, "utf8");
   const lines = content.split(/\r?\n/).filter((line) => line.length > 0);
   const tail = 80;
   if (lines.length > 0) {
     console.log(lines.slice(-tail).join("\n"));
   }
 
+  // The descriptor's read position is now at the end, so each read returns only what was added.
   const watcher = fs.watch(logFile, (eventType) => {
     if (eventType !== "change") {
       return;
     }
 
-    const updated = fs.readFileSync(logFile, "utf8");
-    const lastLine = updated.split(/\r?\n/).slice(-1)[0] ?? "";
-    if (lastLine.length > 0) {
-      process.stdout.write(`${lastLine}\n`);
+    const added = fs
+      .readFileSync(fd, "utf8")
+      .split(/\r?\n/)
+      .filter((line) => line.length > 0);
+    if (added.length > 0) {
+      process.stdout.write(`${added.join("\n")}\n`);
     }
   });
 
   const handleExit = () => {
     watcher.close();
+    fs.closeSync(fd);
     process.exit(0);
   };
 
