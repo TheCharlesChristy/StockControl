@@ -1181,6 +1181,28 @@ export class ApiClient {
     });
   }
 
+  /** An invoice with no document: its figures are typed in. Free, and never read by the AI provider. */
+  public async createTypedInvoice(orderId: string): Promise<InvoiceDetailView> {
+    const { invoice } = await this.send<InvoiceResponse>(
+      "POST",
+      `/purchase-orders/${orderId}/invoices/typed`,
+      { body: {} },
+    );
+
+    return invoice;
+  }
+
+  public async attachInvoiceFile(
+    invoiceId: string,
+    body: InvoiceUploadRequest,
+  ): Promise<InvoiceDetailView> {
+    const { invoice } = await this.send<InvoiceResponse>("POST", `/invoices/${invoiceId}/file`, {
+      body,
+    });
+
+    return invoice;
+  }
+
   public async uploadInvoice(
     orderId: string,
     body: InvoiceUploadRequest,

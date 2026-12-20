@@ -360,8 +360,8 @@ describe("reordering what is low", () => {
 });
 
 describe("the orders list", () => {
-  it("shows orders on their way first and finished ones on request", async () => {
-    renderAt("/purchasing", "/purchasing", <PurchasingPage />, {
+  it("shows orders waiting for delivery first and finished ones on request", async () => {
+    renderAt("/purchasing", "/purchasing?tab=orders", <PurchasingPage />, {
       "/purchase-orders": {
         orders: [summary, { ...summary, id: "order-2", reference: "PO-0020", status: "Received" }],
       },

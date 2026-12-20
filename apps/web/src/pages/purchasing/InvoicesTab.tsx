@@ -167,7 +167,7 @@ export function InvoicesTab(): ReactElement {
                       />
                       {invoice.overdue && <Chip size="small" color="error" label="Overdue" />}
                       {!invoice.checked && (
-                        <Chip size="small" variant="outlined" label="Unchecked" />
+                        <Chip size="small" variant="outlined" label="Needs checking" />
                       )}
                     </Stack>
                   </Stack>

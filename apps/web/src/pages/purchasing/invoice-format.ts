@@ -7,11 +7,11 @@ import type {
 import { MAX_INVOICE_BYTES } from "@stockcontrol/contracts";
 
 export const paymentLabels: Readonly<Record<InvoicePaymentStatus, string>> = {
-  Unpaid: "Unpaid",
+  Unpaid: "To pay",
   PartPaid: "Part paid",
   Paid: "Paid",
-  Disputed: "Disputed",
-  Void: "Void",
+  Disputed: "Query with supplier",
+  Void: "Cancelled",
 };
 
 export const paymentColours: Readonly<

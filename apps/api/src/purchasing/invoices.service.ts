@@ -88,8 +88,9 @@ interface InvoiceRow {
   readonly paid_amount: string | null;
   readonly paid_on: Date | string | null;
   readonly note: string | null;
-  readonly original_file_name: string;
-  readonly media_type: InvoiceMediaType;
+  readonly object_key: string | null;
+  readonly original_file_name: string | null;
+  readonly media_type: InvoiceMediaType | null;
   readonly uploaded_at: Date;
   readonly uploaded_by_name: string;
   readonly read_at: Date | null;
@@ -173,7 +174,14 @@ export class InvoicesService {
       .select(["object_key", "original_file_name", "media_type", "byte_length", "sha256"])
       .where("id", "=", id)
       .executeTakeFirst();
-    if (row === undefined) throw notFound("That invoice");
+    if (
+      row === undefined ||
+      row.object_key === null ||
+      row.original_file_name === null ||
+      row.media_type === null
+    ) {
+      throw notFound("A document for that invoice");
+    }
 
     const stored = await this.storage.getObject(row.object_key);
     const digest = createHash("sha256").update(stored.bytes).digest("hex");
@@ -195,6 +203,102 @@ export class InvoicesService {
     actor: InvoiceActor,
     input: InvoiceUploadRequest,
   ): Promise<InvoiceDetailView> {
+    const order = await this.requireRoomForInvoice(orderId);
+    const bytes = decodeInvoiceFile(input, this.maxBytes);
+    const id = randomUUID();
+    const stored = await this.storeFile(`supplier-invoices/${id}`, bytes, input);
+
+    try {
+      await this.database
+        .withSchema(SCHEMA)
+        .insertInto("supplier_invoices")
+        .values({
+          id,
+          order_id: orderId,
+          supplier_id: order.supplierId,
+          ...stored,
+          uploaded_by_user_id: actor.id,
+        })
+        .execute();
+    } catch {
+      await this.storage.deleteObject(stored.object_key).catch(() => undefined);
+      throw new ApplicationFailureException(
+        resourceUnavailable({ detail: "That invoice could not be stored. Try again." }),
+      );
+    }
+    return this.detailOf(this.database, id);
+  }
+
+  /**
+   * An invoice with no document: the supplier phoned the figures, or the photo
+   * would not upload. It is an ordinary invoice in every other way, so the same
+   * checks, match report and payment tracking apply; only reading it with AI is
+   * unavailable, because there is nothing to send.
+   */
+  public async createTyped(orderId: string, actor: InvoiceActor): Promise<InvoiceDetailView> {
+    const order = await this.requireRoomForInvoice(orderId);
+    const id = randomUUID();
+    await this.database
+      .withSchema(SCHEMA)
+      .insertInto("supplier_invoices")
+      .values({
+        id,
+        order_id: orderId,
+        supplier_id: order.supplierId,
+        object_key: null,
+        original_file_name: null,
+        media_type: null,
+        byte_length: null,
+        sha256: null,
+        uploaded_by_user_id: actor.id,
+      })
+      .execute();
+    return this.detailOf(this.database, id);
+  }
+
+  /** Adds the document to an invoice that was typed in first. An existing document is never replaced. */
+  public async attachFile(id: string, input: InvoiceUploadRequest): Promise<InvoiceDetailView> {
+    const row = await this.database
+      .withSchema(SCHEMA)
+      .selectFrom("supplier_invoices")
+      .select(["object_key", "payment_status"])
+      .where("id", "=", id)
+      .executeTakeFirst();
+    if (row === undefined) throw notFound("That invoice");
+    if (row.object_key !== null) {
+      throw refuse("invoice", "That invoice already has its document.");
+    }
+    if (row.payment_status === "Void") {
+      throw refuse("invoice", "A void invoice cannot have a document added.");
+    }
+
+    const bytes = decodeInvoiceFile(input, this.maxBytes);
+    /* Its own key, so losing a race to attach never overwrites the winner's stored file. */
+    const stored = await this.storeFile(`supplier-invoices/${id}-${randomUUID()}`, bytes, input);
+    try {
+      /* Only a row still without a document is filled, so two people attaching at once cannot overwrite each other. */
+      const result = await this.database
+        .withSchema(SCHEMA)
+        .updateTable("supplier_invoices")
+        .set({ ...stored, updated_at: new Date() })
+        .where("id", "=", id)
+        .where("object_key", "is", null)
+        .executeTakeFirst();
+      if (Number(result.numUpdatedRows) !== 1) {
+        throw refuse("invoice", "That invoice already has its document.");
+      }
+    } catch (error: unknown) {
+      await this.storage.deleteObject(stored.object_key).catch(() => undefined);
+      throw error instanceof ApplicationFailureException
+        ? error
+        : new ApplicationFailureException(
+            resourceUnavailable({ detail: "That document could not be stored. Try again." }),
+          );
+    }
+    return this.detailOf(this.database, id);
+  }
+
+  private async requireRoomForInvoice(orderId: string): Promise<{ readonly supplierId: string }> {
     const order = await this.requireOrder(this.database, orderId);
     if (order.status === "Cancelled") {
       throw refuse("order", "That order was cancelled, so an invoice cannot be added to it.");
@@ -215,10 +319,21 @@ export class InvoicesService {
         `An order can have at most ${String(MAX_INVOICES_PER_ORDER)} invoices.`,
       );
     }
+    return order;
+  }
 
-    const bytes = decodeInvoiceFile(input, this.maxBytes);
-    const id = randomUUID();
-    const objectKey = `supplier-invoices/${id}`;
+  /** Writes the file, reads it back and checks it against its digest before anything points at it. */
+  private async storeFile(
+    objectKey: string,
+    bytes: Buffer,
+    input: InvoiceUploadRequest,
+  ): Promise<{
+    readonly object_key: string;
+    readonly original_file_name: string;
+    readonly media_type: InvoiceUploadRequest["mediaType"];
+    readonly byte_length: number;
+    readonly sha256: string;
+  }> {
     const digest = createHash("sha256").update(bytes).digest("hex");
 
     await this.storage.putObject({ key: objectKey, bytes, mediaType: input.mediaType });
@@ -230,30 +345,19 @@ export class InvoicesService {
       ) {
         throw new Error("The stored invoice failed its integrity check.");
       }
-      await this.database
-        .withSchema(SCHEMA)
-        .insertInto("supplier_invoices")
-        .values({
-          id,
-          order_id: orderId,
-          supplier_id: order.supplierId,
-          object_key: objectKey,
-          original_file_name: input.originalFileName,
-          media_type: input.mediaType,
-          byte_length: bytes.length,
-          sha256: digest,
-          uploaded_by_user_id: actor.id,
-        })
-        .execute();
-    } catch (error: unknown) {
+    } catch {
       await this.storage.deleteObject(objectKey).catch(() => undefined);
-      throw error instanceof ApplicationFailureException
-        ? error
-        : new ApplicationFailureException(
-            resourceUnavailable({ detail: "That invoice could not be stored. Try again." }),
-          );
+      throw new ApplicationFailureException(
+        resourceUnavailable({ detail: "That invoice could not be stored. Try again." }),
+      );
     }
-    return this.detailOf(this.database, id);
+    return {
+      object_key: objectKey,
+      original_file_name: input.originalFileName,
+      media_type: input.mediaType,
+      byte_length: bytes.length,
+      sha256: digest,
+    };
   }
 
   /**
@@ -270,6 +374,12 @@ export class InvoicesService {
       .executeTakeFirst();
     if (row === undefined) throw notFound("That invoice");
     if (row.payment_status === "Void") throw refuse("invoice", "A void invoice cannot be read.");
+    if (row.media_type === null) {
+      throw refuse(
+        "invoice",
+        "This invoice has no document to read. Add the photo or PDF first, or type the figures in.",
+      );
+    }
     if (row.checked_at !== null) {
       throw refuse(
         "invoice",
@@ -800,6 +910,7 @@ export class InvoicesService {
         "supplier_invoices.paid_amount as paid_amount",
         "supplier_invoices.paid_on as paid_on",
         "supplier_invoices.note as note",
+        "supplier_invoices.object_key as object_key",
         "supplier_invoices.original_file_name as original_file_name",
         "supplier_invoices.media_type as media_type",
         "supplier_invoices.uploaded_at as uploaded_at",
@@ -1049,7 +1160,7 @@ export class InvoicesService {
       note: row.note,
       fileName: row.original_file_name,
       mediaType: row.media_type,
-      fileUrl: `/api/v1/invoices/${id}/file`,
+      fileUrl: row.object_key === null ? null : `/api/v1/invoices/${id}/file`,
       uploadedByName: row.uploaded_by_name,
       readAt: row.read_at === null ? null : row.read_at.toISOString(),
       checkedAt: row.checked_at === null ? null : row.checked_at.toISOString(),

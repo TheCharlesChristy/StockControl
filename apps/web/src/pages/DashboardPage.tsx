@@ -507,7 +507,11 @@ function OfficeDashboard({
             to="/jobs?filter=signoff"
             urgent
           />
-          <NeedsTile count={counts.ordersOnTheWay} label="Orders on their way" to="/purchasing" />
+          <NeedsTile
+            count={counts.ordersOnTheWay}
+            label="Orders waiting for delivery"
+            to="/purchasing?tab=orders"
+          />
         </Box>
         {allClear && (
           <Typography color="text.secondary" sx={{ mt: 1.5 }}>

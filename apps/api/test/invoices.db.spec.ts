@@ -325,7 +325,7 @@ describe.sequential("supplier invoices", () => {
       .executeTakeFirstOrThrow();
     expect(stored.sha256).toBe(createHash("sha256").update(PDF).digest("hex"));
     expect(Number(stored.byte_length)).toBe(PDF.length);
-    expect(storage.objects.has(stored.object_key)).toBe(true);
+    expect(storage.objects.has(stored.object_key ?? "")).toBe(true);
     // Why: a paid call must only ever follow a person pressing Read.
     expect(aiRequests).toHaveLength(0);
   });
@@ -820,5 +820,78 @@ describe.sequential("supplier invoices", () => {
     expect(overdue[0]?.overdue).toBe(true);
     expect(await service.list({ status: "Paid" })).toHaveLength(0);
     expect(await service.list({ search: "inv-10" })).toHaveLength(1);
+  });
+  it("lets an invoice be typed in with no document, and never sends it to the AI provider", async () => {
+    await clearInvoices();
+    const invoice = await service.createTyped(orderId, office);
+
+    expect(invoice).toMatchObject({
+      fileName: null,
+      mediaType: null,
+      fileUrl: null,
+      paymentStatus: "Unpaid",
+      hasBeenRead: false,
+    });
+
+    // Why: with no document there is nothing to send, so Read must say so rather than call the provider.
+    expect(await failureOf(service.read(invoice.id, office))).toContain("no document to read");
+    expect(aiRequests).toHaveLength(0);
+    expect(await failureOf(service.file(invoice.id))).toContain("document");
+
+    // It is an ordinary invoice otherwise: figures can be typed, checked and paid.
+    const typed = await service.update(invoice.id, office, {
+      invoiceNumber: "PHONED-1",
+      grossTotal: "60.00",
+      lines: [{ description: "Valves", quantity: "10", unitPrice: "4.50", lineTotal: "45.00" }],
+    });
+    expect(typed).toMatchObject({ invoiceNumber: "PHONED-1", grossTotal: "60.0000" });
+    const checked = await service.update(invoice.id, office, { checked: true });
+    expect(checked.checked).toBe(true);
+  });
+
+  it("will not type in an invoice for a draft or a cancelled order", async () => {
+    expect(await failureOf(service.createTyped(draftOrderId, office))).toContain("Mark the order");
+    expect(await failureOf(service.createTyped(cancelledOrderId, office))).toContain("cancelled");
+  });
+
+  it("adds the document to a typed invoice once, and keeps the first one", async () => {
+    await clearInvoices();
+    const invoice = await service.createTyped(orderId, office);
+
+    const attached = await service.attachFile(
+      invoice.id,
+      upload(PDF, "application/pdf", "late.pdf"),
+    );
+    expect(attached).toMatchObject({ fileName: "late.pdf", mediaType: "application/pdf" });
+    expect(attached.fileUrl).not.toBeNull();
+    expect((await service.file(invoice.id)).bytes.equals(PDF)).toBe(true);
+    const stored = await migrator
+      .withSchema(SCHEMA)
+      .selectFrom("supplier_invoices")
+      .select(["sha256", "byte_length"])
+      .where("id", "=", invoice.id)
+      .executeTakeFirstOrThrow();
+    expect(stored.sha256).toBe(createHash("sha256").update(PDF).digest("hex"));
+
+    const before = storage.objects.size;
+    expect(
+      await failureOf(service.attachFile(invoice.id, upload(JPEG, "image/jpeg", "other.jpg"))),
+    ).toContain("already has its document");
+    // Why: a refused second file must not be left behind in storage.
+    expect(storage.objects.size).toBe(before);
+  });
+
+  it("will not let a row hold half a file", async () => {
+    await clearInvoices();
+    const invoice = await service.createTyped(orderId, office);
+
+    await expect(
+      migrator
+        .withSchema(SCHEMA)
+        .updateTable("supplier_invoices")
+        .set({ original_file_name: "half.pdf" })
+        .where("id", "=", invoice.id)
+        .execute(),
+    ).rejects.toThrow(/supplier_invoices_file_together/u);
   });
 });

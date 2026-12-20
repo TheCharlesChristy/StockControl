@@ -105,7 +105,7 @@ const office: Visit[] = [
     label: "Purchasing: orders",
     path: "/purchasing?tab=orders",
     title: "Purchasing",
-    heading: "Orders and suppliers",
+    heading: "Buying",
     open: { label: "An order", link: /^\/purchasing\/orders\/[0-9a-f-]{36}$/ },
   },
   {

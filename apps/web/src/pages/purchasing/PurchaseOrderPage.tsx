@@ -109,7 +109,7 @@ export function PurchaseOrderPage(): ReactElement {
             leading={
               <IconButton
                 component={RouterLink}
-                to="/purchasing"
+                to="/purchasing?tab=orders"
                 aria-label="Back to orders"
                 className="no-print"
               >

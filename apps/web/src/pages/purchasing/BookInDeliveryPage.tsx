@@ -18,7 +18,7 @@ import type {
   PurchaseOrderSummaryView,
 } from "@stockcontrol/contracts";
 import { useCallback, useState, type ReactElement } from "react";
-import { Link as RouterLink, useNavigate } from "react-router-dom";
+import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
 
 import { useApi, useResource } from "../../api/ApiContext";
 import { asApiError } from "../../api/as-api-error";
@@ -52,15 +52,37 @@ export function BookInDeliveryPage(): ReactElement {
   );
   const notSent = (orders.data ?? []).filter(({ status }) => status === "Draft");
 
-  const open = (order: PurchaseOrderSummaryView): void => {
-    setOpening(order.id);
-    setProblem(null);
-    void api
-      .getPurchaseOrder(order.id)
-      .then(setReceiving)
-      .catch((caught: unknown) => setProblem(asApiError(caught).message))
-      .finally(() => setOpening(null));
-  };
+  const open = useCallback(
+    (order: PurchaseOrderSummaryView): void => {
+      setOpening(order.id);
+      setProblem(null);
+      void api
+        .getPurchaseOrder(order.id)
+        .then(setReceiving)
+        .catch((caught: unknown) => setProblem(asApiError(caught).message))
+        .finally(() => setOpening(null));
+    },
+    [api],
+  );
+
+  /* The Buying overview links straight to one order, so its box opens without a second tap. */
+  const [params] = useSearchParams();
+  const wanted = params.get("order");
+  const loadWanted = useCallback(
+    async (signal: AbortSignal) => (wanted === null ? null : api.getPurchaseOrder(wanted, signal)),
+    [api, wanted],
+  );
+  const wantedOrder = useResource(loadWanted);
+  const [dismissed, setDismissed] = useState(false);
+  const offered =
+    !dismissed &&
+    wantedOrder.data !== undefined &&
+    wantedOrder.data !== null &&
+    wantedOrder.data.status !== "Received" &&
+    wantedOrder.data.status !== "Cancelled"
+      ? wantedOrder.data
+      : null;
+  const dialogOrder = receiving ?? offered;
 
   return (
     <Box>
@@ -141,12 +163,16 @@ export function BookInDeliveryPage(): ReactElement {
         </Stack>
       )}
 
-      {receiving !== null && (
+      {dialogOrder !== null && (
         <ReceiveOrderDialog
-          order={receiving}
-          onClose={() => setReceiving(null)}
+          order={dialogOrder}
+          onClose={() => {
+            setReceiving(null);
+            setDismissed(true);
+          }}
           onReceived={(updated) => {
             setReceiving(null);
+            setDismissed(true);
             setBooked(updated);
             orders.reload();
           }}

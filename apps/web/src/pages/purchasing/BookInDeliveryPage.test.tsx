@@ -68,13 +68,14 @@ function renderPage(
   overrides: Readonly<Record<string, unknown>>,
   features = { stockCapture: false },
   recorded: RecordedRequest[] = [],
+  route = "/book-in",
 ): void {
   render(
     <StockControlProviders
       authClient={createStubAuthClient({ role: "Office", features })}
       apiClient={createFakeApiClient(overrides, (request) => recorded.push(request))}
     >
-      <MemoryRouter initialEntries={["/book-in"]}>
+      <MemoryRouter initialEntries={[route]}>
         <Where />
         <Routes>
           <Route path="/book-in" element={<BookInDeliveryPage />} />
@@ -140,6 +141,41 @@ describe("booking in a delivery", () => {
       "/purchasing/orders/order-1",
     );
     expect(recorded.some((request) => request.path.endsWith("/order-1/receive"))).toBe(true);
+  });
+
+  // The Buying overview's card says which order arrived, so asking again would be a wasted tap.
+  it("opens the box for the order the Buying overview linked to", async () => {
+    renderPage(
+      {
+        "/purchase-orders": { orders },
+        "/purchase-orders/order-2": { order: detail({ id: "order-2", reference: "PO-0004" }) },
+        "/locations": { locations: [store] },
+      },
+      { stockCapture: false },
+      [],
+      "/book-in?order=order-2",
+    );
+
+    expect(
+      await screen.findByRole("dialog", { name: "Book in a delivery for PO-0004" }),
+    ).toBeVisible();
+  });
+
+  it("does not open the box for an order that has already been delivered", async () => {
+    renderPage(
+      {
+        "/purchase-orders": { orders },
+        "/purchase-orders/order-4": {
+          order: detail({ id: "order-4", reference: "PO-0006", status: "Received" }),
+        },
+      },
+      { stockCapture: false },
+      [],
+      "/book-in?order=order-4",
+    );
+
+    await screen.findByRole("region", { name: "Orders waiting for delivery" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   // A copy without photo capture must still have a way through for a delivery that is on no order.

@@ -22,7 +22,7 @@ import type {
   ReadInvoiceResponse,
 } from "@stockcontrol/contracts";
 import { invoicePaymentStatuses } from "@stockcontrol/contracts";
-import { useCallback, useState, type ReactElement } from "react";
+import { useCallback, useRef, useState, type ChangeEvent, type ReactElement } from "react";
 import { Link as RouterLink, useParams } from "react-router-dom";
 
 import { useApi, useResource } from "../../api/ApiContext";
@@ -35,7 +35,12 @@ import {
   PageHeader,
 } from "../../components/DataStates";
 import { formatPounds } from "../../money";
-import { paymentColours, paymentLabels } from "./invoice-format";
+import {
+  INVOICE_FILE_ACCEPT,
+  paymentColours,
+  paymentLabels,
+  readInvoiceFile,
+} from "./invoice-format";
 import { OrderMatchReport } from "./OrderMatchReport";
 import { PackDialog } from "./PackDialog";
 
@@ -77,6 +82,30 @@ const lineInputs = (drafts: readonly LineDraft[]): readonly InvoiceLineInput[] =
     lineTotal: line.lineTotal,
     orderLineId: line.orderLineId === "" ? null : line.orderLineId,
   }));
+
+/**
+ * What has arrived and not yet been invoiced, as invoice lines at the order's
+ * prices, so typing an invoice in starts from the delivery and only the
+ * differences need changing. Quantities and prices are already in the terms the
+ * supplier writes them (packs on a pack line, units otherwise).
+ */
+const linesFromDelivery = (invoice: InvoiceDetailView): readonly LineDraft[] =>
+  invoice.match.lines.flatMap((line) => {
+    const outstanding = Number(line.received) - Number(line.invoiced);
+    if (outstanding <= 0) return [];
+    const price = line.orderPrice === null ? null : Number(line.orderPrice);
+    return [
+      {
+        key: `delivery-${line.orderLineId}`,
+        description: line.pack === null ? line.itemName : `${line.itemName}, ${line.pack}`,
+        supplierReference: "",
+        quantity: formatQuantity(String(outstanding)),
+        unitPrice: price === null ? "" : price.toFixed(2),
+        lineTotal: price === null ? "" : (Math.round(outstanding * price * 100) / 100).toFixed(2),
+        orderLineId: line.orderLineId,
+      },
+    ];
+  });
 
 export function InvoicePage(): ReactElement {
   const api = useApi();
@@ -138,7 +167,8 @@ function InvoiceEditor({
   readonly onRead: (result: ReadInvoiceResponse) => void;
 }): ReactElement {
   const api = useApi();
-  const [busy, setBusy] = useState<"read" | "save" | "pay" | "price" | null>(null);
+  const [busy, setBusy] = useState<"read" | "save" | "pay" | "price" | "attach" | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [number, setNumber] = useState(invoice.invoiceNumber ?? "");
@@ -167,7 +197,9 @@ function InvoiceEditor({
   };
 
   const locked = invoice.checked || invoice.paymentStatus === "Void";
+  const hasFile = invoice.fileUrl !== null;
   const isPdf = invoice.mediaType === "application/pdf";
+  const fromDelivery = linesFromDelivery(invoice);
 
   const attempt = (kind: typeof busy, work: () => Promise<void>): void => {
     setBusy(kind);
@@ -199,9 +231,9 @@ function InvoiceEditor({
       adopt(next);
       setSaved(
         checked === true
-          ? "Figures confirmed."
+          ? "Marked as checked."
           : checked === false
-            ? "Confirmation taken back. You can change the figures now."
+            ? "Marked as not checked. You can change the figures now."
             : "Saved.",
       );
     });
@@ -212,6 +244,18 @@ function InvoiceEditor({
       onRead(result);
       adopt(result.invoice);
     });
+
+  const attach = (event: ChangeEvent<HTMLInputElement>): void => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (file === undefined) return;
+    attempt("attach", async () => {
+      const next = await api.attachInvoiceFile(invoice.id, await readInvoiceFile(file));
+      /* Only the document changed; what has been typed and not saved stays in the boxes. */
+      onChange(next);
+      setSaved("The document has been added.");
+    });
+  };
 
   const pay = (): void =>
     attempt("pay", async () => {
@@ -260,9 +304,7 @@ function InvoiceEditor({
               label={paymentLabels[invoice.paymentStatus]}
             />
             {invoice.overdue && <Chip color="error" label="Overdue" />}
-            {invoice.checked && (
-              <Chip color="success" variant="outlined" label="Figures confirmed" />
-            )}
+            {invoice.checked && <Chip color="success" variant="outlined" label="Checked" />}
           </Stack>
         }
       />
@@ -290,7 +332,31 @@ function InvoiceEditor({
           <Typography variant="overline" color="text.secondary">
             The document
           </Typography>
-          {isPdf ? (
+          {!hasFile ? (
+            <Stack spacing={1.5} sx={{ py: 2 }}>
+              <Typography>
+                There is no document on this invoice. Type the figures in from whatever you have, or
+                add the photo or PDF now.
+              </Typography>
+              <input
+                ref={picker}
+                type="file"
+                hidden
+                accept={INVOICE_FILE_ACCEPT}
+                aria-label="Choose the invoice file"
+                onChange={attach}
+              />
+              <Box>
+                <Button
+                  variant="outlined"
+                  disabled={busy !== null || invoice.paymentStatus === "Void"}
+                  onClick={() => picker.current?.click()}
+                >
+                  {busy === "attach" ? "Adding…" : "Add the photo or PDF"}
+                </Button>
+              </Box>
+            </Stack>
+          ) : isPdf ? (
             <Stack spacing={1.5} sx={{ py: 2 }}>
               <Typography>
                 This invoice is a PDF. Download it and keep it open beside this page while you check
@@ -327,54 +393,56 @@ function InvoiceEditor({
         </Paper>
 
         <Stack spacing={3}>
-          <Paper variant="outlined" sx={{ p: 2.5 }}>
-            <Stack spacing={1.5}>
-              <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
-                Fill this in from the document
-              </Typography>
-              {aiLoaded && !aiEnabled ? (
-                <Typography color="text.secondary">
-                  AI has not been set up, so type the figures in yourself.
+          {hasFile && (
+            <Paper variant="outlined" sx={{ p: 2.5 }}>
+              <Stack spacing={1.5}>
+                <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
+                  Fill this in from the document
                 </Typography>
-              ) : (
-                <Typography color="text.secondary">
-                  Pressing the button sends this document to {aiHost ?? "the AI provider"} and uses
-                  AI credit. Adding the file, looking at it and typing are free. Whatever is read is
-                  only a suggestion until you check it.
-                  {invoice.hasBeenRead ? " Reading again replaces what is filled in below." : ""}
-                </Typography>
-              )}
-              <Box>
-                <Button
-                  variant="contained"
-                  startIcon={<AutoAwesomeRounded />}
-                  disabled={busy !== null || locked || !aiEnabled}
-                  onClick={read}
-                >
-                  {busy === "read"
-                    ? "Reading, this can take half a minute…"
-                    : invoice.hasBeenRead
-                      ? "Read this invoice again"
-                      : "Read this invoice"}
-                </Button>
-              </Box>
-              {invoice.checked && (
-                <Typography variant="caption" color="text.secondary">
-                  Take the confirmation back below before reading again.
-                </Typography>
-              )}
-              {reading !== null && reading.invoice.id === invoice.id && (
-                <Alert severity="info">
-                  Read.
-                  {reading.notes.map((entry) => (
-                    <Box key={entry} component="span" sx={{ display: "block", mt: 0.5 }}>
-                      {entry}
-                    </Box>
-                  ))}
-                </Alert>
-              )}
-            </Stack>
-          </Paper>
+                {aiLoaded && !aiEnabled ? (
+                  <Typography color="text.secondary">
+                    AI has not been set up, so type the figures in yourself.
+                  </Typography>
+                ) : (
+                  <Typography color="text.secondary">
+                    Pressing the button sends this document to {aiHost ?? "the AI provider"} and
+                    uses AI credit. Adding the file, looking at it and typing are free. Whatever is
+                    read is only a suggestion until you check it.
+                    {invoice.hasBeenRead ? " Reading again replaces what is filled in below." : ""}
+                  </Typography>
+                )}
+                <Box>
+                  <Button
+                    variant="contained"
+                    startIcon={<AutoAwesomeRounded />}
+                    disabled={busy !== null || locked || !aiEnabled}
+                    onClick={read}
+                  >
+                    {busy === "read"
+                      ? "Reading, this can take half a minute…"
+                      : invoice.hasBeenRead
+                        ? "Read this invoice again"
+                        : "Read this invoice"}
+                  </Button>
+                </Box>
+                {invoice.checked && (
+                  <Typography variant="caption" color="text.secondary">
+                    Press Mark as not checked below before reading again.
+                  </Typography>
+                )}
+                {reading !== null && reading.invoice.id === invoice.id && (
+                  <Alert severity="info">
+                    Read.
+                    {reading.notes.map((entry) => (
+                      <Box key={entry} component="span" sx={{ display: "block", mt: 0.5 }}>
+                        {entry}
+                      </Box>
+                    ))}
+                  </Alert>
+                )}
+              </Stack>
+            </Paper>
+          )}
 
           <Paper variant="outlined" sx={{ p: 2.5 }}>
             <Stack spacing={2}>
@@ -383,15 +451,15 @@ function InvoiceEditor({
               </Typography>
               {locked && invoice.paymentStatus !== "Void" && (
                 <Alert severity="info">
-                  Confirmed by {invoice.checkedByName ?? "someone"}
+                  Checked by {invoice.checkedByName ?? "someone"}
                   {invoice.checkedAt === null ? "" : ` on ${formatDateTime(invoice.checkedAt)}`}.
-                  Take the confirmation back to change the figures.
+                  Press Mark as not checked to change the figures.
                 </Alert>
               )}
               {invoice.paymentStatus === "Void" && (
                 <Alert severity="warning">
-                  This invoice is void. It is left out of every check and its number can be used
-                  again.
+                  This invoice is cancelled. It is left out of every check and its number can be
+                  used again.
                 </Alert>
               )}
               <Box
@@ -583,12 +651,19 @@ function InvoiceEditor({
                 })}
                 {lines.length === 0 && (
                   <Typography color="text.secondary">
-                    No lines yet. Add them by hand, or press Read this invoice.
+                    {hasFile
+                      ? "No lines yet. Add them by hand, or press Read this invoice."
+                      : "No lines yet. Fill them in from this delivery, or add them by hand."}
                   </Typography>
                 )}
               </Stack>
               {!locked && (
-                <Box>
+                <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                  {lines.length === 0 && fromDelivery.length > 0 && (
+                    <Button variant="outlined" size="small" onClick={() => setLines(fromDelivery)}>
+                      Fill the lines from this delivery
+                    </Button>
+                  )}
                   <Button
                     size="small"
                     onClick={() =>
@@ -608,7 +683,7 @@ function InvoiceEditor({
                   >
                     Add a line
                   </Button>
-                </Box>
+                </Stack>
               )}
               {sum !== null && (
                 <Typography color={disagrees ? "warning.main" : "text.secondary"}>
@@ -639,7 +714,7 @@ function InvoiceEditor({
                         disabled={busy !== null}
                         onClick={() => save(false)}
                       >
-                        Take the confirmation back
+                        Mark as not checked
                       </Button>
                     </>
                   ) : (
@@ -652,7 +727,7 @@ function InvoiceEditor({
                         disabled={busy !== null}
                         onClick={() => save(true)}
                       >
-                        Save and confirm the figures
+                        Save and mark as checked
                       </Button>
                     </>
                   )}

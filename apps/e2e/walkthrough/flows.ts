@@ -400,7 +400,7 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
   });
 
   /* ---- Purchasing and supplier invoices */
-  await tour.step("Purchasing: orders", () => visit(tour, "/purchasing", "Orders and suppliers"));
+  await tour.step("Purchasing: orders", () => visit(tour, "/purchasing?tab=orders", "Buying"));
   await tour.step("Create a supplier", async () => {
     await tour.go("/purchasing?tab=suppliers");
     await page.getByRole("button", { name: "New supplier" }).click();
@@ -482,7 +482,7 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
       await page.getByLabel("Total (£)").fill("60.00");
     }
     await tour.pause(1200);
-    await page.getByRole("button", { name: "Save and confirm the figures" }).click();
+    await page.getByRole("button", { name: "Save and mark as checked" }).click();
     await tour.pause(1200);
     await tour.scrollThrough();
   });
