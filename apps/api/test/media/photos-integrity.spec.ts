@@ -15,5 +15,6 @@ describe("stored photo integrity", () => {
 
     expect(matchesStoredPhoto(bytes, bytes.length + 1, digestFor(bytes))).toBe(false);
     expect(matchesStoredPhoto(bytes, bytes.length, "0".repeat(64))).toBe(false);
+    expect(matchesStoredPhoto(bytes, "not a number", digestFor(bytes))).toBe(false);
   });
 });

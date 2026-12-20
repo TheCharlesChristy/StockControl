@@ -208,7 +208,7 @@ export function StocktakesPage(): ReactElement {
   const navigate = useNavigate();
   const canManage = useCapability("manageStock");
   const load = useCallback((signal: AbortSignal) => api.listStocktakes(signal), [api]);
-  const counts = useResource(load);
+  const counts = useResource(load, { rememberAs: "stocktakes" });
   const [starting, setStarting] = useState(false);
   const list = counts.data ?? [];
 

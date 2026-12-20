@@ -290,10 +290,30 @@ export class ApiClient {
     this.offline = hooks;
   }
 
+  private readonly fetchImplementation: FetchImplementation;
+  private writes = 0;
+
   public constructor(
-    private readonly fetchImplementation: FetchImplementation = globalThis.fetch.bind(globalThis),
+    fetchImplementation: FetchImplementation = globalThis.fetch.bind(globalThis),
     private readonly baseUrl = "/api/v1",
-  ) {}
+  ) {
+    this.fetchImplementation = (input, init) => {
+      if ((init?.method ?? "GET") !== "GET") {
+        this.writes += 1;
+      }
+
+      return fetchImplementation(input, init);
+    };
+  }
+
+  /**
+   * How many changes this browser has sent. A screen's remembered answer is
+   * only reused while this has not moved, so something you just changed is
+   * never shown as it was before you changed it.
+   */
+  public get writeCount(): number {
+    return this.writes;
+  }
 
   private async send<Result>(
     method: "DELETE" | "GET" | "PATCH" | "POST" | "PUT",

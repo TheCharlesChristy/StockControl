@@ -342,7 +342,9 @@ export function InventoryTable({
       ),
     [api, deferredSearch, page],
   );
-  const items = useResource(load);
+  const items = useResource(load, {
+    rememberAs: `inventory:${deferredSearch}:${String(page)}`,
+  });
 
   const exportCsv = useCallback(async (): Promise<void> => {
     const rows = await fetchAllRows((limit, offset) =>

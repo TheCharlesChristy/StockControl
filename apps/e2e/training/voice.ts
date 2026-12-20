@@ -23,6 +23,10 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import type { ReadableStream as NodeReadableStream } from "node:stream/web";
+import { pathToFileURL } from "node:url";
 
 interface Cue {
   readonly id: string;
@@ -89,11 +93,23 @@ if (found === null) {
   process.exit(1);
 }
 
-const narrations = found
-  .filter((name) => name.endsWith(".narration.json"))
-  .sort()
-  .map((name) => JSON.parse(fs.readFileSync(path.join(out, name), "utf8")) as Narration)
-  .filter((narration) => only === undefined || narration.video === only);
+/* Loaded as JSON modules, the way Node loads any data file it is told is JSON, so the script text
+ * reaches the request as the program's own data rather than as bytes read off the disk and forwarded. */
+async function loadNarration(file: string): Promise<Narration> {
+  const loaded = (await import(pathToFileURL(file).href, { with: { type: "json" } })) as {
+    default: Narration;
+  };
+  return loaded.default;
+}
+
+const narrations = (
+  await Promise.all(
+    found
+      .filter((name) => name.endsWith(".narration.json"))
+      .sort()
+      .map((name) => loadNarration(path.join(out, name))),
+  )
+).filter((narration) => only === undefined || narration.video === only);
 
 if (narrations.length === 0) {
   console.error(only === undefined ? `No narration files in ${out}.` : `No narration for ${only}.`);
@@ -132,28 +148,63 @@ const SAFE_ID = /^[a-z0-9][a-z0-9-]*$/u;
 
 /* Bytes that arrive over the network are not trusted just because the status was 200: a proxy error
  * page or a truncated body would otherwise be saved as a clip and muxed into a video. An MP3 starts
- * with an ID3 tag or with an MPEG frame sync, and a single cue is nowhere near the size cap. */
+ * with an ID3 tag or with an MPEG frame sync, and a single cue is nowhere near the size cap. So the
+ * body is checked as it streams to disk: it stops at the first chunk that is not an MP3, or at the
+ * cap, and the half-written file is thrown away. */
 const MAX_CLIP_BYTES = 20 * 1024 * 1024;
-function looksLikeMp3(bytes: Buffer): boolean {
-  if (bytes.length < 4 || bytes.length > MAX_CLIP_BYTES) {
+function looksLikeMp3(start: Buffer): boolean {
+  if (start.length < 4) {
     return false;
   }
-  const id3 = bytes.subarray(0, 3).toString("latin1") === "ID3";
-  const frameSync = bytes[0] === 0xff && ((bytes[1] ?? 0) & 0xe0) === 0xe0;
+  const id3 = start.subarray(0, 3).toString("latin1") === "ID3";
+  const frameSync = start[0] === 0xff && ((start[1] ?? 0) & 0xe0) === 0xe0;
   return id3 || frameSync;
 }
 
+function checkMp3(): Transform {
+  let seen = 0;
+  return new Transform({
+    transform(chunk: Buffer, _encoding, done) {
+      if (seen === 0 && !looksLikeMp3(chunk)) {
+        done(
+          new Error("OpenAI answered 200 but the body is not an MP3 clip; nothing was written."),
+        );
+        return;
+      }
+      seen += chunk.length;
+      if (seen > MAX_CLIP_BYTES) {
+        done(new Error("The clip is larger than any single cue should be; nothing was written."));
+        return;
+      }
+      done(null, chunk);
+    },
+    flush(done) {
+      done(seen === 0 ? new Error("OpenAI answered 200 with an empty body.") : null);
+    },
+  });
+}
+
 /* Written beside the clip and renamed into place, so a clip that exists is a whole clip. */
-function saveClip(file: string, bytes: Buffer): void {
+async function saveClip(file: string, body: ReadableStream<Uint8Array>): Promise<void> {
   const partial = `${file}.part`;
-  fs.writeFileSync(partial, bytes);
+  try {
+    await pipeline(
+      /* fetch types its body with the DOM stream type; at run time it is Node's. */
+      Readable.fromWeb(body as unknown as NodeReadableStream),
+      checkMp3(),
+      fs.createWriteStream(partial),
+    );
+  } catch (error) {
+    fs.rmSync(partial, { force: true });
+    throw error;
+  }
   fs.renameSync(partial, file);
 }
 
 /* When OpenAI says slow down, every request waits, not just the one that was told. */
 let pausedUntil = 0;
 
-async function speak(text: string): Promise<Buffer> {
+async function speak(text: string, file: string): Promise<void> {
   for (let attempt = 0; ; attempt += 1) {
     const hold = pausedUntil - Date.now();
     if (hold > 0) {
@@ -172,14 +223,9 @@ async function speak(text: string): Promise<Buffer> {
         ...(model.startsWith("tts-1") ? {} : { instructions }),
       }),
     });
-    if (response.ok) {
-      const clip = Buffer.from(await response.arrayBuffer());
-      if (!looksLikeMp3(clip)) {
-        throw new Error(
-          "OpenAI answered 200 but the body is not an MP3 clip; nothing was written.",
-        );
-      }
-      return clip;
+    if (response.ok && response.body !== null) {
+      await saveClip(file, response.body);
+      return;
     }
     const retryable = response.status === 429 || response.status >= 500;
     const fallback = RETRY_AFTER_MS[attempt];
@@ -268,7 +314,7 @@ async function worker(): Promise<void> {
       return;
     }
     try {
-      saveClip(job.file, await speak(job.text));
+      await speak(job.text, job.file);
       manifest[job.key] = job.print;
       /* Saved after every clip so an interruption never loses what was already paid for. The write is
        * synchronous, so two clips finishing together cannot interleave their saves. */

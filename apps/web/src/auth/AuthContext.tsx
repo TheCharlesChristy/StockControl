@@ -163,6 +163,11 @@ export function AuthProvider({
   return <AuthContext value={value}>{children}</AuthContext>;
 }
 
+/** The signed-in person's id, or null — and null, rather than a throw, where there is no provider. */
+export function useSignedInUserId(): string | null {
+  return use(AuthContext)?.user?.id ?? null;
+}
+
 export function useAuth(): AuthContextValue {
   const context = use(AuthContext);
 

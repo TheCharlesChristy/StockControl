@@ -71,7 +71,9 @@ export function InvoicesTab(): ReactElement {
     (signal: AbortSignal) => api.listInvoices({ search: search.trim() }, signal),
     [api, search],
   );
-  const invoices = useResource(load);
+  const invoices = useResource(load, {
+    rememberAs: `purchasing:invoices:${search.trim()}`,
+  });
   const sort = useSort(sortOptions, "due");
   const shown = sort.apply((invoices.data ?? []).filter((invoice) => matches(filter, invoice)));
 

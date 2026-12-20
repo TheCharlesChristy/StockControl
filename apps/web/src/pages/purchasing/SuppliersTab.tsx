@@ -46,7 +46,7 @@ export function SuppliersTab(): ReactElement {
   const phone = usePhone();
   const navigate = useNavigate();
   const load = useCallback((signal: AbortSignal) => api.listSuppliers(signal), [api]);
-  const suppliers = useResource(load);
+  const suppliers = useResource(load, { rememberAs: "purchasing:suppliers" });
   const [creating, setCreating] = useState(false);
   const list = suppliers.data ?? [];
   const [filter, setFilter] = useState<Filter>("active");
