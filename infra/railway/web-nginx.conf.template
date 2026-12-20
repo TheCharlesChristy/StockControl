@@ -11,6 +11,18 @@ server {
     listen 8080;
     server_name _;
 
+    # Railway's proxy, not the visitor, is the peer Nginx sees (100.64.0.0/10,
+    # a different one of about twenty on each request), and it names the visitor
+    # in X-Real-IP. Without this every sign-in throttle and rate-limit zone
+    # keyed on the address was keyed on one of those proxies, shared by all
+    # users. Trust the header only from that range: the private network between
+    # services is not in it, so another service cannot choose its own address.
+    # $remote_addr is then the visitor, and the API reads it as the last
+    # X-Forwarded-For entry, which is why every proxy_pass below sets that
+    # header to $remote_addr instead of appending to what arrived.
+    set_real_ip_from 100.64.0.0/10;
+    real_ip_header X-Real-IP;
+
     root /usr/share/nginx/html;
     index index.html;
 
@@ -18,11 +30,10 @@ server {
     # the edge limit aligned with the API's 16 MiB Fastify body limit.
     client_max_body_size 16m;
 
-    # Capture and floor-plan uploads use short-lived presigned URLs from the
-    # Tigris S3-compatible endpoint. The API remains same-origin; only the
-    # browser's direct PUT to the storage provider needs this additional
-    # connect-src host allowlist.
-    add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; connect-src 'self' https://*.storageapi.dev https://storageapi.dev; font-src 'self' data:; form-action 'self'; frame-ancestors 'none'; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:" always;
+    # Uploads go to the API on this origin and the API writes them to the
+    # private bucket, so connect-src needs no storage host. Do not add one: the
+    # browser reaching a third party discloses the user's IP address.
+    add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; connect-src 'self'; font-src 'self' data:; form-action 'self'; frame-ancestors 'none'; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:" always;
     add_header Permissions-Policy "camera=(self), geolocation=(), microphone=()" always;
     add_header Referrer-Policy "strict-origin-when-cross-origin" always;
     add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
@@ -58,7 +69,7 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Host $host;
         proxy_set_header X-Forwarded-Proto $stockcontrol_forwarded_proto;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Request-ID $request_id;
         proxy_set_header Connection "";
         proxy_read_timeout 60s;
@@ -69,7 +80,7 @@ server {
     # that may be embedded there; all other StockControl pages stay protected
     # by the server-level frame deny policy above.
     location = /sign-in {
-        add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; connect-src 'self' https://*.storageapi.dev https://storageapi.dev; font-src 'self' data:; form-action 'self'; frame-ancestors https://chatgpt.com; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:" always;
+        add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; connect-src 'self'; font-src 'self' data:; form-action 'self'; frame-ancestors https://chatgpt.com; img-src 'self' data: blob:; media-src 'self' blob:; object-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:" always;
         add_header Permissions-Policy "camera=(self), geolocation=(), microphone=()" always;
         add_header Referrer-Policy "strict-origin-when-cross-origin" always;
         add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
@@ -94,7 +105,7 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Host $host;
         proxy_set_header X-Forwarded-Proto $stockcontrol_forwarded_proto;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Request-ID $request_id;
         proxy_set_header Connection "";
         proxy_read_timeout 120s;
@@ -112,7 +123,7 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Host $host;
         proxy_set_header X-Forwarded-Proto $stockcontrol_forwarded_proto;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Request-ID $request_id;
         proxy_set_header Connection "";
         proxy_read_timeout 30s;
@@ -130,7 +141,7 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Host $host;
         proxy_set_header X-Forwarded-Proto $stockcontrol_forwarded_proto;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Request-ID $request_id;
         proxy_set_header Connection "";
         proxy_read_timeout 30s;
@@ -158,7 +169,7 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Host $host;
         proxy_set_header X-Forwarded-Proto $stockcontrol_forwarded_proto;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Request-ID $request_id;
         proxy_set_header Connection "";
         proxy_read_timeout 30s;
@@ -182,7 +193,7 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Host $host;
         proxy_set_header X-Forwarded-Proto $stockcontrol_forwarded_proto;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Request-ID $request_id;
         proxy_set_header Connection "";
         proxy_read_timeout 30s;
@@ -200,7 +211,7 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Host $host;
         proxy_set_header X-Forwarded-Proto $stockcontrol_forwarded_proto;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Request-ID $request_id;
         proxy_set_header Connection "";
         proxy_read_timeout 30s;
@@ -218,7 +229,7 @@ server {
         proxy_set_header Host $host;
         proxy_set_header X-Forwarded-Host $host;
         proxy_set_header X-Forwarded-Proto $stockcontrol_forwarded_proto;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header X-Request-ID $request_id;
         proxy_set_header Connection "";
         proxy_read_timeout 30s;

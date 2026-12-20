@@ -39,6 +39,7 @@ export const testItem: ItemSummaryView = {
   onHand: "420.000",
   inStores: "400.000",
   atJobSites: "20.000",
+  inVans: "0.000",
   reserved: "50.000",
   reservedForYou: "30.000",
   available: "350.000",
@@ -62,6 +63,7 @@ export const testTransaction: TransactionView = {
   actorUserId: "test-office",
   actorName: "Olivia Desk",
   occurredAt: "2026-07-29T09:00:00.000Z",
+  performedOfflineAt: null,
 };
 
 export const testItemDetail: ItemDetailView = {
@@ -80,10 +82,13 @@ export const testItemDetail: ItemDetailView = {
       locationName: "Retail unit fit-out site",
       kind: "JobSite",
       quantity: "20.000",
+      unit: "ea",
+      itemId: testItem.id,
     },
   ],
   recentTransactions: [testTransaction],
   photos: [],
+  cost: null,
 };
 
 export const testJob: JobDetailView = {
@@ -94,9 +99,13 @@ export const testJob: JobDetailView = {
   status: "Open",
   jobSiteLocationId: "location-job",
   openReservationCount: 1,
-  assignees: [{ userId: "test-engineer", displayName: "Sam Field", role: "Engineer" }],
+  assignees: [{ userId: "user-engineer", displayName: "Sam Field", role: "Engineer" }],
   createdAt: "2026-07-20T09:00:00.000Z",
   closedAt: null,
+  finishedAt: null,
+  finish: null,
+  events: [],
+  costing: null,
   reservations: [
     {
       id: "reservation-1",
@@ -121,6 +130,8 @@ export const testJob: JobDetailView = {
       locationName: "ITM-0001 — M6 × 30 mm zinc-plated hex bolt",
       kind: "JobSite",
       quantity: "20.000",
+      unit: "ea",
+      itemId: "item-1",
     },
   ],
   recentTransactions: [testTransaction],
@@ -145,6 +156,9 @@ export const testStockRequest: StockRequestView = {
   decidedByName: null,
   decisionNote: null,
   reservationId: null,
+  vanId: null,
+  vanName: null,
+  batchId: null,
   createdAt: "2026-07-28T09:00:00.000Z",
   decidedAt: null,
 };
@@ -168,7 +182,17 @@ export const officeDashboard: OfficeDashboardResponse = {
   myReservations: [dashboardReservation],
   pendingRequests: [testStockRequest],
   recentTransactions: [testTransaction],
-  counts: { items: 235, openJobs: 3, openReservations: 18, pendingRequests: 1 },
+  counts: {
+    items: 235,
+    openJobs: 3,
+    openReservations: 18,
+    pendingRequests: 1,
+    lowStock: 1,
+    jobsAwaitingSignOff: 0,
+    ordersOnTheWay: 0,
+  },
+  setup: { hasStore: true, hasItems: true, hasStock: true, hasTeammate: true },
+  closedJobsWithStock: [],
 };
 
 export const engineerDashboard: EngineerDashboardResponse = {
@@ -406,6 +430,23 @@ export function createFakeApiClient(
     }
     if (path === "/items/lookup" || path.startsWith("/items/")) {
       return Promise.resolve(jsonResponse({ item: testItemDetail }));
+    }
+    if (path === "/alerts") {
+      return Promise.resolve(jsonResponse({ alerts: [], unreadCount: 0 }));
+    }
+    if (path === "/alerts/preferences") {
+      return Promise.resolve(
+        jsonResponse({
+          preferences: [
+            {
+              kind: "RequestDecided",
+              label: "My request is decided",
+              description: "When the office approves or turns down something you asked for.",
+              enabled: true,
+            },
+          ],
+        }),
+      );
     }
     if (path === "/locations") {
       return Promise.resolve(jsonResponse(locations));

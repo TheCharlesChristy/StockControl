@@ -4,6 +4,8 @@ import type { STOCKCONTROL_SCHEMA, StockControlDatabase } from "@stockcontrol/pl
 import { sql, type Kysely, type Transaction } from "kysely";
 
 import type { ItemStockSnapshot, LocationBalance } from "../stock/availability";
+import { raiseStockAlerts } from "./alerts-store";
+import { currentPerformedOfflineAt } from "./offline-commands";
 import type {
   ItemFacts,
   JobFacts,
@@ -61,7 +63,7 @@ export async function loadLocationFacts(
   const row = await tx
     .withSchema(SCHEMA)
     .selectFrom("locations")
-    .select(["id", "code", "kind", "is_active"])
+    .select(["id", "code", "kind", "is_active", "job_id"])
     .where("id", "=", locationId)
     .executeTakeFirst();
 
@@ -72,7 +74,26 @@ export async function loadLocationFacts(
         code: row.code,
         kind: row.kind,
         isActive: row.is_active,
+        jobId: row.job_id,
       };
+}
+
+/**
+ * Takes the job's row lock before anything reads its status. A reserve takes it
+ * shared and closing takes it exclusive, so a reservation can no longer slip in
+ * just after a close has released a job's reservations and leave an Open
+ * reservation on a Closed job, which nobody could collect and only a manual
+ * release would clear. Only these two take it, and each takes it before any
+ * reservation or item lock, so it cannot form a cycle with collect or release.
+ * That holds for book-out, undo and finish too: each takes the job first.
+ */
+export async function lockJobRow(
+  tx: StockTransaction,
+  jobId: string,
+  mode: "share" | "update",
+): Promise<void> {
+  const row = tx.withSchema(SCHEMA).selectFrom("jobs").select("id").where("id", "=", jobId);
+  await (mode === "update" ? row.forUpdate() : row.forShare()).executeTakeFirst();
 }
 
 export async function loadJobFacts(
@@ -154,6 +175,7 @@ export async function lockItemSnapshot(
       "locations.code as code",
       "locations.name as name",
       "locations.kind as kind",
+      "locations.is_active as is_active",
     ])
     .where("stock_levels.item_id", "=", itemId)
     .orderBy("locations.code")
@@ -176,6 +198,12 @@ export async function lockItemSnapshot(
     locationCode: row.code,
     kind: row.kind,
     quantity: quantityFromDatabase(row.quantity),
+    /*
+     * Without this a reserve counted stock in an archived store as free (the
+     * screens did not), so a person could reserve stock that a later collect
+     * refused, because nothing may be taken from an inactive location.
+     */
+    isActive: row.is_active,
   }));
 
   return {
@@ -187,6 +215,28 @@ export async function lockItemSnapshot(
         ? ZERO
         : quantityFromDatabase(reservedRow.outstanding),
   };
+}
+
+/**
+ * The cost a movement is valued at, fixed when it is written so that a job
+ * costed last month does not change when a price does. A purchase carries its
+ * own price; an undo takes the cost of the line it undoes; anything else takes
+ * the part's cost now (usual, else last paid), or nothing if it has none yet.
+ */
+function costAtTheTime(
+  draft: StockEffect["transaction"],
+): ReturnType<typeof sql<string | null>> | string {
+  if (draft.unitCost !== undefined) return draft.unitCost;
+
+  if (draft.reversesTransactionId !== undefined) {
+    return sql<
+      string | null
+    >`(select unit_cost from stockcontrol.transactions where id = ${draft.reversesTransactionId})`;
+  }
+
+  return sql<
+    string | null
+  >`(select coalesce(unit_cost, last_paid_cost) from stockcontrol.items where id = ${draft.itemId})`;
 }
 
 /** Writes the level changes, reservation change and transaction of one effect. */
@@ -290,10 +340,15 @@ export async function applyEffect(
       job_id: effect.transaction.jobId,
       reservation_id: reservationId,
       reason: effect.transaction.reason,
+      reverses_transaction_id: effect.transaction.reversesTransactionId ?? null,
+      unit_cost: costAtTheTime(effect.transaction),
       actor_user_id: effect.transaction.actorUserId,
       occurred_at: occurredAt,
+      performed_offline_at: currentPerformedOfflineAt(),
     })
     .execute();
+
+  await raiseStockAlerts(tx, effect, occurredAt);
 
   return { transactionId, reservationId: reservationId ?? null };
 }

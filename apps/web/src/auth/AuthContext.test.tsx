@@ -9,6 +9,7 @@ import type {
   AuthenticatedUser,
   SessionOutcome,
 } from "./auth-types";
+import { SESSION_EXPIRED_EVENT } from "../api/ApiClient";
 import { AuthProvider, useAuth } from "./AuthContext";
 
 type GetSession = AuthClient["getSession"];
@@ -117,6 +118,19 @@ function renderProbe(client: AuthClient): void {
 const statusText = (): string =>
   screen.getByRole("status", { name: "Authentication status" }).textContent;
 
+/*
+ * The expiry listener is attached in an effect that runs after the status turns
+ * "authenticated". On a loaded CI runner waitFor can see the new status before
+ * that effect has run, and an event dispatched in that gap reaches nobody, so
+ * the test failed with one session check instead of two. Flushing the effects
+ * first removes the race without changing what is being tested.
+ */
+async function settleEffects(): Promise<void> {
+  await act(async () => {
+    await Promise.resolve();
+  });
+}
+
 describe("AuthProvider", () => {
   it("reports checking until the initial session lookup settles", async () => {
     const deferred = createDeferred<SessionOutcome | null>();
@@ -184,6 +198,53 @@ describe("AuthProvider", () => {
       expect(statusText()).toBe("anonymous");
     });
     expect(harness.signOut).toHaveBeenCalledTimes(1);
+  });
+
+  /*
+   * Failure mode: the session was only looked at when the app opened, so one
+   * that expired mid-shift left the person in the app with an error on every
+   * click and no way back to the sign-in page.
+   */
+  it("goes back to anonymous when the API reports the session has ended", async () => {
+    let session: SessionOutcome | null = officeOutcome;
+    const harness = createAuthClient({ getSession: () => Promise.resolve(session) });
+    renderProbe(harness.client);
+    await waitFor(() => {
+      expect(statusText()).toBe("authenticated");
+    });
+
+    await settleEffects();
+    session = null;
+    act(() => {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    });
+
+    await waitFor(() => {
+      expect(statusText()).toBe("anonymous");
+    });
+  });
+
+  it("stays put when it cannot tell whether the session ended", async () => {
+    let offline = false;
+    const harness = createAuthClient({
+      getSession: () =>
+        offline ? Promise.reject(new Error("offline")) : Promise.resolve(officeOutcome),
+    });
+    renderProbe(harness.client);
+    await waitFor(() => {
+      expect(statusText()).toBe("authenticated");
+    });
+
+    await settleEffects();
+    offline = true;
+    act(() => {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    });
+
+    await waitFor(() => {
+      expect(harness.getSession).toHaveBeenCalledTimes(2);
+    });
+    expect(statusText()).toBe("authenticated");
   });
 
   it("requires a provider", () => {

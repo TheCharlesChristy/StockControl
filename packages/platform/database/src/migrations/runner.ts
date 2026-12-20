@@ -1,4 +1,5 @@
-import { Migrator, sql, type Kysely, type MigrationResult } from "kysely";
+import { sql, type Kysely } from "kysely";
+import { Migrator, type MigrationResult } from "kysely/migration";
 
 import type { StockControlDatabase } from "../schema";
 import { STOCKCONTROL_SCHEMA } from "../schema";
@@ -32,6 +33,31 @@ export const RUNTIME_TABLE_PRIVILEGES = Object.freeze({
   map_edit_events: ["select", "insert"],
   floor_plan_documents: ["select", "insert"],
   user_profile_photos: ["select", "insert", "update", "delete"],
+  // Assignments are replaced as a set and a level is dropped when it is cleared, so both delete.
+  van_assignments: ["select", "insert", "delete"],
+  van_levels: ["select", "insert", "update", "delete"],
+  // A finished job is recorded once and never changed, like the ledger lines it sits beside.
+  job_finishes: ["select", "insert"],
+  job_finish_lines: ["select", "insert"],
+  // Sign-off, send-back and reopen are new rows, so the record of who did which cannot be rewritten.
+  job_events: ["select", "insert"],
+  // Reading marks an alert read, so it updates; the retention job deletes under the migrator role.
+  alerts: ["select", "insert", "update"],
+  alert_preferences: ["select", "insert", "update"],
+  // Orders are edited while they are drafts and never removed; a draft's lines are replaced as a set.
+  suppliers: ["select", "insert", "update"],
+  // A pack is edited in place and removed when the supplier stops selling it; orders keep their own copy.
+  supplier_item_packs: ["select", "insert", "update", "delete"],
+  purchase_orders: ["select", "insert", "update"],
+  purchase_order_lines: ["select", "insert", "update", "delete"],
+  // A count is a worksheet until it is posted, so its lines update; neither is ever deleted.
+  stocktakes: ["select", "insert", "update"],
+  stocktake_lines: ["select", "insert", "update"],
+  supplier_invoices: ["select", "insert", "update"],
+  supplier_invoice_lines: ["select", "insert", "update", "delete"],
+  // Who tried to sign in, and every change made: the API can add to these and read them, never edit or erase them.
+  security_events: ["select", "insert"],
+  audit_events: ["select", "insert"],
   item_photos: ["select", "insert", "update", "delete"],
   /*
    * Assisted stock capture. Delete is granted where a row is temporary
@@ -44,6 +70,8 @@ export const RUNTIME_TABLE_PRIVILEGES = Object.freeze({
    */
   item_visual_examples: ["select", "insert", "update", "delete"],
   migration_integrity: [],
+  // Written with the movement it vouches for and never changed; retention clears it under the migrator role.
+  command_receipts: ["select", "insert"],
   mcp_command_receipts: ["select", "insert"],
   mcp_effect_links: ["select", "insert"],
   mcp_tool_call_events: ["select", "insert"],

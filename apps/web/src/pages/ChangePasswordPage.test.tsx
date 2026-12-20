@@ -47,15 +47,14 @@ const renderPage = (
   options: {
     readonly mustChangePassword?: boolean;
     readonly api?: ApiClient;
+    readonly auth?: AuthClient;
   } = {},
 ): void => {
   const { mustChangePassword = false, api = createFakeApiClient() } = options;
+  const { auth = new StubAuthClient(sessionWith(mustChangePassword)) } = options;
 
   render(
-    <StockControlProviders
-      authClient={new StubAuthClient(sessionWith(mustChangePassword))}
-      apiClient={api}
-    >
+    <StockControlProviders authClient={auth} apiClient={api}>
       <MemoryRouter initialEntries={["/change-password"]}>
         <Routes>
           <Route path="/change-password" element={<ChangePasswordPage />} />
@@ -107,6 +106,39 @@ describe("changing your own password", () => {
     expect(screen.getByText("This does not match the new password.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Change password/u })).toBeDisabled();
     expect(requests.some((request) => request.path === "/auth/password")).toBe(false);
+  });
+
+  // Failure mode: the form skips browser validation, so a blank confirmation
+  // saved whatever was in the first box and a typo locked the person out.
+  it("will not submit with the confirmation left empty", async () => {
+    const requests: RecordedRequest[] = [];
+    const api = createFakeApiClient({}, (request) => requests.push(request));
+
+    renderPage({ api });
+
+    await userEvent.type(await screen.findByLabelText(/Current password/u), "the-old-one-here");
+    await userEvent.type(screen.getByLabelText(/^New password/u), "a-much-better-passphras");
+
+    expect(screen.getByRole("button", { name: /Change password/u })).toBeDisabled();
+    expect(requests.some((request) => request.path === "/auth/password")).toBe(false);
+  });
+
+  it("says the password was changed when only the page could not catch up", async () => {
+    const api = createFakeApiClient({ "/auth/password": { changed: true } });
+    const auth = new StubAuthClient(sessionWith(false));
+    renderPage({ api, auth });
+    vi.spyOn(auth, "getSession").mockRejectedValue(new Error("offline"));
+
+    await userEvent.type(await screen.findByLabelText(/Current password/u), "the-old-one-here");
+    await userEvent.type(screen.getByLabelText(/^New password/u), "a-much-better-passphrase");
+    await userEvent.type(
+      screen.getByLabelText(/Confirm new password/u),
+      "a-much-better-passphrase",
+    );
+    await userEvent.click(screen.getByRole("button", { name: /Change password/u }));
+
+    expect(await screen.findByText(/Your password was changed/u)).toBeInTheDocument();
+    expect(screen.queryByText(/could not be changed/u)).not.toBeInTheDocument();
   });
 
   it("puts the server's rejection next to the field it belongs to", async () => {

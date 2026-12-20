@@ -212,8 +212,14 @@ describe("assisted stock capture", () => {
     await schema().deleteFrom("stock_levels").execute();
     await schema().deleteFrom("item_photos").execute();
     await schema().deleteFrom("items").execute();
+    await schema().deleteFrom("van_assignments").execute();
+    await schema().deleteFrom("van_levels").execute();
     await schema().deleteFrom("locations").execute();
+    await schema().deleteFrom("security_events").execute();
+    await schema().deleteFrom("audit_events").execute();
     await schema().deleteFrom("sessions").execute();
+    await schema().deleteFrom("alert_preferences").execute();
+    await schema().deleteFrom("alerts").execute();
     await schema().deleteFrom("users").execute();
 
     app = await createApiApplication();
@@ -289,7 +295,11 @@ describe("assisted stock capture", () => {
       .execute();
     await schema().deleteFrom("items").where("id", "in", [activeItemId, archivedItemId]).execute();
     await schema().deleteFrom("locations").where("id", "=", locationId).execute();
+    await schema().deleteFrom("security_events").where("user_id", "in", actorIds).execute();
+    await schema().deleteFrom("audit_events").where("actor_user_id", "in", actorIds).execute();
     await schema().deleteFrom("sessions").where("user_id", "in", actorIds).execute();
+    await schema().deleteFrom("alert_preferences").execute();
+    await schema().deleteFrom("alerts").execute();
     await schema().deleteFrom("users").where("id", "in", actorIds).execute();
 
     await migrator.destroy();
@@ -622,6 +632,52 @@ describe("assisted stock capture", () => {
       // The job makes a paid AI call the person agreed to once. A retry would
       // be a second charge they did not ask for.
       expect(jobs[0]?.max_attempts).toBe(1);
+    });
+
+    /*
+     * Failure mode: Identify is a paid press with no limit but the monthly
+     * budget, so one person (or a stuck button) could use a whole month's
+     * credit before anybody else had a go. The count comes from the queue
+     * itself, so it survives a restart and cannot be reset from the browser.
+     */
+    it("refuses a press of Identify once the person has used their hour's allowance", async () => {
+      const batchId = await openBatch(office);
+      const { session } = await startSession(office, batchId, { photoCount: 1 });
+      await request(office, "POST", `/stock-capture/sessions/${session?.id}/uploads`, {
+        images: [validImage(1)],
+      });
+
+      for (let press = 0; press < 10; press += 1) {
+        await schema()
+          .insertInto("stock_recognition_jobs")
+          .values({
+            id: randomUUID(),
+            session_id: session?.id ?? "",
+            job_type: "Recognize",
+            payload_version: 1,
+            payload: JSON.stringify({}),
+            deduplication_key: `limit-test:${randomUUID()}`,
+            max_attempts: 1,
+          })
+          .execute();
+      }
+
+      const refused = await request(
+        office,
+        "POST",
+        `/stock-capture/sessions/${session?.id}/uploads/complete`,
+      );
+      expect(refused.status).toBe(503);
+      expect(JSON.stringify(refused.body)).toContain("ai.person_limit_hour");
+      expect(JSON.stringify(refused.body)).toContain("or type what the item is");
+
+      // Nothing was queued by the refused press, and nobody else is affected.
+      const queued = await schema()
+        .selectFrom("stock_recognition_sessions")
+        .select("status")
+        .where("id", "=", session?.id ?? "")
+        .executeTakeFirstOrThrow();
+      expect(queued.status).toBe("AwaitingUpload");
     });
 
     it("hides another actor's session behind a not-found", async () => {

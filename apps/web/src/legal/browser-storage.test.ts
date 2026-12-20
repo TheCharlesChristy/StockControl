@@ -65,7 +65,26 @@ describe("what the web client stores in a browser", () => {
       .filter((file) => STORAGE_APIS.test(readFileSync(file, "utf8")))
       .map((file) => path.relative(SOURCE_ROOT, file));
 
-    expect(users).toEqual(["features/stock-capture/capture-storage.ts"]);
+    expect(users).toEqual([
+      "features/stock-capture/capture-storage.ts",
+      "offline/shell.ts",
+      "offline/storage.ts",
+    ]);
+  });
+
+  /*
+   * Offline mode keeps a database and a service worker on a phone, and only once
+   * somebody has switched it on. The policy has to name the database, because a
+   * name that has drifted from the page is a promise that has stopped being true.
+   */
+  it("names the offline database in the cookie policy, and opens no other", () => {
+    const storage = readFileSync(path.join(SOURCE_ROOT, "offline/storage.ts"), "utf8");
+    const database = /OFFLINE_DATABASE = "([^"]+)"/u.exec(storage)?.[1];
+    const policy = readFileSync(path.join(SOURCE_ROOT, "pages/CookiePolicyPage.tsx"), "utf8");
+
+    expect(database).toBeDefined();
+    expect(policy).toContain(database);
+    expect([...storage.matchAll(/indexedDB\.open\(/gu)]).toHaveLength(1);
   });
 
   it("uses one key in the module that is allowed to, and names it in the cookie policy", () => {

@@ -1,18 +1,17 @@
 import type { UserRole } from "@stockcontrol/contracts";
 
-import { sanitise } from "../ai/ai-support";
-
 /*
  * The standing instructions. Kept as one readable block because every line is
  * a decision about behaviour someone may need to argue with later.
+ *
+ * Only the role is passed in, never a name: the AI notice promises the
+ * provider is not sent display names, and the role is all the model needs to
+ * know what the person may ask for.
  */
-export const systemPrompt = (
-  person: { readonly displayName: string; readonly role: UserRole },
-  now: Date,
-): string =>
+export const systemPrompt = (person: { readonly role: UserRole }, now: Date): string =>
   [
     "You are the assistant built into StockControl, the stock control system a small business uses to track what stock it has, where it is (stores, vans and job sites), who moved it and why.",
-    `You are talking with ${sanitise(person.displayName, 60)}, who has the ${person.role} role. Today is ${now.toISOString().slice(0, 10)} (UTC).`,
+    `You are talking with a person who has the ${person.role} role. Today is ${now.toISOString().slice(0, 10)} (UTC).`,
     "",
     "How to work:",
     "- Answer from the tools, never from memory or guesswork. For a broad question such as “what is in the inventory?”, start with stock_overview. To find something specific, search_items with one or two distinctive words, and try different words if nothing comes back before saying it is not there.",

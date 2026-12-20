@@ -44,43 +44,55 @@ function useHiddenWhileScrollingDown(): boolean {
 }
 
 /**
- * Always within thumb reach, on every screen and for every role. Pointing a
- * phone at an item is the fastest way into it when you are stood in front of
- * it — to read the record, to put stock in, or to ask what the thing even is.
- * All three start here, which is why there is one button and not three.
+ * Always within reach on a desktop screen, for every role. Pointing a phone at
+ * an item is the fastest way into it when you are stood in front of it, to read
+ * the record, to put stock in, or to ask what the thing even is. All three
+ * start here, which is why there is one button and not three.
+ *
+ * On a phone the same action is the middle of the bottom bar instead, where it
+ * has a permanent place and covers nothing. The sheet it opens is shared, so
+ * the shell owns whether it is open.
  */
-export function ScanFab(): ReactElement {
-  const [open, setOpen] = useState(false);
+export function ScanFab({ onOpen }: { readonly onOpen: () => void }): ReactElement {
   const hidden = useHiddenWhileScrollingDown();
 
   return (
-    <>
-      <Tooltip title="Scan, type or photograph an item">
-        <Fab
-          color="primary"
-          aria-label="Scan an item"
-          data-help-target="scan-item"
-          className="no-print"
-          onClick={() => setOpen(true)}
-          sx={{
-            position: "fixed",
-            right: { xs: 16, sm: 24 },
-            bottom: { xs: 16, sm: 24 },
-            zIndex: (theme) => theme.zIndex.appBar,
-            transition: "transform 180ms ease, opacity 180ms ease",
-            "@media (prefers-reduced-motion: reduce)": { transition: "none" },
-            ...(hidden ? { transform: "translateY(96px)", opacity: 0, pointerEvents: "none" } : {}),
-          }}
-        >
-          <QrCodeScannerRounded />
-        </Fab>
-      </Tooltip>
+    <Tooltip title="Scan, type or photograph an item">
+      <Fab
+        color="primary"
+        aria-label="Scan an item"
+        data-help-target="scan-item"
+        className="no-print"
+        onClick={onOpen}
+        sx={{
+          position: "fixed",
+          right: { xs: 16, sm: 24 },
+          bottom: { xs: 16, sm: 24 },
+          zIndex: (theme) => theme.zIndex.appBar,
+          transition: "transform 180ms ease, opacity 180ms ease",
+          "@media (prefers-reduced-motion: reduce)": { transition: "none" },
+          ...(hidden ? { transform: "translateY(96px)", opacity: 0, pointerEvents: "none" } : {}),
+        }}
+      >
+        <QrCodeScannerRounded />
+      </Fab>
+    </Tooltip>
+  );
+}
 
-      {open && (
-        <Suspense fallback={null}>
-          <ScanSheet open onClose={() => setOpen(false)} />
-        </Suspense>
-      )}
-    </>
+/** The sheet itself, mounted only while open so the decoder stays unloaded. */
+export function ScanSheetHost({
+  open,
+  onClose,
+}: {
+  readonly open: boolean;
+  readonly onClose: () => void;
+}): ReactElement | null {
+  if (!open) return null;
+
+  return (
+    <Suspense fallback={null}>
+      <ScanSheet open onClose={onClose} />
+    </Suspense>
   );
 }

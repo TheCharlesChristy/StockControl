@@ -19,6 +19,7 @@ import { API_TOKENS } from "../api.tokens";
 import { requireCapability } from "../auth/request-context";
 import { bodyOf, requireText } from "../inventory/request-parsing";
 import type { LocationsService } from "./locations.service";
+import { inlineDisposition } from "../media/content-disposition";
 
 const locationsOf = (body: Readonly<Record<string, unknown>>): never =>
   (Array.isArray(body.locations) ? body.locations : []) as never;
@@ -68,7 +69,7 @@ export class LocationsController {
     const asset = await this.locations.floorPlan(documentId);
     return reply
       .type(asset.mediaType)
-      .header("content-disposition", `inline; filename="${asset.fileName.replaceAll('"', "")}"`)
+      .header("content-disposition", inlineDisposition(asset.fileName))
       .header("cache-control", "private, max-age=60")
       .send(asset.bytes);
   }

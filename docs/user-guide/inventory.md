@@ -2,8 +2,7 @@
 
 ## Who can use this page?
 
-Inventory is available to Office and Admin users. Engineers use the stock table on [Overview](overview.md)
-instead. Every role can still open an individual item through a link or [scanner](scan-an-item.md).
+Inventory is available to Office and Admin users. Engineers use **Stock > Find** instead. Every role can still open an individual item through a link or [scanner](scan-an-item.md).
 
 ## Find stock
 

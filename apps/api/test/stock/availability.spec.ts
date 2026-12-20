@@ -32,7 +32,28 @@ const snapshot = (balances: readonly LocationBalance[], openReserved = "0"): Ite
   openReservedQuantity: q(openReserved),
 });
 
+const van = (locationId: string, code: string, quantity: string): LocationBalance => ({
+  locationId,
+  locationCode: code,
+  kind: "Van",
+  quantity: q(quantity),
+});
+
 describe("calculateAvailability", () => {
+  /*
+   * The office cannot promise a job something that is driving around, so van
+   * stock is physically on hand but never offered for reservation.
+   */
+  it("counts van stock as on hand but not as available to reserve", () => {
+    const availability = calculateAvailability(
+      snapshot([store("l1", "STORE-A1", "10"), van("v1", "VAN-1", "6")], "3"),
+    );
+
+    expect(formatQuantity(availability.onHand)).toBe("16.000");
+    expect(formatQuantity(availability.inVans)).toBe("6.000");
+    expect(formatQuantity(availability.available)).toBe("7.000");
+  });
+
   it("reports zero for an item with no stock anywhere", () => {
     const availability = calculateAvailability(snapshot([]));
 

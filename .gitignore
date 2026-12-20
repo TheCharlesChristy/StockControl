@@ -45,3 +45,6 @@ Thumbs.db
 # the bare interpreter cache needs a rule here.
 __pycache__/
 *.pyc
+walkthrough-output/
+sweep-output/
+training-output/

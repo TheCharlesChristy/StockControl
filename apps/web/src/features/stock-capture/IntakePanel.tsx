@@ -396,7 +396,18 @@ export function IntakePanel({
             try {
               receiveItem(await api.lookupItem(first.value));
               continue;
-            } catch {
+            } catch (caught) {
+              /*
+               * Only "no such item" means the catalogue does not know the code.
+               * A lost signal or a server fault does not, and filing the photo
+               * as an unknown item would have it catalogued a second time.
+               */
+              if (!(caught instanceof ApiError && caught.status === 404)) {
+                setNotice(
+                  "StockControl could not be reached, so that photo was not added. Check your signal and try again.",
+                );
+                return;
+              }
               // Not a code the catalogue knows: keep the photograph, and the code with it.
             }
           }

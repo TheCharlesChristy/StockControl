@@ -1,9 +1,12 @@
-import { describe, expect, it } from "vitest";
-
 import { ApplicationFailureException } from "@stockcontrol/platform";
+import type { FastifyRequest } from "fastify";
+import { describe, expect, it, vi } from "vitest";
+
+import { attachSession } from "../../src/auth/request-context";
 
 import type { Body } from "../../src/inventory/request-parsing";
 import {
+  StockCaptureController,
   readDeclaredImages,
   readPhotoCount,
   readSelection,
@@ -11,6 +14,47 @@ import {
 } from "../../src/stock-capture/stock-capture.controller";
 
 const bodyOf = (value: Record<string, unknown>): Body => value;
+
+const requestFor = (role: "Admin" | "Engineer" | "Office"): FastifyRequest => {
+  const request = {} as FastifyRequest;
+  attachSession(request, {
+    user: {
+      id: "11111111-1111-4111-8111-111111111111",
+      username: role.toLowerCase(),
+      email: null,
+      displayName: role,
+      role,
+      profilePhotoUrl: null,
+      mustChangePassword: false,
+    },
+    issuedAt: "2026-08-23T09:00:00.000Z",
+    expiresAt: "2026-08-23T21:00:00.000Z",
+  });
+  return request;
+};
+
+describe("the press that queues photograph reading", () => {
+  const sessionId = "22222222-2222-4222-8222-222222222222";
+
+  // This press spends money, so it is checked against the AI capability itself.
+  it("is refused to a role without the AI capability, before any work is queued", async () => {
+    const completeUploads = vi.fn();
+    const controller = new StockCaptureController({ completeUploads } as never);
+
+    await expect(controller.completeUploads(requestFor("Engineer"), sessionId, {})).rejects.toThrow(
+      ApplicationFailureException,
+    );
+    expect(completeUploads).not.toHaveBeenCalled();
+  });
+
+  it("queues the work for a role that may use AI", async () => {
+    const completeUploads = vi.fn().mockResolvedValue({ id: sessionId });
+    const controller = new StockCaptureController({ completeUploads } as never);
+
+    await controller.completeUploads(requestFor("Office"), sessionId, {});
+    expect(completeUploads).toHaveBeenCalledOnce();
+  });
+});
 
 describe("reading a declared photo count", () => {
   it("accepts every count between one and the maximum", () => {

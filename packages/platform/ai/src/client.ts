@@ -1,6 +1,6 @@
 import type { AiConfiguration } from "./configuration";
 import type { AiUsageLedger } from "./ledger";
-import { priceUsage, type AiUsage, type PricedUsage } from "./pricing";
+import { lookupRates, priceUsage, type AiUsage, type PricedUsage } from "./pricing";
 
 /*
  * The one place the application talks to the AI provider. Three rules live
@@ -66,6 +66,19 @@ export type AiContentPart =
   | {
       readonly type: "image_url";
       readonly image_url: { readonly url: string; readonly detail?: "low" | "high" | "auto" };
+    }
+  /**
+   * A document sent as base64 bytes. Only PDF is used today; the provider
+   * reads its text and renders its pages, so it costs more than the same
+   * words typed.
+   */
+  | {
+      readonly type: "file";
+      readonly file: {
+        readonly filename: string;
+        readonly mediaType: "application/pdf";
+        readonly base64: string;
+      };
     };
 
 export type AiMessage =
@@ -227,11 +240,17 @@ const toInputContent = (content: string | readonly AiContentPart[]): unknown =>
     : content.map((part) =>
         part.type === "text"
           ? { type: "input_text", text: part.text }
-          : {
-              type: "input_image",
-              image_url: part.image_url.url,
-              detail: part.image_url.detail ?? "auto",
-            },
+          : part.type === "file"
+            ? {
+                type: "input_file",
+                filename: part.file.filename,
+                file_data: `data:${part.file.mediaType};base64,${part.file.base64}`,
+              }
+            : {
+                type: "input_image",
+                image_url: part.image_url.url,
+                detail: part.image_url.detail ?? "auto",
+              },
       );
 
 /**
@@ -330,6 +349,53 @@ const readEventStream = async (
   return { final, errorCode, errored };
 };
 
+/*
+ * What a call that was cut off after the provider accepted it probably cost.
+ * Recording zero for these let the monthly cap undercount: a stopped or
+ * timed-out call is still billed for its input, and ten presses a minute of
+ * them added nothing to the total the cap reads. Only the input is estimated,
+ * because how much of the answer was produced is unknowable; a photograph is
+ * counted at a flat figure above what a high-detail image costs, so the
+ * estimate errs towards spending more, the safe direction for a cap.
+ */
+const TOKENS_PER_IMAGE = 1_600;
+/*
+ * A PDF is text plus a picture of every page, and its page count is not known
+ * without opening it, so an interrupted call is estimated as a few pages. It
+ * errs towards counting the spend rather than missing it.
+ */
+const TOKENS_PER_FILE = 5_000;
+const CHARACTERS_PER_TOKEN = 4;
+
+const estimateInterruptedUsage = (request: AiRequest): AiUsage => {
+  let characters = 0;
+  let images = 0;
+  let files = 0;
+  for (const message of request.messages) {
+    if (typeof message.content === "string") {
+      characters += message.content.length;
+    } else if (message.content !== null) {
+      for (const part of message.content) {
+        if (part.type === "text") characters += part.text.length;
+        else if (part.type === "file") files += 1;
+        else images += 1;
+      }
+    }
+    if (message.role === "assistant" && message.tool_calls !== undefined) {
+      characters += JSON.stringify(message.tool_calls).length;
+    }
+  }
+  if (request.tools !== undefined) characters += JSON.stringify(request.tools).length;
+  return {
+    inputTokens:
+      Math.ceil(characters / CHARACTERS_PER_TOKEN) +
+      images * TOKENS_PER_IMAGE +
+      files * TOKENS_PER_FILE,
+    cachedInputTokens: 0,
+    outputTokens: 0,
+  };
+};
+
 export class AiClient {
   public readonly providerHost: string;
 
@@ -406,6 +472,7 @@ export class AiClient {
         : AbortSignal.any([controller.signal, request.signal]);
     const cancelled = (): boolean => request.signal?.aborted === true && !controller.signal.aborted;
 
+    const stoppedBeforeSending = request.signal?.aborted === true;
     let response: Response;
     try {
       response = await this.fetchImpl(`${this.configuration.baseUrl}/responses`, {
@@ -419,7 +486,16 @@ export class AiClient {
       });
     } catch {
       clearTimeout(timer);
-      await record("failed", none, null);
+      /*
+       * A non-streaming call, which is every photograph read, gets no answer
+       * and no headers until the model has finished, so a timeout here is the
+       * usual way a billed call ends. Recording it as free let the monthly cap
+       * undercount. A stop or a deadline is estimated like one that fails
+       * mid-answer; "could not be reached" and "stopped before it was sent" are
+       * not, because nothing reached the provider to bill.
+       */
+      const mayHaveBeenBilled = !stoppedBeforeSending && (cancelled() || controller.signal.aborted);
+      await record("failed", mayHaveBeenBilled ? estimateInterruptedUsage(request) : none, null);
       if (cancelled()) {
         throw new AiError("ai.cancelled", "The request was stopped before the provider answered.");
       }
@@ -458,7 +534,7 @@ export class AiClient {
             // A stream that ends in an error event, or without a terminal
             // event, may still have been billed for what it produced, but no
             // usage figure was delivered to record.
-            await record("failed", none, requestId);
+            await record("failed", estimateInterruptedUsage(request), requestId);
             if (streamed.errored) {
               throw new AiError(
                 "ai.provider_rejected",
@@ -473,8 +549,10 @@ export class AiClient {
         }
       } catch (error: unknown) {
         if (error instanceof AiError) throw error;
-        // Aborting mid-body surfaces here, not at the fetch above.
-        await record("failed", none, requestId);
+        // Aborting mid-body surfaces here, not at the fetch above. The provider
+        // has the whole prompt by now, so it is billed even though no usage
+        // figure arrived.
+        await record("failed", estimateInterruptedUsage(request), requestId);
         if (cancelled()) {
           throw new AiError("ai.cancelled", "The request was stopped before the answer finished.");
         }
@@ -575,6 +653,21 @@ export class AiClient {
   private async refuseWhenOverBudget(): Promise<void> {
     const cap = this.configuration.monthlyBudgetMicroUsd;
     if (cap === undefined) return;
+    /*
+     * An unknown model prices every call at zero, so the running total never
+     * moves and a cap that looks switched on would never stop anything.
+     * Refusing here, before any money is spent, makes the gap visible the
+     * first time somebody presses the button rather than at the next invoice.
+     */
+    if (
+      this.configuration.rateOverride === undefined &&
+      lookupRates(this.configuration.model) === undefined
+    ) {
+      throw new AiError(
+        "ai.budget_exhausted",
+        "The monthly AI spending limit cannot be checked because this model has no known price, so the request was not sent.",
+      );
+    }
     let spent: number;
     try {
       spent = await this.spentThisMonth();

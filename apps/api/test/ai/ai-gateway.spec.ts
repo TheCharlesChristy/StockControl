@@ -143,6 +143,50 @@ describe("the AI gateway", () => {
     ).resolves.toBe(1);
   });
 
+  /*
+   * Failure mode: the monthly budget is the only thing that stops one person
+   * spending everybody's credit, and by the time it trips the month is over for
+   * the rest of the team. The per-minute brake above is too short to catch a
+   * steady drip, so the hour and the day are counted too.
+   */
+  it("holds one person to their hourly and daily allowance, and nobody else", async () => {
+    let now = 1_000_000;
+    const gateway = new AiGateway(fakeClient(vi.fn()), () => now, { perHour: 3, perDay: 4 });
+    const press = (id: string): Promise<number> =>
+      gateway.press({ id }, "assistant_chat", () => Promise.resolve(1));
+
+    for (let i = 0; i < 3; i += 1) {
+      await press("u");
+      now += 61_000;
+    }
+    expect(await failureCode(press("u"))).toBe("ai.person_limit_hour");
+    await expect(press("someone-else")).resolves.toBe(1);
+
+    // An hour on, the hourly count has cleared but the fourth press of the day is still allowed
+    // only once: the fifth is the daily limit.
+    now += 60 * 60 * 1_000;
+    await expect(press("u")).resolves.toBe(1);
+    now += 61_000;
+    expect(await failureCode(press("u"))).toBe("ai.person_limit_day");
+
+    now += 24 * 60 * 60 * 1_000;
+    await expect(press("u")).resolves.toBe(1);
+  });
+
+  it("says what to do instead, in plain English", async () => {
+    const gateway = new AiGateway(fakeClient(vi.fn()), () => 1_000_000, { perHour: 1, perDay: 2 });
+    await gateway.press({ id: "u" }, "assistant_chat", () => Promise.resolve(1));
+
+    const error = await gateway
+      .press({ id: "u" }, "assistant_chat", () => Promise.resolve(1))
+      .catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(ApplicationFailureException);
+    expect((error as ApplicationFailureException).failure.detail).toBe(
+      "You have already used the assistant 1 time in the last hour. Try again later, or look it up yourself in the app.",
+    );
+  });
+
   it("turns a provider error into a plain-English failure that carries no provider text", async () => {
     const complete = vi
       .fn<AiClient["complete"]>()

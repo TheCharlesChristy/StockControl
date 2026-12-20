@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { describeBootstrapFailure } from "../src/observability/bootstrap-failure";
 import { CorrelationContext } from "../src/observability/correlation-context";
 import { type LogDestination, StructuredLogger } from "../src/observability/structured-logger";
 
@@ -133,5 +134,34 @@ describe("StructuredLogger", () => {
 
     stdout.mockRestore();
     stderr.mockRestore();
+  });
+});
+
+/*
+ * Failure mode: a startup crash logged the driver error's message and stack,
+ * and a database driver error carries the connection string and its password.
+ */
+describe("describing a startup failure", () => {
+  it("names an arbitrary error without its message or stack", () => {
+    const error = new Error("connect failed for postgres://user:hunter2@db.internal/app");
+    expect(describeBootstrapFailure(error)).toEqual({ name: "Error" });
+  });
+
+  it("keeps the message of a configuration error, which is written to be read", () => {
+    class DatabaseConfigurationError extends Error {
+      public override readonly name = "DatabaseConfigurationError";
+    }
+    expect(
+      describeBootstrapFailure(new DatabaseConfigurationError("DATABASE_URL must be set")),
+    ).toEqual({
+      name: "DatabaseConfigurationError",
+      message: "DATABASE_URL must be set",
+    });
+  });
+
+  it("says nothing about a thrown value that is not an error", () => {
+    expect(describeBootstrapFailure("postgres://user:hunter2@db")).toEqual({
+      name: "UnknownError",
+    });
   });
 });

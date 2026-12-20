@@ -13,7 +13,7 @@ function scrollTo(y: number): void {
 describe("the scan button", () => {
   it("slides out of the way while reading down a page and returns on the way back up", () => {
     scrollTo(0);
-    render(<ScanFab />);
+    render(<ScanFab onOpen={() => undefined} />);
     const button = screen.getByRole("button", { name: "Scan an item" });
 
     expect(button).not.toHaveStyle({ opacity: "0" });
@@ -29,7 +29,7 @@ describe("the scan button", () => {
   // to them made the button flicker.
   it("ignores small movements", () => {
     scrollTo(0);
-    render(<ScanFab />);
+    render(<ScanFab onOpen={() => undefined} />);
 
     scrollTo(5);
     expect(screen.getByRole("button", { name: "Scan an item" })).not.toHaveStyle({ opacity: "0" });

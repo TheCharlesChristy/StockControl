@@ -22,7 +22,13 @@ export const transactionKindLabels: Readonly<Record<TransactionKind, string>> = 
   Reserve: "Reserve",
   Collect: "Collected to site",
   Release: "Reservation released",
+  Reversal: "Undone",
 };
+
+/** What a kind of place is called beside a balance. */
+export function balanceKindLabel(kind: "Store" | "JobSite" | "Van"): string {
+  return kind === "Store" ? "Store" : kind === "Van" ? "Van" : "Job site";
+}
 
 /** Trims trailing zeros so a table reads "7" and "7.5", not "7.000". */
 export function formatQuantity(value: string): string {
@@ -37,6 +43,22 @@ export function formatDateTime(iso: string): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+/**
+ * When a ledger line happened. A booking made without signal is placed in the
+ * ledger when it reached the server, but the office should read when the
+ * engineer really did it, so both are shown.
+ */
+export function formatTransactionTime(transaction: {
+  readonly occurredAt: string;
+  readonly performedOfflineAt?: string | null;
+}): string {
+  const arrived = formatDateTime(transaction.occurredAt);
+
+  return transaction.performedOfflineAt === undefined || transaction.performedOfflineAt === null
+    ? arrived
+    : `${arrived} (done offline, ${formatDateTime(transaction.performedOfflineAt)})`;
 }
 
 export function formatDate(iso: string): string {

@@ -5,7 +5,7 @@ import { Link as RouterLink } from "react-router-dom";
 import { PRIVACY_PATH, SUBPROCESSORS_PATH } from "../app/paths";
 import { Body, LegalPage, Rows, Section } from "../legal/LegalPage";
 
-export const COOKIE_POLICY_REVIEWED = "4 December 2026";
+export const COOKIE_POLICY_REVIEWED = "18 December 2026";
 
 /**
  * Everything StockControl stores in a browser, and why none of it needs a
@@ -25,6 +25,7 @@ export function CookiePolicyPage(): ReactElement {
       summary={[
         "One cookie, set when you sign in, keeps you signed in. It holds a random value and nothing else.",
         "If you use assisted stock capture, two reference numbers are also kept in your browser so a reload does not lose your place.",
+        "If an engineer switches on offline mode, their phone also keeps the app, their jobs and the stock they use, and anything they book while out of signal, until it is sent. It is off unless they turn it on.",
         "There is no tracking, advertising or analytics, which is why there is no banner asking you to accept anything.",
       ]}
     >
@@ -45,6 +46,10 @@ export function CookiePolicyPage(): ReactElement {
               "Stock capture progress (stockcontrol.capture.progress, local storage)",
               "Only if you use assisted stock capture. It holds your chosen receiving store, whether you have switched AI off for reading photos, and any quantities you have typed on the Goods in list, so you can finish on the same browser. It never holds photographs or upload credentials. Quantities are discarded when the item is added, removed or expires. You can clear this information any time by clearing this site's data in your browser.",
             ],
+            [
+              "Offline mode (stockcontrol-offline, a database in your browser, and a service worker)",
+              "Only if an engineer switches on Working offline in their profile, or says yes when asked after losing signal. It keeps a copy of the app so it opens with no signal, the jobs assigned to you and the stock records you are likely to need (names, quantities and places, never costs or other people's details), a copy of who you are signed in as, and any booking, collection, put-back or finished job you made without signal, until it has been sent. Saved jobs and stock are removed when you sign out. Anything not yet sent stays so it is not lost, and is sent when you next sign in. Switching Working offline off removes all of it. You can also clear it by clearing this site's data in your browser.",
+            ],
           ]}
         />
       </Section>
@@ -55,7 +60,9 @@ export function CookiePolicyPage(): ReactElement {
           amended by the Data (Use and Access) Act 2025) and in the EU (the ePrivacy Directive)
           requires your agreement before a site stores something on your device, except where the
           storage is strictly necessary to provide something you have asked for. Staying signed in
-          after you have signed in, and resuming a capture you started, are exactly that.
+          after you have signed in, resuming a capture you started, and keeping your work safe when
+          you have asked to work offline, are exactly that. Offline mode is off until you turn it
+          on, so nothing is stored for it that you have not asked for.
         </Body>
         <Body>
           Asking permission for something that is not optional would teach people that the question

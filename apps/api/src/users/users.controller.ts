@@ -33,6 +33,7 @@ import {
 } from "../inventory/request-parsing";
 import type { PersonalDataExport } from "./personal-data";
 import type { UsersService } from "./users.service";
+import { inlineDisposition } from "../media/content-disposition";
 
 function readRole(value: string): UserRole | undefined {
   return userRoles.includes(value as UserRole) ? (value as UserRole) : undefined;
@@ -52,7 +53,7 @@ export class UsersController {
     const asset = await this.users.profilePhoto(id);
     return reply
       .type(asset.mediaType)
-      .header("content-disposition", `inline; filename="${asset.fileName.replaceAll('"', "")}"`)
+      .header("content-disposition", inlineDisposition(asset.fileName))
       .header("cache-control", "private, max-age=60")
       .send(asset.bytes);
   }

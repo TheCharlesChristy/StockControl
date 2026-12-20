@@ -1,7 +1,7 @@
 import { useEffect, useRef, type ReactElement } from "react";
 import { useLocation } from "react-router-dom";
 import { CHANGE_PASSWORD_PATH } from "../auth/RouteGuards";
-import { navigationItems } from "../navigation";
+import { navigationSections } from "../navigation";
 import {
   ACCESSIBILITY_PATH,
   COOKIES_PATH,
@@ -16,7 +16,8 @@ const fixedRouteTitles: Readonly<Record<string, string>> = {
   "/loading": "Loading",
   "/error": "Error",
   "/profile": "Profile",
-  "/activity/chatgpt": "Activity",
+  "/stock-capture": "Goods in",
+  "/assistant": "Assistant",
   [CHANGE_PASSWORD_PATH]: "Change password",
   [LEGAL_PATH]: "Privacy and legal",
   [PRIVACY_PATH]: "Privacy notice",
@@ -33,15 +34,21 @@ const fixedRouteTitles: Readonly<Record<string, string>> = {
  */
 const detailRouteSections: ReadonlyArray<readonly [prefix: string, title: string]> = [
   ["/inventory/", "Inventory"],
+  ["/vans/", "Vans"],
+  ["/stocktakes/", "Stock counts"],
+  ["/purchasing/", "Purchasing"],
+  ["/reports/", "Reports"],
   ["/jobs/", "Jobs"],
   ["/team/", "Team & access"],
 ];
 
 function titleForPath(pathname: string): string {
-  const navigationItem = navigationItems.find((item) => item.path === pathname);
+  const tab = navigationSections
+    .flatMap((section) => section.tabs)
+    .find((candidate) => candidate.path === pathname);
 
-  if (navigationItem !== undefined) {
-    return navigationItem.label;
+  if (tab !== undefined) {
+    return tab.title;
   }
 
   const fixedTitle = fixedRouteTitles[pathname];

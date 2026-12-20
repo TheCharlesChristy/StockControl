@@ -6,13 +6,25 @@ import { CHANGE_PASSWORD_PATH, RequireAuthentication, SignedOutOnly } from "../a
 import { AccessDeniedPage, ErrorPage, LoadingPage, NotFoundPage } from "../components/RouteStates";
 import { AppShell } from "../layout/AppShell";
 import { LegalFrame } from "../legal/LegalFrame";
-import { canAccessNavigationItem, navigationItems } from "../navigation";
+import { canAccessRoute, gatedRoutes } from "../navigation";
 import { AssistantPage } from "../features/assistant/AssistantPage";
 import { DashboardPage } from "../pages/DashboardPage";
+import { ImportItemsPage } from "../pages/ImportItemsPage";
+import { FindStockPage } from "../pages/FindStockPage";
 import { InventoryPage } from "../pages/InventoryPage";
 import { ItemDetailPage } from "../pages/ItemDetailPage";
 import { JobDetailPage } from "../pages/JobDetailPage";
 import { JobsPage } from "../pages/JobsPage";
+import { InvoicePage } from "../pages/purchasing/InvoicePage";
+import { PurchaseOrderPage } from "../pages/purchasing/PurchaseOrderPage";
+import { PurchasingPage } from "../pages/purchasing/PurchasingPage";
+import { SupplierPage } from "../pages/purchasing/SupplierPage";
+import { ReportPage } from "../pages/reports/ReportPage";
+import { ReportsPage } from "../pages/reports/ReportsPage";
+import { VanDetailPage } from "../pages/VanDetailPage";
+import { StocktakePage } from "../pages/StocktakePage";
+import { StocktakesPage } from "../pages/stocktake/StocktakesPage";
+import { VansPage } from "../pages/VansPage";
 import { RequestsPage } from "../pages/RequestsPage";
 import { ChangePasswordPage } from "../pages/ChangePasswordPage";
 import { ProfilePage } from "../pages/ProfilePage";
@@ -24,7 +36,15 @@ import { SubprocessorsPage } from "../pages/SubprocessorsPage";
 import { TermsPage } from "../pages/TermsPage";
 import { SignInPage } from "../pages/SignInPage";
 import { TransactionsPage } from "../pages/TransactionsPage";
-import { ActivityPage, ChatGptActivityOnly, RedirectKeepingQuery } from "../pages/ActivityPage";
+import {
+  ActivityLogOnly,
+  ActivityPage,
+  ChatGptActivityOnly,
+  RedirectKeepingQuery,
+} from "../pages/ActivityPage";
+import { AuditTab } from "../pages/activity-log/AuditTab";
+import { SecurityTab } from "../pages/activity-log/SecurityTab";
+import { UsageTab } from "../pages/activity-log/UsageTab";
 import { McpActivityPage } from "../pages/McpActivityPage";
 import { UserDetailPage } from "../pages/UserDetailPage";
 import { UsersPage } from "../pages/UsersPage";
@@ -68,13 +88,13 @@ interface GuardedProps {
  */
 function Guarded({ path, children }: GuardedProps): ReactElement | null {
   const { user, features } = useAuth();
-  const item = navigationItems.find((candidate) => candidate.path === path);
+  const item = gatedRoutes.find((candidate) => candidate.path === path);
 
   if (user === null) {
     return null;
   }
 
-  if (item !== undefined && !canAccessNavigationItem(user, item, features)) {
+  if (item !== undefined && !canAccessRoute(user, item, features)) {
     return <AccessDeniedPage />;
   }
 
@@ -128,6 +148,14 @@ export function AppRoutes(): ReactElement {
                 </Guarded>
               }
             />
+            <Route
+              path="/inventory/import"
+              element={
+                <Guarded path="/inventory">
+                  <ImportItemsPage />
+                </Guarded>
+              }
+            />
             <Route path="/inventory/:itemId" element={<ItemDetailPage />} />
             <Route
               path="/stock-capture"
@@ -148,8 +176,61 @@ export function AppRoutes(): ReactElement {
               }
             />
             <Route path="/ai" element={<Navigate to="/assistant" replace />} />
+            <Route path="/stock" element={<FindStockPage />} />
             <Route path="/jobs" element={<JobsPage />} />
             <Route path="/jobs/:jobId" element={<JobDetailPage />} />
+            <Route path="/stocktakes" element={<StocktakesPage />} />
+            <Route path="/stocktakes/:stocktakeId" element={<StocktakePage />} />
+            <Route path="/vans" element={<VansPage />} />
+            <Route path="/vans/:vanId" element={<VanDetailPage />} />
+            <Route
+              path="/purchasing"
+              element={
+                <Guarded path="/purchasing">
+                  <PurchasingPage />
+                </Guarded>
+              }
+            />
+            <Route
+              path="/purchasing/orders/:orderId"
+              element={
+                <Guarded path="/purchasing">
+                  <PurchaseOrderPage />
+                </Guarded>
+              }
+            />
+            <Route
+              path="/purchasing/invoices/:invoiceId"
+              element={
+                <Guarded path="/purchasing">
+                  <InvoicePage />
+                </Guarded>
+              }
+            />
+            <Route
+              path="/purchasing/suppliers/:supplierId"
+              element={
+                <Guarded path="/purchasing">
+                  <SupplierPage />
+                </Guarded>
+              }
+            />
+            <Route
+              path="/reports"
+              element={
+                <Guarded path="/reports">
+                  <ReportsPage />
+                </Guarded>
+              }
+            />
+            <Route
+              path="/reports/:reportId"
+              element={
+                <Guarded path="/reports">
+                  <ReportPage />
+                </Guarded>
+              }
+            />
             <Route
               path="/requests"
               element={
@@ -166,6 +247,30 @@ export function AppRoutes(): ReactElement {
                   <ChatGptActivityOnly>
                     <McpActivityPage />
                   </ChatGptActivityOnly>
+                }
+              />
+              <Route
+                path="security"
+                element={
+                  <ActivityLogOnly>
+                    <SecurityTab />
+                  </ActivityLogOnly>
+                }
+              />
+              <Route
+                path="audit"
+                element={
+                  <ActivityLogOnly>
+                    <AuditTab />
+                  </ActivityLogOnly>
+                }
+              />
+              <Route
+                path="usage"
+                element={
+                  <ActivityLogOnly>
+                    <UsageTab />
+                  </ActivityLogOnly>
                 }
               />
             </Route>

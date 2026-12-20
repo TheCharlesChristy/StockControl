@@ -6,9 +6,13 @@ import {
 } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
-import type { CaptureImageMediaType, ImageMediaType } from "@stockcontrol/contracts";
+import type {
+  CaptureImageMediaType,
+  ImageMediaType,
+  InvoiceMediaType,
+} from "@stockcontrol/contracts";
 
-type StoredImageMediaType = ImageMediaType | CaptureImageMediaType;
+type StoredImageMediaType = ImageMediaType | CaptureImageMediaType | InvoiceMediaType;
 
 /**
  * A short-lived grant to write exactly one object.

@@ -5,22 +5,27 @@ reservations. Office and Admin users can assign people, release reservations, an
 
 ## Read the page
 
-- **Status** shows whether the job is Open or Closed.
-- **Open commitments** counts reservations with stock still outstanding.
-- **Items at site** counts item/location balances currently at the job site.
-- **Assignees** are the people whose Overview includes the job.
-- **Reservations** shows each item’s Committed, At site, Remaining, status, and who committed it.
-- **Stock at the job site** shows stock already collected. Closing the job does not move this stock.
-- **Job activity** shows recent related transactions.
+A line under the title says whether the job is Open, Closed or waiting for sign-off, how many
+commitments are open, and how many items are at the site. Below it, four tabs keep the page short:
+
+- **Stock** (the first tab) has one line for each item on the job. Each line shows what is
+  **Reserved**, what is **On site**, and how much is **left** to collect, with the next action on the
+  same line: **Collect to site**, **Put back**, or **Release remaining**. A closed job shows **Return
+  to a store** for leftovers instead. Released and finished commitments are under **Show earlier
+  commitments**.
+- **Cost** (Office and Admin only) shows what the materials used on the job cost.
+- **People** shows the assignees, the people whose Home includes the job.
+- **Activity** shows the job's history (finished, signed off, sent back, reopened) and its recent
+  stock movements: the latest five, then **See all**.
 
 ## Assign people — Office and Admin
 
-1. In **Assignees**, select **Assign someone**.
+1. Open the **People** tab and select **Assign someone**.
 2. Choose an active user in **Add someone**.
 3. Confirm the selection.
 
-Remove an assignee from the same panel. Assignment changes what appears on that person’s Overview;
-it does not move stock.
+Remove an assignee from the same tab. Assignment changes what appears on that person's Home; it does
+not move stock.
 
 ## Reserve for a job — all roles
 
@@ -35,7 +40,7 @@ figure and writes nothing.
 
 ## Collect stock to site — all roles
 
-1. Find an Open reservation with an outstanding quantity.
+1. On the **Stock** tab, find an item with stock left to collect.
 2. Select **Collect to site**.
 3. Choose a store in **Take from store**.
 4. Enter **Quantity**; the dialog defaults to the outstanding amount.
@@ -60,8 +65,8 @@ is not moved by releasing the remainder.
 3. Confirm **Close job**.
 
 Closing releases every uncollected reservation on the job. Stock already at the job site stays there
-and remains visible in the job-site stock table. A closed job cannot accept new reservations or
+and remains visible in the job's Stock tab. A closed job cannot accept new reservations or
 normal job management actions.
 
-Related: [Jobs](jobs.md), [Item details](item-details.md), [Overview](overview.md),
+Related: [Jobs](jobs.md), [Item details](item-details.md), [Home](overview.md),
 [Transactions](transactions.md).

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 
 import type { StockOperationResponse } from "@stockcontrol/contracts";
-import { applicationFailure, resourceUnavailable } from "@stockcontrol/contracts";
+import { applicationFailure, permissionDenied, resourceUnavailable } from "@stockcontrol/contracts";
 import { ApplicationFailureException } from "@stockcontrol/platform";
 
 import { findItemDetail, type ItemDetailOptions } from "../persistence/read-models";
@@ -72,6 +72,35 @@ export async function requireLocation(
   return location;
 }
 
+/**
+ * An engineer may only draw from, or put back into, a van they drive. Office
+ * and Admin may use any van, because restocking and correcting are their job.
+ * `scopeActivityToActor` is true for exactly the roles limited to their own
+ * activity, which is the same split, so it stands in for "is an engineer" here
+ * rather than a second flag that could drift from it.
+ */
+export async function requireVanAccess(
+  tx: StockTransaction,
+  location: LocationFacts,
+  actor: ActorCommand,
+): Promise<void> {
+  if (location.kind !== "Van" || !actor.scopeActivityToActor) return;
+
+  const assignment = await tx
+    .withSchema("stockcontrol")
+    .selectFrom("van_assignments")
+    .select("user_id")
+    .where("van_location_id", "=", location.id)
+    .where("user_id", "=", actor.actorUserId)
+    .executeTakeFirst();
+
+  if (assignment === undefined) {
+    throw new ApplicationFailureException(
+      permissionDenied({ detail: "That van is not assigned to you." }),
+    );
+  }
+}
+
 export async function requireJob(tx: StockTransaction, jobId: string): Promise<JobFacts> {
   const job = await loadJobFacts(tx, jobId);
 
@@ -97,6 +126,9 @@ export interface ReceiveCommand extends ActorCommand {
   readonly itemId: string;
   readonly locationId: string;
   readonly quantity: Quantity;
+  /** The price per unit, when receiving against an order. */
+  readonly unitCost?: string;
+  readonly reason?: string;
 }
 
 /** How an item should be read back for the person who just acted on it. */
@@ -182,6 +214,8 @@ export async function receiveInTransaction(
       location,
       quantity: command.quantity,
       actorUserId: command.actorUserId,
+      unitCost: command.unitCost,
+      reason: command.reason,
     }),
     item.id,
     viewerFor(command),

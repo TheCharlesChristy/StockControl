@@ -1,4 +1,4 @@
-import type { LocalBarcodeObservation } from "@stockcontrol/contracts";
+import type { ItemDetailView, LocalBarcodeObservation } from "@stockcontrol/contracts";
 
 import type { CapturedPhoto } from "./photo-tray";
 
@@ -11,9 +11,10 @@ import type { CapturedPhoto } from "./photo-tray";
  * (typing a code, choosing an existing photograph) arrives at one of those two
  * answers as well, so there is one state machine and not three.
  *
- * A match is not a stage here. There is nothing to decide once an item is
- * known, so the sheet navigates and closes rather than holding a screen open
- * to be dismissed.
+ * A match used to leave at once for the item's page. It now stops at "Found",
+ * where the person can book the item out to a job without leaving the camera,
+ * and still has the item's page one tap away. Goods in hands a match straight
+ * to its list and never reaches this stage.
  *
  * Nothing in this state leaves the device. Photographs are taken and decoded
  * here; sending them is a separate, deliberate act the sheet handles.
@@ -31,13 +32,20 @@ export type ScanStage =
   | { readonly kind: "Reading" }
   /** A code came out of it, and the catalogue is being asked about it. */
   | { readonly kind: "Looking"; readonly code: string }
+  /** The catalogue knew the code. Listening stops so the label still in frame is
+   *  not read again while the person is deciding what to do with it. */
+  | { readonly kind: "Found"; readonly item: ItemDetailView }
   /** The end of the road for automatic identification. `code` is null when
    *  nothing readable was in the photograph at all. */
   | {
       readonly kind: "Unidentified";
       readonly code: string | null;
       readonly source: ScanSource;
-    };
+    }
+  /** The catalogue could not be asked (no signal, a server fault), which says
+   *  nothing about whether the code is known. Offered again, never turned into
+   *  "add it as a new item". */
+  | { readonly kind: "LookupUnavailable"; readonly code: string; readonly source: ScanSource };
 
 export interface ScanState {
   readonly stage: ScanStage;
@@ -72,7 +80,9 @@ export type ScanAction =
     }
   | { readonly type: "NoCodeFound" }
   | { readonly type: "LookupStarted"; readonly code: string }
+  | { readonly type: "ItemFound"; readonly item: ItemDetailView }
   | { readonly type: "LookupFailed"; readonly code: string; readonly source: ScanSource }
+  | { readonly type: "LookupUnavailable"; readonly code: string; readonly source: ScanSource }
   | { readonly type: "PhotoDiscarded"; readonly ordinal: number }
   /** Back to the camera. `keepPhotos` separates "another angle of the same
    *  thing" from "that shot was no good". */
@@ -116,10 +126,19 @@ export function scanReducer(state: ScanState, action: ScanAction): ScanState {
     case "LookupStarted":
       return { ...state, stage: { kind: "Looking", code: action.code } };
 
+    case "ItemFound":
+      return { ...state, stage: { kind: "Found", item: action.item } };
+
     case "LookupFailed":
       return {
         ...state,
         stage: { kind: "Unidentified", code: action.code, source: action.source },
+      };
+
+    case "LookupUnavailable":
+      return {
+        ...state,
+        stage: { kind: "LookupUnavailable", code: action.code, source: action.source },
       };
 
     case "PhotoDiscarded": {

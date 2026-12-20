@@ -19,6 +19,10 @@ export interface RetentionWindows {
   readonly captureDays: number;
   /** What a person typed to the assistant, and what it answered. */
   readonly chatDays: number;
+  /** In-app alerts, which are read once and then only clutter. */
+  readonly alertDays: number;
+  /** Who tried to sign in and from what address: shorter than the audit trail because it holds an IP. */
+  readonly securityDays: number;
 }
 
 /** Twelve months, which is what ADR 0010 commits to for assistant activity. */
@@ -39,10 +43,48 @@ export const DEFAULT_CAPTURE_DAYS = 90;
  */
 export const DEFAULT_CHAT_DAYS = 90;
 
+/**
+ * Ninety days. An alert says "look at this now"; the thing it pointed at (a
+ * request, a job, a stock level) is its own record. What stays is a short
+ * sentence naming a person or a part, which is no use once it has been read.
+ */
+export const DEFAULT_ALERT_DAYS = 90;
+
+/**
+ * Ninety days. A sign-in record carries an IP address, so it is kept only as
+ * long as it can still answer "was that somebody else last month". The changes
+ * a person made are in the audit trail for a year; this is the narrower record.
+ */
+export const DEFAULT_SECURITY_DAYS = 90;
+
+/**
+ * Six years, which is HMRC's period for business records and so how long the
+ * stock ledger and the people named on it are kept. Fixed rather than an
+ * environment variable: it is a legal minimum, not a preference, and a window
+ * somebody could shorten by typing a number is a way to destroy records the
+ * company is obliged to hold.
+ */
+export const RECORD_KEEPING_YEARS = 6;
+
+/** The moment before which a six-year record is out of its retention period. */
+export const recordKeepingCutoff = (now: Date): Date => {
+  const cutoff = new Date(now.getTime());
+  cutoff.setUTCFullYear(cutoff.getUTCFullYear() - RECORD_KEEPING_YEARS);
+  return cutoff;
+};
+
+/** What a person's name becomes once the records naming them have outlived their reason. */
+export const FORMER_EMPLOYEE_NAME = "Former employee";
+export const FORMER_USERNAME_PREFIX = "former-";
+/** What a closed job's customer becomes. The job, its number and its stock movements stay. */
+export const REMOVED_CUSTOMER_NAME = "Customer name removed";
+
 export const DEFAULT_RETENTION_WINDOWS: RetentionWindows = Object.freeze({
   auditDays: DEFAULT_AUDIT_DAYS,
   captureDays: DEFAULT_CAPTURE_DAYS,
   chatDays: DEFAULT_CHAT_DAYS,
+  alertDays: DEFAULT_ALERT_DAYS,
+  securityDays: DEFAULT_SECURITY_DAYS,
 });
 
 /**
@@ -186,6 +228,31 @@ export const RETENTION_RULES: readonly RetentionRule[] = Object.freeze([
     reason: "A chat nobody has added to for a quarter is not a record anyone needs to keep.",
   },
   {
+    table: "security_events",
+    window: "securityDays",
+    scope: { kind: "own", column: "occurred_at" },
+    reason: "Who tried to sign in and from what address; useful for weeks, not years.",
+  },
+  {
+    table: "audit_events",
+    window: "auditDays",
+    scope: { kind: "own", column: "occurred_at" },
+    reason: "Who changed what outside the ledger. A year covers a disputed change.",
+  },
+  {
+    table: "command_receipts",
+    window: "auditDays",
+    scope: { kind: "own", column: "received_at" },
+    reason:
+      "Proves a retried action from a phone landed once. A phone retries within days, never a year later.",
+  },
+  {
+    table: "alerts",
+    window: "alertDays",
+    scope: { kind: "own", column: "created_at" },
+    reason: "A message that said something needed looking at; the thing itself is its own record.",
+  },
+  {
     table: "assistant_actions",
     window: "auditDays",
     scope: { kind: "own", column: "created_at" },
@@ -254,17 +321,53 @@ export const RETENTION_RULES: readonly RetentionRule[] = Object.freeze([
 ]);
 
 /*
- * Deliberately absent, and for the same reason both times.
+ * Deliberately absent from the list above, and for the same reason each time:
+ * nothing is deleted from them.
  *
  * `transactions` is the stock ledger. It is a business record the company has
  * to keep for six years, and it is also the record of who moved what — so it
  * is monitoring data that cannot just be aged out on a twelve-month clock. It
  * is append-only by grant, `stock_levels` is derived from it, and deleting a
- * row would quietly falsify a count. Erasure at the six-year boundary is a
- * reviewed manual operation, not a nightly job.
+ * row would quietly falsify a count. At the six-year boundary the rows stay
+ * and the people on them go: `anonymiseExpiredRecords` in `purge.ts` replaces
+ * a leaver's name and a closed job's customer, which removes what is personal
+ * and leaves the quantities that make the count true.
  *
- * `users` is not aged out either. A leaver is deactivated, which ends their
- * access immediately; the row survives because the ledger points at it.
+ * `job_finishes` and its lines are the same kind of record as a reservation:
+ * part of a job's own history, kept for as long as the job and its ledger lines
+ * are. They name who said a job was done, which is already in the ledger beside
+ * the movements they made.
+ *
+ * `job_events` (sign-off, send back, reopen) is part of the same history and is
+ * kept with it; a reopened job's earlier finish would otherwise lose the reason
+ * it was reopened.
+ *
+ * `purchase_orders` and its lines are a supplier relationship's accounting
+ * record: what the business ordered and at what price, which is what an
+ * invoice is checked against and what ends up in the ledger's costs. They name
+ * who raised the order, which is also in `transactions` beside the receipt.
+ * `suppliers` and `supplier_item_packs` are business contacts and price lists, not
+ * records of anyone's activity, so they have no clock either.
+ *
+ * `stocktakes` and its lines are the evidence behind an Adjust line: the count,
+ * the balance the ledger showed when each line was counted, and who counted
+ * and posted it. A count that was never posted is the same record of a
+ * discrepancy somebody found, so cancelled counts are kept with the rest and
+ * the six-year review covers them together.
+ *
+ * `supplier_invoices` and its lines are the other half of that accounting
+ * record: what the supplier charged for an order, kept with the file it came
+ * from. An invoice is a tax record, so it is held for the same six years as
+ * the ledger, and a person named on one (who uploaded, read or checked it)
+ * stays named until six years after their last record on any of these.
+ *
+ * `alert_preferences` is a person's own settings, not a record of activity, so
+ * it has no clock; it goes only with the account it belongs to.
+ *
+ * `users` is not deleted either. A leaver is deactivated, which ends their
+ * access and removes their email address and photograph at once; the row
+ * survives, still named, because the ledger points at it, and is made
+ * anonymous six years after their last record.
  * `docs/legal/retention-schedule.md` records both positions.
  */
 
@@ -311,6 +414,8 @@ export const loadRetentionWindows = (
   auditDays: readWindow(environment, "RETENTION_AUDIT_DAYS", DEFAULT_AUDIT_DAYS),
   captureDays: readWindow(environment, "RETENTION_CAPTURE_DAYS", DEFAULT_CAPTURE_DAYS),
   chatDays: readWindow(environment, "RETENTION_CHAT_DAYS", DEFAULT_CHAT_DAYS),
+  alertDays: readWindow(environment, "RETENTION_ALERT_DAYS", DEFAULT_ALERT_DAYS),
+  securityDays: readWindow(environment, "RETENTION_SECURITY_DAYS", DEFAULT_SECURITY_DAYS),
 });
 
 /** The parent kinds a `parent`-scoped rule can follow. */

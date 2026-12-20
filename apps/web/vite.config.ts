@@ -3,6 +3,8 @@ import react from "@vitejs/plugin-react";
 import { loadEnv } from "vite";
 import { defineConfig } from "vitest/config";
 
+import { shellWorkerPlugin } from "./shell-worker";
+
 const workspaceRoot = path.resolve(import.meta.dirname, "../..");
 
 export default defineConfig(({ mode }) => {
@@ -11,7 +13,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     envDir: workspaceRoot,
-    plugins: [react()],
+    plugins: [react(), shellWorkerPlugin()],
     resolve: {
       // Keep React and ReactDOM on a single module identity in the dev server.
       // This is especially important with pnpm's symlinked workspace packages:
@@ -50,10 +52,10 @@ export default defineConfig(({ mode }) => {
         exclude: ["src/main.tsx", "src/test/**", "src/**/*.d.ts"],
         /* Ratchet floors, not targets — see apps/api/vitest.config.ts. */
         thresholds: {
-          branches: 72,
-          functions: 71,
-          lines: 79,
-          statements: 78,
+          branches: 77,
+          functions: 76,
+          lines: 84,
+          statements: 83,
         },
       },
     },

@@ -4,6 +4,7 @@ import KeyboardArrowDownRounded from "@mui/icons-material/KeyboardArrowDownRound
 import KeyboardArrowRightRounded from "@mui/icons-material/KeyboardArrowRightRounded";
 import TuneRounded from "@mui/icons-material/TuneRounded";
 import {
+  Alert,
   Box,
   ButtonBase,
   Button,
@@ -39,7 +40,7 @@ import { downloadCsv, fetchAllRows, toCsv } from "../csv";
 import {
   EmptyState,
   ErrorState,
-  formatDateTime,
+  formatTransactionTime,
   formatQuantity,
   LoadingRows,
   PageHeader,
@@ -97,7 +98,7 @@ function TransactionCard({
           </Typography>
           <Typography variant="body2" color="text.secondary">
             {seesEveryone ? `${transaction.actorName} · ` : ""}
-            {formatDateTime(transaction.occurredAt)}
+            {formatTransactionTime(transaction)}
           </Typography>
         </Box>
         <Typography sx={{ fontSize: "1.1rem", fontWeight: 750, whiteSpace: "nowrap" }}>
@@ -149,7 +150,12 @@ function TransactionCard({
   );
 }
 
-/** Converts the human-facing UK date into an unambiguous UTC timestamp. */
+/**
+ * Converts the human-facing UK date into the instant that day starts or ends
+ * where the person is. It used to build the bounds in UTC, which in British
+ * Summer Time starts "01/07" at 01:00 and ends "To 01/07" at 00:59 the next
+ * morning, so movements in the first hour of a day landed on the day before.
+ */
 function parseUkDate(value: string, endOfDay = false): string | undefined {
   const match = /^(\d{2})\/(\d{2})\/(\d{4})$/u.exec(value.trim());
   if (match === null) return undefined;
@@ -157,21 +163,11 @@ function parseUkDate(value: string, endOfDay = false): string | undefined {
   const day = Number(match[1]);
   const month = Number(match[2]);
   const year = Number(match[3]);
-  const date = new Date(
-    Date.UTC(
-      year,
-      month - 1,
-      day,
-      endOfDay ? 23 : 0,
-      endOfDay ? 59 : 0,
-      endOfDay ? 59 : 0,
-      endOfDay ? 999 : 0,
-    ),
-  );
+  const date = endOfDay
+    ? new Date(year, month - 1, day, 23, 59, 59, 999)
+    : new Date(year, month - 1, day, 0, 0, 0, 0);
 
-  return date.getUTCFullYear() === year &&
-    date.getUTCMonth() === month - 1 &&
-    date.getUTCDate() === day
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day
     ? date.toISOString()
     : undefined;
 }
@@ -309,7 +305,9 @@ export function TransactionsPage(): ReactElement {
    */
   const rows = (data?.rows ?? []).filter((row) => kind.length === 0 || row.kind === kind);
 
+  const [exportFailed, setExportFailed] = useState(false);
   const handleExport = (): void => {
+    setExportFailed(false);
     void fetchAllRows((limit, offset) => api.listTransactions(query(limit, offset))).then(
       (exported) => {
         downloadCsv(
@@ -346,6 +344,10 @@ export function TransactionsPage(): ReactElement {
           ),
         );
       },
+      () => {
+        /* A button that does nothing is read as a button that worked. */
+        setExportFailed(true);
+      },
     );
   };
 
@@ -371,42 +373,42 @@ export function TransactionsPage(): ReactElement {
         }
       />
 
+      {exportFailed && (
+        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setExportFailed(false)}>
+          The export could not be made. Check your signal and try again.
+        </Alert>
+      )}
+
       <Paper variant="outlined" sx={{ mb: 2.5, p: { xs: 1.5, sm: 2 } }}>
-        {phone ? (
-          <Stack spacing={1}>
-            <Button
-              variant="outlined"
-              startIcon={<TuneRounded />}
-              onClick={() => {
-                setFiltersOpen((open) => !open);
-              }}
-              aria-expanded={filtersOpen}
-              aria-controls="transactions-filter-panel"
-              sx={{ minHeight: 44, alignSelf: "flex-start" }}
-            >
-              {activeFilters.length === 0 ? "Filters" : `Filters (${activeFilters.length})`}
-            </Button>
-            {!filtersOpen && activeFilters.length > 0 && (
-              <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
-                {activeFilters.map((filter) => (
-                  <Chip
-                    key={filter.key}
-                    label={filter.label}
-                    onDelete={() => {
-                      setFilter(filter.key, "");
-                    }}
-                  />
-                ))}
-              </Stack>
-            )}
-          </Stack>
-        ) : (
-          <Typography variant="subtitle2" sx={{ mb: 1.25, fontWeight: 800 }}>
-            Narrow the list
-          </Typography>
-        )}
-        <Collapse in={!phone || filtersOpen} id="transactions-filter-panel">
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5, mt: phone ? 1.5 : 0 }}>
+        <Stack spacing={1}>
+          <Button
+            variant="outlined"
+            startIcon={<TuneRounded />}
+            onClick={() => {
+              setFiltersOpen((open) => !open);
+            }}
+            aria-expanded={filtersOpen}
+            aria-controls="transactions-filter-panel"
+            sx={{ minHeight: 44, alignSelf: "flex-start" }}
+          >
+            {activeFilters.length === 0 ? "Filters" : `Filters (${activeFilters.length})`}
+          </Button>
+          {!filtersOpen && activeFilters.length > 0 && (
+            <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+              {activeFilters.map((filter) => (
+                <Chip
+                  key={filter.key}
+                  label={filter.label}
+                  onDelete={() => {
+                    setFilter(filter.key, "");
+                  }}
+                />
+              ))}
+            </Stack>
+          )}
+        </Stack>
+        <Collapse in={filtersOpen} id="transactions-filter-panel">
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5, mt: 1.5 }}>
             Search by the item code, name, barcode, or part number. Dates use{" "}
             <strong>dd/mm/yyyy</strong>, or choose a quick range below.
           </Typography>
@@ -570,7 +572,7 @@ export function TransactionsPage(): ReactElement {
                   {rows.map((transaction) => (
                     <TableRow key={transaction.id} hover>
                       <TableCell sx={{ whiteSpace: "nowrap" }}>
-                        {formatDateTime(transaction.occurredAt)}
+                        {formatTransactionTime(transaction)}
                       </TableCell>
                       <TableCell>
                         <Chip

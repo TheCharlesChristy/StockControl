@@ -5,17 +5,23 @@ inspect one item, perform direct stock operations, request stock, print a label,
 
 ## Understand the page
 
-The summary tiles separate the important quantities:
+**Ready to use** is the large number at the top: store stock minus open reservations. Beneath it, one
+line gives the other quantities:
 
-- **Total in stock** — all locations.
-- **In stores** — stock available in store locations before reservations.
-- **At job sites** — stock already collected to jobs.
-- **Committed to jobs** — stock committed to open reservations.
-- **Ready to use** — store stock minus open reservations.
-- Engineers also see **Committed for you** where relevant.
+- **in total**: all locations.
+- **in stores**: stock in store locations before reservations.
+- **at job sites**: stock already collected to jobs.
+- **in vans**: stock with engineers, which cannot be reserved (shown only when there is some).
+- **committed to jobs**: stock committed to open reservations.
+
+The main buttons are the ones people use most: **Receive** (Office and Admin), **Take from store**
+and **Request stock**. **More actions** holds **Show on map**, **Reserve for a job**, and for Office
+and Admin the store transfer, counted correction, edit and archive.
 
 The **Stock by location** table shows the exact quantity and whether the location is a Store or Job
-site. Select **Show on map** to open a map view of mapped storage locations.
+site. Photos (**Show photos**), **Cost** and **Label, QR code and barcode** are closed until you open
+them; **Print label** is inside the last one. The history shows the latest five movements, with a
+link to the full log.
 
 ## Direct stock operations
 

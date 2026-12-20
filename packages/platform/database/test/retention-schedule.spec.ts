@@ -4,7 +4,9 @@ import { RUNTIME_TABLE_PRIVILEGES } from "../src/migrations/runner";
 import {
   DEFAULT_AUDIT_DAYS,
   DEFAULT_CAPTURE_DAYS,
+  DEFAULT_ALERT_DAYS,
   DEFAULT_CHAT_DAYS,
+  DEFAULT_SECURITY_DAYS,
   DEFAULT_RETENTION_WINDOWS,
   RETENTION_RULES,
   RetentionConfigurationError,
@@ -107,6 +109,8 @@ describe("retention windows from the environment", () => {
       auditDays: 180,
       captureDays: DEFAULT_CAPTURE_DAYS,
       chatDays: DEFAULT_CHAT_DAYS,
+      alertDays: DEFAULT_ALERT_DAYS,
+      securityDays: DEFAULT_SECURITY_DAYS,
     });
   });
 

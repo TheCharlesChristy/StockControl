@@ -96,6 +96,18 @@ export const PERSONAL_DATA_SOURCES: readonly PersonalDataSource[] = Object.freez
     orderBy: "occurred_at",
   },
   {
+    label: "Your sign-ins, with the device and network address they came from",
+    table: "security_events",
+    scope: { kind: "direct", columns: ["user_id"] },
+    orderBy: "occurred_at",
+  },
+  {
+    label: "Changes you made in the app",
+    table: "audit_events",
+    scope: { kind: "direct", columns: ["actor_user_id"] },
+    orderBy: "occurred_at",
+  },
+  {
     label: "Stock you reserved",
     table: "reservations",
     scope: { kind: "direct", columns: ["created_by_user_id"] },
@@ -110,6 +122,59 @@ export const PERSONAL_DATA_SOURCES: readonly PersonalDataSource[] = Object.freez
   {
     label: "Jobs you were assigned to",
     table: "job_assignments",
+    scope: { kind: "direct", columns: ["user_id", "assigned_by_user_id"] },
+    orderBy: "assigned_at",
+  },
+  {
+    label: "Jobs you marked as finished",
+    table: "job_finishes",
+    scope: { kind: "direct", columns: ["finished_by_user_id"] },
+    orderBy: "finished_at",
+  },
+  {
+    label: "Jobs you signed off, sent back or reopened",
+    table: "job_events",
+    scope: { kind: "direct", columns: ["by_user_id"] },
+    orderBy: "created_at",
+  },
+  {
+    label: "Purchase orders you raised",
+    table: "purchase_orders",
+    scope: { kind: "direct", columns: ["created_by_user_id"] },
+    orderBy: "created_at",
+  },
+  {
+    label: "Supplier invoices you uploaded, read or checked",
+    table: "supplier_invoices",
+    scope: {
+      kind: "direct",
+      columns: ["uploaded_by_user_id", "read_by_user_id", "checked_by_user_id"],
+    },
+    orderBy: "uploaded_at",
+  },
+  {
+    label: "Stock counts you started, finished, posted or cancelled",
+    table: "stocktakes",
+    scope: {
+      kind: "direct",
+      columns: [
+        "started_by_user_id",
+        "finished_by_user_id",
+        "posted_by_user_id",
+        "cancelled_by_user_id",
+      ],
+    },
+    orderBy: "started_at",
+  },
+  {
+    label: "Items you counted in a stock count",
+    table: "stocktake_lines",
+    scope: { kind: "direct", columns: ["counted_by_user_id"] },
+    orderBy: "counted_at",
+  },
+  {
+    label: "Vans you drive",
+    table: "van_assignments",
     scope: { kind: "direct", columns: ["user_id", "assigned_by_user_id"] },
     orderBy: "assigned_at",
   },
@@ -198,10 +263,28 @@ export const PERSONAL_DATA_SOURCES: readonly PersonalDataSource[] = Object.freez
     orderBy: "committed_at",
   },
   {
+    label: "Actions your phone sent after being offline",
+    table: "command_receipts",
+    scope: { kind: "direct", columns: ["actor_user_id"] },
+    orderBy: "received_at",
+  },
+  {
     label: "AI requests you made",
     table: "ai_usage_events",
     scope: { kind: "direct", columns: ["actor_user_id"] },
     orderBy: "occurred_at",
+  },
+  {
+    label: "Alerts sent to you",
+    table: "alerts",
+    scope: { kind: "direct", columns: ["user_id"] },
+    orderBy: "created_at",
+  },
+  {
+    label: "Your alert settings",
+    table: "alert_preferences",
+    scope: { kind: "direct", columns: ["user_id"] },
+    orderBy: "updated_at",
   },
   {
     label: "Your assistant chats",

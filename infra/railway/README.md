@@ -160,6 +160,13 @@ per-source sign-in throttle, so an over-generous value lets a caller choose its
 own throttle bucket by sending the header itself. Change it only when the
 deployment really does gain a hop.
 
+Railway's public proxy sits in front of `web`, so the address Nginx sees is that
+proxy's (`100.64.0.0/10`), not the visitor's. `web-nginx.conf.template` therefore
+reads `X-Real-IP` from that range only and passes the visitor on as the last
+`X-Forwarded-For` entry. After a deploy, the first field of the `web` access log
+should be a visitor's address; if it is still `100.64.x.x`, the throttle is
+again shared by everyone.
+
 `DATABASE_URL` must use the Postgres service's **private** hostname. With
 `NODE_ENV=production` the API refuses to start on a public database host unless
 the URL also carries `sslmode=require` (or `verify-full`), because that traffic

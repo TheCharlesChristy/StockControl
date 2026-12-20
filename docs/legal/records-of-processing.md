@@ -94,6 +94,18 @@ and edits to location maps. Same basis, same reasoning, shorter retention.
 | **Shared with** | The AI provider the installation configures — named beside the message box and in the privacy notice                                                                                                                                                                                   |
 | **Note**        | Nothing is sent unless a person presses Send. Free-text fields can contain personal data, which is why the page says what it sends and the guide tells people to keep it out. Photographs can show colleagues, customers or vehicles by accident: see [AI features](./ai-features.md)  |
 
+### 5a. Supplier invoices — _reading them only where AI is set up_
+
+|                 |                                                                                                                                                                                                                                                                        |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Why**         | To keep each supplier invoice with its purchase order, check it against what was ordered and received, and record whether it has been paid                                                                                                                             |
+| **People**      | Office and Admin staff who upload, read, check or mark an invoice; any person named on a supplier's invoice (a contact, a salesperson)                                                                                                                                 |
+| **Data**        | The invoice file (photograph or PDF) and the figures typed or read from it; who uploaded it, who pressed Read and who confirmed it. When Read is pressed, the file and the names of the order's parts go to the AI provider; nothing is sent when a file is only added |
+| **Basis**       | Article 6(1)(f) — legitimate interests in paying what is owed and nothing else; Article 6(1)(c) for keeping a tax record                                                                                                                                               |
+| **Kept**        | Six years with the purchase order (HMRC's period). The usage record of a Read is kept 12 months. The file is private, checked against its digest when shown, and nothing deletes it before the six years are up                                                        |
+| **Shared with** | The AI provider the installation configures, only when somebody presses Read this invoice                                                                                                                                                                              |
+| **Note**        | A photograph is redrawn in the browser first, which removes where and when it was taken; a PDF is sent as it is. The model is asked to copy printed figures only and is given no tools                                                                                 |
+
 ### 6. Issue reports
 
 |           |                                                                                                                                                                             |
@@ -102,6 +114,18 @@ and edits to location maps. Same basis, same reasoning, shorter retention.
 | **Data**  | What the reporter writes, the page, and a digest standing in for their identity                                                                                             |
 | **Basis** | Article 6(1)(f) — legitimate interests in fixing the software                                                                                                               |
 | **Note**  | Published to a world-readable tracker. The reporter's name and role are not sent. The dialog says so before they write anything, and asks them to keep customer details out |
+
+### 6a. Sign-in and change record
+
+|                 |                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Why**         | Security (noticing an account being guessed at or used from somewhere unexpected) and answering "who changed that"                                                                                                                                                                                                                                                                                                                            |
+| **People**      | Everyone with an account, and anybody who tries to sign in                                                                                                                                                                                                                                                                                                                                                                                    |
+| **Data**        | Sign-ins: time, outcome, the account (none, for a name that matches nobody), network address, a short device label such as "Chrome on Android", and three flags worked out against the person's own earlier sign-ins. Changes: time, who, which area, a one-line description, the record concerned, the device label. Not the browser's full identification string, not what was typed, not which pages were viewed, no GPS or other location |
+| **Basis**       | Article 6(1)(f) — legitimate interests in the security of the service and the integrity of business records. See the balancing test in the [impact assessment](./impact-assessment.md)                                                                                                                                                                                                                                                        |
+| **Kept**        | Sign-ins 90 days (`RETENTION_SECURITY_DAYS`), changes 12 months (`RETENTION_AUDIT_DAYS`)                                                                                                                                                                                                                                                                                                                                                      |
+| **Seen by**     | Admins only, on the Security and Audit trail tabs. A person sees their own sign-ins in their profile. Usage totals are team-wide and name nobody                                                                                                                                                                                                                                                                                              |
+| **Shared with** | Nobody beyond the hosting processor above                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 ### 7. Server logs
 
@@ -123,7 +147,8 @@ assessment has to be redone — free-text fields are where this goes wrong.
 Note that `jobs.customer` frequently holds the name and implied address of a
 domestic customer, which is personal data about somebody who is not a member of
 staff. It is held under Article 6(1)(b) as part of performing that customer's
-job, and it falls under the same six-year accounting retention. The business owes
+job, and it falls under the same six-year accounting retention, after which the
+nightly retention job replaces it with "Customer name removed". The business owes
 those customers a notice too — see the
 [customer notice template](./customer-privacy-notice-template.md).
 
@@ -135,7 +160,7 @@ those customers a notice too — see the
 | Tigris Data        | Provides the object storage behind Railway's Buckets; the StockControl server writes photographs to it; the browser never connects | US company; data location follows the Railway Bucket                                     | Sub-processor of Railway — confirm on Railway's list |
 | GitHub (Microsoft) | Receives issue reports; hosts the source                                                                                           | US                                                                                       | GitHub's DPA                                         |
 | OpenAI             | Receives assistant requests and AI feature requests, where either is on                                                            | US; European residency available for new API projects                                    | OpenAI's DPA and the customer's own terms            |
-| The AI provider    | Receives what the Assistant page sends, where AI is switched on                                                                    | _installation_ — as configured; European residency available for new OpenAI API projects | The provider's DPA and the customer's own terms      |
+| The AI provider    | Receives what the Assistant page sends and, when somebody presses Read this invoice, a supplier invoice, where AI is switched on   | _installation_ — as configured; European residency available for new OpenAI API projects | The provider's DPA and the customer's own terms      |
 
 Also to confirm, as the Railway audit leaves it open: who handles DNS and TLS
 for the installation's domain. If a proxy or CDN sits in front of it, add it

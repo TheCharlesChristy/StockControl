@@ -2,7 +2,7 @@ export interface LocationRow {
   readonly id: string;
   readonly code: string;
   readonly name: string;
-  readonly kind: "Store" | "JobSite";
+  readonly kind: "Store" | "JobSite" | "Van";
   readonly job_id: string | null;
   readonly is_active: boolean;
   readonly map_id: string | null;

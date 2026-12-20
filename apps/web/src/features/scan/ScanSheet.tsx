@@ -25,11 +25,13 @@ import {
 } from "react";
 import { Link as RouterLink, useNavigate } from "react-router-dom";
 
+import { ApiError } from "../../api/ApiClient";
 import { useApi, useResource } from "../../api/ApiContext";
 import { useAuth } from "../../auth/AuthContext";
 import { useCapability } from "../../auth/useCapability";
 import { offerPhotosToCapture } from "../stock-capture/handoff";
 import { createBarcodeProvider, type BarcodeProvider } from "./barcode/provider";
+import { BookOutPanel, rememberRecentItem } from "./BookOutPanel";
 import { CodeEntry } from "./CodeEntry";
 import { createFrameGrabber, FrameCaptureError, type FrameGrabber } from "./frame-grabber";
 import {
@@ -101,8 +103,10 @@ export function ScanSheet({
   const navigate = useNavigate();
   const theme = useTheme();
   const fullScreen = useMediaQuery(theme.breakpoints.down("sm"));
-  const { features } = useAuth();
+  const { features, user } = useAuth();
+  const userId = user?.id;
   const canManageStock = useCapability("manageStock");
+  const canIssue = useCapability("issue");
   const canAddItem = features.stockCapture && canManageStock;
 
   const provider = useRef(barcodeProvider ?? createBarcodeProvider()).current;
@@ -226,6 +230,11 @@ export function ScanSheet({
 
       const matched = (item: ItemDetailView): void => {
         if (receiving === undefined) {
+          if (canIssue) {
+            rememberRecentItem(userId, item);
+            dispatch({ type: "ItemFound", item });
+            return;
+          }
           void navigate(`/inventory/${item.id}`);
           finish();
           return;
@@ -240,7 +249,7 @@ export function ScanSheet({
 
           if (url.origin === window.location.origin) {
             const itemId = /^\/inventory\/([^/]+)$/u.exec(url.pathname)?.[1];
-            if (receiving !== undefined && itemId !== undefined) {
+            if ((receiving !== undefined || canIssue) && itemId !== undefined) {
               matched(await api.getItem(itemId));
               return;
             }
@@ -251,10 +260,25 @@ export function ScanSheet({
         }
 
         matched(await api.lookupItem(code));
-      } catch {
-        /* Every way of not finding it is the same answer to the person: this
-         * is not something StockControl can recognise on its own. The Goods in
-         * camera does not stop to say so: it keeps what it was shown. */
+      } catch (error: unknown) {
+        /*
+         * Only a "no such item" answer means the code is unknown. A timeout, a
+         * lost signal or a server fault says nothing about the code, and
+         * treating it as unknown offered to catalogue an item that already
+         * exists (and, in Goods in, filed the code as a brand-new line).
+         */
+        if (!(error instanceof ApiError && error.status === 404)) {
+          if (receiving === undefined) {
+            dispatch({ type: "LookupUnavailable", code, source });
+          } else {
+            dispatch({ type: "StartOver" });
+            handledCodeRef.current = null;
+            setFlash("Could not reach StockControl. Check your signal and scan that again.");
+          }
+          return;
+        }
+        /* The Goods in camera does not stop to say the code is unknown: it
+         * keeps what it was shown. */
         if (receiving === undefined) {
           dispatch({ type: "LookupFailed", code, source });
         } else if (shots.length > 0) {
@@ -269,7 +293,7 @@ export function ScanSheet({
         lookupInFlightRef.current = false;
       }
     },
-    [api, finish, keepGoing, navigate, receiving],
+    [api, canIssue, finish, keepGoing, navigate, receiving, userId],
   );
 
   /*
@@ -484,6 +508,41 @@ export function ScanSheet({
     finish();
   }, [finish, navigate]);
 
+  /** Back to the camera for the next item. The label just handled stays ignored
+   *  for a moment, for the reason `keepGoing` gives. */
+  const scanNext = useCallback((): void => {
+    setManualCode("");
+    setTyping(false);
+    dispatch({ type: "StartOver" });
+    window.setTimeout(() => {
+      handledCodeRef.current = null;
+    }, REREAD_AFTER_MS);
+  }, []);
+
+  const openFoundItem = useCallback(
+    (itemId: string): void => {
+      void navigate(`/inventory/${itemId}`);
+      finish();
+    },
+    [finish, navigate],
+  );
+
+  const pickRecent = useCallback(
+    (itemId: string): void => {
+      void api
+        .getItem(itemId)
+        .then((item) => {
+          rememberRecentItem(userId, item);
+          dispatch({ type: "ItemFound", item });
+        })
+        .catch(() => {
+          setProblem("That item could not be loaded. Try scanning it again.");
+          dispatch({ type: "StartOver" });
+        });
+    },
+    [api, userId],
+  );
+
   const handleManualSubmit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
     void resolve(manualCode, "typed");
@@ -521,7 +580,26 @@ export function ScanSheet({
   );
 
   const question =
-    stage.kind === "Unidentified" ? (
+    stage.kind === "LookupUnavailable" ? (
+      <Stack spacing={1.5} sx={{ p: 2 }}>
+        <Alert severity="warning">
+          StockControl could not be reached, so it could not check that code. This does not mean the
+          item is missing. Check your signal and try again.
+        </Alert>
+        <Stack direction="row" spacing={1}>
+          <Button
+            variant="contained"
+            onClick={() => {
+              const { code: unchecked, source } = stage;
+              void resolve(unchecked, source);
+            }}
+          >
+            Try again
+          </Button>
+          <Button onClick={() => reframe(false)}>Back to the camera</Button>
+        </Stack>
+      </Stack>
+    ) : stage.kind === "Unidentified" ? (
       <UnidentifiedPanel
         code={stage.code}
         photos={state.photos}
@@ -534,6 +612,17 @@ export function ScanSheet({
         }
         onAddItem={addAsNewItem}
         onRetake={() => reframe(false)}
+      />
+    ) : null;
+
+  const found =
+    stage.kind === "Found" ? (
+      <BookOutPanel
+        key={stage.item.id}
+        item={stage.item}
+        onOpenItem={() => openFoundItem(stage.item.id)}
+        onScanNext={scanNext}
+        onPickRecent={pickRecent}
       />
     ) : null;
 
@@ -581,6 +670,7 @@ export function ScanSheet({
           )}
           {state.notice !== null && <Alert severity="warning">{state.notice}</Alert>}
           {question}
+          {found}
         </CodeEntry>
       ) : (
         <Viewfinder
@@ -593,7 +683,9 @@ export function ScanSheet({
           onShutter={takeShot}
           onTypeCode={() => setTyping((current) => !current)}
           onFilesChosen={handleFiles}
-          {...(question === null && !typing ? {} : { panel: question ?? typedCodePanel })}
+          {...(question === null && found === null && !typing
+            ? {}
+            : { panel: question ?? found ?? typedCodePanel })}
         >
           {flash !== null && (
             <Chip

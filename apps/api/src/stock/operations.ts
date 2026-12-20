@@ -13,6 +13,7 @@ import {
   reasonRequired,
   reservationNotOpen,
   sameSourceAndDestination,
+  undoNotAllowed,
   type StockError,
 } from "./errors";
 import {
@@ -34,7 +35,7 @@ import {
  */
 
 export type TransactionKind =
-  "Receive" | "Issue" | "Transfer" | "Adjust" | "Reserve" | "Collect" | "Release";
+  "Receive" | "Issue" | "Transfer" | "Adjust" | "Reserve" | "Collect" | "Release" | "Reversal";
 
 export interface ItemFacts {
   readonly id: string;
@@ -45,8 +46,10 @@ export interface ItemFacts {
 export interface LocationFacts {
   readonly id: string;
   readonly code: string;
-  readonly kind: "Store" | "JobSite";
+  readonly kind: "Store" | "JobSite" | "Van";
   readonly isActive: boolean;
+  /** Set on a job site: the job whose stock it holds. */
+  readonly jobId?: string | null;
 }
 
 export interface JobFacts {
@@ -81,6 +84,13 @@ export interface TransactionDraft {
   readonly reservationId: string | null;
   readonly reason: string | null;
   readonly actorUserId: string;
+  /** Set on a Reversal: the ledger line this one undoes. */
+  readonly reversesTransactionId?: string;
+  /**
+   * What each unit cost, when the movement is a purchase with its own price.
+   * Everything else is valued at the part's cost at the time it is written.
+   */
+  readonly unitCost?: string;
 }
 
 export interface ReservationDraft {
@@ -123,6 +133,14 @@ const checkUsableLocation = (location: LocationFacts): StockError | null =>
 const checkStoreLocation = (location: LocationFacts): StockError | null =>
   location.kind === "Store" ? null : locationNotStore(location.code);
 
+/**
+ * Stock is handed over to a job from a shelf or from the back of a van. A job
+ * site cannot be a source: stock already there is put back or used, not
+ * collected again.
+ */
+const checkHandOverSource = (location: LocationFacts): StockError | null =>
+  location.kind === "JobSite" ? locationNotStore(location.code) : null;
+
 const checkActiveItem = (item: ItemFacts): StockError | null =>
   item.isActive ? null : itemInactive(item.reference);
 
@@ -137,6 +155,10 @@ export interface ReceiveCommand {
   readonly location: LocationFacts;
   readonly quantity: Quantity;
   readonly actorUserId: string;
+  /** The price paid per unit, when this receipt is against an order. */
+  readonly unitCost?: string | undefined;
+  /** Why it came in, such as the order it was received against. */
+  readonly reason?: string | undefined;
 }
 
 /** Increases a store balance. Requirements section 4, Receive. */
@@ -162,8 +184,9 @@ export function receive(command: ReceiveCommand): StockDecision {
       toLocationId: command.location.id,
       jobId: null,
       reservationId: null,
-      reason: null,
+      reason: command.reason ?? null,
       actorUserId: command.actorUserId,
+      ...(command.unitCost === undefined ? {} : { unitCost: command.unitCost }),
     },
   });
 }
@@ -256,7 +279,11 @@ export function transfer(command: TransferCommand): StockDecision {
       quantity: command.quantity,
       fromLocationId: command.from.id,
       toLocationId: command.to.id,
-      jobId: null,
+      /*
+       * A move to or from a job site is that job's business, so the job page's
+       * history shows a put-back or a return as well as what was collected.
+       */
+      jobId: command.from.jobId ?? command.to.jobId ?? null,
       reservationId: null,
       reason: null,
       actorUserId: command.actorUserId,
@@ -317,6 +344,11 @@ export interface ReserveCommand {
   readonly quantity: Quantity;
   readonly snapshot: ItemStockSnapshot;
   readonly actorUserId: string;
+  /**
+   * Set when the stock will be handed over at once from an engineer's van. It
+   * is not store stock, so what the stores have available is beside the point.
+   */
+  readonly fromVan?: boolean;
 }
 
 /**
@@ -336,7 +368,7 @@ export function reserve(command: ReserveCommand): StockDecision {
 
   const { available } = calculateAvailability(command.snapshot);
 
-  if (!atLeast(available, command.quantity)) {
+  if (command.fromVan !== true && !atLeast(available, command.quantity)) {
     return refuse(insufficientAvailability(command.quantity, command.item.reference, available));
   }
 
@@ -382,7 +414,7 @@ export function collect(command: CollectCommand): StockDecision {
     command.reservation.status === "Open" ? null : reservationNotOpen(),
     command.job.status === "Open" ? null : jobNotOpen(command.job.number),
     checkUsableLocation(command.source),
-    checkStoreLocation(command.source),
+    checkHandOverSource(command.source),
   );
 
   if (problem !== null) {
@@ -516,4 +548,151 @@ export function closeJob(command: CloseJobCommand): CloseJobDecision {
   }
 
   return { ok: true, releases };
+}
+
+/** The facts about an earlier ledger line that an undo decides against. */
+export interface UndoableTransaction {
+  readonly id: string;
+  readonly kind: TransactionKind;
+  readonly itemId: string;
+  readonly quantity: Quantity;
+  readonly fromLocationId: string | null;
+  readonly toLocationId: string | null;
+  readonly jobId: string | null;
+  readonly reservationId: string | null;
+  readonly actorUserId: string;
+  readonly occurredAt: Date;
+}
+
+export interface UndoWindow {
+  readonly now: Date;
+  readonly actorUserId: string;
+  readonly seconds: number;
+  readonly alreadyUndone: boolean;
+}
+
+/**
+ * Only the person who booked the stock can take it back, and only for a short
+ * while. Both limits are the point: a long window would let an undo rewrite
+ * what the stockroom already counted against, and a second person undoing
+ * someone else's booking is a correction, which has its own audited route.
+ */
+export function undoRefusal(original: UndoableTransaction, window: UndoWindow): StockError | null {
+  if (window.alreadyUndone) return undoNotAllowed("That has already been undone.");
+
+  if (original.actorUserId !== window.actorUserId) {
+    return undoNotAllowed("Only the person who booked this out can undo it.");
+  }
+
+  const ageSeconds = (window.now.getTime() - original.occurredAt.getTime()) / 1_000;
+
+  if (ageSeconds > window.seconds) {
+    return undoNotAllowed("It is too late to undo that. Put the parts back instead.");
+  }
+
+  return null;
+}
+
+export interface ReverseCollectCommand {
+  readonly item: ItemFacts;
+  readonly job: JobFacts;
+  readonly reservation: ReservationFacts;
+  readonly original: UndoableTransaction;
+  readonly source: LocationFacts;
+  readonly snapshot: ItemStockSnapshot;
+  readonly undo: UndoWindow;
+}
+
+/**
+ * Takes a hand-over back: the parts leave the job site and return to where they
+ * came from, and the reservation is as it was before. The original line stays
+ * in the ledger; this one sits beside it and says what it undid.
+ */
+export function reverseCollect(command: ReverseCollectCommand): StockDecision {
+  const { original } = command;
+  const problem = firstError(
+    original.kind === "Collect" ? null : undoNotAllowed("Only a hand-over can be undone here."),
+    undoRefusal(original, command.undo),
+    command.job.status === "Open" ? null : jobNotOpen(command.job.number),
+    checkUsableLocation(command.source),
+  );
+
+  if (problem !== null) {
+    return refuse(problem);
+  }
+
+  const onSite = quantityAt(command.snapshot, command.job.jobSiteLocationId);
+
+  if (!atLeast(onSite, original.quantity)) {
+    return refuse(
+      undoNotAllowed(
+        "Those parts have already left the job site, so there is nothing to take back.",
+      ),
+    );
+  }
+
+  const quantityCollected = subtract(command.reservation.quantityCollected, original.quantity);
+
+  return allow({
+    levelChanges: [
+      { locationId: command.job.jobSiteLocationId, delta: negate(original.quantity) },
+      { locationId: command.source.id, delta: original.quantity },
+    ],
+    reservationUpdate: {
+      reservationId: command.reservation.id,
+      quantityCollected,
+      status: command.reservation.status === "Fulfilled" ? "Open" : command.reservation.status,
+    },
+    transaction: {
+      kind: "Reversal",
+      itemId: command.item.id,
+      quantity: original.quantity,
+      fromLocationId: command.job.jobSiteLocationId,
+      toLocationId: command.source.id,
+      jobId: command.job.id,
+      reservationId: command.reservation.id,
+      reason: "Undone",
+      actorUserId: command.undo.actorUserId,
+      reversesTransactionId: original.id,
+    },
+  });
+}
+
+export interface ReverseIssueCommand {
+  readonly item: ItemFacts;
+  readonly original: UndoableTransaction;
+  readonly location: LocationFacts;
+  readonly undo: UndoWindow;
+}
+
+/** Puts back what was taken out of a store or van with no job against it. */
+export function reverseIssue(command: ReverseIssueCommand): StockDecision {
+  const { original } = command;
+  const problem = firstError(
+    original.kind === "Issue" && original.jobId === null
+      ? null
+      : undoNotAllowed("Only stock taken without a job can be undone this way."),
+    undoRefusal(original, command.undo),
+    checkUsableLocation(command.location),
+  );
+
+  if (problem !== null) {
+    return refuse(problem);
+  }
+
+  return allow({
+    levelChanges: [{ locationId: command.location.id, delta: original.quantity }],
+    transaction: {
+      kind: "Reversal",
+      itemId: command.item.id,
+      quantity: original.quantity,
+      fromLocationId: null,
+      toLocationId: command.location.id,
+      jobId: null,
+      reservationId: null,
+      reason: "Undone",
+      actorUserId: command.undo.actorUserId,
+      reversesTransactionId: original.id,
+    },
+  });
 }

@@ -143,7 +143,11 @@ describe.sequential("the assistant", () => {
     await db().deleteFrom("stock_levels").where("item_id", "=", item.id).execute();
     await db().deleteFrom("items").where("id", "=", item.id).execute();
     await db().deleteFrom("locations").where("id", "in", [store.id, van.id]).execute();
+    await db().deleteFrom("security_events").where("user_id", "in", ids).execute();
+    await db().deleteFrom("audit_events").where("actor_user_id", "in", ids).execute();
     await db().deleteFrom("sessions").where("user_id", "in", ids).execute();
+    await db().deleteFrom("alert_preferences").execute();
+    await db().deleteFrom("alerts").execute();
     await db().deleteFrom("users").where("id", "in", ids).execute();
     // The browser-disconnect test left a keep-alive connection open.
     app.getHttpServer().closeAllConnections();

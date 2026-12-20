@@ -1,5 +1,5 @@
 import { Module, type Provider } from "@nestjs/common";
-import { APP_GUARD, Reflector } from "@nestjs/core";
+import { APP_GUARD, APP_INTERCEPTOR, Reflector } from "@nestjs/core";
 
 import {
   GetLiveness,
@@ -31,6 +31,7 @@ import type { Kysely } from "kysely";
 
 import { AiController } from "./ai/ai.controller";
 import { AssistantController } from "./assistant/assistant.controller";
+import { loadAiPersonLimits } from "./ai/person-limits";
 import { AssistantService } from "./assistant/assistant.service";
 import { AiGateway } from "./ai/ai-gateway";
 import { API_TOKENS } from "./api.tokens";
@@ -40,6 +41,10 @@ import { ExpiredSessionSweeper } from "./auth/expired-session-sweeper";
 import { loadPublicAppOrigin, RequestOriginGuard } from "./auth/request-origin.guard";
 import { SessionService } from "./auth/session-service";
 import { SignInRateLimiter } from "./auth/sign-in-rate-limiter";
+import { ActivityLogController } from "./activity-log/activity-log.controller";
+import { ActivityLogService } from "./activity-log/activity-log.service";
+import { ActivityRecorder } from "./activity-log/activity-recorder";
+import { AuditInterceptor } from "./activity-log/audit.interceptor";
 import { AiUsageReader } from "./billing/ai-usage-reader";
 import { loadBillingConfiguration } from "./billing/billing-configuration";
 import { BillingController } from "./billing/billing.controller";
@@ -49,6 +54,21 @@ import { DashboardService } from "./dashboard/dashboard.service";
 import { DatabaseLifecycle } from "./database/database-lifecycle";
 import { CatalogueService } from "./inventory/catalogue.service";
 import { InventoryController } from "./inventory/inventory.controller";
+import { ItemImportController } from "./inventory/item-import.controller";
+import { ItemImportService } from "./inventory/item-import.service";
+import { InvoicesController } from "./purchasing/invoices.controller";
+import { InvoicesService } from "./purchasing/invoices.service";
+import { PurchasingController } from "./purchasing/purchasing.controller";
+import { PurchasingService } from "./purchasing/purchasing.service";
+import { ReportsController } from "./reports/reports.controller";
+import { ReportsService } from "./reports/reports.service";
+import { StocktakeController } from "./stocktake/stocktake.controller";
+import { StocktakeService } from "./stocktake/stocktake.service";
+import { VansController } from "./vans/vans.controller";
+import { VansService } from "./vans/vans.service";
+import { AlertsController } from "./alerts/alerts.controller";
+import { AlertsService } from "./alerts/alerts.service";
+import { JobStockService } from "./inventory/job-stock.service";
 import { StockService } from "./inventory/stock.service";
 import { IssuesController } from "./issues/issues.controller";
 import { IssuesService } from "./issues/issues.service";
@@ -154,6 +174,23 @@ const providers: Provider[] = [
     inject: [SYSTEM_TOKENS.database],
   },
   {
+    provide: API_TOKENS.activityRecorder,
+    useFactory: (database: Database, logger: StructuredLogger) =>
+      new ActivityRecorder(database, logger),
+    inject: [SYSTEM_TOKENS.database, SYSTEM_TOKENS.logger],
+  },
+  {
+    provide: API_TOKENS.activityLogService,
+    useFactory: (database: Database) => new ActivityLogService(database),
+    inject: [SYSTEM_TOKENS.database],
+  },
+  {
+    /* Global, so a route added tomorrow is recorded without anybody remembering to. */
+    provide: APP_INTERCEPTOR,
+    useFactory: (recorder: ActivityRecorder) => new AuditInterceptor(recorder),
+    inject: [API_TOKENS.activityRecorder],
+  },
+  {
     provide: API_TOKENS.signInRateLimiter,
     useFactory: () => new SignInRateLimiter(),
   },
@@ -178,10 +215,51 @@ const providers: Provider[] = [
     inject: [SYSTEM_TOKENS.database],
   },
   {
+    provide: API_TOKENS.alertsService,
+    useFactory: (database: Database) => new AlertsService(database),
+    inject: [SYSTEM_TOKENS.database],
+  },
+  {
+    provide: API_TOKENS.jobStockService,
+    useFactory: (database: Database, stock: StockService) => new JobStockService(database, stock),
+    inject: [SYSTEM_TOKENS.database, API_TOKENS.stockService],
+  },
+  {
     provide: API_TOKENS.catalogueService,
     useFactory: (database: Database, photos: PhotosService) =>
       new CatalogueService(database, photos),
     inject: [SYSTEM_TOKENS.database, API_TOKENS.photosService],
+  },
+  {
+    provide: API_TOKENS.itemImportService,
+    useFactory: (database: Database, stock: StockService) => new ItemImportService(database, stock),
+    inject: [SYSTEM_TOKENS.database, API_TOKENS.stockService],
+  },
+  {
+    provide: API_TOKENS.vansService,
+    useFactory: (database: Database) => new VansService(database),
+    inject: [SYSTEM_TOKENS.database],
+  },
+  {
+    provide: API_TOKENS.stocktakeService,
+    useFactory: (database: Database) => new StocktakeService(database),
+    inject: [SYSTEM_TOKENS.database],
+  },
+  {
+    provide: API_TOKENS.purchasingService,
+    useFactory: (database: Database) => new PurchasingService(database),
+    inject: [SYSTEM_TOKENS.database],
+  },
+  {
+    provide: API_TOKENS.invoicesService,
+    useFactory: (database: Database, gateway: AiGateway) => new InvoicesService(database, gateway),
+    inject: [SYSTEM_TOKENS.database, API_TOKENS.aiGateway],
+  },
+  {
+    provide: API_TOKENS.reportsService,
+    useFactory: (database: Database, purchasing: PurchasingService) =>
+      new ReportsService(database, purchasing),
+    inject: [SYSTEM_TOKENS.database, API_TOKENS.purchasingService],
   },
   {
     provide: API_TOKENS.jobsService,
@@ -249,6 +327,8 @@ const providers: Provider[] = [
                 logger.warn(entry);
               },
             }),
+        undefined,
+        loadAiPersonLimits().assistant,
       );
     },
     inject: [SYSTEM_TOKENS.database, SYSTEM_TOKENS.logger],
@@ -329,7 +409,13 @@ const stockCaptureProviders: Provider[] = stockCaptureEnabled
       {
         provide: API_TOKENS.stockCaptureService,
         useFactory: (database: Database, configuration: StockCaptureConfiguration) =>
-          new StockCaptureService(database, configuration),
+          new StockCaptureService(
+            database,
+            configuration,
+            undefined,
+            undefined,
+            loadAiPersonLimits().identify,
+          ),
         inject: [SYSTEM_TOKENS.database, API_TOKENS.stockCaptureConfiguration],
       },
     ]
@@ -460,8 +546,16 @@ const mcpProviders: Provider[] = mcpEnabled
     AuthController,
     DashboardController,
     BillingController,
+    ActivityLogController,
     InventoryController,
+    ItemImportController,
     JobsController,
+    AlertsController,
+    VansController,
+    StocktakeController,
+    PurchasingController,
+    InvoicesController,
+    ReportsController,
     IssuesController,
     StockRequestsController,
     UsersController,

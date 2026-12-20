@@ -18,6 +18,7 @@ import { useState, type FormEvent, type ReactElement } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { LegalLinks } from "../legal/LegalLinks";
+import { AuthRequestError } from "../auth/AuthClient";
 import { useAuth } from "../auth/AuthContext";
 import { Brand } from "../components/Brand";
 import { PageHelp } from "../components/PageHelp";
@@ -33,11 +34,7 @@ interface RedirectState {
  * else — including whichever page you happened to be on when you signed out —
  * gives way to the dashboard, so a new session always starts from the top.
  */
-const DEEP_LINK_PATTERNS: readonly RegExp[] = [
-  /^\/inventory\/[^/]+$/u,
-  /^\/jobs\/[^/]+$/u,
-  /^\/requests\/[^/]+$/u,
-];
+const DEEP_LINK_PATTERNS: readonly RegExp[] = [/^\/inventory\/[^/]+$/u, /^\/jobs\/[^/]+$/u];
 
 const OAUTH_AUTHORIZE_PATH = "/oauth/authorize";
 const OAUTH_AUTHORIZE_RESUME_PATH = "/oauth/authorize/resume";
@@ -107,6 +104,23 @@ export function requiresDocumentNavigation(destination: string): boolean {
   return pathname === OAUTH_AUTHORIZE_PATH || pathname === OAUTH_AUTHORIZE_RESUME_PATH;
 }
 
+/*
+ * Only a 401 means the details were wrong. Saying so for every failure told
+ * people on a poor signal that their password was wrong, and told someone who
+ * had been rate-limited to keep trying.
+ */
+function signInFailureMessage(caught: unknown): string {
+  if (caught instanceof AuthRequestError) {
+    if (caught.status === 401) {
+      return "We could not sign you in. Check your details and try again.";
+    }
+    if (caught.status === 429) {
+      return "There have been too many attempts. Wait a few minutes, then try again.";
+    }
+  }
+  return "StockControl could not be reached, so we could not check your details. Check your signal and try again.";
+}
+
 export function SignInPage(): ReactElement {
   const { signIn } = useAuth();
   const navigate = useNavigate();
@@ -145,8 +159,8 @@ export function SignInPage(): ReactElement {
         }
         void navigate(destination, { replace: true });
       })
-      .catch(() => {
-        setErrorMessage("We could not sign you in. Check your details and try again.");
+      .catch((caught: unknown) => {
+        setErrorMessage(signInFailureMessage(caught));
       })
       .finally(() => {
         setSubmitting(false);

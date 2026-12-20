@@ -252,6 +252,110 @@ describe.sequential("durable recognition job queue", () => {
     await expect(rowOf(id)).resolves.toMatchObject({ lease_owner: "worker-b" });
   });
 
+  /*
+   * Failure mode: a paid recognition job is enqueued with one attempt, its
+   * worker dies mid-call, and the lease expiry used to hand it out again, so
+   * the model was called (and billed) a second time that nobody pressed for.
+   */
+  it("does not hand out a job that has used all its attempts when its owner died", async () => {
+    const id = await enqueue({ maxAttempts: 1 });
+    await claimJobs(runtime, { leaseOwner: "worker-dead", limit: 10, leaseMilliseconds: 1 });
+
+    const reclaimed = await claimJobs(runtime, {
+      leaseOwner: "worker-b",
+      limit: 10,
+      leaseMilliseconds: 60_000,
+      now: new Date(Date.now() + 1_000),
+    });
+
+    expect(reclaimed).toEqual([]);
+    await expect(rowOf(id)).resolves.toMatchObject({
+      status: "Failed",
+      attempt_count: 1,
+      lease_owner: null,
+      last_error_code: "lease_expired",
+    });
+  });
+
+  // Failure mode: the job ended as Failed but the person's session stayed on a
+  // spinner until it expired, because nothing told the session.
+  it("fails the session of a recognition job that ran out of attempts", async () => {
+    const schema = migrator.withSchema(STOCKCONTROL_SCHEMA);
+    const userId = randomUUID();
+    const batchId = randomUUID();
+    const sessionId = randomUUID();
+    const jobId = randomUUID();
+    const digest = "b".repeat(64);
+
+    await schema
+      .insertInto("users")
+      .values({
+        id: userId,
+        username: `jobs.${userId.slice(0, 23)}`,
+        email: `jobs.${userId}@example.invalid`,
+        display_name: "Job fixture",
+        role: "Office",
+        password_hash: "not-a-real-hash",
+      })
+      .execute();
+    await schema
+      .insertInto("stock_capture_batches")
+      .values({
+        id: batchId,
+        actor_user_id: userId,
+        default_location_id: null,
+        request_hash: digest,
+      })
+      .execute();
+    await schema
+      .insertInto("stock_recognition_sessions")
+      .values({
+        id: sessionId,
+        batch_id: batchId,
+        actor_user_id: userId,
+        request_hash: digest,
+        photo_count: 1,
+        status: "ProcessingImages",
+        expires_at: new Date(Date.now() + 3_600_000),
+      })
+      .execute();
+
+    try {
+      await runtime.transaction().execute((tx) =>
+        enqueueJob(tx, {
+          id: jobId,
+          sessionId,
+          jobType: "Recognize",
+          payloadVersion: 1,
+          payload: { sessionId },
+          deduplicationKey: `${suite}:${jobId}`,
+          maxAttempts: 1,
+        }),
+      );
+      await claimJobs(runtime, { leaseOwner: "worker-dead", limit: 10, leaseMilliseconds: 1 });
+
+      await claimJobs(runtime, {
+        leaseOwner: "worker-b",
+        limit: 10,
+        leaseMilliseconds: 60_000,
+        now: new Date(Date.now() + 1_000),
+      });
+
+      await expect(
+        schema
+          .selectFrom("stock_recognition_sessions")
+          .select(["status", "failure_code"])
+          .where("id", "=", sessionId)
+          .executeTakeFirstOrThrow(),
+      ).resolves.toEqual({ status: "Failed", failure_code: "capture.recognition_unavailable" });
+    } finally {
+      await schema.deleteFrom("stock_recognition_jobs").where("id", "=", jobId).execute();
+      await schema.deleteFrom("stock_recognition_sessions").where("id", "=", sessionId).execute();
+      await schema.deleteFrom("stock_capture_batches").where("id", "=", batchId).execute();
+      await schema.deleteFrom("users").where("id", "=", userId).execute();
+    }
+  });
+
   it("does not reclaim a job whose lease is still live", async () => {
     await enqueue();
     await claimJobs(runtime, { leaseOwner: "worker-a", limit: 10, leaseMilliseconds: 600_000 });

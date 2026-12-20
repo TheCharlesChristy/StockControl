@@ -1,5 +1,10 @@
 import type {
   AiStatusResponse,
+  AlertKind,
+  AlertListResponse,
+  AlertPreferencesResponse,
+  BookOutResponse,
+  FinishJobRequest,
   AssistantActionView,
   AssistantConversationListResponse,
   AssistantConversationView,
@@ -10,18 +15,22 @@ import type {
   CreateItemRequest,
   CreateJobRequest,
   CreateMapRequest,
+  CreateStockRequestBasketRequest,
   CreateStockRequestRequest,
   CreateUserRequest,
   DashboardResponse,
   ImageUploadRequest,
   IssueReportingConfigurationResponse,
   ItemDetailView,
+  ItemImportPreview,
+  ItemImportResult,
   ItemListResponse,
   JobDetailView,
   JobListResponse,
   JobStatus,
   LocationListResponse,
   StockOperationResponse,
+  StockRequestBasketResponse,
   StockRequestListResponse,
   StockRequestStatus,
   StockRequestView,
@@ -30,6 +39,18 @@ import type {
   UpdateUserRequest,
   UserActivityResponse,
   UserListResponse,
+  VanDetailView,
+  VanLevelInput,
+  VanListResponse,
+  VanResponse,
+  SetStocktakeCountResponse,
+  StocktakeDetailView,
+  StocktakeListResponse,
+  StocktakeResponse,
+  StocktakeSummaryView,
+  StocktakeUnderCountView,
+  StocktakeUnderCountResponse,
+  VanSummaryView,
   UserView,
   LocationSearchResult,
   MapSummaryView,
@@ -52,11 +73,47 @@ import type {
   StartRecognitionSessionRequest,
   StockCaptureBatchView,
   StockCaptureQueueSummary,
+  ActivityLogWindow,
+  AuditEventListResponse,
+  AuditEventQuery,
+  OwnSignInsResponse,
+  SecurityOverviewResponse,
+  UsageResponse,
   McpActivityListResponse,
   McpActivityQuery,
   McpConnectionListResponse,
   BillingAiResponse,
   BillingRailwayResponse,
+  CreatePurchaseOrderRequest,
+  InvoiceDetailView,
+  InvoicePaymentStatus,
+  InvoiceResponse,
+  InvoiceListResponse,
+  InvoiceSummaryView,
+  InvoiceUploadRequest,
+  OrderInvoicesResponse,
+  ReadInvoiceResponse,
+  UpdateInvoicePaymentRequest,
+  UpdateInvoiceRequest,
+  ReportId,
+  ReportQuery,
+  ReportSummary,
+  ReportView,
+  CreateSupplierRequest,
+  OrderSuggestionsResponse,
+  PurchaseOrderDetailView,
+  PurchaseOrderListResponse,
+  PurchaseOrderResponse,
+  PurchaseOrderStatus,
+  PurchaseOrderSummaryView,
+  ReceiveAgainstOrderRequest,
+  SupplierDetailView,
+  SupplierListResponse,
+  SupplierPackRequest,
+  SupplierResponse,
+  SupplierView,
+  UpdatePurchaseOrderRequest,
+  UpdateSupplierRequest,
 } from "@stockcontrol/contracts";
 
 /**
@@ -148,9 +205,91 @@ function toQueryString(query: Query | undefined): string {
   return rendered.length === 0 ? "" : `?${rendered}`;
 }
 
+/**
+ * The pages an engineer needs on a job and nothing else. Costs, people,
+ * billing and the assistant are never kept on a phone for later.
+ */
+const SAVABLE_PATHS = [
+  /^\/dashboard$/u,
+  /^\/items(\/[^/]+)?$/u,
+  /^\/items\/lookup$/u,
+  /^\/jobs(\/[^/]+)?$/u,
+  /^\/locations$/u,
+  /^\/vans(\/[^/]+)?$/u,
+] as const;
+
+export const isSavable = (path: string): boolean =>
+  SAVABLE_PATHS.some((pattern) => pattern.test(path));
+
 type FetchImplementation = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
+/**
+ * Raised on `window` when the server says the session is no longer valid. The
+ * client cannot sign anybody out itself, and the auth provider checks for a
+ * session only when the app opens, so an expiry mid-shift left the person in
+ * the app seeing a raw error on every click. The provider listens for this and
+ * looks again.
+ */
+export const SESSION_EXPIRED_EVENT = "stockcontrol:session-expired";
+
+const signalExpiry = (status: number, path: string): void => {
+  /* The auth endpoints answer 401 for ordinary reasons, such as a wrong password. */
+  if (status !== 401 || path.startsWith("/auth/") || typeof window === "undefined") return;
+  window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+};
+
+/**
+ * What a command held back for want of signal looks like to the screen that
+ * sent it: not a result, because nothing has happened to the stock yet.
+ */
+export interface QueuedResult {
+  readonly queued: true;
+  readonly commandId: string;
+}
+
+export const isQueued = (result: object): result is QueuedResult =>
+  "queued" in result && (result as { queued?: unknown }).queued === true;
+
+/** What the offline layer asks of the client; the client does not know how it is done. */
+export interface OfflineHooks {
+  /** Whether this phone has been set up to work offline, and by whom. */
+  readonly active: boolean;
+  /** The last request or probe failed for want of signal. */
+  readonly knownOffline: boolean;
+  remember(key: string, data: unknown): void;
+  recall(key: string): Promise<unknown>;
+  noteNetworkFailure(): void;
+  noteReachable(): void;
+  enqueue(command: {
+    readonly id: string;
+    readonly kind: "book-out" | "put-back" | "finish" | "collect";
+    readonly path: string;
+    readonly body: Readonly<Record<string, unknown>>;
+    readonly summary: string;
+    readonly performedAt: string;
+  }): Promise<void>;
+}
+
+/** How long a command waits for the network before it is saved for later instead. */
+const COMMAND_TIMEOUT_MS = 15_000;
+
+/**
+ * Whether a failure means "could not reach the server", as opposed to the
+ * server answering with a refusal. Only the first is worth saving for later.
+ */
+const isNetworkFailure = (caught: unknown): boolean =>
+  !(caught instanceof ApiError) &&
+  (caught instanceof TypeError ||
+    (caught instanceof DOMException &&
+      (caught.name === "TimeoutError" || caught.name === "AbortError")));
+
 export class ApiClient {
+  private offline: OfflineHooks | null = null;
+
+  public attachOffline(hooks: OfflineHooks): void {
+    this.offline = hooks;
+  }
+
   public constructor(
     private readonly fetchImplementation: FetchImplementation = globalThis.fetch.bind(globalThis),
     private readonly baseUrl = "/api/v1",
@@ -165,9 +304,12 @@ export class ApiClient {
       readonly signal?: AbortSignal;
     } = {},
   ): Promise<Result> {
-    const response = await this.fetchImplementation(
-      `${this.baseUrl}${path}${toQueryString(options.query)}`,
-      {
+    const url = `${this.baseUrl}${path}${toQueryString(options.query)}`;
+    const offline = method === "GET" && isSavable(path) ? this.offline : null;
+    let response: Response;
+
+    try {
+      response = await this.fetchImplementation(url, {
         method,
         credentials: "include",
         headers: {
@@ -176,8 +318,20 @@ export class ApiClient {
         },
         ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
         ...(options.signal === undefined ? {} : { signal: options.signal }),
-      },
-    );
+      });
+    } catch (caught) {
+      /* Only a failure to reach the server, not the screen giving up on a request it no longer needs. */
+      if (options.signal?.aborted !== true && isNetworkFailure(caught)) {
+        this.offline?.noteNetworkFailure();
+        const saved = offline === null ? undefined : await offline.recall(url);
+
+        if (saved !== undefined) return saved as Result;
+      }
+
+      throw caught;
+    }
+
+    this.offline?.noteReachable();
 
     const text = await response.text();
     /*
@@ -198,6 +352,7 @@ export class ApiClient {
     }
 
     if (!response.ok) {
+      signalExpiry(response.status, path);
       throw readable
         ? toApiError(response.status, parsed)
         : new ApiError(
@@ -215,7 +370,66 @@ export class ApiClient {
       );
     }
 
+    offline?.remember(url, parsed);
+
     return parsed as Result;
+  }
+
+  /**
+   * Sends a stock command that an engineer may be making from a place with no
+   * signal. If the server cannot be reached it is saved on the phone and sent
+   * when signal returns; the same id goes with it either way, so if the first
+   * try did reach the server and only the reply was lost, the second send is
+   * recognised and does nothing.
+   *
+   * With offline working switched off this is a plain request.
+   */
+  private async sendOrQueue<Result extends object>(
+    kind: "book-out" | "put-back" | "finish" | "collect",
+    path: string,
+    body: Readonly<Record<string, unknown>>,
+    summary: string,
+  ): Promise<Result | QueuedResult> {
+    const offline = this.offline;
+
+    if (offline === null || !offline.active) {
+      return this.send<Result>("POST", path, { body });
+    }
+
+    const id = crypto.randomUUID();
+    const performedAt = new Date().toISOString();
+    const queue = async (): Promise<QueuedResult> => {
+      await offline.enqueue({ id, kind, path, body, summary, performedAt });
+
+      return { queued: true, commandId: id };
+    };
+
+    if (offline.knownOffline) return queue();
+
+    try {
+      return await this.send<Result>("POST", path, {
+        body: { ...body, clientCommandId: id },
+        signal: AbortSignal.timeout(COMMAND_TIMEOUT_MS),
+      });
+    } catch (caught) {
+      if (!isNetworkFailure(caught)) throw caught;
+      offline.noteNetworkFailure();
+
+      return queue();
+    }
+  }
+
+  /** Sends a command that was saved on the phone, exactly as it was made. */
+  public sendQueued(
+    path: string,
+    body: Readonly<Record<string, unknown>>,
+    id: string,
+    performedAt: string,
+  ): Promise<unknown> {
+    return this.send("POST", path, {
+      body: { ...body, clientCommandId: id, performedAt },
+      signal: AbortSignal.timeout(COMMAND_TIMEOUT_MS * 2),
+    });
   }
 
   /**
@@ -236,6 +450,7 @@ export class ApiClient {
     });
 
     if (!response.ok) {
+      signalExpiry(response.status, path);
       const text = await response.text();
       let parsed: unknown;
 
@@ -304,6 +519,15 @@ export class ApiClient {
     const { item } = await this.send<{ item: ItemDetailView }>("POST", "/items", { body });
 
     return item;
+  }
+
+  /** Reads the whole spreadsheet and says what importing it would do. Saves nothing. */
+  public previewItemImport(csv: string): Promise<ItemImportPreview> {
+    return this.send<ItemImportPreview>("POST", "/items/import/preview", { body: { csv } });
+  }
+
+  public importItems(csv: string): Promise<ItemImportResult> {
+    return this.send<ItemImportResult>("POST", "/items/import", { body: { csv } });
   }
 
   public async updateItem(id: string, body: UpdateItemRequest): Promise<ItemDetailView> {
@@ -404,6 +628,9 @@ export class ApiClient {
       readonly status?: JobStatus | undefined;
       readonly search?: string | undefined;
       readonly assignedTo?: string | undefined;
+      readonly limit?: number | undefined;
+      /** "true" puts the signed-in person's own jobs first, before any limit is applied. */
+      readonly mineFirst?: "true" | undefined;
     } = {},
     signal?: AbortSignal,
   ): Promise<JobListResponse> {
@@ -457,11 +684,84 @@ export class ApiClient {
     return this.send("POST", `/jobs/${jobId}/reservations`, { body });
   }
 
+  /** Reserves what is not yet reserved and collects it all, in one step. */
+  public bookOut(
+    jobId: string,
+    body: {
+      readonly itemId: string;
+      readonly sourceLocationId: string;
+      readonly quantity: string;
+    },
+    summary = "Book out stock",
+  ): Promise<BookOutResponse | QueuedResult> {
+    return this.sendOrQueue<BookOutResponse>("book-out", `/jobs/${jobId}/book-out`, body, summary);
+  }
+
+  /** Takes back a book-out (or a take with no job) in the seconds after it was made. */
+  public undoBookOut(transactionIds: readonly string[]): Promise<StockOperationResponse> {
+    return this.send("POST", "/stock/undo-book-out", { body: { transactionIds } });
+  }
+
+  public putBack(
+    jobId: string,
+    body: {
+      readonly itemId: string;
+      readonly quantity: string;
+      readonly destinationLocationId: string;
+    },
+    summary = "Put stock back",
+  ): Promise<StockOperationResponse | QueuedResult> {
+    return this.sendOrQueue<StockOperationResponse>(
+      "put-back",
+      `/jobs/${jobId}/put-back`,
+      body,
+      summary,
+    );
+  }
+
+  public async sendJobBack(jobId: string, reason: string): Promise<JobDetailView> {
+    const { job } = await this.send<{ job: JobDetailView }>("POST", `/jobs/${jobId}/send-back`, {
+      body: { reason },
+    });
+
+    return job;
+  }
+
+  public async reopenJob(jobId: string, reason: string): Promise<JobDetailView> {
+    const { job } = await this.send<{ job: JobDetailView }>("POST", `/jobs/${jobId}/reopen`, {
+      body: { reason },
+    });
+
+    return job;
+  }
+
+  public async finishJob(
+    jobId: string,
+    body: FinishJobRequest,
+    summary = "Finish a job",
+  ): Promise<JobDetailView | QueuedResult> {
+    const result = await this.sendOrQueue<{ job: JobDetailView }>(
+      "finish",
+      `/jobs/${jobId}/finish`,
+      { ...body },
+      summary,
+    );
+
+    return isQueued(result) ? result : result.job;
+  }
+
+  /** Takes some of what is reserved for a job from a store to the job's site. */
   public collect(
     reservationId: string,
     body: { readonly sourceLocationId: string; readonly quantity: string },
-  ): Promise<StockOperationResponse> {
-    return this.send("POST", `/reservations/${reservationId}/collect`, { body });
+    summary = "Collect stock to site",
+  ): Promise<StockOperationResponse | QueuedResult> {
+    return this.sendOrQueue<StockOperationResponse>(
+      "collect",
+      `/reservations/${reservationId}/collect`,
+      body,
+      summary,
+    );
   }
 
   public release(
@@ -514,6 +814,19 @@ export class ApiClient {
     return request;
   }
 
+  /** Several parts at once. Each becomes its own request, tied by a shared id. */
+  public async createStockRequestBasket(
+    body: CreateStockRequestBasketRequest,
+  ): Promise<readonly StockRequestView[]> {
+    const { requests } = await this.send<StockRequestBasketResponse>(
+      "POST",
+      "/stock-requests/basket",
+      { body },
+    );
+
+    return requests;
+  }
+
   public reportIssue(body: ReportIssueRequest): Promise<ReportIssueResponse> {
     return this.send("POST", "/issues", { body });
   }
@@ -526,9 +839,423 @@ export class ApiClient {
     });
   }
 
+  public async listVans(signal?: AbortSignal): Promise<readonly VanSummaryView[]> {
+    const { vans } = await this.send<VanListResponse>("GET", "/vans", {
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return vans;
+  }
+
+  public listAlerts(signal?: AbortSignal): Promise<AlertListResponse> {
+    return this.send("GET", "/alerts", { ...(signal === undefined ? {} : { signal }) });
+  }
+
+  /** Marks the named alerts read, or all of them when none are named. */
+  public markAlertsRead(ids?: readonly string[]): Promise<AlertListResponse> {
+    return this.send("POST", "/alerts/read", { body: ids === undefined ? {} : { ids } });
+  }
+
+  public getAlertPreferences(signal?: AbortSignal): Promise<AlertPreferencesResponse> {
+    return this.send("GET", "/alerts/preferences", {
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
+
+  public setAlertPreference(kind: AlertKind, enabled: boolean): Promise<AlertPreferencesResponse> {
+    return this.send("PUT", "/alerts/preferences", {
+      body: { preferences: [{ kind, enabled }] },
+    });
+  }
+
+  public async listStocktakes(signal?: AbortSignal): Promise<readonly StocktakeSummaryView[]> {
+    const { stocktakes } = await this.send<StocktakeListResponse>("GET", "/stocktakes", {
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return stocktakes;
+  }
+
+  public async stocktakesUnderCount(
+    signal?: AbortSignal,
+  ): Promise<readonly StocktakeUnderCountView[]> {
+    const { underCount } = await this.send<StocktakeUnderCountResponse>(
+      "GET",
+      "/stocktakes/under-count",
+      { ...(signal === undefined ? {} : { signal }) },
+    );
+
+    return underCount;
+  }
+
+  public async getStocktake(id: string, signal?: AbortSignal): Promise<StocktakeDetailView> {
+    const { stocktake } = await this.send<StocktakeResponse>("GET", `/stocktakes/${id}`, {
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return stocktake;
+  }
+
+  public async startStocktake(locationId: string): Promise<StocktakeDetailView> {
+    const { stocktake } = await this.send<StocktakeResponse>("POST", "/stocktakes", {
+      body: { locationId },
+    });
+
+    return stocktake;
+  }
+
+  public setStocktakeCount(
+    id: string,
+    itemId: string,
+    quantity: string,
+  ): Promise<SetStocktakeCountResponse> {
+    return this.send("PUT", `/stocktakes/${id}/lines/${itemId}`, { body: { quantity } });
+  }
+
+  public async finishStocktake(id: string): Promise<StocktakeDetailView> {
+    const { stocktake } = await this.send<StocktakeResponse>("POST", `/stocktakes/${id}/finish`, {
+      body: {},
+    });
+
+    return stocktake;
+  }
+
+  public async recountStocktake(
+    id: string,
+    itemIds: readonly string[],
+  ): Promise<StocktakeDetailView> {
+    const { stocktake } = await this.send<StocktakeResponse>("POST", `/stocktakes/${id}/recount`, {
+      body: { itemIds },
+    });
+
+    return stocktake;
+  }
+
+  public async postStocktake(
+    id: string,
+    itemIds: readonly string[],
+    note: string | null,
+  ): Promise<StocktakeDetailView> {
+    const { stocktake } = await this.send<StocktakeResponse>("POST", `/stocktakes/${id}/post`, {
+      body: { itemIds, note },
+    });
+
+    return stocktake;
+  }
+
+  public async cancelStocktake(id: string): Promise<StocktakeDetailView> {
+    const { stocktake } = await this.send<StocktakeResponse>("POST", `/stocktakes/${id}/cancel`, {
+      body: {},
+    });
+
+    return stocktake;
+  }
+
+  public async getVan(id: string, signal?: AbortSignal): Promise<VanDetailView> {
+    const { van } = await this.send<VanResponse>("GET", `/vans/${id}`, {
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return van;
+  }
+
+  public async createVan(body: {
+    readonly name: string;
+    readonly copyLevelsFromVanId?: string | null;
+  }): Promise<VanDetailView> {
+    const { van } = await this.send<VanResponse>("POST", "/vans", { body });
+
+    return van;
+  }
+
+  public async updateVan(
+    id: string,
+    body: { readonly name?: string; readonly isActive?: boolean },
+  ): Promise<VanDetailView> {
+    const { van } = await this.send<VanResponse>("PATCH", `/vans/${id}`, { body });
+
+    return van;
+  }
+
+  public async setVanDrivers(id: string, userIds: readonly string[]): Promise<VanDetailView> {
+    const { van } = await this.send<VanResponse>("PUT", `/vans/${id}/drivers`, {
+      body: { userIds },
+    });
+
+    return van;
+  }
+
+  public async listReports(signal?: AbortSignal): Promise<readonly ReportSummary[]> {
+    const { reports } = await this.send<{ reports: readonly ReportSummary[] }>("GET", "/reports", {
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return reports;
+  }
+
+  public async runReport(
+    id: ReportId,
+    query: ReportQuery = {},
+    signal?: AbortSignal,
+  ): Promise<ReportView> {
+    const { report } = await this.send<{ report: ReportView }>("GET", `/reports/${id}`, {
+      query: { ...query },
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return report;
+  }
+
+  public async listSuppliers(signal?: AbortSignal): Promise<readonly SupplierView[]> {
+    const { suppliers } = await this.send<SupplierListResponse>("GET", "/suppliers", {
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return suppliers;
+  }
+
+  public async getSupplier(id: string, signal?: AbortSignal): Promise<SupplierDetailView> {
+    const { supplier } = await this.send<SupplierResponse>("GET", `/suppliers/${id}`, {
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return supplier;
+  }
+
+  public async createSupplier(body: CreateSupplierRequest): Promise<SupplierDetailView> {
+    const { supplier } = await this.send<SupplierResponse>("POST", "/suppliers", { body });
+
+    return supplier;
+  }
+
+  public async updateSupplier(
+    id: string,
+    body: UpdateSupplierRequest,
+  ): Promise<SupplierDetailView> {
+    const { supplier } = await this.send<SupplierResponse>("PATCH", `/suppliers/${id}`, { body });
+
+    return supplier;
+  }
+
+  public async addSupplierPack(
+    supplierId: string,
+    itemId: string,
+    body: SupplierPackRequest,
+  ): Promise<SupplierDetailView> {
+    const { supplier } = await this.send<SupplierResponse>(
+      "POST",
+      `/suppliers/${supplierId}/items/${itemId}/packs`,
+      { body },
+    );
+
+    return supplier;
+  }
+
+  public async updateSupplierPack(
+    supplierId: string,
+    packId: string,
+    body: SupplierPackRequest,
+  ): Promise<SupplierDetailView> {
+    const { supplier } = await this.send<SupplierResponse>(
+      "PATCH",
+      `/suppliers/${supplierId}/packs/${packId}`,
+      { body },
+    );
+
+    return supplier;
+  }
+
+  public async removeSupplierPack(supplierId: string, packId: string): Promise<SupplierDetailView> {
+    const { supplier } = await this.send<SupplierResponse>(
+      "DELETE",
+      `/suppliers/${supplierId}/packs/${packId}`,
+    );
+
+    return supplier;
+  }
+
+  public getOrderSuggestions(signal?: AbortSignal): Promise<OrderSuggestionsResponse> {
+    return this.send("GET", "/purchasing/suggestions", {
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
+
+  public async listPurchaseOrders(
+    query: { readonly status?: PurchaseOrderStatus; readonly supplierId?: string } = {},
+    signal?: AbortSignal,
+  ): Promise<readonly PurchaseOrderSummaryView[]> {
+    const { orders } = await this.send<PurchaseOrderListResponse>("GET", "/purchase-orders", {
+      query,
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return orders;
+  }
+
+  public async getPurchaseOrder(
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<PurchaseOrderDetailView> {
+    const { order } = await this.send<PurchaseOrderResponse>("GET", `/purchase-orders/${id}`, {
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return order;
+  }
+
+  public async createPurchaseOrder(
+    body: CreatePurchaseOrderRequest,
+  ): Promise<PurchaseOrderDetailView> {
+    const { order } = await this.send<PurchaseOrderResponse>("POST", "/purchase-orders", { body });
+
+    return order;
+  }
+
+  /** One draft per supplier in a single step. */
+  public async createPurchaseOrders(
+    orders: readonly CreatePurchaseOrderRequest[],
+  ): Promise<readonly PurchaseOrderSummaryView[]> {
+    const response = await this.send<PurchaseOrderListResponse>("POST", "/purchase-orders/batch", {
+      body: { orders },
+    });
+
+    return response.orders;
+  }
+
+  public async updatePurchaseOrder(
+    id: string,
+    body: UpdatePurchaseOrderRequest,
+  ): Promise<PurchaseOrderDetailView> {
+    const { order } = await this.send<PurchaseOrderResponse>("PATCH", `/purchase-orders/${id}`, {
+      body,
+    });
+
+    return order;
+  }
+
+  // ---- Supplier invoices. Uploading and editing are free; only readInvoice calls the AI provider ----
+
+  public async listInvoices(
+    query: {
+      readonly status?: InvoicePaymentStatus;
+      readonly search?: string;
+      readonly overdue?: boolean;
+    } = {},
+    signal?: AbortSignal,
+  ): Promise<readonly InvoiceSummaryView[]> {
+    const { invoices } = await this.send<InvoiceListResponse>("GET", "/invoices", {
+      query: {
+        ...(query.status === undefined ? {} : { status: query.status }),
+        ...(query.search === undefined || query.search === "" ? {} : { search: query.search }),
+        ...(query.overdue === true ? { overdue: "true" } : {}),
+      },
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return invoices;
+  }
+
+  public getOrderInvoices(orderId: string, signal?: AbortSignal): Promise<OrderInvoicesResponse> {
+    return this.send("GET", `/purchase-orders/${orderId}/invoices`, {
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
+
+  public async uploadInvoice(
+    orderId: string,
+    body: InvoiceUploadRequest,
+  ): Promise<InvoiceDetailView> {
+    const { invoice } = await this.send<InvoiceResponse>(
+      "POST",
+      `/purchase-orders/${orderId}/invoices`,
+      { body },
+    );
+
+    return invoice;
+  }
+
+  public async getInvoice(id: string, signal?: AbortSignal): Promise<InvoiceDetailView> {
+    const { invoice } = await this.send<InvoiceResponse>("GET", `/invoices/${id}`, {
+      ...(signal === undefined ? {} : { signal }),
+    });
+
+    return invoice;
+  }
+
+  /** The one paid press on this page: sends the document to the AI provider. */
+  public readInvoice(id: string): Promise<ReadInvoiceResponse> {
+    return this.send("POST", `/invoices/${id}/read`);
+  }
+
+  public async updateInvoice(id: string, body: UpdateInvoiceRequest): Promise<InvoiceDetailView> {
+    const { invoice } = await this.send<InvoiceResponse>("PUT", `/invoices/${id}`, { body });
+
+    return invoice;
+  }
+
+  public async setInvoicePayment(
+    id: string,
+    body: UpdateInvoicePaymentRequest,
+  ): Promise<InvoiceDetailView> {
+    const { invoice } = await this.send<InvoiceResponse>("PUT", `/invoices/${id}/payment`, {
+      body,
+    });
+
+    return invoice;
+  }
+
+  public async useInvoiceLinePrice(id: string, lineId: string): Promise<InvoiceDetailView> {
+    const { invoice } = await this.send<InvoiceResponse>(
+      "POST",
+      `/invoices/${id}/lines/${lineId}/use-price`,
+    );
+
+    return invoice;
+  }
+
+  public async markPurchaseOrderSent(id: string): Promise<PurchaseOrderDetailView> {
+    const { order } = await this.send<PurchaseOrderResponse>("POST", `/purchase-orders/${id}/send`);
+
+    return order;
+  }
+
+  public async cancelPurchaseOrder(id: string): Promise<PurchaseOrderDetailView> {
+    const { order } = await this.send<PurchaseOrderResponse>(
+      "POST",
+      `/purchase-orders/${id}/cancel`,
+    );
+
+    return order;
+  }
+
+  public async receivePurchaseOrder(
+    id: string,
+    body: ReceiveAgainstOrderRequest,
+  ): Promise<PurchaseOrderDetailView> {
+    const { order } = await this.send<PurchaseOrderResponse>(
+      "POST",
+      `/purchase-orders/${id}/receive`,
+      { body },
+    );
+
+    return order;
+  }
+
+  public async setVanLevels(id: string, levels: readonly VanLevelInput[]): Promise<VanDetailView> {
+    const { van } = await this.send<VanResponse>("PUT", `/vans/${id}/levels`, {
+      body: { levels },
+    });
+
+    return van;
+  }
+
   public async approveStockRequest(
     id: string,
-    body: { readonly quantity?: string; readonly decisionNote?: string | null } = {},
+    body: {
+      readonly quantity?: string;
+      readonly decisionNote?: string | null;
+      readonly sourceLocationId?: string;
+    } = {},
   ): Promise<StockRequestView> {
     const { request } = await this.send<{ request: StockRequestView }>(
       "POST",
@@ -627,6 +1354,39 @@ export class ApiClient {
   ): Promise<McpActivityListResponse> {
     return this.send("GET", "/mcp-activity", {
       query,
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
+
+  public getSecurityOverview(
+    days: ActivityLogWindow,
+    signal?: AbortSignal,
+  ): Promise<SecurityOverviewResponse> {
+    return this.send("GET", "/activity-log/security", {
+      query: { days },
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
+
+  public listAuditEvents(
+    query: AuditEventQuery = {},
+    signal?: AbortSignal,
+  ): Promise<AuditEventListResponse> {
+    return this.send("GET", "/activity-log/audit", {
+      query,
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
+
+  public getActivityUsage(days: ActivityLogWindow, signal?: AbortSignal): Promise<UsageResponse> {
+    return this.send("GET", "/activity-log/usage", {
+      query: { days },
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
+
+  public getOwnSignIns(signal?: AbortSignal): Promise<OwnSignInsResponse> {
+    return this.send("GET", "/activity-log/mine", {
       ...(signal === undefined ? {} : { signal }),
     });
   }

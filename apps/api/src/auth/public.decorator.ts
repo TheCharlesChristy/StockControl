@@ -1,6 +1,6 @@
 import { SetMetadata } from "@nestjs/common";
 
-import { PUBLIC_ROUTE } from "./auth.guard";
+import { PASSWORD_CHANGE_ROUTE, PUBLIC_ROUTE } from "./auth.guard";
 
 export const ORIGIN_EXEMPT_ROUTE = "stockcontrol:origin-exempt-route";
 
@@ -21,3 +21,10 @@ export const Public = (): MethodDecorator & ClassDecorator => SetMetadata(PUBLIC
  */
 export const OriginExempt = (): MethodDecorator & ClassDecorator =>
   SetMetadata(ORIGIN_EXEMPT_ROUTE, true);
+
+/**
+ * Lets a session that still has to choose a new password reach this route.
+ * Only the password change itself should carry it.
+ */
+export const AllowDuringPasswordChange = (): MethodDecorator & ClassDecorator =>
+  SetMetadata(PASSWORD_CHANGE_ROUTE, true);

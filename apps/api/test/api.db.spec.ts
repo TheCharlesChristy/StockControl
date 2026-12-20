@@ -24,6 +24,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { hashPassword } from "../src/auth/password";
 import { createApiApplication } from "../src/bootstrap";
+import { listItems } from "../src/persistence/read-models";
 
 /**
  * Exercises the real HTTP surface against a real PostgreSQL database. These are
@@ -179,6 +180,8 @@ async function clearBusinessData(): Promise<void> {
   await schema().deleteFrom("item_photos").execute();
   await schema().deleteFrom("items").execute();
   await schema().deleteFrom("map_edit_events").execute();
+  await schema().deleteFrom("van_assignments").execute();
+  await schema().deleteFrom("van_levels").execute();
   await schema().deleteFrom("locations").execute();
   await schema().deleteFrom("maps").execute();
   await schema().deleteFrom("jobs").execute();
@@ -191,8 +194,12 @@ beforeAll(async () => {
   await runMigrations(migrator, { runtimeRole });
 
   await clearBusinessData();
+  await schema().deleteFrom("security_events").execute();
+  await schema().deleteFrom("audit_events").execute();
   await schema().deleteFrom("sessions").execute();
   await schema().deleteFrom("user_profile_photos").execute();
+  await schema().deleteFrom("alert_preferences").execute();
+  await schema().deleteFrom("alerts").execute();
   await schema().deleteFrom("users").execute();
 
   const adminUser = await createUser("integration.admin", "Admin");
@@ -493,6 +500,33 @@ describe("jobs, reservations and collection", () => {
     expect(item.available).toBe("70.000");
   });
 
+  /*
+   * Failure mode: a reserve counted stock in an archived store as free, though
+   * the screens did not and a later collect refuses to take from it.
+   */
+  it("does not count stock in an archived store as available to reserve", async () => {
+    const archived = await seedLocation("TEST-ARCHIVED");
+    await request(office, "POST", "/stock/receive", {
+      itemId,
+      locationId: archived,
+      quantity: "50",
+    });
+    await migrator
+      .withSchema(STOCKCONTROL_SCHEMA)
+      .updateTable("locations")
+      .set({ is_active: false })
+      .where("id", "=", archived)
+      .execute();
+
+    const response = await request(engineer, "POST", `/jobs/${jobId}/reservations`, {
+      itemId,
+      quantity: "120",
+    });
+
+    expect(response.status).toBe(422);
+    expect(JSON.stringify(response.body)).toContain("stock.insufficient_availability");
+  });
+
   it("refuses to reserve more than is available", async () => {
     await request(engineer, "POST", `/jobs/${jobId}/reservations`, { itemId, quantity: "80" });
 
@@ -572,6 +606,59 @@ async function openReservationId(jobId: string): Promise<string> {
   return row.id;
 }
 
+describe("the low-stock list", () => {
+  /*
+   * Failure mode: the list was cut to a page in SQL and filtered afterwards, so
+   * a page could come back short or empty while "more" was still true, and low
+   * items on later pages were never reached unless every page was fetched.
+   */
+  it("pages over the items that really are low, with a total that matches", async () => {
+    const store = await seedLocation("TEST-LOW");
+    const lowOne = await seedItem("ITM-9501");
+    const fine = await seedItem("ITM-9502");
+    const lowTwo = await seedItem("ITM-9503");
+    for (const id of [lowOne, fine, lowTwo]) {
+      await schema()
+        .updateTable("items")
+        .set({ low_stock_threshold: "10" })
+        .where("id", "=", id)
+        .execute();
+    }
+    for (const [id, quantity] of [
+      [lowOne, "2"],
+      [fine, "50"],
+      [lowTwo, "3"],
+    ] as const) {
+      await request(office, "POST", "/stock/receive", { itemId: id, locationId: store, quantity });
+    }
+
+    const all = await listItems(migrator, {
+      limit: 500,
+      offset: 0,
+      belowThresholdOnly: true,
+      viewerUserId: office.id,
+    });
+    const ids = all.rows.map((row) => row.id);
+    expect(ids).toContain(lowOne);
+    expect(ids).toContain(lowTwo);
+    expect(ids).not.toContain(fine);
+    expect(all.total).toBe(all.rows.length);
+
+    const paged: string[] = [];
+    for (let offset = 0; offset < all.total; offset += 1) {
+      const page = await listItems(migrator, {
+        limit: 1,
+        offset,
+        belowThresholdOnly: true,
+        viewerUserId: office.id,
+      });
+      expect(page.rows, `page at ${String(offset)}`).toHaveLength(1);
+      paged.push(...page.rows.map((row) => row.id));
+    }
+    expect(paged).toEqual(ids);
+  });
+});
+
 describe("concurrency", () => {
   it("cannot over-issue when one reservation is collected twice at once", async () => {
     const itemId = await seedItem("ITM-9003");
@@ -632,6 +719,45 @@ describe("concurrency", () => {
       .execute();
 
     expect(collections, "exactly one collection must have been recorded").toHaveLength(1);
+  });
+
+  /*
+   * Failure mode: a reserve that landed just after a close had released the
+   * job's reservations left an Open reservation on a Closed job, holding stock
+   * nobody could collect.
+   */
+  it("never leaves an open reservation on a job that has been closed", async () => {
+    const itemId = await seedItem("ITM-9005");
+    const storeA = await seedLocation("TEST-CLOSE");
+    await request(office, "POST", "/stock/receive", {
+      itemId,
+      locationId: storeA,
+      quantity: "500",
+    });
+
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      const created = await request(office, "POST", "/jobs", {
+        name: `Closing job ${String(attempt)}`,
+        customer: "Test customer",
+      });
+      const jobId = (created.body as JobResponse).job.id;
+
+      await Promise.all([
+        request(office, "POST", `/jobs/${jobId}/reservations`, { itemId, quantity: "1" }),
+        request(office, "POST", `/jobs/${jobId}/close`, {}),
+      ]);
+
+      const stranded = await schema()
+        .selectFrom("reservations")
+        .innerJoin("jobs", "jobs.id", "reservations.job_id")
+        .select("reservations.id")
+        .where("reservations.job_id", "=", jobId)
+        .where("reservations.status", "=", "Open")
+        .where("jobs.status", "=", "Closed")
+        .execute();
+
+      expect(stranded, `attempt ${String(attempt)}`).toHaveLength(0);
+    }
   });
 
   it("cannot issue the same stock twice at once", async () => {
@@ -769,11 +895,132 @@ describe("users", () => {
     const cookie = `stockcontrol.session=${await sessionValueFor(username)}`;
     const actor: Actor = { id: userId, username, cookie };
 
+    await request(actor, "POST", "/auth/password", {
+      currentPassword: "another-long-password",
+      newPassword: "a-password-of-their-own",
+    });
     expect((await request(actor, "GET", "/items")).status).toBe(200);
 
     await request(admin, "PATCH", `/users/${userId}`, { isActive: false });
 
     expect((await request(actor, "GET", "/items")).status).toBe(401);
+  });
+
+  /*
+   * Failure mode: a leaver's account was switched off but their email address
+   * and photograph stayed in the database for as long as the ledger did, which
+   * is six years of holding contact details that nothing could ever use.
+   */
+  it("removes a leaver's email address and photograph when the account is disabled", async () => {
+    const created = await request(admin, "POST", "/users", {
+      username: `leaver.${Date.now()}`,
+      email: "leaver@example.test",
+      displayName: "Leaving Person",
+      role: "Office",
+      password: "another-long-password",
+    });
+    const userId = (created.body as { user: { id: string } }).user.id;
+    await schema()
+      .insertInto("user_profile_photos")
+      .values({
+        id: randomUUID(),
+        user_id: userId,
+        object_key: `leaver/${userId}`,
+        original_file_name: "me.jpg",
+        media_type: "image/jpeg",
+        byte_length: 1,
+        sha256: "b".repeat(64),
+      })
+      .execute();
+
+    // Sending an address in the same request must not keep it.
+    const disabled = await request(admin, "PATCH", `/users/${userId}`, {
+      isActive: false,
+      email: "still@example.test",
+    });
+    expect(disabled.status).toBeLessThan(300);
+
+    const row = await schema()
+      .selectFrom("users")
+      .select(["display_name", "email", "deactivated_at"])
+      .where("id", "=", userId)
+      .executeTakeFirstOrThrow();
+    expect(row.email).toBeNull();
+    expect(row.deactivated_at).not.toBeNull();
+    // The name stays: the ledger has to say who moved stock.
+    expect(row.display_name).toBe("Leaving Person");
+    expect(
+      await schema()
+        .selectFrom("user_profile_photos")
+        .select("id")
+        .where("user_id", "=", userId)
+        .execute(),
+    ).toEqual([]);
+
+    const addBack = await request(admin, "PATCH", `/users/${userId}`, {
+      email: "again@example.test",
+    });
+    expect(addBack.status).toBe(422);
+    expect(JSON.stringify(addBack.body)).toContain("Switch the account back on");
+
+    const reactivated = await request(admin, "PATCH", `/users/${userId}`, { isActive: true });
+    expect(reactivated.status).toBeLessThan(300);
+    const back = await schema()
+      .selectFrom("users")
+      .select(["email", "deactivated_at"])
+      .where("id", "=", userId)
+      .executeTakeFirstOrThrow();
+    expect(back.email).toBeNull();
+    expect(back.deactivated_at).toBeNull();
+  });
+
+  it("will not switch an anonymised account back on", async () => {
+    const created = await request(admin, "POST", "/users", {
+      username: `former.${Date.now()}`,
+      displayName: "Made Anonymous",
+      role: "Office",
+      password: "another-long-password",
+    });
+    const userId = (created.body as { user: { id: string } }).user.id;
+    await request(admin, "PATCH", `/users/${userId}`, { isActive: false });
+    await schema()
+      .updateTable("users")
+      .set({ anonymised_at: new Date() })
+      .where("id", "=", userId)
+      .execute();
+
+    const response = await request(admin, "PATCH", `/users/${userId}`, { isActive: true });
+
+    expect(response.status).toBe(422);
+    expect(JSON.stringify(response.body)).toContain("Create a new account instead");
+  });
+
+  /*
+   * Failure mode: "must change password" was only a browser redirect, so a
+   * person holding an Admin-set password could use the whole API without ever
+   * choosing their own.
+   */
+  it("keeps an Admin-set temporary password to the password change until it is changed", async () => {
+    const username = `temporary.${Date.now()}`;
+    const created = await request(admin, "POST", "/users", {
+      username,
+      displayName: "Temporary",
+      role: "Office",
+      password: "another-long-password",
+    });
+    const userId = (created.body as { user: { id: string } }).user.id;
+    const cookie = `stockcontrol.session=${await sessionValueFor(username)}`;
+    const actor: Actor = { id: userId, username, cookie };
+
+    expect((await request(actor, "GET", "/items")).status).toBe(403);
+
+    const changed = await request(actor, "POST", "/auth/password", {
+      currentPassword: "another-long-password",
+      newPassword: "a-password-of-their-own",
+    });
+    expect(changed.status).toBeLessThan(300);
+
+    expect((await request(actor, "GET", "/items")).status).toBe(200);
   });
 
   it("will not let the last active Admin be demoted", async () => {
@@ -821,7 +1068,12 @@ describe("dashboard", () => {
       openReservations: expect.any(Array),
       pendingRequests: expect.any(Array),
       recentTransactions: expect.any(Array),
-      counts: expect.any(Object),
+      counts: {
+        pendingRequests: expect.any(Number),
+        lowStock: expect.any(Number),
+        jobsAwaitingSignOff: expect.any(Number),
+        ordersOnTheWay: expect.any(Number),
+      },
     });
   });
 });
@@ -933,6 +1185,50 @@ describe("stock requests", () => {
     /* Availability moved, because the reservation is a real one. */
     const item = await request(office, "GET", `/items/${itemId}`);
     expect((item.body as { item: ItemDetailView }).item.reserved).toBe("10.000");
+  });
+
+  const openReservations = async (): Promise<number> =>
+    (
+      await schema()
+        .selectFrom("reservations")
+        .select("id")
+        .where("job_id", "=", jobId)
+        .where("status", "=", "Open")
+        .execute()
+    ).length;
+
+  /*
+   * Failure mode: the request was read without a lock, so two approvals at once
+   * both saw "Pending" and both reserved, leaving one reservation open with
+   * nothing pointing at it and the stock committed twice.
+   */
+  it("reserves once when the same request is approved twice at the same moment", async () => {
+    const { request: raised } = await raise({ itemId, jobId, quantity: "10" });
+
+    const [first, second] = await Promise.all([
+      request(admin, "POST", `/stock-requests/${raised.id}/approve`, {}),
+      request(office, "POST", `/stock-requests/${raised.id}/approve`, {}),
+    ]);
+
+    expect([first.status, second.status].sort()).toEqual([201, 422]);
+    expect(await openReservations()).toBe(1);
+  });
+
+  it("never leaves stock reserved for a request that was withdrawn as it was approved", async () => {
+    const { request: raised } = await raise({ itemId, jobId, quantity: "10" });
+
+    await Promise.all([
+      request(admin, "POST", `/stock-requests/${raised.id}/approve`, {}),
+      request(engineer, "POST", `/stock-requests/${raised.id}/cancel`, {}),
+    ]);
+
+    const listed = await request(admin, "GET", "/stock-requests");
+    const final = (listed.body as StockRequestListResponse).rows.find(
+      (row) => row.id === raised.id,
+    );
+
+    expect(["Approved", "Cancelled"]).toContain(final?.status);
+    expect(await openReservations()).toBe(final?.status === "Approved" ? 1 : 0);
   });
 
   it("leaves a request pending when the stock is not there to commit", async () => {
@@ -1056,6 +1352,31 @@ describe("finding an item by a scanned code", () => {
 
       expect(response.status, code).toBe(200);
       expect((response.body as { item: ItemDetailView }).item.id).toBe(itemId);
+    }
+  });
+
+  /*
+   * Found by recording a training video: a scanner reads the EAN-13 label
+   * 0050100079192 as the 12-digit 050100079192, which is the same product, and
+   * the app said "not recognised" for a barcode that was in the catalogue.
+   */
+  it("treats a 12-digit and a 13-digit form of one barcode as the same product", async () => {
+    const stored13 = await seedItem("ITM-9301");
+    const stored12 = await seedItem("ITM-9302");
+
+    await request(office, "PATCH", `/items/${stored13}`, { barcode: "0050100079192" });
+    await request(office, "PATCH", `/items/${stored12}`, { barcode: "012345678905" });
+
+    for (const [code, expected] of [
+      ["050100079192", stored13],
+      ["0050100079192", stored13],
+      ["0012345678905", stored12],
+      ["012345678905", stored12],
+    ] as const) {
+      const response = await request(engineer, "GET", `/items/lookup?code=${code}`);
+
+      expect(response.status, code).toBe(200);
+      expect((response.body as { item: ItemDetailView }).item.id, code).toBe(expected);
     }
   });
 

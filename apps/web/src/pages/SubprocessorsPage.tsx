@@ -75,6 +75,10 @@ export function SubprocessorsPage(): ReactElement {
               "Receives what the Assistant page sends: text somebody typed, a photograph they attached and the stock figures looked up to answer them, and never anybody's name. Nothing is sent unless the feature has been switched on for this installation and somebody presses Send, and the provider is named beside the message box. If it is a United States company such as OpenAI, the transfer relies on the safeguards in its data processing terms. Do not photograph or type about people, and do not put customer details into an AI request.",
             ],
             [
+              "The AI provider the business has set up — reading supplier invoices",
+              "Receives one supplier invoice, a photograph or a PDF, and the names of the parts on its order, when somebody presses Read this invoice. Nothing is sent when an invoice is only added. A photograph has its location and time removed first; a PDF is sent as it is. An invoice can name a person at the supplier. The provider is named on the invoice page. If it is a United States company such as OpenAI, the transfer relies on the safeguards in its data processing terms.",
+            ],
+            [
               "OpenAI — the ChatGPT assistant",
               "Only if your installation is connected to ChatGPT: it receives what you ask the assistant to do. OpenAI is a United States company; the transfer relies on the safeguards in its data processing terms.",
             ],

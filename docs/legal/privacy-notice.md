@@ -45,7 +45,21 @@ way that cannot be turned back into a password.
 from your profile at any time.
 
 **When you sign in** — enough to keep you signed in and to stop somebody
-guessing their way into your account.
+guessing their way into your account. Each sign-in, and each failed attempt,
+is recorded with the time, the network address, and a short description of your
+browser such as "Chrome on Android". Nothing more is kept about your browser,
+and nothing about where you physically are. That record is kept for 90 days.
+Your Admin can see it, so that an account being guessed at, or used from a
+browser nobody has used before, can be noticed. You can see your own recent
+sign-ins in your profile, which is how you would notice one that was not you.
+
+**Changes you make in the app.** Every change made in StockControl is recorded
+with who made it, when, and the same short browser description: for example
+that an account was turned off, or a job was closed. It does not record which
+pages you looked at, how long you spent anywhere, or what you typed into a
+form. Your Admin can see this record, and it is kept for 12 months. It is used
+to answer "who changed that", and it is not used to measure how hard anybody is
+working.
 
 **Your connection.** Like any website, the servers see the address of the
 device you connect from and the page you asked for. That is used to keep the
@@ -70,6 +84,12 @@ beforehand.
 stock capture switched on. The photographs are deleted within 30 days of the
 session ending — usually straight away, always by then — and only the stock
 they produced stays. Photograph stock, not people.
+
+**Supplier invoices**, if your office uses them. The invoice file and its figures
+are kept with the purchase order for six years, with who added, read and
+confirmed it. If your installation has AI switched on, pressing Read this
+invoice sends that one invoice to the AI provider so the figures can be filled
+in; adding a file sends nothing. An invoice can name a person at the supplier.
 
 **What you say to the Assistant page**, if your installation has AI switched on.
 Whatever you type or attach when you press Send, together with the stock
@@ -101,14 +121,15 @@ make any decision about you automatically.
 
 ### How long it is kept
 
-|                                     |                                                                                                                                                                                                                                        |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Stock movements                     | Six years. They are the company's accounting records, and the law sets that period, not us.                                                                                                                                            |
-| Your Assistant chats                | Ninety days, or sooner if you delete them.                                                                                                                                                                                             |
-| Assistant activity and map changes  | Twelve months, then deleted automatically.                                                                                                                                                                                             |
-| Photographs taken to identify stock | Within thirty days at the latest, and usually as soon as the session finishes.                                                                                                                                                         |
-| Sign-in sessions                    | Removed once they expire.                                                                                                                                                                                                              |
-| Your account                        | Kept while you work here. When you leave it is switched off, which ends your access at once. The account itself stays for as long as the stock records that point at it, because removing it would break the record of who moved what. |
+|                                     |                                                                                                                                                                                                                                                                                                                   |
+| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stock movements                     | Six years. They are the company's accounting records, and the law sets that period, not us.                                                                                                                                                                                                                       |
+| Your Assistant chats                | Ninety days, or sooner if you delete them.                                                                                                                                                                                                                                                                        |
+| Assistant activity and map changes  | Twelve months, then deleted automatically.                                                                                                                                                                                                                                                                        |
+| Photographs taken to identify stock | Within thirty days at the latest, and usually as soon as the session finishes.                                                                                                                                                                                                                                    |
+| Sign-in sessions                    | Removed once they expire.                                                                                                                                                                                                                                                                                         |
+| Your account                        | Kept while you work here. When you leave it is switched off, which ends your access at once and deletes your email address and profile photograph. Your name stays beside the stock you moved, because those records have to be kept, and six years after your last record it is replaced with "Former employee". |
+| Customer names on jobs              | Six years after the job is closed, the customer's name is removed. The job and its stock movements stay.                                                                                                                                                                                                          |
 
 ### Who else sees it
 
@@ -128,9 +149,10 @@ report.
 ask it. Nothing is sent there unless somebody connects an account deliberately.
 
 **The AI provider**, only if your installation has AI switched on, and only
-when somebody presses Send on the Assistant page. That sends what they typed or
-attached and the stock information looked up to answer it, and never anybody's
-name. Which provider it is shows beside the message box.
+when somebody presses Send on the Assistant page, or Read this invoice on a
+supplier invoice. That sends what they typed or attached and the stock
+information looked up to answer it, or the invoice and the names of the parts on
+its order, and never anybody's name. Which provider it is shows beside the message box.
 
 The full list, with where each one operates, is on the sub-processors page.
 Some of these are outside the UK and the EU. Where that is the case, the
@@ -158,7 +180,8 @@ movement, so the record stays honest.
 
 **Deletion.** Your account can be removed if it has no stock activity against
 it. Where it has, the movements have to stay for the six years above, and the
-account stays with them.
+account stays with them. When you leave, your email address and photograph are
+deleted at once, and your name is replaced after the six years.
 
 **To object, or to restrict how it is used.** Say so, and it has to be
 considered. You will get a reason either way.

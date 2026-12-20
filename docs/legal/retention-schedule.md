@@ -11,21 +11,32 @@ they are what they are.
 
 ## What is kept, and for how long
 
-| Record                                                            | Kept for  | Why that long                                                                                                                                                           |
-| ----------------------------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Stock movements (`transactions`)                                  | 6 years   | Accounting records. HMRC's six-year rule for business records sets this, not us.                                                                                        |
-| User accounts (`users`)                                           | See below | Held while the ledger that points at them is held.                                                                                                                      |
-| Assistant activity (`mcp_*`)                                      | 12 months | Long enough to investigate a disputed action. Committed to in ADR 0010.                                                                                                 |
-| Assistant grant history (`oauth_grant_events`)                    | 12 months | Same window; it is the record of who connected what.                                                                                                                    |
-| Map edits (`map_edit_events`)                                     | 12 months | Operational history. A year covers "who moved this and when" and no business need runs past it.                                                                         |
-| AI usage log (`ai_usage_events`)                                  | 12 months | Who sent an AI message, when, and what it cost. No prompt or photograph is kept.                                                                                        |
-| Assistant chats (`assistant_conversations`, `assistant_messages`) | 90 days   | What a person and the assistant said. Private to that person, and a chat is only useful while it is being picked up again. Photographs sent in a chat are never stored. |
-| Assistant proposed changes (`assistant_actions`)                  | 12 months | The record of a change the assistant proposed and whether it was confirmed. Kept with the audit window, not the chat window, because it explains a stock movement.      |
-| Capture session working state                                     | 90 days   | The receipt is in `transactions`; this is the working-out. A quarter covers a disputed count.                                                                           |
-| Capture photographs (object storage)                              | ≤ 30 days | Enforced separately by the worker's expiry sweep, against `delete_after`.                                                                                               |
-| Sign-in sessions (`sessions`)                                     | To expiry | Swept hourly by the API once expired.                                                                                                                                   |
-| Assistant sign-in attempts                                        | Minutes   | Short-lived by construction; swept continuously.                                                                                                                        |
-| Backups                                                           | See below | Set by the platform, not by this schedule.                                                                                                                              |
+| Record                                                            | Kept for  | Why that long                                                                                                                                                                                                                    |
+| ----------------------------------------------------------------- | --------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stock movements (`transactions`)                                  | 6 years   | Accounting records. HMRC's six-year rule for business records sets this, not us.                                                                                                                                                 |
+| Finished-job records (`job_finishes`, `job_finish_lines`)         | 6 years   | Part of the job's own history: who said a job was done and what was left on site. Kept with the stock movements beside it.                                                                                                       |
+| Purchase orders (`purchase_orders`, `purchase_order_lines`)       | 6 years   | Accounting records: what was ordered, from whom, at what price, and who raised it. Kept with the stock movements their receipts created.                                                                                         |
+| Leaver's email address and profile photograph                     | At once   | Deleted the moment an account is switched off. Nothing is ever sent to the address, and a photograph of somebody who has left has no purpose.                                                                                    |
+| Leaver's name and username (`users`)                              | 6 years   | Kept beside the stock they moved, because the ledger has to say who. Six years after their last record they become "Former employee" (see below).                                                                                |
+| Customer name on a closed job (`jobs.customer`)                   | 6 years   | Six years after the job closed the name is replaced with "Customer name removed". The job, its number and its stock movements stay.                                                                                              |
+| Stocktakes (`stocktakes`, `stocktake_lines`)                      | 6 years   | The evidence behind an Adjust line: what was counted, what the ledger said at that moment, who counted it and who posted it. Kept with the stock movements it produced.                                                          |
+| Supplier invoices (`supplier_invoices`, `supplier_invoice_lines`) | 6 years   | A supplier's invoice and the file it came from, kept against the purchase order. An invoice is a tax record, so it is held with the ledger. Nothing deletes the file or the row today; the six-year review covers them together. |
+| User accounts (`users`)                                           | See below | Held while the ledger that points at them is held.                                                                                                                                                                               |
+| Assistant activity (`mcp_*`)                                      | 12 months | Long enough to investigate a disputed action. Committed to in ADR 0010.                                                                                                                                                          |
+| Assistant grant history (`oauth_grant_events`)                    | 12 months | Same window; it is the record of who connected what.                                                                                                                                                                             |
+| Map edits (`map_edit_events`)                                     | 12 months | Operational history. A year covers "who moved this and when" and no business need runs past it.                                                                                                                                  |
+| AI usage log (`ai_usage_events`)                                  | 12 months | Who sent an AI message, when, and what it cost. No prompt or photograph is kept.                                                                                                                                                 |
+| Assistant chats (`assistant_conversations`, `assistant_messages`) | 90 days   | What a person and the assistant said. Private to that person, and a chat is only useful while it is being picked up again. Photographs sent in a chat are never stored.                                                          |
+| Sign-in record (`security_events`)                                | 90 days   | Who tried to sign in, from what network address and browser. Useful for weeks; it holds an IP address, so it is kept shorter than the audit trail.                                                                               |
+| Changes made in the app (`audit_events`)                          | 12 months | Who changed what outside the stock ledger, from which browser. A year covers a disputed change. Holds no IP address.                                                                                                             |
+| In-app alerts (`alerts`)                                          | 90 days   | A short message that something needed looking at. The request, job or stock level it names is its own record.                                                                                                                    |
+| Offline command receipts (`command_receipts`)                     | 12 months | Proves a booking sent from a phone, possibly more than once, took effect once. A phone retries within days; the audit window is used because it is the existing idempotency-record window (`mcp_command_receipts`).              |
+| Assistant proposed changes (`assistant_actions`)                  | 12 months | The record of a change the assistant proposed and whether it was confirmed. Kept with the audit window, not the chat window, because it explains a stock movement.                                                               |
+| Capture session working state                                     | 90 days   | The receipt is in `transactions`; this is the working-out. A quarter covers a disputed count.                                                                                                                                    |
+| Capture photographs (object storage)                              | ≤ 30 days | Enforced separately by the worker's expiry sweep, against `delete_after`.                                                                                                                                                        |
+| Sign-in sessions (`sessions`)                                     | To expiry | Swept hourly by the API once expired.                                                                                                                                                                                            |
+| Assistant sign-in attempts                                        | Minutes   | Short-lived by construction; swept continuously.                                                                                                                                                                                 |
+| Backups                                                           | See below | Set by the platform, not by this schedule.                                                                                                                                                                                       |
 
 Why six rather than the three that Companies Act 2006 s.388 requires of a
 private company: HMRC expects most business records for six years, and a
@@ -33,23 +44,39 @@ ledger that is kept for the longer period satisfies both. Revisit if a
 solicitor or accountant advises a shorter period; a shorter one would need the
 schema change described below.
 
-## Two things this job deliberately does not delete
+## What happens at six years: anonymise, do not delete
 
-**The stock ledger.** `transactions` is both the company's accounting record
-and the record of who moved what, so it cannot be aged out on a twelve-month
-monitoring clock — the six-year obligation wins. It is also append-only by
-database grant, and `stock_levels` is derived from it, so deleting a row would
-quietly falsify a count rather than remove a record. Erasure at the six-year
-boundary is a reviewed manual operation. When that first becomes due, the
-question to answer is whether the actor can be detached from movements older
-than six years while leaving the quantities intact — which is a schema change,
-not a job.
+**The stock ledger is never deleted from.** `transactions` is both the
+company's accounting record and the record of who moved what, so it cannot be
+aged out on a twelve-month monitoring clock — the six-year obligation wins. It
+is also append-only by database grant, and `stock_levels` is derived from it,
+so deleting a row would quietly falsify a count rather than remove a record.
 
-**User accounts.** A leaver is deactivated, which ends their access
-immediately and is the control that matters. The row survives because every
-table recording what a person did references it with `on delete restrict`; the
-database refuses to erase anybody with history, deliberately. An account with
-no history can be, and is, deleted outright.
+What can go, without touching a quantity, is the part that makes a line about a
+person. `pnpm db:retain` therefore does two things once six years have passed:
+
+- **A leaver becomes "Former employee".** An account that is switched off, and
+  whose last record on any six-year table (stock movement, job finish or
+  sign-off, purchase order, reservation or stock request) is more than six
+  years old, has its name replaced with "Former employee", its username with a
+  placeholder, its email address cleared, its password hash replaced and its
+  alert settings deleted. The row stays, because the ledger points at it, and it
+  can no longer be switched back on. Six years are counted from the later of the
+  day the account was switched off and the person's last record, so somebody who
+  moved stock the year before they left is not anonymised while that movement is
+  inside its six years. A profile photograph that is somehow still stored holds
+  the row back until an Admin removes it, because this job cannot delete
+  objects from storage.
+- **A closed job's customer is blanked.** Six years after a job closed its
+  customer field is replaced with "Customer name removed". Job names are not
+  changed, so staff should not put a customer's name or address in one.
+
+Switching an account off does the rest at the time. It ends the person's
+sessions, deletes their email address and profile photograph, and records the
+date. The row survives because every table recording what a person did
+references it with `on delete restrict`; the database refuses to erase anybody
+with history, deliberately. An account with no history can be, and is, deleted
+outright.
 
 Both positions are recorded in the schedule file itself so that the next
 person to read the code finds the reasoning without coming here.
@@ -57,7 +84,7 @@ person to read the code finds the reasoning without coming here.
 ## Running it
 
 ```bash
-pnpm db:retain -- --dry-run   # what is out of policy, removing nothing
+pnpm db:retain -- --dry-run   # what is out of policy (and what would be made anonymous), changing nothing
 pnpm db:retain                # apply it
 pnpm db:retain:prod           # the built entrypoint, from a local checkout
 ```
@@ -88,7 +115,7 @@ costs one query per table.
 ## Changing a window
 
 The windows are environment variables — `RETENTION_AUDIT_DAYS`,
-`RETENTION_CAPTURE_DAYS` and `RETENTION_CHAT_DAYS`. A malformed value is refused rather than defaulted,
+`RETENTION_CAPTURE_DAYS`, `RETENTION_CHAT_DAYS`, `RETENTION_ALERT_DAYS` and `RETENTION_SECURITY_DAYS`. A malformed value is refused rather than defaulted,
 because a job that reports success while keeping records for a period nobody
 chose is worse than one that fails.
 

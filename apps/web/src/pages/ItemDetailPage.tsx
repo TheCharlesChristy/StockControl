@@ -1,11 +1,15 @@
 import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded";
 import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded";
+import ExpandMoreRounded from "@mui/icons-material/ExpandMoreRounded";
 import MoreHorizRounded from "@mui/icons-material/MoreHorizRounded";
 import PhotoCameraRounded from "@mui/icons-material/PhotoCameraRounded";
 import PrintRounded from "@mui/icons-material/PrintRounded";
 import StarBorderRounded from "@mui/icons-material/StarBorderRounded";
 import StarRounded from "@mui/icons-material/StarRounded";
 import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
   Alert,
   Box,
   Button,
@@ -29,24 +33,25 @@ import {
   Typography,
 } from "@mui/material";
 import type { ItemDetailView, ItemPhotoView, LocationView } from "@stockcontrol/contracts";
-import { useCallback, useState, type ChangeEvent, type ReactElement } from "react";
+import { useCallback, useState, type ChangeEvent, type ReactElement, type ReactNode } from "react";
 import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
 
 import { useApi, useResource } from "../api/ApiContext";
+import { useReloadWhenSent } from "../offline/OfflineContext";
 import { useAuth } from "../auth/AuthContext";
 import { useCapability } from "../auth/useCapability";
 import { ApiError } from "../api/ApiClient";
 import { CreateItemDialog } from "../components/CreateItemDialog";
 import {
   ErrorState,
-  formatDateTime,
+  formatTransactionTime,
+  balanceKindLabel,
   formatQuantity,
   LoadingRows,
   PageHeader,
-  StatTile,
-  StatTileGrid,
   transactionKindLabels,
 } from "../components/DataStates";
+import { formatPounds } from "../money";
 import { ItemQrCode } from "../components/ItemQrCode";
 import { ItemAvatar } from "../components/ItemAvatar";
 import { ImagePreview } from "../components/ImagePreview";
@@ -57,7 +62,41 @@ import { StockOperationDialog, type StockOperation } from "../components/StockOp
 import { StockRequestDialog } from "../components/StockRequestDialog";
 import { PhoneList, PhoneListItem } from "../components/PhoneList";
 import { usePhone } from "../components/usePhone";
-import { ItemLocationButton, ItemLocationDialog } from "./ItemLocationDialog";
+import { ItemLocationDialog } from "./ItemLocationDialog";
+
+/**
+ * A section most visits do not need. It stays in the page, closed, so the
+ * thing a person came to do is not pushed down the screen by it.
+ */
+function Folded({
+  title,
+  className,
+  helpTarget,
+  children,
+}: {
+  readonly title: string;
+  readonly className?: string;
+  readonly helpTarget?: string;
+  readonly children: ReactNode;
+}): ReactElement {
+  return (
+    <Accordion
+      disableGutters
+      elevation={0}
+      variant="outlined"
+      className={className}
+      data-help-target={helpTarget}
+      sx={{ "&::before": { display: "none" } }}
+    >
+      <AccordionSummary expandIcon={<ExpandMoreRounded />} sx={{ minHeight: 56, px: 2.5 }}>
+        <Typography variant="h3" component="h2">
+          {title}
+        </Typography>
+      </AccordionSummary>
+      <AccordionDetails sx={{ px: 2.5, pb: 2.5 }}>{children}</AccordionDetails>
+    </Accordion>
+  );
+}
 
 function ItemPhotoGallery({
   item,
@@ -123,6 +162,8 @@ function ItemPhotoGallery({
       .finally(() => setBusy(false));
   };
 
+  const [showPhotos, setShowPhotos] = useState(false);
+
   return (
     <Paper variant="outlined" sx={{ p: 2.5 }}>
       <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" spacing={1.5}>
@@ -154,7 +195,17 @@ function ItemPhotoGallery({
         </Alert>
       )}
       {item.photos.length > 0 && (
-        <Stack direction="row" flexWrap="wrap" useFlexGap gap={2} sx={{ mt: 2 }}>
+        <Button
+          size="small"
+          aria-expanded={showPhotos}
+          onClick={() => setShowPhotos((open) => !open)}
+          sx={{ mt: 1, ml: -1, minHeight: 44 }}
+        >
+          {showPhotos ? "Hide photos" : "Show photos"}
+        </Button>
+      )}
+      {item.photos.length > 0 && showPhotos && (
+        <Stack direction="row" flexWrap="wrap" useFlexGap gap={2} sx={{ mt: 1 }}>
           {item.photos.map((photo) => (
             <Paper
               key={photo.id}
@@ -221,7 +272,19 @@ function ItemPhotoGallery({
   );
 }
 
+/*
+ * Keyed by the address so that going from one record to another starts a fresh
+ * page. The loader keeps what it last fetched on screen while it fetches, which
+ * is right for a refresh and wrong here: after scanning item B the page kept
+ * showing item A, with working buttons that posted stock against A.
+ */
 export function ItemDetailPage(): ReactElement {
+  const { itemId = "" } = useParams<{ itemId: string }>();
+
+  return <ItemDetailPageContent key={itemId} />;
+}
+
+function ItemDetailPageContent(): ReactElement {
   const api = useApi();
   const { user } = useAuth();
   const { itemId = "" } = useParams<{ itemId: string }>();
@@ -249,12 +312,13 @@ export function ItemDetailPage(): ReactElement {
   const loadItem = useCallback((signal: AbortSignal) => api.getItem(itemId, signal), [api, itemId]);
   const loadLocations = useCallback((signal: AbortSignal) => api.listLocations(signal), [api]);
   const item = useResource(loadItem);
+  useReloadWhenSent(item.reload);
   const locations = useResource(loadLocations);
 
   const data = item.data;
   const locationList: readonly LocationView[] = locations.data?.locations ?? [];
   /* Engineers have no Inventory section, so their way back is the dashboard. */
-  const backTo = user?.role === "Engineer" ? "/dashboard" : "/inventory";
+  const backTo = user?.role === "Engineer" ? "/stock" : "/inventory";
 
   const activeOperation =
     operation ?? (canManageStock && data?.isActive === true && receiveFromLink ? "receive" : null);
@@ -308,7 +372,7 @@ export function ItemDetailPage(): ReactElement {
         sx={{ mb: 1.5 }}
         className="no-print"
       >
-        {user?.role === "Engineer" ? "Back to overview" : "Back to inventory"}
+        {user?.role === "Engineer" ? "Back to stock" : "Back to inventory"}
       </Button>
 
       {item.status === "error" && item.error !== undefined && (
@@ -340,9 +404,6 @@ export function ItemDetailPage(): ReactElement {
                 justifyContent={{ xs: "flex-start", sm: "flex-end" }}
                 className="no-print"
               >
-                <Box data-help-target="item-location">
-                  <ItemLocationButton onClick={() => setLocationMapOpen(true)} />
-                </Box>
                 {canManageStock && (
                   <Button
                     variant="contained"
@@ -354,92 +415,106 @@ export function ItemDetailPage(): ReactElement {
                 )}
                 {canIssue && (
                   <Button
-                    variant="outlined"
+                    variant={canManageStock ? "outlined" : "contained"}
                     data-help-target="item-take"
                     onClick={() => setOperation("issue")}
                   >
                     Take from store
                   </Button>
                 )}
-                {canReserve && data.isActive && (
-                  <Button variant="outlined" onClick={() => setReserving(true)}>
-                    Reserve for a job
-                  </Button>
-                )}
                 {canRequestStock && (
                   <Button
-                    variant={canManageStock ? "outlined" : "contained"}
+                    variant={canManageStock || canIssue ? "outlined" : "contained"}
                     data-help-target="item-request"
                     onClick={() => setRequesting(true)}
                   >
                     Request stock
                   </Button>
                 )}
-                {(canManageStock || canManageCatalogue) && (
-                  <>
-                    <Button
-                      variant="outlined"
-                      data-help-target="item-more"
-                      startIcon={<MoreHorizRounded />}
-                      onClick={(event) => setMoreActionsAnchor(event.currentTarget)}
-                      aria-haspopup="menu"
-                      aria-expanded={moreActionsAnchor !== null}
+                <>
+                  <Button
+                    variant="outlined"
+                    data-help-target="item-more"
+                    startIcon={<MoreHorizRounded />}
+                    onClick={(event) => setMoreActionsAnchor(event.currentTarget)}
+                    aria-haspopup="menu"
+                    aria-expanded={moreActionsAnchor !== null}
+                  >
+                    More actions
+                  </Button>
+                  <Menu
+                    anchorEl={moreActionsAnchor}
+                    open={moreActionsAnchor !== null}
+                    onClose={closeMoreActions}
+                  >
+                    <MenuItem
+                      key="map"
+                      data-help-target="item-location"
+                      onClick={() => {
+                        closeMoreActions();
+                        setLocationMapOpen(true);
+                      }}
                     >
-                      More actions
-                    </Button>
-                    <Menu
-                      anchorEl={moreActionsAnchor}
-                      open={moreActionsAnchor !== null}
-                      onClose={closeMoreActions}
-                    >
-                      {canManageStock && [
-                        <MenuItem
-                          key="transfer"
-                          onClick={() => {
-                            closeMoreActions();
-                            setOperation("transfer");
-                          }}
-                        >
-                          Transfer between stores
-                        </MenuItem>,
-                        <MenuItem
-                          key="adjust"
-                          onClick={() => {
-                            closeMoreActions();
-                            setOperation("adjust");
-                          }}
-                        >
-                          Correct a counted quantity
-                        </MenuItem>,
-                      ]}
-                      {canManageCatalogue && [
-                        <MenuItem
-                          key="edit"
-                          onClick={() => {
-                            closeMoreActions();
-                            setEditing(true);
-                          }}
-                        >
-                          Edit item details
-                        </MenuItem>,
-                        <MenuItem
-                          key="archive"
-                          onClick={() => {
-                            closeMoreActions();
-                            if (data.isActive) {
-                              setConfirmingArchive(true);
-                            } else {
-                              toggleArchived();
-                            }
-                          }}
-                          disabled={archiving}
-                        >
-                          {data.isActive ? "Archive item" : "Restore item"}
-                        </MenuItem>,
-                      ]}
-                    </Menu>
-                  </>
-                )}
+                      Show on map
+                    </MenuItem>
+                    {canReserve && data.isActive && (
+                      <MenuItem
+                        key="reserve"
+                        onClick={() => {
+                          closeMoreActions();
+                          setReserving(true);
+                        }}
+                      >
+                        Reserve for a job
+                      </MenuItem>
+                    )}
+                    {canManageStock && [
+                      <MenuItem
+                        key="transfer"
+                        onClick={() => {
+                          closeMoreActions();
+                          setOperation("transfer");
+                        }}
+                      >
+                        Transfer between stores
+                      </MenuItem>,
+                      <MenuItem
+                        key="adjust"
+                        onClick={() => {
+                          closeMoreActions();
+                          setOperation("adjust");
+                        }}
+                      >
+                        Correct a counted quantity
+                      </MenuItem>,
+                    ]}
+                    {canManageCatalogue && [
+                      <MenuItem
+                        key="edit"
+                        onClick={() => {
+                          closeMoreActions();
+                          setEditing(true);
+                        }}
+                      >
+                        Edit item details
+                      </MenuItem>,
+                      <MenuItem
+                        key="archive"
+                        onClick={() => {
+                          closeMoreActions();
+                          if (data.isActive) {
+                            setConfirmingArchive(true);
+                          } else {
+                            toggleArchived();
+                          }
+                        }}
+                        disabled={archiving}
+                      >
+                        {data.isActive ? "Archive item" : "Restore item"}
+                      </MenuItem>,
+                    ]}
+                  </Menu>
+                </>
               </Stack>
             }
           />
@@ -468,46 +543,66 @@ export function ItemDetailPage(): ReactElement {
           <Stack spacing={3}>
             <ItemPhotoGallery item={data} canManage={canManageCatalogue} onChanged={item.reload} />
             {/*
-             * Five figures that only make sense in relation to each other, so
-             * each says what it counts. Every one carries the unit: a row where
-             * the first tile reads "677 ea" and the rest read "677" invites you
-             * to read them as different things.
+             * One figure leads, because "Ready to use" is the number a person
+             * came for; the rest are context for it and read as a line. Every
+             * one carries the unit, so "677" is never ambiguous.
              */}
-            <StatTileGrid>
-              <StatTile
-                label="Total in stock"
-                value={`${formatQuantity(data.onHand)} ${data.unit}`}
-                caption="Everything, everywhere"
-              />
-              <StatTile
-                label="In stores"
-                value={`${formatQuantity(data.inStores)} ${data.unit}`}
-                caption="Back at the stores"
-              />
-              <StatTile
-                label="At job sites"
-                value={`${formatQuantity(data.atJobSites)} ${data.unit}`}
-                caption="Already collected to site"
-              />
-              <StatTile
-                label="Committed to jobs"
-                value={`${formatQuantity(data.reserved)} ${data.unit}`}
-                caption="Reserved for a job, not yet moved"
-              />
-              <StatTile
-                featured
-                label="Ready to use"
-                value={`${formatQuantity(data.available)} ${data.unit}`}
-                tone={data.belowThreshold ? "warning" : "primary"}
-                caption={
-                  data.lowStockThreshold === null
-                    ? "Free to take from stores"
-                    : `Free to take · minimum ${formatQuantity(data.lowStockThreshold)}`
-                }
-              />
-            </StatTileGrid>
+            <Paper
+              variant="outlined"
+              data-help-target="item-figures"
+              sx={{
+                p: { xs: 2, sm: 2.5 },
+                bgcolor: data.belowThreshold ? "#FEF3C7" : "#EAF0FC",
+                borderColor: "divider",
+              }}
+            >
+              <Typography
+                variant="caption"
+                sx={{ fontWeight: 750, color: data.belowThreshold ? "#92400E" : "#002477" }}
+              >
+                Ready to use
+              </Typography>
+              <Typography
+                variant="h2"
+                component="p"
+                sx={{ color: data.belowThreshold ? "#92400E" : "#002477" }}
+              >
+                {formatQuantity(data.available)} {data.unit}
+              </Typography>
+              <Typography variant="body2" color="text.secondary">
+                {data.lowStockThreshold === null
+                  ? "Free to take from stores"
+                  : `Free to take · minimum ${formatQuantity(data.lowStockThreshold)}`}
+              </Typography>
+              <Stack
+                direction="row"
+                useFlexGap
+                flexWrap="wrap"
+                columnGap={2.5}
+                rowGap={0.5}
+                sx={{ mt: 1.5 }}
+              >
+                <Typography component="span" variant="body2">
+                  {formatQuantity(data.onHand)} {data.unit} in total
+                </Typography>
+                <Typography component="span" variant="body2">
+                  {formatQuantity(data.inStores)} {data.unit} in stores
+                </Typography>
+                <Typography component="span" variant="body2">
+                  {formatQuantity(data.atJobSites)} {data.unit} at job sites
+                </Typography>
+                {Number(data.inVans) > 0 && (
+                  <Typography component="span" variant="body2">
+                    {formatQuantity(data.inVans)} {data.unit} in vans
+                  </Typography>
+                )}
+                <Typography component="span" variant="body2">
+                  {formatQuantity(data.reserved)} {data.unit} committed to jobs
+                </Typography>
+              </Stack>
+            </Paper>
 
-            <Stack direction={{ xs: "column", md: "row" }} spacing={3} alignItems="flex-start">
+            <Stack spacing={3}>
               <Paper
                 variant="outlined"
                 data-help-target="item-stock-balances"
@@ -536,10 +631,10 @@ export function ItemDetailPage(): ReactElement {
                                   {balance.locationCode}
                                 </Typography>
                                 <Chip
-                                  label={balance.kind === "Store" ? "Store" : "Job site"}
+                                  label={balanceKindLabel(balance.kind)}
                                   size="small"
                                   variant="outlined"
-                                  color={balance.kind === "Store" ? "default" : "secondary"}
+                                  color={balance.kind === "JobSite" ? "secondary" : "default"}
                                 />
                               </Stack>
                               <Typography variant="body2" color="text.secondary">
@@ -552,7 +647,7 @@ export function ItemDetailPage(): ReactElement {
                           </Stack>
                           {canManageStock &&
                             data.isActive &&
-                            balance.kind === "Store" &&
+                            balance.kind !== "JobSite" &&
                             Number(balance.quantity) > 0 && (
                               <Button
                                 variant="outlined"
@@ -593,10 +688,10 @@ export function ItemDetailPage(): ReactElement {
                             </TableCell>
                             <TableCell>
                               <Chip
-                                label={balance.kind === "Store" ? "Store" : "Job site"}
+                                label={balanceKindLabel(balance.kind)}
                                 size="small"
                                 variant="outlined"
-                                color={balance.kind === "Store" ? "default" : "secondary"}
+                                color={balance.kind === "JobSite" ? "secondary" : "default"}
                               />
                             </TableCell>
                             <TableCell align="right">
@@ -604,7 +699,7 @@ export function ItemDetailPage(): ReactElement {
                             </TableCell>
                             {canManageStock && data.isActive && (
                               <TableCell>
-                                {balance.kind === "Store" && Number(balance.quantity) > 0 && (
+                                {balance.kind !== "JobSite" && Number(balance.quantity) > 0 && (
                                   <Button
                                     size="small"
                                     onClick={() => {
@@ -625,68 +720,115 @@ export function ItemDetailPage(): ReactElement {
                 )}
               </Paper>
 
-              <Paper
-                variant="outlined"
-                className="print-label"
-                data-help-target="item-scan"
-                sx={{ p: 3, width: { xs: "100%", md: 260 }, flexShrink: 0 }}
-              >
-                <Box className="no-print">
-                  <Typography variant="h3" component="h2" sx={{ mb: 2 }}>
-                    Scan
-                  </Typography>
-                  <ItemQrCode reference={data.reference} url={window.location.href} />
-                  {isValidEan13(data.barcode) && (
-                    <Box sx={{ mt: 2, pt: 2, borderTop: "1px solid", borderColor: "divider" }}>
-                      <Typography variant="caption" display="block" textAlign="center">
-                        Barcode
-                      </Typography>
-                      <ItemBarcode value={data.barcode} />
-                    </Box>
-                  )}
-                  <Typography
-                    variant="body2"
-                    color="text.secondary"
-                    sx={{ mt: 2, textAlign: "center" }}
-                  >
-                    Point a phone camera at the QR code or barcode to identify this item.
-                  </Typography>
-                  <Button
-                    fullWidth
-                    variant="outlined"
-                    startIcon={<PrintRounded />}
-                    onClick={() => window.print()}
-                    sx={{ mt: 2 }}
-                  >
-                    Print label
-                  </Button>
-                </Box>
-                <Box
-                  className="print-only"
-                  sx={{ display: "none" }}
-                  aria-label="Printable item label"
+              <Stack spacing={1}>
+                {data.cost !== null && (
+                  <Folded title="Cost" className="no-print" helpTarget="item-cost">
+                    <Stack spacing={1.25}>
+                      <Stack direction="row" justifyContent="space-between" spacing={2}>
+                        <Typography color="text.secondary">Usual cost</Typography>
+                        <Typography sx={{ fontWeight: 700 }}>
+                          {data.cost.unitCost === null
+                            ? "Not set"
+                            : formatPounds(data.cost.unitCost)}
+                        </Typography>
+                      </Stack>
+                      <Stack direction="row" justifyContent="space-between" spacing={2}>
+                        <Typography color="text.secondary">Last paid</Typography>
+                        <Typography sx={{ fontWeight: 700, textAlign: "right" }}>
+                          {data.cost.lastPaidCost === null
+                            ? "Not yet"
+                            : `${formatPounds(data.cost.lastPaidCost)}${
+                                data.cost.lastPaidReference === null
+                                  ? ""
+                                  : ` (${data.cost.lastPaidReference})`
+                              }`}
+                        </Typography>
+                      </Stack>
+                      <Stack direction="row" justifyContent="space-between" spacing={2}>
+                        <Typography color="text.secondary">Stock worth</Typography>
+                        <Typography sx={{ fontWeight: 700, textAlign: "right" }}>
+                          {data.cost.stockWorth === null
+                            ? "No cost yet"
+                            : `${formatPounds(data.cost.stockWorth)} for ${formatQuantity(data.onHand)}`}
+                        </Typography>
+                      </Stack>
+                    </Stack>
+                    {data.cost.effectiveCost === null && (
+                      <Alert severity="warning" sx={{ mt: 2 }}>
+                        This part has no cost yet, so jobs that use it show it as "No cost yet"
+                        instead of counting it as free.
+                      </Alert>
+                    )}
+                    {canManageCatalogue && (
+                      <Button
+                        size="small"
+                        onClick={() => setEditing(true)}
+                        sx={{ mt: 1.5, ml: -1 }}
+                      >
+                        Edit usual cost
+                      </Button>
+                    )}
+                  </Folded>
+                )}
+                <Folded
+                  title="Label, QR code and barcode"
+                  className="print-label"
+                  helpTarget="item-scan"
                 >
-                  <Typography component="p" className="print-name">
-                    {data.name}
-                  </Typography>
-                  <Typography component="p" className="print-reference">
-                    {data.reference}
-                  </Typography>
-                  <Box className="print-qr">
-                    <ItemQrCode
-                      reference={data.reference}
-                      url={window.location.href}
-                      size={166}
-                      showReference={false}
-                    />
+                  <Box className="no-print">
+                    <ItemQrCode reference={data.reference} url={window.location.href} />
+                    {isValidEan13(data.barcode) && (
+                      <Box sx={{ mt: 2, pt: 2, borderTop: "1px solid", borderColor: "divider" }}>
+                        <Typography variant="caption" display="block" textAlign="center">
+                          Barcode
+                        </Typography>
+                        <ItemBarcode value={data.barcode} />
+                      </Box>
+                    )}
+                    <Typography
+                      variant="body2"
+                      color="text.secondary"
+                      sx={{ mt: 2, textAlign: "center" }}
+                    >
+                      Point a phone camera at the QR code or barcode to identify this item.
+                    </Typography>
+                    <Button
+                      fullWidth
+                      variant="outlined"
+                      startIcon={<PrintRounded />}
+                      onClick={() => window.print()}
+                      sx={{ mt: 2 }}
+                    >
+                      Print label
+                    </Button>
                   </Box>
-                  {isValidEan13(data.barcode) && (
-                    <Box className="print-barcode">
-                      <ItemBarcode value={data.barcode} />
+                  <Box
+                    className="print-only"
+                    sx={{ display: "none" }}
+                    aria-label="Printable item label"
+                  >
+                    <Typography component="p" className="print-name">
+                      {data.name}
+                    </Typography>
+                    <Typography component="p" className="print-reference">
+                      {data.reference}
+                    </Typography>
+                    <Box className="print-qr">
+                      <ItemQrCode
+                        reference={data.reference}
+                        url={window.location.href}
+                        size={166}
+                        showReference={false}
+                      />
                     </Box>
-                  )}
-                </Box>
-              </Paper>
+                    {isValidEan13(data.barcode) && (
+                      <Box className="print-barcode">
+                        <ItemBarcode value={data.barcode} />
+                      </Box>
+                    )}
+                  </Box>
+                </Folded>
+              </Stack>
             </Stack>
 
             <Paper variant="outlined" className="no-print" data-help-target="item-transactions">
@@ -731,10 +873,10 @@ export function ItemDetailPage(): ReactElement {
                       </TableRow>
                     </TableHead>
                     <TableBody>
-                      {data.recentTransactions.map((transaction) => (
+                      {data.recentTransactions.slice(0, 5).map((transaction) => (
                         <TableRow key={transaction.id}>
                           <TableCell sx={{ whiteSpace: "nowrap" }}>
-                            {formatDateTime(transaction.occurredAt)}
+                            {formatTransactionTime(transaction)}
                           </TableCell>
                           <TableCell>
                             <Chip

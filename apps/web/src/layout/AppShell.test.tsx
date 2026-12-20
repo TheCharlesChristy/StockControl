@@ -54,18 +54,28 @@ function renderShellAt(route: string): void {
 
 describe("the app shell", () => {
   /*
-   * On a phone the menu list scrolls inside a box that ends above the signed-in
-   * card. The privacy link used to be pinned between the two, which left less
-   * room for the list and hid an Admin's last two sections with nothing to say
-   * the list went on. Keeping it inside the list means every entry shares one
-   * scroll and the list is as tall as the screen allows.
+   * The privacy link used to be pinned between the list and the signed-in card,
+   * which left less room for the list and hid an Admin's last sections with
+   * nothing to say the list went on. Keeping it inside the list means every
+   * entry shares one scroll.
    */
-  it("keeps every menu entry, the privacy link included, in one list", async () => {
+  it("keeps every section, the privacy link included, in one list", async () => {
     renderShellAt("/dashboard");
 
     const nav = await screen.findByRole("navigation", { name: "Workspace" });
-    for (const name of ["Team & access", "Costs", "Privacy and legal"]) {
-      expect(within(nav).getByRole("link", { name })).toBeInTheDocument();
+    for (const name of [
+      "Home",
+      "Stock",
+      "Jobs",
+      "Buying",
+      "Reports",
+      "Admin",
+      "Privacy and legal",
+    ]) {
+      // Jobs may carry a count of waiting requests in its name.
+      expect(
+        within(nav).getByRole("link", { name: new RegExp(`^${name}`, "u") }),
+      ).toBeInTheDocument();
     }
   });
 

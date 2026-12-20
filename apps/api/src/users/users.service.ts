@@ -233,8 +233,13 @@ export class UsersService {
     const displayName = input.displayName;
     const { role, isActive } = input;
     const username = input.username === undefined ? undefined : normaliseUsername(input.username);
-    /* `null` is a request to remove the address, not a malformed one. */
-    const email = input.email === null ? null : input.email?.trim().toLowerCase();
+    /*
+     * `null` is a request to remove the address, not a malformed one. Switching
+     * an account off removes it whatever else was sent: nothing is ever mailed
+     * to anybody here, so a leaver's address has no purpose left to keep it for.
+     */
+    const leaving = isActive === false && existing.isActive;
+    const email = leaving ? null : input.email === null ? null : input.email?.trim().toLowerCase();
 
     if (role !== undefined && !userRoles.includes(role)) {
       throw new ApplicationFailureException(
@@ -257,6 +262,24 @@ export class UsersService {
     if (username !== undefined && usernameFormatErrors(username).length > 0) {
       throw new ApplicationFailureException(
         validationFailed({ username: usernameFormatErrors(username) }),
+      );
+    }
+
+    if (isActive === true && !existing.isActive && (await this.isAnonymised(userId, database))) {
+      throw new ApplicationFailureException(
+        validationFailed({
+          isActive: [
+            "This account was made anonymous when its records reached the end of their retention period. Create a new account instead.",
+          ],
+        }),
+      );
+    }
+
+    if (!existing.isActive && isActive !== true && email !== undefined && email !== null) {
+      throw new ApplicationFailureException(
+        validationFailed({
+          email: ["Switch the account back on before adding an email address."],
+        }),
       );
     }
 
@@ -294,6 +317,9 @@ export class UsersService {
             : { display_name: displayName }),
           ...(role === undefined ? {} : { role }),
           ...(isActive === undefined ? {} : { is_active: isActive }),
+          /* Six years are counted from this moment, so it is only ever set by a change of state. */
+          ...(leaving ? { deactivated_at: sql<Date>`now()` } : {}),
+          ...(isActive === true && !existing.isActive ? { deactivated_at: null } : {}),
           updated_at: sql`now()`,
         })
         .where("id", "=", userId)
@@ -309,6 +335,16 @@ export class UsersService {
     /* Disabling a user must end their active sessions, not just block new ones. */
     if (isActive === false) {
       await this.sessions.revokeAllForUser(userId);
+    }
+
+    /*
+     * After the row is updated, and not inside it, for the same reason as the
+     * sessions above: the photograph is an object in storage, outside any
+     * transaction. Removing it too eagerly costs an Admin one upload if the
+     * change is rolled back; keeping it would outlive the account.
+     */
+    if (leaving) {
+      await this.photos.deleteProfilePhoto(userId);
     }
 
     return this.require(userId, database);
@@ -436,6 +472,17 @@ export class UsersService {
       .executeTakeFirst();
 
     return Number(row?.total ?? 0);
+  }
+
+  private async isAnonymised(userId: string, database: DatabaseExecutor): Promise<boolean> {
+    const row = await database
+      .withSchema(SCHEMA)
+      .selectFrom("users")
+      .select("anonymised_at")
+      .where("id", "=", userId)
+      .executeTakeFirst();
+
+    return (row?.anonymised_at ?? null) !== null;
   }
 
   private async require(

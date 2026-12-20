@@ -49,6 +49,12 @@ export default defineConfig({
         // src/seed/simulate.ts).
         "src/main.ts",
         "src/seed/seed.ts",
+        // The staging demo command drives a running API over HTTP, so it is
+        // proved by running it (docs/operations/demo-data.md); its guard,
+        // which decides where it may run, has a unit test.
+        "src/seed/demo-data.ts",
+        "src/seed/demo-client.ts",
+        "src/seed/demo-invoice-image.ts",
         // Transaction-scoped writers: locking, advisory-lock serialisation
         // and rollback-on-error only mean something against a real
         // PostgreSQL — test:integration proves them (stock-capture-commit.db
@@ -56,6 +62,34 @@ export default defineConfig({
         // the SQL they write.
         "src/inventory/catalogue-writer.ts",
         "src/inventory/stock-writer.ts",
+        // Same reasoning: undo, put-back and finishing a job are several
+        // locked writes in one transaction, and what matters (a second undo
+        // refused by the unique index, a finish that rolls back whole) is
+        // what PostgreSQL does. test/job-stock.db.spec.ts proves it, and the
+        // rules themselves are unit-tested in stock/operations.ts.
+        "src/inventory/job-stock.service.ts",
+        // Raises alerts inside the caller's transaction after a stock change;
+        // test/alerts.db.spec.ts proves who is told and who is not.
+        "src/persistence/alerts-store.ts",
+        // Purchasing and reports are queries and locked writes: receiving
+        // against an order must book stock, move a price and refuse a second
+        // receipt in one transaction, and a report is a sum over the ledger.
+        // test/purchasing.db.spec.ts and test/reports.db.spec.ts prove those
+        // against PostgreSQL, including two receipts racing; a mocked query
+        // builder would only repeat the SQL. The pack-rounding rule is pure
+        // and unit-tested on its own.
+        "src/purchasing/purchasing.service.ts",
+        // A stocktake is locked writes and balance comparisons: a count that
+        // refuses a part booked after it was counted, posts as Adjust lines in
+        // one transaction or not at all, and never lets the counter post their
+        // own count. test/stocktake.db.spec.ts proves each against PostgreSQL.
+        "src/stocktake/stocktake.service.ts",
+        // Invoice capture is transactional SQL plus a paid call: it refuses a
+        // duplicate invoice number, never books stock or rewrites a cost, and
+        // keeps the file's digest. test/invoices.db.spec.ts proves each against
+        // PostgreSQL with a fake AI client and in-memory storage.
+        "src/purchasing/invoices.service.ts",
+        "src/reports/reports.service.ts",
         // MCP persistence services are exercised by the real-PostgreSQL
         // integration suites; their query-builder branches do not provide
         // useful signal in the unit runner's coverage report.
@@ -80,10 +114,10 @@ export default defineConfig({
        * config. Raise a floor whenever a change lifts the measured value.
        */
       thresholds: {
-        branches: 41,
-        functions: 43,
-        lines: 49,
-        statements: 48,
+        branches: 45,
+        functions: 46,
+        lines: 52,
+        statements: 51,
       },
     },
   },

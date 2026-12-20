@@ -266,6 +266,13 @@ export class StockCaptureController {
     @Param("sessionId") sessionId: string,
     @Body() rawBody: unknown,
   ): Promise<{ readonly session: RecognitionSessionSummaryView }> {
+    /*
+     * This press is what queues the paid photograph reading, so it is held to
+     * the AI capability itself rather than to whatever manageStock happens to
+     * be granted to today. The two coincide now; if they ever drift apart, the
+     * spending control must not drift with the stock one.
+     */
+    requireCapability(request, "useAi");
     const user = requireCapability(request, "manageStock");
 
     return {

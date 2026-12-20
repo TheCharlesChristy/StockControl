@@ -31,14 +31,14 @@
   "dependencies": {
     "@stockcontrol/contracts": "workspace:*",
     "@stockcontrol/module-system": "workspace:*",
-    "kysely": "^0.28.0",
-    "pg": "^8.23.0"
+    "kysely": "^0.29.9",
+    "pg": "^8.23.1"
   },
   "devDependencies": {
-    "@types/node": "^26.2.0",
+    "@types/node": "^26.6.12",
     "@types/pg": "^8.21.0",
     "@vitest/coverage-v8": "catalog:",
-    "tsx": "^4.23.12",
+    "tsx": "^4.23.15",
     "typescript": "catalog:",
     "vitest": "catalog:"
   }

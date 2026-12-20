@@ -1,15 +1,16 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AuthenticatedSession, UserRole } from "@stockcontrol/contracts";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { ApiClient } from "../api/ApiClient";
+import { ApiClient, ApiError } from "../api/ApiClient";
 import { StockControlProviders } from "../app/App";
 import type { AuthClient, SessionOutcome, SignInCredentials } from "../auth/auth-types";
 import {
   createFakeApiClient,
   engineerDashboard,
+  testItem,
   testItemDetail,
   testJob,
   testMap,
@@ -18,6 +19,7 @@ import {
   officeDashboard,
 } from "../test/fake-api";
 import { DashboardPage } from "./DashboardPage";
+import { FindStockPage } from "./FindStockPage";
 import { setPhoneViewport } from "../test/setup";
 import { InventoryPage } from "./InventoryPage";
 import { ItemDetailPage } from "./ItemDetailPage";
@@ -92,6 +94,12 @@ function renderScreen(
   );
 }
 
+function LocationProbe(): React.ReactElement {
+  const location = useLocation();
+
+  return <p data-testid="location">{`${location.pathname}${location.search}`}</p>;
+}
+
 describe("dashboard", () => {
   it("greets the signed-in user and shows the counts the API returned", async () => {
     renderScreen(<DashboardPage />);
@@ -99,8 +107,82 @@ describe("dashboard", () => {
     expect(
       await screen.findByRole("heading", { name: /Good to see you, Sam/u }),
     ).toBeInTheDocument();
-    expect(screen.getByText("235")).toBeInTheDocument();
-    expect(screen.getByText("18")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "1 Requests to decide" })).toHaveAttribute(
+      "href",
+      "/requests",
+    );
+    expect(screen.getByRole("link", { name: "1 Items low on stock" })).toHaveAttribute(
+      "href",
+      "/purchasing?tab=reorder",
+    );
+    expect(screen.getByRole("link", { name: "0 Jobs to sign off" })).toHaveAttribute(
+      "href",
+      "/jobs?filter=signoff",
+    );
+    expect(screen.getByRole("link", { name: "0 Orders on their way" })).toHaveAttribute(
+      "href",
+      "/purchasing",
+    );
+  });
+
+  /*
+   * A page of zeros that look like alarms is what made the old Overview hard to
+   * read, so a quiet page has to say so instead.
+   */
+  it("says nothing is waiting, and leaves out empty lists, when everything is clear", async () => {
+    renderScreen(<DashboardPage />, {
+      api: createFakeApiClient({
+        "/dashboard": {
+          ...officeDashboard,
+          lowStock: [],
+          pendingRequests: [],
+          counts: { ...officeDashboard.counts, pendingRequests: 0, lowStock: 0 },
+        },
+      }),
+    });
+
+    expect(await screen.findByText("Nothing is waiting on you.")).toBeVisible();
+    expect(screen.queryByRole("heading", { name: "Low on stock" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Stock requests" })).toBeNull();
+  });
+
+  it("shows five low-stock rows and counts the rest, so the list never becomes a wall", async () => {
+    const many = Array.from({ length: 8 }, (_, index) => ({
+      ...testItem,
+      id: `item-low-${String(index)}`,
+      reference: `ITM-01${String(index)}0`,
+      belowThreshold: true,
+    }));
+
+    renderScreen(<DashboardPage />, {
+      api: createFakeApiClient({
+        "/dashboard": {
+          ...officeDashboard,
+          lowStock: many,
+          counts: { ...officeDashboard.counts, lowStock: 12 },
+        },
+      }),
+    });
+
+    expect(await screen.findByRole("heading", { name: "Low on stock" })).toBeVisible();
+    expect(screen.getAllByText(/ITM-01\d0/u)).toHaveLength(5);
+    expect(screen.getByRole("link", { name: "Reorder these, and 7 more" })).toHaveAttribute(
+      "href",
+      "/purchasing?tab=reorder",
+    );
+  });
+
+  it("folds what is waiting to be collected and the latest movements away until asked", async () => {
+    const user = userEvent.setup();
+    renderScreen(<DashboardPage />);
+
+    await screen.findByRole("heading", { name: /Good to see you/u });
+
+    expect(screen.queryByText(/30 ea remaining to collect for J-1001/u)).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Stock waiting to be collected" }));
+
+    expect(await screen.findByText(/30 ea remaining to collect for J-1001/u)).toBeVisible();
   });
 
   it("surfaces low stock, the request queue and open reservations for Office", async () => {
@@ -112,15 +194,47 @@ describe("dashboard", () => {
     expect(screen.getByText(/ITM-0099/u)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Stock requests" })).toBeInTheDocument();
     expect(screen.getByText(/REQ-0001/u)).toBeInTheDocument();
-    expect(screen.getByText(/30 ea remaining to collect for J-1001/u)).toBeInTheDocument();
+  });
+
+  it("lists closed jobs that still have stock at the site, oldest first, and links to each", async () => {
+    renderScreen(<DashboardPage />, {
+      api: createFakeApiClient({
+        "/dashboard": {
+          ...officeDashboard,
+          closedJobsWithStock: [
+            {
+              jobId: "job-9",
+              number: "J-0900",
+              name: "Old kitchen refit",
+              closedAt: "2026-06-01T09:00:00.000Z",
+              itemCount: 3,
+            },
+          ],
+        },
+      }),
+    });
+
+    expect(await screen.findByRole("heading", { name: "Stock left on closed jobs" })).toBeVisible();
+    expect(screen.getByText(/J-0900 Old kitchen refit/u)).toBeVisible();
+    expect(screen.getByText(/3 items still at the site/u)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Return it" })).toHaveAttribute("href", "/jobs/job-9");
+  });
+
+  it("leaves the closed-jobs card out when nothing was left behind", async () => {
+    renderScreen(<DashboardPage />);
+
+    await screen.findByRole("heading", { name: /Good to see you/u });
+
+    expect(screen.queryByRole("heading", { name: "Stock left on closed jobs" })).toBeNull();
   });
 
   /*
    * The Engineer dashboard is a different screen, not the same one with pieces
-   * hidden: no business totals, no low stock, no activity feed — just the stock
-   * list, their jobs, and what they have committed or asked for.
+   * hidden: no business totals, no low stock, no activity feed: just their
+   * jobs, and what they have committed or asked for. Looking a part up has its
+   * own place under Stock, so the list no longer pushes their jobs down the page.
    */
-  it("gives an Engineer their own stock, jobs and commitments instead", async () => {
+  it("gives an Engineer their own jobs and commitments instead", async () => {
     renderScreen(<DashboardPage />, {
       role: "Engineer",
       api: createFakeApiClient({ "/dashboard": engineerDashboard }),
@@ -128,21 +242,50 @@ describe("dashboard", () => {
 
     await screen.findByRole("heading", { name: /Good to see you/u });
 
-    expect(await screen.findByRole("table", { name: "Inventory" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Your jobs" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Stock committed for you" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Your stock requests" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Your jobs" })).toBeInTheDocument();
+    expect(screen.queryByRole("table", { name: "Inventory" })).not.toBeInTheDocument();
+    /* What is reserved for them is on the job it belongs to, not in a list of its own. */
+    expect(screen.queryByRole("heading", { name: "Stock committed for you" })).toBeNull();
+    expect(screen.getByText(/1 reserved for you/u)).toBeInTheDocument();
+    /* The list itself is folded until they want it. */
+    expect(screen.queryByText(/30 ea/u)).toBeNull();
+    await userEvent.setup().click(screen.getByRole("button", { name: /Show stock for J-1001/u }));
+    expect(await screen.findByText(/30 ea/u)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Your requests" })).toBeInTheDocument();
+    expect(screen.getByText("1 waiting · 0 approved")).toBeInTheDocument();
 
     expect(screen.queryByRole("heading", { name: "Low on stock" })).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Recent activity" })).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Items in catalogue" })).not.toBeInTheDocument();
   });
 
+  it("carries an Engineer's search from Home over to Stock", async () => {
+    const user = userEvent.setup();
+    renderScreen(
+      <Routes>
+        <Route path="/stock" element={<LocationProbe />} />
+        <Route path="*" element={<DashboardPage />} />
+      </Routes>,
+      {
+        role: "Engineer",
+        path: "/*",
+        api: createFakeApiClient({ "/dashboard": engineerDashboard }),
+      },
+    );
+
+    await user.type(await screen.findByLabelText("Find a part, code or barcode"), "M6 bolt{Enter}");
+
+    expect(await screen.findByTestId("location")).toHaveTextContent("/stock?search=M6%20bolt");
+  });
+
+  it("starts the stock search with what was typed on Home", async () => {
+    renderScreen(<FindStockPage />, { role: "Engineer", route: "/?search=bolt" });
+
+    expect(await screen.findByLabelText("Search inventory")).toHaveValue("bolt");
+  });
+
   it("shows an Engineer how much of an item is reserved for them", async () => {
-    renderScreen(<DashboardPage />, {
-      role: "Engineer",
-      api: createFakeApiClient({ "/dashboard": engineerDashboard }),
-    });
+    renderScreen(<FindStockPage />, { role: "Engineer" });
 
     const table = await screen.findByRole("table", { name: "Inventory" });
 
@@ -151,6 +294,37 @@ describe("dashboard", () => {
     ).toBeInTheDocument();
     const row = within(table).getByText("M6 × 30 mm zinc-plated hex bolt").closest("tr");
     expect(within(row as HTMLElement).getByText("30")).toBeInTheDocument();
+  });
+});
+
+describe("jobs waiting for sign-off", () => {
+  const finished = {
+    ...testJob,
+    id: "job-2",
+    number: "J-1002",
+    finishedAt: "2026-07-29T09:00:00.000Z",
+  };
+
+  it("opens already filtered to finished jobs when Home sends the office there", async () => {
+    renderScreen(<JobsPage />, {
+      route: "/?filter=signoff",
+      api: createFakeApiClient({ "/jobs": { jobs: [testJob, finished], total: 2 } }),
+    });
+
+    expect(await screen.findByText(/J-1002/u)).toBeInTheDocument();
+    expect(screen.queryByText(/J-1001/u)).toBeNull();
+    expect(screen.getByRole("button", { name: "To sign off" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  it("does not offer an Engineer a sign-off filter, since signing off is the office's job", async () => {
+    renderScreen(<JobsPage />, { role: "Engineer" });
+
+    await screen.findByRole("button", { name: "Open" });
+
+    expect(screen.queryByRole("button", { name: "To sign off" })).toBeNull();
   });
 });
 
@@ -202,21 +376,100 @@ describe("item detail", () => {
 
     await screen.findByRole("heading", { name: testItemDetail.name });
 
-    /*
-     * Read per tile rather than across the page: every tile now carries the
-     * unit, so a bare "400 ea" also matches the location holding that much.
-     */
-    const figure = (label: string): string =>
-      within(screen.getByRole("group", { name: label })).getByRole("paragraph").textContent;
+    expect(screen.getByText("Ready to use")).toBeInTheDocument();
+    /* The headline is the number a person came for; the rest read as one line of context. */
+    expect(screen.getByText("350 ea", { selector: "p" })).toBeInTheDocument();
+    expect(screen.getByText("420 ea in total")).toBeInTheDocument();
+    expect(screen.getByText("400 ea in stores")).toBeInTheDocument();
+    expect(screen.getByText("20 ea at job sites")).toBeInTheDocument();
+  });
 
-    expect(figure("Total in stock")).toBe("420 ea");
-    expect(figure("In stores")).toBe("400 ea");
-    expect(figure("At job sites")).toBe("20 ea");
-    expect(figure("Ready to use")).toBe("350 ea");
+  it("puts the next action first and tucks the rarer ones under More actions", async () => {
+    const user = userEvent.setup();
+    renderScreen(<ItemDetailPage />, options);
+
+    await screen.findByRole("heading", { name: testItemDetail.name });
+
+    expect(screen.getByRole("button", { name: "Receive" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Show on map" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Reserve for a job" })).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+
+    expect(await screen.findByRole("menuitem", { name: "Show on map" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "Reserve for a job" })).toBeVisible();
+  });
+
+  it("keeps the label, photos and cost out of the way until they are opened", async () => {
+    const user = userEvent.setup();
+    renderScreen(<ItemDetailPage />, options);
+
+    await screen.findByRole("heading", { name: testItemDetail.name });
+
+    const label = screen.getByRole("button", { name: /Label, QR code and barcode/u });
+    expect(label).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(label);
+
+    expect(label).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("button", { name: "Print label" })).toBeVisible();
+  });
+
+  /*
+   * Failure mode: scan item B from item A's page and the address changed while
+   * the page kept showing A, with working buttons that posted stock against A.
+   */
+  it("shows nothing of the previous item while the next one loads", async () => {
+    const api = createFakeApiClient();
+    const next = { ...testItemDetail, id: "next-item", name: "Second item" };
+    let release: (item: typeof next) => void = () => undefined;
+    const realGetItem = api.getItem.bind(api);
+    vi.spyOn(api, "getItem").mockImplementation((id, signal) =>
+      id === next.id
+        ? new Promise((resolve) => {
+            release = resolve;
+          })
+        : realGetItem(id, signal),
+    );
+
+    function GoToNext(): React.ReactElement {
+      const navigate = useNavigate();
+      return (
+        <button
+          type="button"
+          onClick={() => {
+            void navigate(`/inventory/${next.id}`);
+          }}
+        >
+          Scan next
+        </button>
+      );
+    }
+
+    renderScreen(
+      <>
+        <ItemDetailPage />
+        <GoToNext />
+      </>,
+      { ...options, api },
+    );
+    await screen.findByRole("heading", { name: testItemDetail.name });
+
+    await userEvent.click(screen.getByRole("button", { name: "Scan next" }));
+
+    expect(screen.queryByRole("heading", { name: testItemDetail.name })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Receive stock/u })).not.toBeInTheDocument();
+
+    release(next);
+    expect(await screen.findByRole("heading", { name: "Second item" })).toBeInTheDocument();
   });
 
   it("renders a QR code labelled with the item reference", async () => {
     renderScreen(<ItemDetailPage />, options);
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Label, QR code and barcode/u }),
+    );
 
     expect(
       await screen.findByRole("img", { name: "QR code linking to ITM-0001" }),
@@ -225,6 +478,10 @@ describe("item detail", () => {
 
   it("renders a valid item barcode", async () => {
     renderScreen(<ItemDetailPage />, options);
+
+    await userEvent.click(
+      await screen.findByRole("button", { name: /Label, QR code and barcode/u }),
+    );
 
     expect(
       await screen.findByRole("img", { name: "EAN-13 barcode 5010000000011" }),
@@ -237,6 +494,20 @@ describe("item detail", () => {
       route: `/inventory/${testItemDetail.id}?receive=1`,
     });
     expect(await screen.findByRole("dialog", { name: "Receive stock" })).toBeInTheDocument();
+  });
+
+  // Failure mode: a phone set to a comma-decimal language typed "1,5", which the
+  // server refused, for a number the person had entered correctly for their phone.
+  it("accepts a quantity typed with a decimal comma", async () => {
+    renderScreen(<ItemDetailPage />, {
+      path: "/inventory/:itemId",
+      route: `/inventory/${testItemDetail.id}?receive=1`,
+    });
+    const dialog = await screen.findByRole("dialog", { name: "Receive stock" });
+
+    await userEvent.type(within(dialog).getByLabelText(/Quantity/u), "1,5");
+
+    expect(within(dialog).getByLabelText(/Quantity/u)).toHaveValue("1.5");
   });
 
   it("starts a store correction with the selected location and previews its new count", async () => {
@@ -266,7 +537,8 @@ describe("item detail", () => {
     });
 
     await screen.findByRole("heading", { name: testItemDetail.name });
-    await userEvent.click(screen.getByRole("button", { name: "Show on map" }));
+    await userEvent.click(screen.getByRole("button", { name: "More actions" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Show on map" }));
 
     const dialog = await screen.findByRole("dialog", { name: /Where is ITM-0001/u });
     expect(
@@ -333,26 +605,87 @@ describe("item detail", () => {
 describe("job detail", () => {
   const options = { path: "/jobs/:jobId", route: `/jobs/${testJob.id}` } as const;
 
-  it("shows reserved, collected and outstanding for each reservation", async () => {
-    renderScreen(<ItemDetailPage />, options);
+  it("shows reserved, on site and still to collect together for each item", async () => {
     renderScreen(<JobDetailPage />, options);
 
-    const table = await screen.findByRole("table", { name: "Reservations" });
-    const row = within(table).getByText("ITM-0001").closest("tr") as HTMLElement;
+    const list = await screen.findByRole("list", { name: "Job stock" });
+    const row = within(list).getByText("ITM-0001").closest("li") as HTMLElement;
 
-    expect(within(row).getByText("50 ea")).toBeInTheDocument();
-    expect(within(row).getByText("20 ea")).toBeInTheDocument();
-    expect(within(row).getByText("30 ea")).toBeInTheDocument();
+    expect(within(row).getByText(/Reserved 50 ea/u)).toBeInTheDocument();
+    expect(within(row).getByText(/On site/u)).toBeInTheDocument();
+    expect(within(row).getByText(/30 ea left/u)).toBeInTheDocument();
   });
 
-  it("warns that closing leaves job-site stock where it is", async () => {
+  it("puts the stock list first and keeps costs, people and activity one tap away", async () => {
+    const user = userEvent.setup();
     renderScreen(<JobDetailPage />, options);
 
-    await screen.findByRole("heading", { name: testJob.name });
+    await screen.findByRole("list", { name: "Job stock" });
 
-    expect(
-      screen.getByText(/Closing the job releases stock still committed to it/u),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Stock" })).toHaveAttribute("aria-selected", "true");
+    /* Nothing from the other tabs is on the page until it is asked for. */
+    expect(screen.queryByText("Assignees")).toBeNull();
+    expect(screen.queryByRole("table", { name: "Job activity" })).toBeNull();
+
+    await user.click(screen.getByRole("tab", { name: "Activity" }));
+
+    expect(await screen.findByRole("table", { name: "Job activity" })).toBeVisible();
+    expect(screen.queryByRole("list", { name: "Job stock" })).toBeNull();
+  });
+
+  it("opens on the tab named in the address, and ignores a tab the person cannot see", async () => {
+    renderScreen(<JobDetailPage />, {
+      path: "/jobs/:jobId",
+      route: `/jobs/${testJob.id}?tab=people`,
+    });
+
+    expect(await screen.findByRole("tab", { name: "People" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(screen.queryByRole("tab", { name: "Cost" })).toBeNull();
+  });
+
+  /*
+   * Closing a job leaves its leftovers at the site on purpose; this is the way
+   * back to a store, started from the site so nobody has to remember where.
+   */
+  it("lets Office return leftovers from a closed job to a store, starting at the site", async () => {
+    const user = userEvent.setup();
+    renderScreen(<JobDetailPage />, {
+      ...options,
+      api: createFakeApiClient({
+        [`/jobs/${testJob.id}`]: {
+          job: {
+            ...testJob,
+            status: "Closed",
+            closedAt: "2026-07-25T09:00:00.000Z",
+            jobSiteStock: [
+              { ...testJob.jobSiteStock[0]!, itemId: testItem.id, quantity: "20.000" },
+            ],
+          },
+        },
+      }),
+    });
+
+    await user.click(await screen.findByRole("button", { name: "Return to a store" }));
+
+    expect(await screen.findByRole("dialog", { name: /Transfer/u })).toBeVisible();
+  });
+
+  it("does not offer the return to an Engineer, or on a job that is still open", async () => {
+    renderScreen(<JobDetailPage />, { ...options, role: "Engineer" });
+    await screen.findByRole("heading", { name: testJob.name });
+    expect(screen.queryByRole("button", { name: "Return to a store" })).toBeNull();
+  });
+
+  it("says closing leaves job-site stock where it is, at the moment of closing", async () => {
+    const user = userEvent.setup();
+    renderScreen(<JobDetailPage />, options);
+
+    await user.click(await screen.findByRole("button", { name: "Close job" }));
+
+    expect(await screen.findByText(/already collected stay at the job site/u)).toBeInTheDocument();
   });
 
   it("lets Office release a reservation but not an Engineer", async () => {
@@ -378,6 +711,24 @@ describe("job detail", () => {
     expect(within(dialog).getByLabelText(/Quantity/u)).toHaveValue("30");
   });
 
+  // Failure mode: a failed load of the item read as "No store is holding this
+  // item", telling the person the stock was not there when nothing had come back.
+  it("does not say no store holds the item when the stores could not be loaded", async () => {
+    const user = userEvent.setup();
+    const api = createFakeApiClient();
+    vi.spyOn(api, "getItem").mockRejectedValue(
+      new ApiError(502, "http.502", "StockControl is not responding properly at the moment."),
+    );
+    renderScreen(<JobDetailPage />, { ...options, api });
+
+    await screen.findByRole("heading", { name: testJob.name });
+    await user.click(screen.getByRole("button", { name: "Collect to site" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText(/could not be loaded/iu)).toBeInTheDocument();
+    expect(within(dialog).queryByText("No store is holding this item")).not.toBeInTheDocument();
+  });
+
   /*
    * Passing `inputMode` to a TextField as a plain prop puts it on the wrapping
    * <div>, where nothing reads it, so for a while every quantity box had the
@@ -396,7 +747,64 @@ describe("job detail", () => {
   });
 });
 
+describe("exporting a list", () => {
+  // Failure mode: a failed export did nothing at all, which reads as an export that worked.
+  it("says so when the activity export cannot be made", async () => {
+    const api = createFakeApiClient();
+    renderScreen(<TransactionsPage />, { api });
+    await screen.findByRole("table", { name: "Transaction log" });
+    vi.spyOn(api, "listTransactions").mockRejectedValue(new Error("offline"));
+
+    await userEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+
+    expect(await screen.findByText(/export could not be made/iu)).toBeInTheDocument();
+  });
+
+  it("says so when the inventory export cannot be made", async () => {
+    const api = createFakeApiClient();
+    renderScreen(<InventoryPage />, { api });
+    await screen.findAllByRole("heading", { name: "What you have, and where" });
+    vi.spyOn(api, "listItems").mockRejectedValue(new Error("offline"));
+
+    await userEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+
+    expect(await screen.findByText(/export could not be made/iu)).toBeInTheDocument();
+  });
+});
+
 describe("transactions", () => {
+  /*
+   * Failure mode: the day's bounds were built in UTC, so in British Summer Time
+   * "From 01/07" started at 01:00 and "To 01/07" ended at 00:59 the next
+   * morning, putting the first hour of every day on the wrong date.
+   */
+  it("filters a day from midnight to midnight where the person is, not in UTC", async () => {
+    const zone = process.env["TZ"];
+    process.env["TZ"] = "Europe/London";
+    try {
+      const api = createFakeApiClient();
+      const listed = vi.spyOn(api, "listTransactions");
+      renderScreen(<TransactionsPage />, {
+        api,
+        path: "/activity",
+        route: "/activity?from=01/07/2026&to=01/07/2026",
+      });
+
+      await waitFor(() => {
+        expect(listed).toHaveBeenCalledWith(
+          expect.objectContaining({
+            from: "2026-06-30T23:00:00.000Z",
+            to: "2026-07-01T22:59:59.999Z",
+          }),
+          expect.anything(),
+        );
+      });
+    } finally {
+      if (zone === undefined) delete process.env["TZ"];
+      else process.env["TZ"] = zone;
+    }
+  });
+
   it("lists the log with actor and reason columns", async () => {
     renderScreen(<TransactionsPage />);
 
@@ -411,8 +819,11 @@ describe("transactions", () => {
     renderScreen(<TransactionsPage />);
 
     await screen.findByRole("table", { name: "Transaction log" });
+    /* The filters are one press away rather than open above the list. */
+    expect(screen.queryByRole("combobox", { name: "Who" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Filters" }));
 
-    expect(screen.getByRole("combobox", { name: "Who" })).toBeInTheDocument();
+    expect(await screen.findByRole("combobox", { name: "Who" })).toBeInTheDocument();
     expect(screen.getByRole("combobox", { name: "Action" })).toBeInTheDocument();
   });
 
@@ -489,7 +900,7 @@ describe("stock requests", () => {
       route: `/jobs/${testJob.id}?reservation=${id}`,
     });
     const collect = await screen.findByRole("button", { name: "Collect to site" });
-    const row = collect.closest("tr");
+    const row = collect.closest("li");
     expect(row).toHaveAttribute("id", `reservation-${id}`);
     // Focus moves in an effect after the row renders, so a loaded CI runner
     // can reach this line first; it failed there once with the focus still pending.
@@ -518,6 +929,8 @@ describe("stock requests", () => {
       role: "Engineer",
       api: createFakeApiClient({ "/dashboard": engineerDashboard }),
     });
+
+    await userEvent.setup().click(await screen.findByRole("button", { name: "View" }));
 
     expect(await screen.findByText(/REQ-0001/u)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve" })).not.toBeInTheDocument();
@@ -622,6 +1035,33 @@ describe("user detail", () => {
 });
 
 describe("profile", () => {
+  it("keeps alerts, sign-ins and the rest closed until they are wanted", async () => {
+    renderScreen(<ProfilePage />);
+
+    for (const name of ["Alerts", "Your recent sign-ins", "Your information", "Your rights"]) {
+      expect(await screen.findByRole("button", { name })).toHaveAttribute("aria-expanded", "false");
+    }
+    expect(screen.getByRole("link", { name: "Change password" })).toBeVisible();
+  });
+
+  /*
+   * The bell and the legal pages link to /profile#alerts and /profile#your-information.
+   * A section that stayed shut would leave the person at the top of a page that
+   * does not show what they were sent for.
+   */
+  it("opens the section that a link to it names", async () => {
+    renderScreen(<ProfilePage />, { route: "/#your-information" });
+
+    expect(await screen.findByRole("button", { name: "Your information" })).toHaveAttribute(
+      "aria-expanded",
+      "true",
+    );
+    expect(screen.getByRole("button", { name: "Alerts" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+  });
+
   it("shows the username and the email address", async () => {
     renderScreen(<ProfilePage />);
 
@@ -663,6 +1103,7 @@ describe("profile", () => {
     try {
       renderScreen(<ProfilePage />, { api });
 
+      await userEvent.click(await screen.findByRole("button", { name: "Your information" }));
       await userEvent.click(await screen.findByRole("button", { name: "Download my information" }));
 
       await waitFor(() => {
@@ -684,6 +1125,7 @@ describe("profile", () => {
 
     renderScreen(<ProfilePage />, { api });
 
+    await userEvent.click(await screen.findByRole("button", { name: "Your information" }));
     await userEvent.click(await screen.findByRole("button", { name: "Download my information" }));
 
     expect(
@@ -721,10 +1163,7 @@ describe("on a phone", () => {
   });
 
   it("still tells an Engineer how much is committed for them", async () => {
-    renderScreen(<DashboardPage />, {
-      role: "Engineer",
-      api: createFakeApiClient({ "/dashboard": engineerDashboard }),
-    });
+    renderScreen(<FindStockPage />, { role: "Engineer" });
 
     const list = await screen.findByRole("list", { name: "Inventory" });
     const card = within(list).getByText("M6 × 30 mm zinc-plated hex bolt").closest("li");
@@ -785,16 +1224,15 @@ describe("on a phone", () => {
     expect(screen.getByRole("button", { name: "Less" })).toHaveAttribute("aria-expanded", "true");
   });
 
-  it("keeps the item figures together in one grid so the phone can pair them up", async () => {
+  it("leads with the one figure a person came for on a phone, with the rest beneath it", async () => {
     renderScreen(<ItemDetailPage />, {
       path: "/inventory/:itemId",
       route: `/inventory/${testItemDetail.id}`,
     });
 
-    const ready = await screen.findByRole("group", { name: "Ready to use" });
-    const grid = ready.parentElement as HTMLElement;
-
-    expect(within(grid).getAllByRole("group")).toHaveLength(5);
+    expect(await screen.findByText("Ready to use")).toBeVisible();
+    expect(screen.getByText("350 ea", { selector: "p" })).toBeVisible();
+    expect(screen.getByText("420 ea in total")).toBeVisible();
   });
 
   it("lists jobs as cards that open the job", async () => {

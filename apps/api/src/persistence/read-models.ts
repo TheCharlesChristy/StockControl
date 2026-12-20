@@ -1,5 +1,6 @@
 import type {
   DashboardReservationView,
+  ItemCostView,
   ItemDetailView,
   ItemPhotoView,
   ItemSummaryView,
@@ -16,6 +17,7 @@ import { sql, type Kysely, type Transaction } from "kysely";
 
 import { locationPaths, type PathRow } from "../locations/location-paths";
 import { calculateAvailability, type LocationBalance } from "../stock/availability";
+import { costOf, formatMoney } from "../stock/money";
 import {
   formatQuantity,
   quantityFromDatabase,
@@ -61,12 +63,34 @@ interface ItemRow {
   readonly is_active: boolean;
 }
 
+interface ItemCostRow {
+  readonly unit_cost: string | null;
+  readonly last_paid_cost: string | null;
+  readonly last_paid_reference: string | null;
+  readonly last_paid_at: Date | null;
+}
+
+/** Only for those who may see what parts cost: Office and Admin, not an engineer. */
+function costOfItem(row: ItemCostRow, onHand: string): ItemCostView {
+  const effective = row.unit_cost ?? row.last_paid_cost;
+
+  return {
+    unitCost: row.unit_cost,
+    lastPaidCost: row.last_paid_cost,
+    lastPaidReference: row.last_paid_reference,
+    lastPaidAt: row.last_paid_at?.toISOString() ?? null,
+    effectiveCost: effective,
+    stockWorth:
+      effective === null ? null : formatMoney(costOf(quantityFromDatabase(onHand), effective)),
+  };
+}
+
 interface BalanceRow {
   readonly item_id: string;
   readonly location_id: string;
   readonly code: string;
   readonly name: string;
-  readonly kind: "Store" | "JobSite";
+  readonly kind: "Store" | "JobSite" | "Van";
   readonly quantity: string;
   readonly is_active: boolean;
 }
@@ -178,6 +202,31 @@ async function openReservedFor(
   return reserved;
 }
 
+async function withoutOthersVans(
+  database: Database,
+  rows: readonly BalanceRow[],
+  userId: string,
+): Promise<readonly BalanceRow[]> {
+  const vans = rows.filter((row) => row.kind === "Van");
+
+  if (vans.length === 0) return rows;
+
+  const driven = await database
+    .withSchema(SCHEMA)
+    .selectFrom("van_assignments")
+    .select("van_location_id")
+    .where("user_id", "=", userId)
+    .where(
+      "van_location_id",
+      "in",
+      vans.map((row) => row.location_id),
+    )
+    .execute();
+  const mine = new Set(driven.map((row) => row.van_location_id));
+
+  return rows.filter((row) => row.kind !== "Van" || mine.has(row.location_id));
+}
+
 function toBalanceView(row: BalanceRow): LocationBalanceView {
   return {
     locationId: row.location_id,
@@ -222,6 +271,7 @@ function summarise(
     onHand: formatQuantity(availability.onHand),
     inStores: formatQuantity(availability.inStores),
     atJobSites: formatQuantity(availability.atJobSites),
+    inVans: formatQuantity(availability.inVans),
     reserved: formatQuantity(availability.reserved),
     reservedForYou: formatQuantity(reservedForViewer),
     available: formatQuantity(availability.available),
@@ -240,6 +290,16 @@ export async function listItems(
 
   if (query.activeOnly === true) {
     selection = selection.where("is_active", "=", true);
+  }
+
+  /*
+   * Paging happens in SQL but "below its minimum" is worked out afterwards, from
+   * balances. Without this, a caller asking for as many rows as there are parts
+   * with a minimum got the first that many parts by reference, which could be
+   * parts with no minimum at all, and the low ones were never looked at.
+   */
+  if (query.belowThresholdOnly === true) {
+    selection = selection.where("low_stock_threshold", "is not", null);
   }
 
   /*
@@ -265,11 +325,27 @@ export async function listItems(
     );
   }
 
-  const totalRow = await selection
-    .select((builder) => builder.fn.countAll<string>().as("total"))
-    .executeTakeFirst();
+  /*
+   * Whether an item is below its threshold depends on stock, reservations and
+   * which stores are in use, none of which the items query can see. Paging in
+   * SQL and filtering afterwards (as this once did) returned short or empty
+   * pages while `hasMore` was still true, and never reached low-stock items on
+   * later pages. So for that filter the candidates are the items that have a
+   * threshold at all, they are all summarised, and the page is cut from the
+   * ones that are really below it.
+   */
+  const lowStockOnly = query.belowThresholdOnly === true;
+  if (lowStockOnly) {
+    selection = selection.where("low_stock_threshold", "is not", null);
+  }
 
-  const rows = (await selection
+  const totalRow = lowStockOnly
+    ? undefined
+    : await selection
+        .select((builder) => builder.fn.countAll<string>().as("total"))
+        .executeTakeFirst();
+
+  const pagedSelection = selection
     .select([
       "id",
       "reference",
@@ -280,10 +356,11 @@ export async function listItems(
       "low_stock_threshold",
       "is_active",
     ])
-    .orderBy("reference")
-    .limit(query.limit)
-    .offset(query.offset)
-    .execute()) as readonly ItemRow[];
+    .orderBy("reference");
+
+  const rows = (await (
+    lowStockOnly ? pagedSelection : pagedSelection.limit(query.limit).offset(query.offset)
+  ).execute()) as readonly ItemRow[];
 
   const itemIds = rows.map((row) => row.id);
   const [balances, reserved, reservedForViewer, photos] = await Promise.all([
@@ -303,11 +380,12 @@ export async function listItems(
     ),
   );
 
-  return {
-    rows:
-      query.belowThresholdOnly === true ? summaries.filter((row) => row.belowThreshold) : summaries,
-    total: Number(totalRow?.total ?? 0),
-  };
+  if (lowStockOnly) {
+    const below = summaries.filter((row) => row.belowThreshold);
+    return { rows: below.slice(query.offset, query.offset + query.limit), total: below.length };
+  }
+
+  return { rows: summaries, total: Number(totalRow?.total ?? 0) };
 }
 
 export interface ItemDetailOptions {
@@ -337,9 +415,13 @@ export async function findItemDetail(
       "part_number",
       "low_stock_threshold",
       "is_active",
+      "unit_cost",
+      "last_paid_cost",
+      "last_paid_reference",
+      "last_paid_at",
     ])
     .where("id", "=", itemId)
-    .executeTakeFirst()) as ItemRow | undefined;
+    .executeTakeFirst()) as (ItemRow & ItemCostRow) | undefined;
 
   if (item === undefined) {
     return undefined;
@@ -358,16 +440,26 @@ export async function findItemDetail(
     photosFor(database, [itemId]),
   ]);
   const balanceRows = balances.get(itemId) ?? [];
+  /*
+   * An engineer is told how many are in vans but not which van holds them: what
+   * is in a colleague's van is theirs to see only if they drive it, as on the
+   * van pages. The totals above are still worked out from every balance.
+   */
+  const visibleBalances = options.scopeActivityToViewer
+    ? await withoutOthersVans(database, balanceRows, options.viewerUserId)
+    : balanceRows;
+  const summary = summarise(
+    item,
+    balanceRows,
+    reserved.get(itemId) ?? ZERO,
+    reservedForViewer.get(itemId) ?? ZERO,
+    photos.get(itemId) ?? [],
+  );
 
   return {
-    ...summarise(
-      item,
-      balanceRows,
-      reserved.get(itemId) ?? ZERO,
-      reservedForViewer.get(itemId) ?? ZERO,
-      photos.get(itemId) ?? [],
-    ),
-    balances: balanceRows.map(toBalanceView),
+    ...summary,
+    cost: options.scopeActivityToViewer ? null : costOfItem(item, summary.onHand),
+    balances: visibleBalances.map(toBalanceView),
     recentTransactions: transactions.rows,
     photos: photos.get(itemId) ?? [],
   };
@@ -388,6 +480,13 @@ export async function findItemByCode(
   }
 
   const upper = trimmed.toUpperCase();
+  /*
+   * A scanner reads an EAN-13 that starts with 0 as the 12-digit UPC-A it also
+   * is, and a label can be stored either way. GS1 defines the two as the same
+   * product, so digit-only codes are compared padded to 14 digits. Without it,
+   * a barcode that is on the box and in the catalogue is "not recognised".
+   */
+  const gtin = /^\d{8,14}$/u.test(trimmed) ? trimmed.padStart(14, "0") : null;
 
   return database
     .withSchema(SCHEMA)
@@ -398,6 +497,15 @@ export async function findItemByCode(
         builder(sql<string>`upper(reference)`, "=", upper),
         builder(sql<string>`upper(coalesce(barcode, ''))`, "=", upper),
         builder(sql<string>`upper(coalesce(part_number, ''))`, "=", upper),
+        ...(gtin === null
+          ? []
+          : [
+              builder(
+                sql<string>`case when barcode ~ '^[0-9]{8,14}$' then lpad(barcode, 14, '0') end`,
+                "=",
+                gtin,
+              ),
+            ]),
       ]),
     )
     .orderBy(sql`case when upper(reference) = ${upper} then 0 else 1 end`)
@@ -541,6 +649,7 @@ export async function listTransactions(
       "transactions.quantity as quantity",
       "transactions.reason as reason",
       "transactions.occurred_at as occurred_at",
+      "transactions.performed_offline_at as performed_offline_at",
       "items.reference as item_reference",
       "items.name as item_name",
       "item_photos.id as item_photo_id",
@@ -575,6 +684,7 @@ export async function listTransactions(
       actorUserId: row.actor_user_id,
       actorName: row.actor_name,
       occurredAt: row.occurred_at.toISOString(),
+      performedOfflineAt: row.performed_offline_at?.toISOString() ?? null,
     })),
   };
 }
@@ -761,6 +871,7 @@ export async function listStockRequests(
     .innerJoin("users as requester", "requester.id", "stock_requests.requested_by_user_id")
     .leftJoin("users as decider", "decider.id", "stock_requests.decided_by_user_id")
     .leftJoin("jobs", "jobs.id", "stock_requests.job_id")
+    .leftJoin("locations as van", "van.id", "stock_requests.van_id")
     .leftJoin("item_photos", (join) =>
       join.onRef("item_photos.item_id", "=", "items.id").on("item_photos.display_order", "=", 0),
     );
@@ -795,12 +906,15 @@ export async function listStockRequests(
       "stock_requests.reference as reference",
       "stock_requests.item_id as item_id",
       "stock_requests.job_id as job_id",
+      "stock_requests.van_id as van_id",
+      "van.name as van_name",
       "stock_requests.quantity as quantity",
       "stock_requests.note as note",
       "stock_requests.status as status",
       "stock_requests.requested_by_user_id as requested_by_user_id",
       "stock_requests.decision_note as decision_note",
       "stock_requests.reservation_id as reservation_id",
+      "stock_requests.batch_id as batch_id",
       "stock_requests.created_at as created_at",
       "stock_requests.decided_at as decided_at",
       "items.reference as item_reference",
@@ -815,6 +929,8 @@ export async function listStockRequests(
     /* Pending first: the queue is the point of the screen. */
     .orderBy(sql`case when stock_requests.status = 'Pending' then 0 else 1 end`)
     .orderBy("stock_requests.created_at", "desc")
+    /* Lines of one basket share a timestamp; keep them in the order they were typed. */
+    .orderBy("stock_requests.reference")
     .limit(query.limit)
     .offset(query.offset)
     .execute();
@@ -832,6 +948,8 @@ export async function listStockRequests(
       jobId: row.job_id,
       jobNumber: row.job_number,
       jobName: row.job_name,
+      vanId: row.van_id,
+      vanName: row.van_name,
       quantity: row.quantity,
       note: row.note,
       status: row.status,
@@ -840,6 +958,7 @@ export async function listStockRequests(
       decidedByName: row.decided_by_name,
       decisionNote: row.decision_note,
       reservationId: row.reservation_id,
+      batchId: row.batch_id,
       createdAt: row.created_at.toISOString(),
       decidedAt: row.decided_at?.toISOString() ?? null,
     })),
@@ -857,6 +976,7 @@ export async function jobSiteStock(
     .innerJoin("items", "items.id", "stock_levels.item_id")
     .select([
       "stock_levels.location_id as location_id",
+      "stock_levels.item_id as item_id",
       "stock_levels.quantity as quantity",
       "locations.code as code",
       "locations.kind as kind",
@@ -876,5 +996,6 @@ export async function jobSiteStock(
     kind: row.kind,
     quantity: row.quantity,
     unit: row.item_unit,
+    itemId: row.item_id,
   }));
 }

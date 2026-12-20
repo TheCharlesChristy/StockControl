@@ -3,6 +3,7 @@ import { ApplicationFailureException } from "@stockcontrol/platform";
 import type { FastifyRequest } from "fastify";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { ActivityRecorder } from "../../src/activity-log/activity-recorder";
 import { AuthController } from "../../src/auth/auth.controller";
 import { verifyPassword } from "../../src/auth/password";
 import { attachSession } from "../../src/auth/request-context";
@@ -37,10 +38,16 @@ const harness = (accepted = true): Harness => {
   const changeOwnPassword = vi.fn(() => Promise.resolve(accepted));
   const revokeAllForUserExcept = vi.fn(() => Promise.resolve());
   const sessions = { changeOwnPassword, revokeAllForUserExcept } as unknown as SessionService;
-  const controller = new AuthController(sessions, new SignInRateLimiter(), "https://example.com");
+  const controller = new AuthController(
+    sessions,
+    new SignInRateLimiter(),
+    { recordSecurityEvent: vi.fn(() => Promise.resolve()) } as unknown as ActivityRecorder,
+    "https://example.com",
+  );
 
   const request = {
     ip: "192.0.2.10",
+    headers: {},
     cookies: { "__Host-stockcontrol.session": "current-session-token" },
   } as unknown as FastifyRequest;
   attachSession(request, session);

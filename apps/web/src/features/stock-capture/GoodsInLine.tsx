@@ -25,6 +25,7 @@ import type { ChangeEvent, ReactElement } from "react";
 
 import { CAPTURE_MAX_PHOTOS } from "@stockcontrol/contracts";
 
+import { decimalText } from "../../components/decimal-input";
 import { useCatalogueMatches } from "./catalogue-matches";
 import { isQuantity, type GoodsLine } from "./goods-in";
 import {
@@ -90,7 +91,7 @@ function QuantityField({
       </IconButton>
       <TextField
         value={line.quantity}
-        onChange={(event) => onQuantity(event.target.value)}
+        onChange={(event) => onQuantity(decimalText(event.target.value))}
         error={invalid}
         size="small"
         slotProps={{

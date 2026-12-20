@@ -84,44 +84,44 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
   if (path === "/dashboard") {
     if (role === "Engineer") {
       return content(
-        "Your Overview",
-        "Use the highlighted sections to find stock, work, and your outstanding requests.",
+        "Your Home",
+        "Look a part up, or pick up one of your jobs. The stock reserved for you is listed on the job it belongs to.",
         [
           guidedStep(
-            "Search the stock you can use",
-            "Type an item name, code, barcode, or part number into Search inventory. Open the item code in a result to see its stock operations.",
-            '[data-help-target="dashboard-engineer-stock"]',
-            "Stock table and search",
+            "Find a part",
+            "Type a name, code or barcode and press Enter. The Stock page opens with that search already filled in.",
+            '[data-help-target="dashboard-find"]',
+            "Find a part",
           ),
           guidedStep(
             "Open one of your jobs",
-            "Select a job number under Your jobs. Its detail page shows commitments and lets you collect reserved stock to the job site.",
+            "Select a job number under Your jobs. Its detail page lets you collect reserved stock to the job site and put back what you did not use.",
             '[data-help-target="dashboard-engineer-jobs"]',
             "Your jobs",
           ),
           guidedStep(
-            "Check what still needs attention",
-            "Stock committed for you lists quantities still waiting to be collected. Your stock requests lists requests you have raised and their decisions.",
+            "Check your requests",
+            "Your requests shows how many are waiting and how many were approved. Select View to see each one and its decision.",
             '[data-help-target="dashboard-engineer-requests"]',
-            "Your commitments and requests",
+            "Your requests",
           ),
         ],
       );
     }
 
     return content(
-      "Overview",
-      "Use Overview as your queue for shortages, requests, jobs, and recent movement.",
+      "Home",
+      "Home shows what is waiting on you. A tile with nothing in it goes quiet.",
       [
         guidedStep(
-          "Read the headline counts",
-          "Items in catalogue is the number of item records. Open jobs and Open commitments count current work. Requests waiting is the number of requests needing a decision.",
+          "Read the tiles",
+          "Each tile counts something waiting on you, and selecting it opens that page: requests to decide, items below their minimum, finished jobs to sign off, and orders still on their way.",
           '[data-help-target="dashboard-stats"]',
-          "Overview counts",
+          "What is waiting on you",
         ),
         guidedStep(
           "Review a request",
-          "Select Review requests when the warning appears, or See all in Stock requests. Approve the quantity you can provide, or reject with a reason.",
+          "Approve the quantity you can provide, or reject with a reason. The Requests tab under Jobs has the full list.",
           '[data-help-target="dashboard-requests"]',
           "Stock requests panel",
         ),
@@ -130,6 +130,12 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
           "Select a job number in Jobs coming up to reserve stock, assign people, or check what has already reached the site.",
           '[data-help-target="dashboard-jobs"]',
           "Jobs coming up",
+        ),
+        guidedStep(
+          "Look back when you need to",
+          "Also worth a look holds stock waiting to be collected and the latest movements. Select a heading to open it.",
+          '[data-help-target="dashboard-more"]',
+          "Also worth a look",
         ),
       ],
     );
@@ -162,6 +168,21 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
     );
   }
 
+  if (path === "/stock") {
+    return content("Find stock", "Look up a part and see how much is ready to use.", [
+      guidedStep(
+        "Search for a part",
+        "Type a name, code, barcode or part number. Ready to use is what is in stores and not already committed to a job.",
+        '[data-help-target="find-stock-table"]',
+        "Stock search",
+      ),
+      guidedStep(
+        "Open it to take or request",
+        "Select an item code to open it. From there you can take it from a store, or ask the Office for more.",
+      ),
+    ]);
+  }
+
   if (path === "/stock-capture") {
     return content("Goods in", "Photograph or scan what has arrived, then add it all in one go.", [
       guidedStep(
@@ -186,7 +207,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
       [
         guidedStep(
           "Read before moving stock",
-          "Check the stock summary and the Stock by location table before choosing an operation. Reserved stock is committed to jobs; Ready to use is what remains available in stores.",
+          "Ready to use is the number at the top, with the other totals in a line beneath it. Check it and the Stock by location table before choosing an operation. Reserved stock is committed to jobs.",
           '[data-help-target="item-stock-balances"]',
           "Stock summary and locations",
         ),
@@ -194,7 +215,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
           "Choose the operation that matches the movement",
           role === "Engineer"
             ? "Use Take from store when you are taking stock for your work, or Request stock when you need the Office team to provide more. Reserve and collect belong on a job page."
-            : "Use Receive for incoming stock, Take from store for an issue, and More actions for a store transfer, counted correction, item edit, or archive.",
+            : "Use Receive for incoming stock, Take from store for an issue, and More actions for showing the item on the map, reserving it for a job, a store transfer, counted correction, item edit, or archive.",
           role === "Engineer"
             ? '[data-help-target="item-take"]'
             : '[data-help-target="item-receive"]',
@@ -202,7 +223,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         ),
         guidedStep(
           "Trace and identify the item",
-          "Show on map opens the storage map. The Scan panel contains the QR code or barcode for this item; Print label prints it. See the full log opens the transaction history.",
+          "Show on map is under More actions. Open Label, QR code and barcode to see the code for this item and print its label. See the full log opens the transaction history.",
           '[data-help-target="item-scan"]',
           "Scan and print label panel",
         ),
@@ -243,8 +264,8 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         guidedStep(
           "Check status and assignees",
           role === "Engineer"
-            ? "Read the status and stock counts, then check that you are assigned to the job. Ask Office or Admin users to change assignments."
-            : "Use the Assignees panel to add or remove active team members. Assigned people see the job on their Overview.",
+            ? "Read the status line, then check on the People tab that you are assigned to the job. Ask Office or Admin users to change assignments."
+            : "Open the People tab to add or remove active team members. Assigned people see the job on their Home.",
           '[data-help-target="job-summary"]',
           "Job status and summary",
         ),
@@ -256,9 +277,9 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         ),
         guidedStep(
           "Collect or release each commitment",
-          "In Stock committed to this job, select Collect to site to move stock from a store to the job site. Collection can be partial and repeated; Release remaining makes the uncollected quantity available again.",
+          "On the Stock tab, each item shows what is reserved, on site and left to collect. Select Collect to site to move stock from a store to the job site. Collection can be partial and repeated; Release remaining makes the uncollected quantity available again.",
           '[data-help-target="job-reservations"]',
-          "Reservations table",
+          "Stock list",
         ),
         ...(role === "Engineer"
           ? []
@@ -397,6 +418,52 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
     );
   }
 
+  if (path.startsWith("/purchasing")) {
+    return content(
+      "Purchasing",
+      "Turn what is running low into orders, send them from your own email, and receive deliveries into stock.",
+      [
+        guidedStep(
+          "Start from what is low",
+          "The Reorder tab lists every part below its minimum, grouped by who sells it. The quantity fills the gap, less anything already on order, rounded up to whole packs. Untick a part to leave it off, then create the draft orders.",
+        ),
+        guidedStep(
+          "Send it yourself",
+          "StockControl never contacts a supplier. Open a draft, check it, download the CSV or print it, send it from your own email, then press Mark as sent.",
+        ),
+        guidedStep(
+          "Receive what arrives",
+          "On the order, press Receive delivery. Enter what actually came and what you paid each. Stock goes into the store you choose and the price becomes the part's last-paid cost.",
+        ),
+        guidedStep(
+          "Tell it who sells what",
+          "On the Suppliers tab, open a supplier and add the parts they sell, with the pack size and a typical price. Without that a low part shows under “No supplier set”.",
+        ),
+      ],
+    );
+  }
+
+  if (path.startsWith("/reports")) {
+    return content(
+      "Reports",
+      "Complete tables you can download as CSV or print. Opening a report changes nothing.",
+      [
+        guidedStep(
+          "Choose the dates",
+          "Job materials, Usage and Movements take a start and end date. They start with the last 90 days.",
+        ),
+        guidedStep(
+          "A part with no cost is flagged",
+          "Anything with no usual cost and no last-paid cost is left out of a total and says so, rather than being counted as free.",
+        ),
+        guidedStep(
+          "Download or print",
+          "Download CSV gives every row, not just the ones on screen, with the totals as the last line. Print gives a clean page without the menu.",
+        ),
+      ],
+    );
+  }
+
   if (path === "/assistant") {
     return content(
       "Assistant",
@@ -408,7 +475,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         ),
         guidedStep(
           "Check what it looked up",
-          "Under each answer you can see the lookups it made. Looking things up is free; the cost of the answer is shown beneath it.",
+          "Select “Looked at…” above an answer to see the lookups it made. Looking things up is free.",
         ),
         guidedStep(
           "Nothing changes until you confirm",
@@ -416,7 +483,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         ),
         guidedStep(
           "Your chats are private",
-          "Old chats are listed on the left. Only you can see them, you can delete one at any time, and they are removed after 90 days.",
+          "Select the chat name at the top to find an old chat by name. Only you can see them, you can delete one at any time, and they are removed after 90 days.",
         ),
       ],
     );
@@ -575,7 +642,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
     return content("Page not found", "This address does not match a StockControl page or record.", [
       guidedStep(
         "Return to a known page",
-        "Use Overview or the navigation drawer, then search for the item, job, or person again instead of editing the address manually.",
+        "Use Home or the menu, then search for the item, job, or person again instead of editing the address manually.",
       ),
       guidedStep(
         "Check the link",

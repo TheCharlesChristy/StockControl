@@ -20,22 +20,29 @@ link while signed out, StockControl returns you to that record after sign-in.
 
 ## Move around the app
 
-On a desktop, the left navigation drawer contains the sections available to your role. On a phone,
-select **Open navigation** in the top bar to open the same drawer.
+StockControl groups its pages into a few sections. Each section has **tabs** along the top for the
+pages that belong together, so there is one menu entry for Stock rather than one each for the
+catalogue, the map, vans and counts.
 
-The top bar shows the current section and your role. Select your avatar or the **Signed in as**
-area at the bottom of the drawer to open [Profile](profile.md). Select **Sign out** to end the
-session and return to the sign-in page.
+- **On a desktop,** the left-hand menu lists your sections. Select your name at the bottom of the
+  menu to open [Profile](profile.md), or **Sign out** beside it.
+- **On a phone,** a bar along the bottom lists your sections, with the round **Scan** button in the
+  middle. Office and Admin have a fifth button, **More**, for Buying, Reports, Admin and the
+  Assistant. The circle with your initials at the top right opens your account menu: Profile and
+  alerts, My activity (Engineers), how to use this page, Report an issue, Privacy and legal, and
+  **Sign out**.
 
 The sections are role-specific:
 
-- **Engineer:** Overview, Jobs, Transactions, and Locations.
-- **Office:** Overview, Inventory, Jobs, Stock requests, Transactions, and Locations.
-- **Admin:** All Office sections plus Team & access; Locations is editable.
+- **Engineer:** Home, Stock (Find and Map), Jobs, and My van (the van and its counts).
+- **Office:** Home, Stock (Items, Map, Vans, Counts, and the **Add stock** button), Jobs (Jobs and
+  Requests), Buying, and Reports (Reports, History, and ChatGPT where switched on).
+- **Admin:** The Office sections plus Admin (Team, Security, Audit trail, Usage, and Costs).
 
-Everyone can open an item detail page from links or a scan, even when Inventory is not in their
-navigation. The scan button is available on working pages and is hidden while the full Locations
-workspace is open.
+Office and Admin open the Assistant from the sparkle button in the top bar. Everyone can open an
+item detail page from links or a scan, even when Items is not in their sections. On a desktop the
+scan button floats at the bottom right of working pages and is hidden while the full map is open;
+on a phone it is always in the bottom bar.
 
 ## When a page is restricted
 

@@ -19,6 +19,7 @@ export const aiFeatures = [
   "ask_stock",
   "item_suggest",
   "duplicate_finder",
+  "invoice_read",
 ] as const;
 
 export type AiFeature = (typeof aiFeatures)[number];

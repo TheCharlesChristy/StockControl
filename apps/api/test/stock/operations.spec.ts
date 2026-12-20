@@ -10,8 +10,11 @@ import {
   receive,
   release,
   reserve,
+  reverseCollect,
   transfer,
+  undoRefusal,
   type ItemFacts,
+  type UndoableTransaction,
   type JobFacts,
   type LocationFacts,
   type ReservationFacts,
@@ -29,7 +32,14 @@ const retiredItem: ItemFacts = { ...item, isActive: false };
 const storeA: LocationFacts = { id: "loc-a", code: "STORE-A1", kind: "Store", isActive: true };
 const storeB: LocationFacts = { id: "loc-b", code: "STORE-B2", kind: "Store", isActive: true };
 const closedStore: LocationFacts = { ...storeB, id: "loc-c", code: "STORE-C3", isActive: false };
-const jobSite: LocationFacts = { id: "loc-job", code: "JOB-1001", kind: "JobSite", isActive: true };
+const jobSite: LocationFacts = {
+  id: "loc-job",
+  code: "JOB-1001",
+  kind: "JobSite",
+  isActive: true,
+  jobId: "job-1",
+};
+const van: LocationFacts = { id: "loc-van", code: "VAN-1", kind: "Van", isActive: true };
 
 const openJob: JobFacts = {
   id: "job-1",
@@ -229,6 +239,24 @@ describe("transfer", () => {
     );
   });
 
+  it("puts the job on a move to or from its site, so the job's history shows a put-back", () => {
+    const putBack = expectAllowed(
+      transfer({
+        ...base,
+        from: jobSite,
+        to: van,
+        quantity: q("2"),
+        snapshot: snapshot([balance(jobSite, "5")]),
+      }),
+    );
+    const topUp = expectAllowed(
+      transfer({ ...base, to: van, quantity: q("2"), snapshot: snapshot([balance(storeA, "5")]) }),
+    );
+
+    expect(putBack.effect.transaction.jobId).toBe("job-1");
+    expect(topUp.effect.transaction.jobId).toBeNull();
+  });
+
   it("refuses a transfer to the same location", () => {
     expectRefusal(
       transfer({
@@ -375,6 +403,18 @@ describe("reserve", () => {
     if (!decision.ok) {
       expect(decision.error.message).toBe("Cannot reserve 71 of ITM-0001: 70 available.");
     }
+  });
+
+  /*
+   * A booking made from a van reserves and collects in one step, and the stores
+   * having none left is beside the point because the stock is not theirs.
+   */
+  it("skips the stores' availability when the stock is coming out of a van", () => {
+    const base = { item, job: openJob, actorUserId: ACTOR, quantity: q("2") };
+    const noStoreStock = snapshot([balance(van, "5")]);
+
+    expectRefusal(reserve({ ...base, snapshot: noStoreStock }), "InsufficientAvailability");
+    expectAllowed(reserve({ ...base, snapshot: noStoreStock, fromVan: true }));
   });
 
   it("does not count job-site stock as reservable", () => {
@@ -530,6 +570,23 @@ describe("collect", () => {
     );
   });
 
+  it("hands stock over from a van as readily as from a store", () => {
+    const decision = expectAllowed(
+      collect({
+        ...base,
+        source: van,
+        reservation: openReservation("2"),
+        quantity: q("2"),
+        snapshot: snapshot([balance(van, "5")], "2"),
+      }),
+    );
+
+    expect(decision.effect.levelChanges).toEqual([
+      { locationId: van.id, delta: q("-2") },
+      { locationId: jobSite.id, delta: q("2") },
+    ]);
+  });
+
   it("refuses to collect from a job site", () => {
     expectRefusal(
       collect({
@@ -640,6 +697,83 @@ describe("closeJob", () => {
     if (!decision.ok) {
       expect(decision.error.code).toBe("JobNotOpen");
     }
+  });
+});
+
+describe("undoing a hand-over", () => {
+  const now = new Date("2026-12-07T10:00:30Z");
+  const original: UndoableTransaction = {
+    id: "tx-collect",
+    kind: "Collect",
+    itemId: item.id,
+    quantity: q("4"),
+    fromLocationId: storeA.id,
+    toLocationId: jobSite.id,
+    jobId: openJob.id,
+    reservationId: "res-1",
+    actorUserId: ACTOR,
+    occurredAt: new Date("2026-12-07T10:00:10Z"),
+  };
+  const undo = { now, actorUserId: ACTOR, seconds: 30, alreadyUndone: false };
+  const base = {
+    item,
+    job: openJob,
+    original,
+    source: storeA,
+    reservation: { ...openReservation("4", "4"), status: "Fulfilled" as const },
+    snapshot: snapshot([balance(storeA, "6"), balance(jobSite, "4")]),
+    undo,
+  };
+
+  it("sends the parts back where they came from and reopens a fulfilled reservation", () => {
+    const decision = expectAllowed(reverseCollect(base));
+
+    expect(decision.effect.levelChanges).toEqual([
+      { locationId: jobSite.id, delta: q("-4") },
+      { locationId: storeA.id, delta: q("4") },
+    ]);
+    expect(decision.effect.reservationUpdate).toEqual({
+      reservationId: "res-1",
+      quantityCollected: q("0"),
+      status: "Open",
+    });
+    expect(decision.effect.transaction).toMatchObject({
+      kind: "Reversal",
+      reversesTransactionId: "tx-collect",
+      fromLocationId: jobSite.id,
+      toLocationId: storeA.id,
+    });
+  });
+
+  it("refuses once the window has passed, from somebody else, or a second time", () => {
+    expectRefusal(
+      reverseCollect({ ...base, undo: { ...undo, now: new Date("2026-12-07T10:01:00Z") } }),
+      "UndoNotAllowed",
+    );
+    expectRefusal(
+      reverseCollect({ ...base, undo: { ...undo, actorUserId: "someone-else" } }),
+      "UndoNotAllowed",
+    );
+    expectRefusal(
+      reverseCollect({ ...base, undo: { ...undo, alreadyUndone: true } }),
+      "UndoNotAllowed",
+    );
+  });
+
+  it("refuses when the parts are no longer on site, or the job has closed", () => {
+    expectRefusal(
+      reverseCollect({ ...base, snapshot: snapshot([balance(storeA, "10")]) }),
+      "UndoNotAllowed",
+    );
+    expectRefusal(reverseCollect({ ...base, job: closedJob }), "JobNotOpen");
+  });
+
+  it("only undoes a hand-over, not some other kind of line", () => {
+    expectRefusal(
+      reverseCollect({ ...base, original: { ...original, kind: "Issue" } }),
+      "UndoNotAllowed",
+    );
+    expect(undoRefusal(original, undo)).toBeNull();
   });
 });
 
