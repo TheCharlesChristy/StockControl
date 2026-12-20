@@ -59,13 +59,13 @@ const sortOptions: readonly SortOption<VanSummaryView>[] = [
   { key: "parts", label: "Parts", value: (van) => van.partsCount },
   {
     key: "below",
-    label: "Below level",
+    label: "Short of stock",
     value: (van) => van.belowLevelCount,
     startDirection: "desc",
   },
   {
     key: "topUp",
-    label: "Last top-up",
+    label: "Last topped up",
     value: (van) => van.lastTopUpAt,
     startDirection: "desc",
   },
@@ -120,10 +120,10 @@ function VanTable({ vans }: { readonly vans: readonly VanSummaryView[] }): React
         size="small"
         selected={needsTopUp}
         onChange={() => setNeedsTopUp((current) => !current)}
-        aria-label="Show only vans that need topping up"
+        aria-label="Show only vans that are short of stock"
         sx={{ alignSelf: { xs: "flex-start", md: "auto" } }}
       >
-        Needs topping up
+        Short of stock
       </ToggleButton>
       {phone && <SortSelect sort={sort} />}
     </Stack>
@@ -138,7 +138,7 @@ function VanTable({ vans }: { readonly vans: readonly VanSummaryView[] }): React
           description={
             searching
               ? "Try fewer words, or look under All."
-              : "Nothing fits those filters. Look under All, or turn off Needs topping up."
+              : "Nothing fits those filters. Look under All, or turn off Short of stock."
           }
           action={
             searching ? <Button onClick={() => setSearch("")}>Clear search</Button> : undefined
@@ -167,11 +167,7 @@ function VanTable({ vans }: { readonly vans: readonly VanSummaryView[] }): React
                   </Typography>
                   <Stack direction="row" spacing={1} sx={{ mt: 0.75 }}>
                     {van.belowLevelCount > 0 ? (
-                      <Chip
-                        size="small"
-                        color="warning"
-                        label={`${van.belowLevelCount} below level`}
-                      />
+                      <Chip size="small" color="warning" label={`${van.belowLevelCount} short`} />
                     ) : (
                       <Chip size="small" variant="outlined" label="At level" />
                     )}
@@ -201,10 +197,10 @@ function VanTable({ vans }: { readonly vans: readonly VanSummaryView[] }): React
                 Parts
               </SortHeader>
               <SortHeader sort={sort} column="below" align="right">
-                Below level
+                Short of stock
               </SortHeader>
               <SortHeader sort={sort} column="topUp">
-                Last top-up
+                Last topped up
               </SortHeader>
             </TableRow>
           </TableHead>
@@ -372,7 +368,7 @@ export function VansPage(): ReactElement {
         title={canManage ? "Vans and their stock" : "My van"}
         description={
           canManage
-            ? "Each van has the engineers who drive it and the level it should usually hold. Engineers ask for a top-up here; you decide it in Stock requests."
+            ? "Each van, who drives it, and what it is short of. Top-up requests arrive under Jobs."
             : "What your van holds against what it should hold, and a button to ask the office for the difference."
         }
         actions={canManage ? createButton : undefined}

@@ -122,7 +122,7 @@ export function PutBackDialog({ job, balance, onClose, onDone }: PutBackDialogPr
       .putBack(
         job.id,
         { itemId: balance.itemId, quantity, destinationLocationId: chosen },
-        `Put back ${formatQuantity(quantity)} from ${job.name}`,
+        `Brought back ${formatQuantity(quantity)} from ${job.name}`,
       )
       .then(onDone)
       .catch((caught: unknown) => setError(asApiError(caught)))
@@ -131,7 +131,7 @@ export function PutBackDialog({ job, balance, onClose, onDone }: PutBackDialogPr
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="xs">
-      <DialogTitle>Put back from {job.name}</DialogTitle>
+      <DialogTitle>Bring back from {job.name}</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2}>
           <Typography>
@@ -173,7 +173,7 @@ export function PutBackDialog({ job, balance, onClose, onDone }: PutBackDialogPr
           onClick={save}
           disabled={saving || places.status !== "ready" || chosen === "" || Number(quantity) <= 0}
         >
-          {saving ? "Putting back…" : "Put back"}
+          {saving ? "Bringing back…" : "Bring back"}
         </Button>
       </DialogActions>
     </Dialog>
@@ -295,7 +295,7 @@ export function FinishJobDialog({ job, onClose, onDone }: FinishJobDialogProps):
                     fullWidth
                   />
                   <TextField
-                    label="Put back"
+                    label="Bring back"
                     value={answerFor(balance).putBack}
                     onChange={(event) =>
                       setAnswer(balance, { putBack: event.target.value.replace(",", ".") })
@@ -304,7 +304,7 @@ export function FinishJobDialog({ job, onClose, onDone }: FinishJobDialogProps):
                       ...decimalInputSlotProps,
                       htmlInput: {
                         ...decimalInputSlotProps.htmlInput,
-                        "aria-label": `Put back of ${balance.locationName}`,
+                        "aria-label": `Bring back of ${balance.locationName}`,
                       },
                     }}
                     fullWidth
@@ -337,14 +337,14 @@ export function FinishJobDialog({ job, onClose, onDone }: FinishJobDialogProps):
             {parts.map((balance) => (
               <Typography key={balance.itemId}>
                 <strong>{balance.locationName}</strong>: {formatQuantity(answerFor(balance).used)}{" "}
-                used, {formatQuantity(answerFor(balance).putBack)} put back,{" "}
+                used, {formatQuantity(answerFor(balance).putBack)} brought back,{" "}
                 {formatQuantity(String(Math.round(leftOf(balance) * 1000) / 1000))} left on site
               </Typography>
             ))}
             {parts.length === 0 && <Typography>No stock on site.</Typography>}
             <Typography color="text.secondary">
-              The office will see this and close the job. Used parts leave stock, and parts put back
-              return to the place you chose. This cannot be undone from here.
+              The office will check this and close the job. Used parts leave stock, and parts
+              brought back return to the place you chose. This cannot be undone from here.
             </Typography>
           </Stack>
         )}
@@ -363,7 +363,7 @@ export function FinishJobDialog({ job, onClose, onDone }: FinishJobDialogProps):
           </Button>
         ) : (
           <Button variant="contained" onClick={finish} disabled={saving}>
-            {saving ? "Finishing…" : "Finish job"}
+            {saving ? "Saving…" : "Finish job"}
           </Button>
         )}
       </DialogActions>

@@ -85,7 +85,7 @@ test("engineer: offline mode end to end", async ({ browser }, testInfo) => {
     const stockList = page.getByRole("list", { name: "Job stock" });
     const collectable = stockList
       .getByRole("listitem")
-      .filter({ has: page.getByRole("button", { name: "Collect to site" }) });
+      .filter({ has: page.getByRole("button", { name: "Take to site" }) });
 
     let jobPath: string | undefined;
     for (const candidate of [...new Set(jobPaths)]) {
@@ -137,12 +137,12 @@ test("engineer: offline mode end to end", async ({ browser }, testInfo) => {
 
     await sweep.step("No signal: collect 1 to site is saved, not sent", jobPath, async () => {
       await page.goto(jobPath);
-      await collectable.first().getByRole("button", { name: "Collect to site" }).click();
+      await collectable.first().getByRole("button", { name: "Take to site" }).click();
       const dialog = page.getByRole("dialog");
       /* The stores come from what the phone saved; wait until one is chosen. */
       await expect(dialog.getByRole("combobox", { name: /Take from store/ })).not.toBeEmpty();
       await dialog.getByLabel(/Quantity/).fill("1");
-      await dialog.getByRole("button", { name: "Collect to site" }).click();
+      await dialog.getByRole("button", { name: "Take to site" }).click();
       await expect(dialog).toBeHidden();
       await expect(page.getByText("Saved on this phone").first()).toBeVisible();
     });
@@ -188,15 +188,19 @@ test("engineer: offline mode end to end", async ({ browser }, testInfo) => {
       expect(await onSite(page, title)).toBe(before + 2);
     });
 
-    await sweep.step("Put the part back so stock is as it was", jobPath, async () => {
+    await sweep.step("Bring the part back so stock is as it was", jobPath, async () => {
       await page.goto(jobPath);
       const row = page.getByRole("list", { name: "Job stock" }).getByRole("listitem").filter({
         hasText: title,
       });
-      await row.getByRole("button", { name: "Put back" }).first().click();
+      await row
+        .getByRole("button", { name: /^More for / })
+        .first()
+        .click();
+      await page.getByRole("menuitem", { name: "Bring back to the store" }).click();
       const dialog = page.getByRole("dialog");
       await dialog.getByLabel("How many").fill("2");
-      await dialog.getByRole("button", { name: "Put back" }).click();
+      await dialog.getByRole("button", { name: "Bring back" }).click();
       await expect(dialog).toBeHidden();
     });
   } finally {

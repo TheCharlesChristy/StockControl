@@ -247,7 +247,7 @@ export function StockRequestList({
 
         {reservationPath(request) !== null && (
           <Button component={RouterLink} to={reservationPath(request)!} size="small">
-            View reservation
+            See the job
           </Button>
         )}
         {request.status === "Pending" && (
@@ -286,7 +286,7 @@ export function StockRequestList({
           {approved.jobNumber !== null && ` on ${approved.jobNumber} ${approved.jobName ?? ""}`}.
           {reservationPath(approved) !== null && (
             <Button component={RouterLink} to={reservationPath(approved)!}>
-              View reservation
+              See the job
             </Button>
           )}
         </Alert>
@@ -343,8 +343,8 @@ export function StockRequestList({
                     dialog.request.vanName !== null
                       ? `Approving moves this into ${dialog.request.vanName} from the store below.`
                       : dialog.request.jobNumber === null
-                        ? "No job was named, so this records the decision without reserving anything."
-                        : `Approving reserves this against ${dialog.request.jobNumber}.`
+                        ? "No job was named, so this records the decision without setting anything aside."
+                        : `Approving sets this aside for ${dialog.request.jobNumber}.`
                   }
                   error={error?.fieldError("quantity") !== undefined}
                   fullWidth

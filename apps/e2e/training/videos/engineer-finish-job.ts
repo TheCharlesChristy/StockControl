@@ -48,8 +48,8 @@ export const engineerFinishJob = defineVideo<FinishScene>({
       );
       await page.waitForURL(/\/jobs\/[0-9a-f-]+$/);
     });
-    await rec.say("Press Finish job, near the top.", async () => {
-      await rec.tap(page.getByRole("button", { name: "Finish job" }));
+    await rec.say("Press I've finished this job, near the top.", async () => {
+      await rec.tap(page.getByRole("button", { name: "I've finished this job" }));
     });
     await rec.say(
       "StockControl lists every part that was taken to the site. For each one, say how many you used, and how many you are taking back.",
@@ -60,7 +60,7 @@ export const engineerFinishJob = defineVideo<FinishScene>({
     await rec.say("For the first part, we used eight, and we are taking two back.", async () => {
       const dialog = page.getByRole("dialog");
       const used = dialog.getByLabel(/^Used/);
-      const back = dialog.getByLabel(/^Put back/);
+      const back = dialog.getByLabel(/^Bring back/);
       await rec.type(used.nth(0), "8");
       await rec.type(back.nth(0), "2");
     });
@@ -98,7 +98,7 @@ export const engineerFinishJob = defineVideo<FinishScene>({
       await page.getByRole("dialog").waitFor({ state: "hidden" });
     });
     await rec.say(
-      "The job now says it is waiting for the office. They will check it over and sign it off.",
+      "The job now says it is waiting to be checked. The office will look it over and close it.",
       async () => {
         await rec.scroll(-400);
       },

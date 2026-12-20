@@ -1,21 +1,22 @@
 # Job details
 
-Job details connects stock commitments to a job site. All roles can reserve stock and collect open
-reservations. Office and Admin users can assign people, release reservations, and close jobs.
+Job details connects stock to a job site. All roles can set stock aside for a job and take it to
+site. Office and Admin users can assign people, free up stock that is no longer needed, and close
+jobs. An engineer says when they have finished; Office checks it and closes the job.
 
 ## Read the page
 
-A line under the title says whether the job is Open, Closed or waiting for sign-off, how many
-commitments are open, and how many items are at the site. Below it, four tabs keep the page short:
+A line under the title says whether the job is Open, Closed or waiting to be checked, how many
+lines are set aside, and how many items are on site. Below it, four tabs keep the page short:
 
 - **Stock** (the first tab) has one line for each item on the job. Each line shows what is
-  **Reserved**, what is **On site**, and how much is **left** to collect, with the next action on the
-  same line: **Collect to site**, **Put back**, or **Release remaining**. A closed job shows **Return
-  to a store** for leftovers instead. Released and finished commitments are under **Show earlier
-  commitments**.
+  **Set aside**, what is **On site**, and how much is **still to take**. One button sits on the
+  line: **Take to site**. The three dots beside it hold **Bring back to the store** and (Office and
+  Admin) **Don't need the rest**. A closed job shows **Return to a store** for leftovers instead.
+  Freed and finished lines are under **Show earlier lines**.
 - **Cost** (Office and Admin only) shows what the materials used on the job cost.
 - **People** shows the assignees, the people whose Home includes the job.
-- **Activity** shows the job's history (finished, signed off, sent back, reopened) and its recent
+- **Activity** shows the job's history (finished, checked and closed, sent back, reopened) and its recent
   stock movements: the latest five, then **See all**.
 
 ## Assign people — Office and Admin
@@ -27,46 +28,56 @@ commitments are open, and how many items are at the site. Below it, four tabs ke
 Remove an assignee from the same tab. Assignment changes what appears on that person's Home; it does
 not move stock.
 
-## Reserve for a job — all roles
+## Set stock aside for a job — all roles
 
-1. On an open job, select **Reserve for this job**.
+1. On an open job, select **Set aside stock**.
 2. Search for and select an **Item**.
 3. Enter **Quantity**.
-4. Select **Reserve for job**.
+4. Select **Set aside for job**.
 
-Reservation reduces the item’s **Ready to use** quantity, but does not move stock yet. The quantity
-must not exceed the item’s current ready-to-use stock. An over-reservation is refused with that
-figure and writes nothing.
+Setting stock aside reduces the item’s **Free to take** quantity, but does not move stock yet. The
+quantity must not exceed what is free to take. Asking for too much is refused with that figure and
+writes nothing.
 
-## Collect stock to site — all roles
+## Take stock to site — all roles
 
-1. On the **Stock** tab, find an item with stock left to collect.
-2. Select **Collect to site**.
+1. On the **Stock** tab, find an item with stock still to take.
+2. Select **Take to site**.
 3. Choose a store in **Take from store**.
-4. Enter **Quantity**; the dialog defaults to the outstanding amount.
-5. Select **Collect to site**.
+4. Enter **Quantity**; the dialog defaults to the amount still to take.
+5. Select **Take to site**.
 
-Collection can be partial and repeated. It moves the collected quantity from the chosen store to the
-job-site location. The reservation remains Open until its outstanding quantity reaches zero.
+You can take it in parts. It moves the quantity from the chosen store to the job site. The line stays
+open until nothing is left to take.
 
-## Release remaining stock — Office and Admin
+## Bring stock back — all roles
 
-1. Select **Release remaining** on an open reservation.
+On a line with stock on site, open the three dots and select **Bring back to the store**. Choose how
+many and where it goes, then select **Bring back**.
+
+## Free up stock you do not need — Office and Admin
+
+1. Open the three dots on a line and select **Don't need the rest**.
 2. Enter the required **Reason**.
-3. Select **Release remaining**.
+3. Select **Free it up**.
 
-The uncollected remainder is cancelled and becomes available again. Collected stock at the job site
-is not moved by releasing the remainder.
+The part not yet taken is freed and becomes free to take again. Stock already on site is not moved.
 
-## Close a job — Office and Admin
+## Finish and close a job
+
+An engineer assigned to the job (or Office) presses **I've finished this job**, says how many of each
+part were used and how many are coming back, checks it, and presses **Finish job**. Office then sees
+a green notice with **Check and close** and **Send back**.
+
+Office and Admin can also close a job directly:
 
 1. Select **Close job**.
-2. Read the confirmation, including any warning about stock already at the job site.
-3. Confirm **Close job**.
+2. Read the confirmation, including any note about stock already on site.
+3. Confirm **Close job** (or **Check and close** when an engineer has finished it).
 
-Closing releases every uncollected reservation on the job. Stock already at the job site stays there
-and remains visible in the job's Stock tab. A closed job cannot accept new reservations or
-normal job management actions.
+Closing frees up everything still set aside. Stock already on site stays there and remains visible in
+the job's Stock tab. A closed job cannot accept new stock or normal job management actions. When
+there is stock on site, Office also sees **Count what was used** to record it before closing.
 
 Related: [Jobs](jobs.md), [Item details](item-details.md), [Home](overview.md),
 [Transactions](transactions.md).

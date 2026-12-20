@@ -81,19 +81,25 @@ function renderJob(
   );
 }
 
+/* Bringing stock back is the rarer move, so it lives in the line's "more" menu. */
+async function bringBack(): Promise<void> {
+  await userEvent.click(await screen.findByRole("button", { name: /^More for / }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Bring back to the store" }));
+}
+
 describe("putting stock back from a job site", () => {
   it("sends some of what is on site to the engineer's van", async () => {
     const recorded: RecordedRequest[] = [];
     renderJob("Engineer", openJob, recorded, { [`/jobs/${openJob.id}/put-back`]: {} });
 
-    await userEvent.click(await screen.findByRole("button", { name: "Put back" }));
+    await bringBack();
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByRole("combobox", { name: "Put it back into" });
     const quantity = within(dialog).getByRole("textbox", { name: "How many" });
     expect(quantity).toHaveValue("6");
     await userEvent.clear(quantity);
     await userEvent.type(quantity, "2");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Put back" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Bring back" }));
 
     await waitFor(() =>
       expect(recorded.find((request) => request.path.endsWith("/put-back"))?.body).toEqual({
@@ -112,10 +118,10 @@ describe("finishing a job", () => {
       [`/jobs/${openJob.id}/finish`]: { job: finishedJob },
     });
 
-    await userEvent.click(await screen.findByRole("button", { name: "Finish job" }));
+    await userEvent.click(await screen.findByRole("button", { name: "I've finished this job" }));
     const dialog = await screen.findByRole("dialog");
     const used = within(dialog).getByRole("textbox", { name: /^Used of/u });
-    const putBack = within(dialog).getByRole("textbox", { name: /^Put back of/u });
+    const putBack = within(dialog).getByRole("textbox", { name: /^Bring back of/u });
 
     await userEvent.clear(used);
     await userEvent.type(used, "4");
@@ -124,7 +130,9 @@ describe("finishing a job", () => {
     expect(within(dialog).getByText(/1 left on site/u)).toBeVisible();
 
     await userEvent.click(within(dialog).getByRole("button", { name: "Next" }));
-    expect(await within(dialog).findByText(/4 used, 1 put back, 1 left on site/u)).toBeVisible();
+    expect(
+      await within(dialog).findByText(/4 used, 1 brought back, 1 left on site/u),
+    ).toBeVisible();
     await userEvent.click(within(dialog).getByRole("button", { name: "Finish job" }));
 
     await waitFor(() =>
@@ -138,7 +146,7 @@ describe("finishing a job", () => {
   it("will not go on while used and put back come to more than is on site", async () => {
     renderJob("Engineer", openJob);
 
-    await userEvent.click(await screen.findByRole("button", { name: "Finish job" }));
+    await userEvent.click(await screen.findByRole("button", { name: "I've finished this job" }));
     const dialog = await screen.findByRole("dialog");
     const used = within(dialog).getByRole("textbox", { name: /^Used of/u });
     await userEvent.clear(used);
@@ -152,19 +160,19 @@ describe("finishing a job", () => {
     renderJob("Office", finishedJob);
 
     const notice = await screen.findByTestId("ready-to-close");
-    expect(notice).toHaveTextContent(/waiting for sign-off/u);
+    expect(notice).toHaveTextContent(/waiting to be checked/u);
     expect(notice).toHaveTextContent(/Sam Field\s+finished this job/u);
-    expect(notice).toHaveTextContent(/Hex bolt: 4 used, 1 put back, 1 left/u);
-    expect(within(notice).getByRole("button", { name: "Sign off and close" })).toBeVisible();
+    expect(notice).toHaveTextContent(/Hex bolt: 4 used, 1 brought back, 1 left/u);
+    expect(within(notice).getByRole("button", { name: "Check and close" })).toBeVisible();
     expect(within(notice).getByRole("button", { name: "Send back" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Finish job" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Count what was used" })).toBeNull();
   });
 
   it("does not offer Finish job once it has been finished", async () => {
     renderJob("Engineer", finishedJob);
 
     await screen.findByRole("heading", { name: finishedJob.name });
-    expect(screen.queryByRole("button", { name: "Finish job" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "I've finished this job" })).toBeNull();
   });
 });
 
@@ -179,13 +187,13 @@ describe("who is offered Finish job", () => {
     renderJob("Engineer", notMine);
 
     await screen.findByRole("heading", { name: notMine.name });
-    expect(screen.queryByRole("button", { name: "Finish job" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "I've finished this job" })).toBeNull();
   });
 
   it("lets the office finish a job on an engineer's behalf", async () => {
     renderJob("Office", notMine);
 
-    expect(await screen.findByRole("button", { name: "Finish job" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "Count what was used" })).toBeVisible();
   });
 });
 
@@ -237,10 +245,12 @@ describe("reopening a closed job", () => {
   it("shows who signed it off and offers Reopen job to the office only", async () => {
     renderJob("Office", closedJob);
 
-    expect(await screen.findByTestId("signed-off")).toHaveTextContent(/Dana Office signed it off/u);
+    expect(await screen.findByTestId("signed-off")).toHaveTextContent(
+      /Dana Office checked and closed it/u,
+    );
     await userEvent.click(screen.getByRole("tab", { name: "Activity" }));
     expect(await screen.findByTestId("job-history")).toHaveTextContent(
-      /Signed off by Dana Office/u,
+      /Checked and closed by Dana Office/u,
     );
     expect(screen.getByRole("button", { name: "Reopen job" })).toBeVisible();
   });
@@ -281,10 +291,10 @@ describe("putting back and finishing with no signal", () => {
     const recorded: RecordedRequest[] = [];
     renderJob("Engineer", openJob, recorded, {}, (api) => api.attachOffline(hooks));
 
-    await userEvent.click(await screen.findByRole("button", { name: "Put back" }));
+    await bringBack();
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByRole("combobox", { name: "Put it back into" });
-    await userEvent.click(within(dialog).getByRole("button", { name: "Put back" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Bring back" }));
 
     await waitFor(() =>
       expect(hooks.enqueue).toHaveBeenCalledWith(
@@ -305,9 +315,9 @@ describe("putting back and finishing with no signal", () => {
     const recorded: RecordedRequest[] = [];
     renderJob("Engineer", openJob, recorded, {}, (api) => api.attachOffline(hooks));
 
-    await userEvent.click((await screen.findAllByRole("button", { name: "Collect to site" }))[0]!);
+    await userEvent.click((await screen.findAllByRole("button", { name: "Take to site" }))[0]!);
     const dialog = await screen.findByRole("dialog");
-    const submit = within(dialog).getByRole("button", { name: "Collect to site" });
+    const submit = within(dialog).getByRole("button", { name: "Take to site" });
     await waitFor(() => expect(submit).toBeEnabled());
     await userEvent.click(submit);
 
@@ -331,7 +341,7 @@ describe("putting back and finishing with no signal", () => {
     const hooks = offlineHooks();
     renderJob("Engineer", openJob, [], {}, (api) => api.attachOffline(hooks));
 
-    await userEvent.click(await screen.findByRole("button", { name: "Finish job" }));
+    await userEvent.click(await screen.findByRole("button", { name: "I've finished this job" }));
     const dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "Next" }));
     await userEvent.click(await within(dialog).findByRole("button", { name: "Finish job" }));

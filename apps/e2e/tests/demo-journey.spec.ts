@@ -35,15 +35,13 @@ async function signedInName(page: Page): Promise<string> {
 }
 
 const statPhrases: Readonly<Record<string, string>> = {
-  "Total in stock": "in total",
-  "In stores": "in stores",
-  "At job sites": "at job sites",
-  "Committed to jobs": "committed to jobs",
+  "Set aside for jobs": "set aside for jobs",
+  "Out on job sites": "out on job sites",
 };
 
 /**
- * One of the item page's figures. "Ready to use" is the large number at the
- * top; the others read as a line beneath it, such as "40 each in total".
+ * One of the item page's figures. "Free to take" is the large number at the
+ * top; the others read as a line beneath it, such as "15 each set aside for jobs".
  */
 async function expectStat(page: Page, label: string, value: string): Promise<void> {
   const phrase = statPhrases[label];
@@ -97,7 +95,7 @@ async function runOperation(
   fill: (dialog: Locator) => Promise<void>,
 ): Promise<void> {
   if (operation.fromMenu === true) {
-    await page.getByRole("button", { name: "More actions", exact: true }).click();
+    await page.getByRole("button", { name: "More", exact: true }).click();
     await page.getByRole("menuitem", { name: operation.open, exact: true }).click();
   } else {
     await page.getByRole("button", { name: operation.open, exact: true }).click();
@@ -176,17 +174,15 @@ test("the demo journey: create, receive, reserve, collect, and account for it", 
   const itemUrl = page.url();
 
   await expect(page.getByText("No stock is held anywhere for this item yet.")).toBeVisible();
-  await expectStat(page, "Total in stock", "0 each");
+  await expectStat(page, "Free to take", "0 each");
 
   /* Receive 40 into a store: on hand and available both become 40. */
-  await runOperation(page, { open: "Receive", submit: "Receive" }, async (dialog) => {
+  await runOperation(page, { open: "Add stock", submit: "Add stock" }, async (dialog) => {
     await chooseOption(page, dialog, "Location");
     await dialog.getByLabel("Quantity").fill("40");
   });
 
-  await expectStat(page, "Total in stock", "40 each");
-  await expectStat(page, "In stores", "40 each");
-  await expectStat(page, "Ready to use", "40 each");
+  await expectStat(page, "Free to take", "40 each");
 
   /* Reserve 15 against a job: availability drops, on hand does not move. */
   await page.goto("/jobs");
@@ -194,39 +190,38 @@ test("the demo journey: create, receive, reserve, collect, and account for it", 
   await page.waitForURL(/\/jobs\/[0-9a-f-]+$/);
   const jobUrl = page.url();
 
-  await page.getByRole("button", { name: "Reserve for this job" }).click();
+  await page.getByRole("button", { name: "Set aside stock" }).click();
   const reserveDialog = page.getByRole("dialog");
   await reserveDialog.getByLabel("Item").fill(reference);
   await page.getByRole("option").first().click();
   await reserveDialog.getByLabel("Quantity").fill("15");
-  await reserveDialog.getByRole("button", { name: "Reserve for job", exact: true }).click();
+  await reserveDialog.getByRole("button", { name: "Set aside for job", exact: true }).click();
   await expect(reserveDialog).toBeHidden();
 
   const reservationRow = page
     .getByRole("list", { name: "Job stock" })
     .getByRole("listitem")
     .filter({ hasText: reference });
-  await expect(reservationRow).toContainText("Reserved 15 each");
+  await expect(reservationRow).toContainText("Set aside 15 each");
 
   await page.goto(itemUrl);
-  await expectStat(page, "Total in stock", "40 each");
-  await expectStat(page, "Committed to jobs", "15 each");
-  await expectStat(page, "Ready to use", "25 each");
+  await expectStat(page, "Set aside for jobs", "15 each");
+  await expectStat(page, "Free to take", "25 each");
 
   /* Collect 6 of the 15: the remaining 9 stays reserved. */
   await page.goto(jobUrl);
-  await reservationRow.getByRole("button", { name: "Collect to site" }).click();
+  await reservationRow.getByRole("button", { name: "Take to site" }).click();
 
   const collectDialog = page.getByRole("dialog");
   await chooseOption(page, collectDialog, "Take from store");
   await collectDialog.getByLabel("Quantity").fill("6");
-  await collectDialog.getByRole("button", { name: "Collect to site", exact: true }).click();
+  await collectDialog.getByRole("button", { name: "Take to site", exact: true }).click();
   await expect(collectDialog).toBeHidden();
 
-  /* Reserved, on site and still to collect sit on the same line. */
-  await expect(reservationRow).toContainText("Reserved 15 each");
+  /* Set aside, on site and still to take sit on the same line. */
+  await expect(reservationRow).toContainText("Set aside 15 each");
   await expect(reservationRow).toContainText("On site 6 each");
-  await expect(reservationRow).toContainText("9 each left");
+  await expect(reservationRow).toContainText("9 each still to take");
 
   /*
    * Collecting moved stock to the job site without changing the total, and
@@ -234,11 +229,9 @@ test("the demo journey: create, receive, reserve, collect, and account for it", 
    * reservation shrank by the same amount.
    */
   await page.goto(itemUrl);
-  await expectStat(page, "Total in stock", "40 each");
-  await expectStat(page, "In stores", "34 each");
-  await expectStat(page, "At job sites", "6 each");
-  await expectStat(page, "Committed to jobs", "9 each");
-  await expectStat(page, "Ready to use", "25 each");
+  await expectStat(page, "Out on job sites", "6 each");
+  await expectStat(page, "Set aside for jobs", "9 each");
+  await expectStat(page, "Free to take", "25 each");
 
   /* Every one of those changes is in the log, against the person who made it. */
   const actor = await signedInName(page);
@@ -248,9 +241,9 @@ test("the demo journey: create, receive, reserve, collect, and account for it", 
 
   const log = page.getByRole("table", { name: "Transaction log" });
   await expect(log.locator("tbody tr")).toHaveCount(3);
-  await expect(log).toContainText("Receive");
-  await expect(log).toContainText("Reserve");
-  await expect(log).toContainText("Collect");
+  await expect(log).toContainText("Stock added");
+  await expect(log).toContainText("Set aside");
+  await expect(log).toContainText("Taken to site");
 
   for (const row of await log.locator("tbody tr").all()) {
     await expect(row).toContainText(actor);
@@ -264,14 +257,14 @@ test("transferring keeps the total, and an adjustment records its reason", async
   await signIn(page, OFFICE);
   await createItemAndOpen(page, name);
 
-  await runOperation(page, { open: "Receive", submit: "Receive" }, async (dialog) => {
+  await runOperation(page, { open: "Add stock", submit: "Add stock" }, async (dialog) => {
     await chooseOption(page, dialog, "Location");
     await dialog.getByLabel("Quantity").fill("40");
   });
 
   await runOperation(
     page,
-    { open: "Transfer between stores", submit: "Transfer", fromMenu: true },
+    { open: "Move to another store", submit: "Move stock", fromMenu: true },
     async (dialog) => {
       await chooseOption(page, dialog, "From location");
       await chooseOption(page, dialog, "To location");
@@ -280,14 +273,14 @@ test("transferring keeps the total, and an adjustment records its reason", async
   );
 
   /* Two locations now, and not one unit more or less than before. */
-  await expectStat(page, "Total in stock", "40 each");
+  await expectStat(page, "Free to take", "40 each");
   await expect(
     page.getByRole("table", { name: "Stock by location" }).locator("tbody tr"),
   ).toHaveCount(2);
 
   await runOperation(
     page,
-    { open: "Correct a counted quantity", submit: "Save new count", fromMenu: true },
+    { open: "Fix the count", submit: "Save new count", fromMenu: true },
     async (dialog) => {
       await chooseOption(page, dialog, "Location");
       await dialog.getByLabel("Total counted").fill("25");
@@ -295,12 +288,12 @@ test("transferring keeps the total, and an adjustment records its reason", async
     },
   );
 
-  await expectStat(page, "Total in stock", "35 each");
+  await expectStat(page, "Free to take", "35 each");
   await expect(
     page
       .getByRole("table", { name: "Recent transactions" })
       .locator("tbody tr")
-      .filter({ hasText: "Adjust" }),
+      .filter({ hasText: "Count fixed" }),
   ).toContainText("Cycle count during the demo");
 });
 
@@ -311,12 +304,12 @@ test("an over-reservation is refused with the quantity actually available", asyn
   await page.getByRole("table", { name: "Jobs" }).getByRole("link").first().click();
   await page.waitForURL(/\/jobs\/[0-9a-f-]+$/);
 
-  await page.getByRole("button", { name: "Reserve for this job" }).click();
+  await page.getByRole("button", { name: "Set aside stock" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Item").fill("ITM-0001");
   await page.getByRole("option").first().click();
   await dialog.getByLabel("Quantity").fill("999999");
-  await dialog.getByRole("button", { name: "Reserve for job", exact: true }).click();
+  await dialog.getByRole("button", { name: "Set aside for job", exact: true }).click();
 
   await expect(dialog.getByRole("alert")).toContainText("Cannot reserve");
   await expect(dialog.getByRole("alert")).toContainText("available");
@@ -329,7 +322,7 @@ test("an over-issue is refused with what is actually on the shelf", async ({ pag
   await signIn(page, OFFICE);
   await createItemAndOpen(page, name);
 
-  await runOperation(page, { open: "Receive", submit: "Receive" }, async (dialog) => {
+  await runOperation(page, { open: "Add stock", submit: "Add stock" }, async (dialog) => {
     await chooseOption(page, dialog, "Location");
     await dialog.getByLabel("Quantity").fill("12");
   });
@@ -345,7 +338,7 @@ test("an over-issue is refused with what is actually on the shelf", async ({ pag
 
   /* Refused means refused: nothing was taken. */
   await dialog.getByRole("button", { name: "Cancel" }).click();
-  await expectStat(page, "Total in stock", "12 each");
+  await expectStat(page, "Free to take", "12 each");
 });
 
 /* Acceptance items 2 and 7: a phone-sized visitor scanning a label cold. */
@@ -381,7 +374,7 @@ test("a scanned item opens after signing in, on a phone", async ({ page, context
 
   /* An Engineer who arrives by camera still only gets an Engineer's controls. */
   await expect(page.getByRole("button", { name: "Take from store", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Receive" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add stock" })).toHaveCount(0);
 });
 
 /*
@@ -404,7 +397,7 @@ test("role decides which sections and controls are offered", async ({ page }) =>
   await page.getByRole("table", { name: "Inventory" }).getByRole("link").first().click();
   await expect(page.getByRole("button", { name: "Take from store" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Request stock" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Receive" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add stock" })).toHaveCount(0);
 });
 
 /*
@@ -509,7 +502,7 @@ test("the transaction log accounts for activity with its actor", async ({ page }
   const log = page.getByRole("table", { name: "Transaction log" });
   await expect(log).toBeVisible();
   await expect(log.locator("tbody tr").first()).toContainText(
-    /Receive|Taken from store|Transfer|Collected to site|Adjust/,
+    /Stock added|Taken from store|Moved|Taken to site|Count fixed/,
   );
 
   /* The filter takes the reference people read off a label, not an internal id. */
@@ -517,7 +510,7 @@ test("the transaction log accounts for activity with its actor", async ({ page }
   await page.getByLabel("Item", { exact: true }).fill("ITM-0001");
   await expect(log.locator("tbody tr").first()).toBeVisible();
   await expect(log.locator("tbody tr").first()).toContainText(
-    /Receive|Taken from store|Transfer|Collected to site|Adjust/,
+    /Stock added|Taken from store|Moved|Taken to site|Count fixed/,
   );
 });
 
@@ -536,7 +529,7 @@ test("the inventory list stays usable on a phone", async ({ page }) => {
   expect(await noSidewaysScroll(page), "the page itself must not scroll sideways").toBe(false);
   /* Cards, not a table: the figure someone came for sits beside each name. */
   await expect(
-    page.getByRole("list", { name: "Inventory" }).getByText("ready to use").first(),
+    page.getByRole("list", { name: "Inventory" }).getByText("free to take").first(),
   ).toBeVisible();
 });
 
