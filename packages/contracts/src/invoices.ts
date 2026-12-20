@@ -136,9 +136,10 @@ export interface OrderMatchView {
 
 export interface InvoiceDetailView extends InvoiceSummaryView {
   readonly note: string | null;
-  readonly fileName: string;
-  readonly mediaType: InvoiceMediaType;
-  readonly fileUrl: string;
+  /** Null on an invoice that was typed in and has no document attached. */
+  readonly fileName: string | null;
+  readonly mediaType: InvoiceMediaType | null;
+  readonly fileUrl: string | null;
   readonly uploadedByName: string;
   readonly readAt: string | null;
   readonly checkedAt: string | null;

@@ -4,6 +4,9 @@ import {
   Box,
   Button,
   Chip,
+  Dialog,
+  DialogContent,
+  DialogTitle,
   Paper,
   Stack,
   Table,
@@ -51,6 +54,7 @@ export function InvoicesSection({
   const picker = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [choosing, setChoosing] = useState(false);
   const [addingPack, setAddingPack] = useState<OrderMatchLineView | null>(null);
   const cancelled = order.status === "Cancelled";
 
@@ -70,6 +74,19 @@ export function InvoicesSection({
             ? caught.message
             : asApiError(caught).message,
         );
+        setBusy(false);
+      });
+  };
+
+  const typeIn = (): void => {
+    setChoosing(false);
+    setBusy(true);
+    setProblem(null);
+    void api
+      .createTypedInvoice(order.id)
+      .then((invoice) => navigate(`/purchasing/invoices/${invoice.id}`))
+      .catch((caught: unknown) => {
+        setProblem(asApiError(caught).message);
         setBusy(false);
       });
   };
@@ -98,13 +115,49 @@ export function InvoicesSection({
               variant="outlined"
               startIcon={<AddRounded />}
               disabled={busy}
-              onClick={() => picker.current?.click()}
+              onClick={() => setChoosing(true)}
             >
               {busy ? "Adding…" : "Add an invoice"}
             </Button>
           </>
         )}
       </Stack>
+      <Dialog open={choosing} onClose={() => setChoosing(false)} fullWidth maxWidth="xs">
+        <DialogTitle>How do you have the invoice?</DialogTitle>
+        <DialogContent>
+          <Stack spacing={1.5} sx={{ pb: 1 }}>
+            <Button
+              variant="outlined"
+              onClick={() => {
+                setChoosing(false);
+                picker.current?.click();
+              }}
+              sx={{ justifyContent: "flex-start", textAlign: "left", p: 2, textTransform: "none" }}
+            >
+              <Box>
+                <Typography sx={{ fontWeight: 800 }}>Photo or file</Typography>
+                <Typography variant="body2" color="text.secondary">
+                  Upload it. You can then press Read this invoice to have the figures filled in
+                  (this uses AI credit), or type them yourself.
+                </Typography>
+              </Box>
+            </Button>
+            <Button
+              variant="outlined"
+              onClick={typeIn}
+              sx={{ justifyContent: "flex-start", textAlign: "left", p: 2, textTransform: "none" }}
+            >
+              <Box>
+                <Typography sx={{ fontWeight: 800 }}>Type it in</Typography>
+                <Typography variant="body2" color="text.secondary">
+                  No file needed. Use this if it will not upload, or you only have the figures. You
+                  can add the file later.
+                </Typography>
+              </Box>
+            </Button>
+          </Stack>
+        </DialogContent>
+      </Dialog>
       {problem !== null && (
         <Alert severity="error" role="alert" onClose={() => setProblem(null)}>
           {problem}
@@ -120,9 +173,8 @@ export function InvoicesSection({
         <>
           {invoices.data.invoices.length === 0 ? (
             <Typography color="text.secondary">
-              No invoice has been added. Photograph or scan the supplier's invoice and add it here;
-              you can type the figures in yourself or press Read this invoice to have them filled in
-              for you.
+              No invoice has been added. Press Add an invoice, then upload the supplier's invoice or
+              type its figures in.
             </Typography>
           ) : (
             <TableContainer component={Paper} variant="outlined">
@@ -148,10 +200,12 @@ export function InvoicesSection({
                         </Typography>
                         <Typography variant="caption" display="block" color="text.secondary">
                           {invoice.checked
-                            ? "Figures confirmed"
-                            : invoice.hasBeenRead
-                              ? "Read, waiting to be checked"
-                              : "Not read yet"}
+                            ? "Checked"
+                            : invoice.hasBeenRead ||
+                                invoice.invoiceNumber !== null ||
+                                invoice.grossTotal !== null
+                              ? "Filled in, needs checking"
+                              : "Not filled in yet"}
                         </Typography>
                       </TableCell>
                       <TableCell>

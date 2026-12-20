@@ -7,11 +7,11 @@ import type {
 import { MAX_INVOICE_BYTES } from "@stockcontrol/contracts";
 
 export const paymentLabels: Readonly<Record<InvoicePaymentStatus, string>> = {
-  Unpaid: "Unpaid",
+  Unpaid: "To pay",
   PartPaid: "Part paid",
   Paid: "Paid",
-  Disputed: "Disputed",
-  Void: "Void",
+  Disputed: "Query with supplier",
+  Void: "Cancelled",
 };
 
 export const paymentColours: Readonly<
@@ -26,7 +26,7 @@ export const paymentColours: Readonly<
 
 /** Said the way the office would say it to a supplier, not as a code. */
 export const flagLabels: Readonly<Record<InvoiceMatchFlag, string>> = {
-  NotInvoiced: "Arrived, not invoiced",
+  NotInvoiced: "Delivered, no invoice yet",
   InvoicedMoreThanReceived: "Invoiced for more than arrived",
   InvoicedMoreThanOrdered: "Invoiced for more than ordered",
   PriceHigher: "Price higher than ordered",

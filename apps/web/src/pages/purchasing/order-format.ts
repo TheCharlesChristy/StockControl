@@ -4,10 +4,10 @@ import { formatQuantity } from "../../components/DataStates";
 import { toCsv } from "../../csv";
 
 export const orderStatusLabels: Readonly<Record<PurchaseOrderStatus, string>> = {
-  Draft: "Draft",
-  Sent: "Sent",
-  PartReceived: "Part received",
-  Received: "Received",
+  Draft: "Not sent yet",
+  Sent: "Ordered",
+  PartReceived: "Some still to come",
+  Received: "All delivered",
   Cancelled: "Cancelled",
 };
 

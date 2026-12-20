@@ -88,7 +88,7 @@ export function ReceiveOrderDialog({
 
   return (
     <Dialog open onClose={saving ? undefined : onClose} fullWidth maxWidth="sm">
-      <DialogTitle>Receive delivery for {order.reference}</DialogTitle>
+      <DialogTitle>Book in a delivery for {order.reference}</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2}>
           {error !== null && (
@@ -206,7 +206,7 @@ export function ReceiveOrderDialog({
           onClick={submit}
           disabled={saving || storeId === "" || lines.length === 0}
         >
-          {saving ? "Receiving…" : "Receive into stock"}
+          {saving ? "Adding…" : "Add to stock"}
         </Button>
       </DialogActions>
     </Dialog>

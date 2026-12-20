@@ -6,6 +6,7 @@ import { Link as RouterLink, useLocation } from "react-router-dom";
 import type { VisibleSection } from "../navigation";
 
 export const GOODS_IN_PATH = "/stock-capture";
+export const BOOK_IN_PATH = "/book-in";
 
 interface SectionTabsProps {
   readonly section: VisibleSection;
@@ -116,13 +117,13 @@ export function SectionTabs({
       {addStock !== undefined && (
         <Button
           component={RouterLink}
-          to={GOODS_IN_PATH}
+          to={BOOK_IN_PATH}
           variant="contained"
           size="small"
           aria-label={
             addStock.waiting > 0
-              ? `Add stock, ${String(addStock.waiting)} waiting for you`
-              : "Add stock"
+              ? `Book in a delivery, ${String(addStock.waiting)} waiting for you`
+              : "Book in a delivery"
           }
           startIcon={<AddRounded />}
           sx={{
@@ -134,7 +135,10 @@ export function SectionTabs({
           }}
         >
           <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
-            Add stock
+            Book in a delivery
+          </Box>
+          <Box component="span" sx={{ display: { xs: "inline", sm: "none" } }}>
+            Book in
           </Box>
           {addStock.waiting > 0 && (
             <Box

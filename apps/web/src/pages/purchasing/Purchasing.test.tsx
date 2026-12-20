@@ -360,8 +360,8 @@ describe("reordering what is low", () => {
 });
 
 describe("the orders list", () => {
-  it("shows orders on their way first and finished ones on request", async () => {
-    renderAt("/purchasing", "/purchasing", <PurchasingPage />, {
+  it("shows orders waiting for delivery first and finished ones on request", async () => {
+    renderAt("/purchasing", "/purchasing?tab=orders", <PurchasingPage />, {
       "/purchase-orders": {
         orders: [summary, { ...summary, id: "order-2", reference: "PO-0020", status: "Received" }],
       },
@@ -403,7 +403,7 @@ describe("an order", () => {
       recorded,
     );
 
-    await userEvent.click(await screen.findByRole("button", { name: "Receive delivery" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Book in a delivery" }));
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByRole("combobox", { name: "Put it into" });
 
@@ -416,7 +416,7 @@ describe("an order", () => {
     expect(within(dialog).getByText(/stock goes up by 12 ea/u)).toBeInTheDocument();
     const paid = within(dialog).getByRole("textbox", { name: "Paid per pack (£)" });
     await userEvent.type(paid, "37.2");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Receive into stock" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Add to stock" }));
 
     await waitFor(() =>
       expect(recorded.find((request) => request.path.endsWith("/receive"))?.body).toEqual({
@@ -429,12 +429,14 @@ describe("an order", () => {
     );
   });
 
-  it("offers a draft its edit and Mark as sent buttons, and nothing to receive on a finished order", async () => {
+  it("offers a draft its edit and I have sent this order buttons, and nothing to receive on a finished order", async () => {
     renderAt("/purchasing/orders/:orderId", "/purchasing/orders/order-1", <PurchaseOrderPage />, {
       "/purchase-orders/order-1": { order: { ...order, status: "Draft" } },
     });
 
-    expect(await screen.findByRole("button", { name: "Mark as sent" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "I have sent this order" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Edit order" })).toBeInTheDocument();
   });
 
@@ -444,7 +446,7 @@ describe("an order", () => {
     });
 
     await screen.findByRole("heading", { name: "PO-0023" });
-    expect(screen.queryByRole("button", { name: "Receive delivery" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Book in a delivery" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancel order" })).not.toBeInTheDocument();
   });
 
@@ -655,7 +657,7 @@ describe("changing a draft and sending it", () => {
       recorded,
     );
 
-    await userEvent.click(await screen.findByRole("button", { name: "Mark as sent" }));
+    await userEvent.click(await screen.findByRole("button", { name: "I have sent this order" }));
 
     await waitFor(() =>
       expect(recorded.some((request) => request.path === "/purchase-orders/order-1/send")).toBe(

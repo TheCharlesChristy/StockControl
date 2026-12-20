@@ -57,6 +57,12 @@ const office: Visit[] = [
   },
   { label: "Import items", path: "/inventory/import", heading: "Import your parts list" },
   {
+    label: "Book in a delivery",
+    path: "/book-in",
+    title: "Book in a delivery",
+    heading: "Book in a delivery",
+  },
+  {
     label: "Goods in",
     path: "/stock-capture",
     title: "Goods in",
@@ -99,7 +105,7 @@ const office: Visit[] = [
     label: "Purchasing: orders",
     path: "/purchasing?tab=orders",
     title: "Purchasing",
-    heading: "Orders and suppliers",
+    heading: "Buying",
     open: { label: "An order", link: /^\/purchasing\/orders\/[0-9a-f-]{36}$/ },
   },
   {

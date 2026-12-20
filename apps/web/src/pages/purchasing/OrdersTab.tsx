@@ -128,7 +128,7 @@ export function OrdersTab(): ReactElement {
           }}
           aria-label="Which orders to show"
         >
-          <ToggleButton value="open">On their way</ToggleButton>
+          <ToggleButton value="open">Waiting for delivery</ToggleButton>
           <ToggleButton value="finished">Finished</ToggleButton>
           <ToggleButton value="all">All</ToggleButton>
         </ToggleButtonGroup>

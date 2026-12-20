@@ -400,7 +400,7 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
   });
 
   /* ---- Purchasing and supplier invoices */
-  await tour.step("Purchasing: orders", () => visit(tour, "/purchasing", "Orders and suppliers"));
+  await tour.step("Purchasing: orders", () => visit(tour, "/purchasing?tab=orders", "Buying"));
   await tour.step("Create a supplier", async () => {
     await tour.go("/purchasing?tab=suppliers");
     await page.getByRole("button", { name: "New supplier" }).click();
@@ -443,17 +443,14 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
     await dialog.getByRole("button", { name: "Create draft order" }).click();
     await page.waitForURL(/\/purchasing\/orders\//);
     await tour.pause(1000);
-    await page.getByRole("button", { name: "Mark as sent" }).click();
+    await page.getByRole("button", { name: "I have sent this order" }).click();
     await tour.pause(1000);
   });
-  await tour.step("Receive the delivery into stock", async () => {
-    await page.getByRole("button", { name: "Receive delivery" }).click();
+  await tour.step("Book in the delivery", async () => {
+    await page.getByRole("button", { name: "Book in a delivery" }).click();
     const dialog = page.getByRole("dialog");
     await tour.pause(1000);
-    await dialog
-      .getByRole("button", { name: /Receive|Put/ })
-      .last()
-      .click();
+    await dialog.getByRole("button", { name: "Add to stock" }).last().click();
     await expect(dialog).toBeHidden();
   });
   await tour.step("Add the supplier's invoice (file only, nothing sent yet)", async () => {
@@ -485,7 +482,7 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
       await page.getByLabel("Total (£)").fill("60.00");
     }
     await tour.pause(1200);
-    await page.getByRole("button", { name: "Save and confirm the figures" }).click();
+    await page.getByRole("button", { name: "Save and mark as checked" }).click();
     await tour.pause(1200);
     await tour.scrollThrough();
   });

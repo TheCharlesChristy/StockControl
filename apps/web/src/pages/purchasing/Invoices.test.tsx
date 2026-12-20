@@ -203,11 +203,11 @@ describe("invoices on an order", () => {
     const table = await screen.findByRole("table", { name: "Invoices on PO-0023" });
     expect(within(table).getByText("INV-77")).toBeInTheDocument();
     expect(within(table).getByText("Overdue")).toBeInTheDocument();
-    expect(within(table).getByText("Read, waiting to be checked")).toBeInTheDocument();
+    expect(within(table).getByText("Filled in, needs checking")).toBeInTheDocument();
 
     expect(screen.getByText("Invoiced for more than arrived")).toBeInTheDocument();
     expect(screen.getByText("Price higher than ordered")).toBeInTheDocument();
-    expect(screen.getByText("Arrived, not invoiced")).toBeInTheDocument();
+    expect(screen.getByText("Delivered, no invoice yet")).toBeInTheDocument();
     expect(screen.getByText(/Carriage · £5.00 · invoice INV-77/u)).toBeInTheDocument();
     expect(screen.getByText(/so £49.40 more than has arrived/u)).toBeInTheDocument();
     expect(screen.getByText(/have not been confirmed by a person yet/u)).toBeInTheDocument();
@@ -413,8 +413,8 @@ describe("checking an invoice", () => {
     // The fake returns the confirmed invoice for the page load as well, so this
     // only proves the locked state and what the save sends once unlocked below.
     expect(number).toBeDisabled();
-    expect(screen.getByText(/Confirmed by Olivia Desk/u)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Take the confirmation back" })).toBeInTheDocument();
+    expect(screen.getByText(/Checked by Olivia Desk/u)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark as not checked" })).toBeInTheDocument();
   });
 
   it("sends every figure and each line's match when saving and confirming", async () => {
@@ -430,7 +430,7 @@ describe("checking an invoice", () => {
     const number = await screen.findByLabelText("Invoice number");
     await userEvent.clear(number);
     await userEvent.type(number, "INV-78");
-    await userEvent.click(screen.getByRole("button", { name: "Save and confirm the figures" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save and mark as checked" }));
 
     await waitFor(() =>
       expect(recorded.find((request) => request.method === "PUT")?.body).toMatchObject({
@@ -449,7 +449,7 @@ describe("checking an invoice", () => {
         ],
       }),
     );
-    expect(await screen.findByText("Figures confirmed.")).toBeInTheDocument();
+    expect(await screen.findByText("Marked as checked.")).toBeInTheDocument();
   });
 
   it("offers to set the supplier's price only where it differs, and only on a press", async () => {
@@ -577,13 +577,13 @@ describe("checking an invoice", () => {
       }),
     );
 
-    await userEvent.click(screen.getByRole("button", { name: "Take the confirmation back" }));
+    await userEvent.click(screen.getByRole("button", { name: "Mark as not checked" }));
     await waitFor(() =>
       expect(recorded.filter((request) => request.method === "PUT").at(-1)?.body).toMatchObject({
         checked: false,
       }),
     );
-    expect(await screen.findByText(/Confirmation taken back/u)).toBeInTheDocument();
+    expect(await screen.findByText(/Marked as not checked/u)).toBeInTheDocument();
   });
 
   it("says a void invoice is void and leaves its figures alone", async () => {
@@ -594,10 +594,10 @@ describe("checking an invoice", () => {
       overrides({ "/invoices/inv-1": { invoice: { ...detail, paymentStatus: "Void" } } }),
     );
 
-    expect(await screen.findByText(/This invoice is void/u)).toBeInTheDocument();
+    expect(await screen.findByText(/This invoice is cancelled/u)).toBeInTheDocument();
     expect(screen.getByLabelText("Invoice number")).toBeDisabled();
     expect(
-      screen.queryByRole("button", { name: "Save and confirm the figures" }),
+      screen.queryByRole("button", { name: "Save and mark as checked" }),
     ).not.toBeInTheDocument();
   });
 
@@ -647,6 +647,136 @@ describe("checking an invoice", () => {
       "href",
       "/api/v1/invoices/inv-1/file",
     );
+  });
+});
+
+describe("an invoice with no document", () => {
+  const typed: InvoiceDetailView = {
+    ...detail,
+    id: "inv-typed",
+    invoiceNumber: null,
+    grossTotal: null,
+    netTotal: null,
+    vatTotal: null,
+    dueOn: null,
+    overdue: false,
+    hasBeenRead: false,
+    fileName: null,
+    mediaType: null,
+    fileUrl: null,
+    linesTotal: null,
+    lines: [],
+    match: {
+      ...match,
+      lines: [
+        {
+          orderLineId: "ol-1",
+          itemId: "item-valve",
+          itemReference: "ITM-0101",
+          itemName: "22mm isolating valve",
+          unit: "ea",
+          pack: "Bag of 12",
+          ordered: "2.000",
+          received: "2.000",
+          invoiced: "0.000",
+          orderPrice: "37.2000",
+          invoicedPrice: null,
+          billedAsCode: null,
+          flags: ["NotInvoiced"],
+        },
+      ],
+      unmatchedLines: [],
+    },
+  };
+
+  // The demo's complaint: an invoice that would not upload could not be recorded at all.
+  it("offers typing it in as well as a file, and never reads it with AI", async () => {
+    const recorded: RecordedRequest[] = [];
+    renderAt(
+      "/purchasing/orders/:orderId",
+      "/purchasing/orders/order-1",
+      <PurchaseOrderPage />,
+      {
+        "/purchase-orders/order-1": { order },
+        "/purchase-orders/order-1/invoices": {
+          invoices: [],
+          match: { ...match, invoiceCount: 0, lines: [], unmatchedLines: [] },
+        },
+        "/purchase-orders/order-1/invoices/typed": { invoice: typed },
+      },
+      recorded,
+    );
+
+    await userEvent.click(await screen.findByRole("button", { name: "Add an invoice" }));
+    const choices = await screen.findByRole("dialog", { name: "How do you have the invoice?" });
+    expect(within(choices).getByRole("button", { name: /Photo or file/u })).toBeVisible();
+    await userEvent.click(within(choices).getByRole("button", { name: /Type it in/u }));
+
+    await waitFor(() =>
+      expect(screen.getByTestId("where")).toHaveTextContent("/purchasing/invoices/inv-typed"),
+    );
+    expect(
+      recorded.some(
+        (request) =>
+          request.method === "POST" && request.path === "/purchase-orders/order-1/invoices/typed",
+      ),
+    ).toBe(true);
+    expect(recorded.some((request) => request.path.endsWith("/read"))).toBe(false);
+  });
+
+  it("says there is no document, hides Read, and starts the lines from what arrived", async () => {
+    renderAt("/purchasing/invoices/:invoiceId", "/purchasing/invoices/inv-typed", <InvoicePage />, {
+      "/invoices/inv-typed": { invoice: typed },
+      "/ai/status": aiOn,
+    });
+
+    expect(await screen.findByText(/There is no document on this invoice/u)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Read this invoice/u })).not.toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "Fill the lines from this delivery" }),
+    );
+    const line = screen.getByRole("listitem");
+    expect(within(line).getByRole("textbox", { name: "Line 1 description" })).toHaveValue(
+      "22mm isolating valve, Bag of 12",
+    );
+    expect(within(line).getByRole("textbox", { name: "Line 1 quantity" })).toHaveValue("2");
+    expect(within(line).getByRole("textbox", { name: "Line 1 price each" })).toHaveValue("37.20");
+    expect(within(line).getByRole("textbox", { name: "Line 1 total" })).toHaveValue("74.40");
+  });
+
+  it("adds the photo or PDF later, without touching what has been typed", async () => {
+    const recorded: RecordedRequest[] = [];
+    renderAt(
+      "/purchasing/invoices/:invoiceId",
+      "/purchasing/invoices/inv-typed",
+      <InvoicePage />,
+      {
+        "/invoices/inv-typed": { invoice: typed },
+        "/invoices/inv-typed/file": {
+          invoice: {
+            ...typed,
+            fileName: "late.pdf",
+            mediaType: "application/pdf",
+            fileUrl: "/api/v1/invoices/inv-typed/file",
+          },
+        },
+        "/ai/status": aiOn,
+      },
+      recorded,
+    );
+
+    await screen.findByText(/There is no document on this invoice/u);
+    await userEvent.type(screen.getByLabelText("Invoice number"), "PHONED-9");
+    const file = new File(["%PDF-1.4 %%EOF"], "late.pdf", { type: "application/pdf" });
+    await userEvent.upload(screen.getByLabelText("Choose the invoice file"), file);
+
+    expect(await screen.findByText("The document has been added.")).toBeVisible();
+    expect(screen.getByLabelText("Invoice number")).toHaveValue("PHONED-9");
+    expect(screen.getByRole("link", { name: /Download late\.pdf/u })).toBeVisible();
+    expect(
+      recorded.find((request) => request.path === "/invoices/inv-typed/file")?.body,
+    ).toMatchObject({ originalFileName: "late.pdf", mediaType: "application/pdf" });
   });
 });
 
@@ -728,7 +858,7 @@ describe("the invoices list", () => {
       const list = await screen.findByRole("list", { name: "Supplier invoices" });
       expect(within(list).getByText(/INV-77 · Screwfix Trade/u)).toBeInTheDocument();
       expect(within(list).getByText("Overdue")).toBeInTheDocument();
-      expect(within(list).getByText("Unchecked")).toBeInTheDocument();
+      expect(within(list).getByText("Needs checking")).toBeInTheDocument();
     });
   });
 });

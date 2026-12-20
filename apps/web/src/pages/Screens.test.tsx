@@ -119,9 +119,9 @@ describe("dashboard", () => {
       "href",
       "/jobs?filter=signoff",
     );
-    expect(screen.getByRole("link", { name: "0 Orders on their way" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "0 Orders waiting for delivery" })).toHaveAttribute(
       "href",
-      "/purchasing",
+      "/purchasing?tab=orders",
     );
   });
 

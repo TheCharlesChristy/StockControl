@@ -68,6 +68,20 @@ function linesOf(body: RequestBody): readonly InvoiceLineInput[] | undefined {
   });
 }
 
+function uploadOf(body: RequestBody): InvoiceUploadRequest {
+  const mediaType = body["mediaType"];
+  if (!isInvoiceMediaType(mediaType)) {
+    throw new ApplicationFailureException(
+      validationFailed({ mediaType: ["Use a JPEG or PNG picture, or a PDF."] }),
+    );
+  }
+  return {
+    originalFileName: requireText(body, "originalFileName", "a file name"),
+    mediaType,
+    contentBase64: requireText(body, "contentBase64", "the file"),
+  };
+}
+
 function updateOf(body: RequestBody): UpdateInvoiceRequest {
   const lines = linesOf(body);
   return {
@@ -136,19 +150,39 @@ export class InvoicesController {
     @Body() rawBody: unknown,
   ): Promise<InvoiceResponse> {
     const actor = requireCapability(request, "managePurchasing");
-    const body = bodyOf(rawBody);
-    const mediaType = body["mediaType"];
-    if (!isInvoiceMediaType(mediaType)) {
-      throw new ApplicationFailureException(
-        validationFailed({ mediaType: ["Use a JPEG or PNG picture, or a PDF."] }),
-      );
-    }
-    const input: InvoiceUploadRequest = {
-      originalFileName: requireText(body, "originalFileName", "a file name"),
-      mediaType,
-      contentBase64: requireText(body, "contentBase64", "the file"),
+    return {
+      invoice: await this.invoices.upload(
+        requireUuidParameter(id, "order"),
+        actor,
+        uploadOf(bodyOf(rawBody)),
+      ),
     };
-    return { invoice: await this.invoices.upload(requireUuidParameter(id, "order"), actor, input) };
+  }
+
+  /** An invoice with no document behind it: typed in, free, and never read by the AI provider. */
+  @Post("purchase-orders/:id/invoices/typed")
+  public async typed(
+    @Req() request: FastifyRequest,
+    @Param("id") id: string,
+  ): Promise<InvoiceResponse> {
+    const actor = requireCapability(request, "managePurchasing");
+    return { invoice: await this.invoices.createTyped(requireUuidParameter(id, "order"), actor) };
+  }
+
+  /** Adds the photo or PDF to an invoice that was typed in first. */
+  @Post("invoices/:id/file")
+  public async attach(
+    @Req() request: FastifyRequest,
+    @Param("id") id: string,
+    @Body() rawBody: unknown,
+  ): Promise<InvoiceResponse> {
+    requireCapability(request, "managePurchasing");
+    return {
+      invoice: await this.invoices.attachFile(
+        requireUuidParameter(id, "invoice"),
+        uploadOf(bodyOf(rawBody)),
+      ),
+    };
   }
 
   @Get("invoices/:id")

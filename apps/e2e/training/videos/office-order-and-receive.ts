@@ -81,15 +81,15 @@ export const officeOrderAndReceive = defineVideo<OrderScene>({
       },
     );
     await rec.say(
-      "Check the lines and the total. When you have sent the order to the supplier, by email or phone, press Mark as sent.",
+      "Check the lines and the total. When you have sent the order to the supplier, by email or phone, press I have sent this order.",
       async () => {
-        await rec.tap(page.getByRole("button", { name: "Mark as sent" }));
+        await rec.tap(page.getByRole("button", { name: "I have sent this order" }));
       },
     );
     await rec.say(
-      "The order now says Sent. When the delivery arrives, press Receive delivery.",
+      "The order now says Ordered. When the delivery arrives, press Book in a delivery.",
       async () => {
-        await rec.tap(page.getByRole("button", { name: "Receive delivery" }));
+        await rec.tap(page.getByRole("button", { name: "Book in a delivery" }));
       },
     );
     await rec.say(

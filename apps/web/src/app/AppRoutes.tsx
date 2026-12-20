@@ -15,6 +15,7 @@ import { InventoryPage } from "../pages/InventoryPage";
 import { ItemDetailPage } from "../pages/ItemDetailPage";
 import { JobDetailPage } from "../pages/JobDetailPage";
 import { JobsPage } from "../pages/JobsPage";
+import { BookInDeliveryPage } from "../pages/purchasing/BookInDeliveryPage";
 import { InvoicePage } from "../pages/purchasing/InvoicePage";
 import { PurchaseOrderPage } from "../pages/purchasing/PurchaseOrderPage";
 import { PurchasingPage } from "../pages/purchasing/PurchasingPage";
@@ -210,6 +211,14 @@ export function AppRoutes(): ReactElement {
               }
             />
             <Route path="/inventory/:itemId" element={<ItemDetailPage />} />
+            <Route
+              path="/book-in"
+              element={
+                <Guarded path="/book-in">
+                  <BookInDeliveryPage />
+                </Guarded>
+              }
+            />
             <Route
               path="/stock-capture"
               element={

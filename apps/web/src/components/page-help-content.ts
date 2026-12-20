@@ -429,11 +429,11 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         ),
         guidedStep(
           "Send it yourself",
-          "StockControl never contacts a supplier. Open a draft, check it, download the CSV or print it, send it from your own email, then press Mark as sent.",
+          "StockControl never contacts a supplier. Open a draft, check it, download the CSV or print it, send it from your own email, then press I have sent this order.",
         ),
         guidedStep(
-          "Receive what arrives",
-          "On the order, press Receive delivery. Enter what actually came and what you paid each. Stock goes into the store you choose and the price becomes the part's last-paid cost.",
+          "Book in what arrives",
+          "Press Book in a delivery (top of Buying or Stock), pick the order that arrived and enter what actually came and what you paid each. Stock goes into the store you choose and the price becomes the part's last-paid cost.",
         ),
         guidedStep(
           "Tell it who sells what",

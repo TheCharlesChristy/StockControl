@@ -41,7 +41,7 @@ export const officeSupplierInvoice = defineVideo<InvoiceScene>({
       await rec.go(`/purchasing/orders/${orderId}`);
     });
     await rec.say(
-      "Press Add an invoice, and choose the photo or the PDF. A photo taken on your phone is fine.",
+      "Press Add an invoice, then Photo or file, and choose the photo or the PDF. A photo taken on your phone is fine. If it will not upload, press Type it in instead.",
       async () => {
         await page.locator('input[type="file"]').first().setInputFiles(invoiceFile);
         await page.waitForURL(/\/purchasing\/invoices\//, { timeout: 30_000 });
@@ -87,8 +87,8 @@ export const officeSupplierInvoice = defineVideo<InvoiceScene>({
         await rec.scroll(400);
       },
     );
-    await rec.say("When the figures are right, press Save and confirm the figures.", async () => {
-      await rec.tap(page.getByRole("button", { name: "Save and confirm the figures" }));
+    await rec.say("When the figures are right, press Save and mark as checked.", async () => {
+      await rec.tap(page.getByRole("button", { name: "Save and mark as checked" }));
     });
     await rec.say(
       "The invoice is confirmed. You can find all your invoices, and which ones are paid, on the Invoices tab of the Buying page.",

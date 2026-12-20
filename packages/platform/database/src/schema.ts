@@ -512,11 +512,12 @@ export interface SupplierInvoicesTable {
   readonly paid_amount: string | null;
   readonly paid_on: string | null;
   readonly note: string | null;
-  readonly object_key: ImmutableColumn<string>;
-  readonly original_file_name: ImmutableColumn<string>;
-  readonly media_type: ImmutableColumn<SupplierInvoiceMediaType>;
-  readonly byte_length: ImmutableColumn<number>;
-  readonly sha256: ImmutableColumn<string>;
+  /** All five file columns are null together (a typed invoice) or set together. */
+  readonly object_key: string | null;
+  readonly original_file_name: string | null;
+  readonly media_type: SupplierInvoiceMediaType | null;
+  readonly byte_length: number | null;
+  readonly sha256: string | null;
   readonly uploaded_by_user_id: ImmutableColumn<string>;
   readonly uploaded_at: GeneratedImmutableColumn<Date>;
   readonly read_by_user_id: string | null;

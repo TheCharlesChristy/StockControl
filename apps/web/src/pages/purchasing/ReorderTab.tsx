@@ -74,7 +74,7 @@ const optionCost = (option: OrderOptionView): string =>
 const sortOptions: readonly SortOption<OrderSuggestionLineView>[] = [
   { key: "part", label: "Part", value: (line) => line.itemName },
   { key: "have", label: "Have", value: (line) => Number(line.available) },
-  { key: "onOrder", label: "On order", value: (line) => Number(line.onOrder) },
+  { key: "onOrder", label: "Already ordered", value: (line) => Number(line.onOrder) },
   {
     key: "order",
     label: "Amount short",
@@ -429,7 +429,7 @@ function ReorderLine({
         </Box>
         <Typography variant="body2" color="text.secondary">
           Have {formatQuantity(line.available)} of {formatQuantity(line.level)}
-          {Number(line.onOrder) > 0 && ` · ${formatQuantity(line.onOrder)} on order`}
+          {Number(line.onOrder) > 0 && ` · ${formatQuantity(line.onOrder)} already ordered`}
           {" · "}
           <strong>short {formatQuantity(line.short)}</strong>
           {line.unit !== "ea" && ` ${line.unit}`}
