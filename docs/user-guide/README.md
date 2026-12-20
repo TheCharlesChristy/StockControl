@@ -22,7 +22,7 @@ Their activity views show their own actions.
 
 Start with [Overview](overview.md), then read [Inventory](inventory.md), [Item details](item-details.md),
 [Jobs](jobs.md), [Job details](job-details.md), [Stock requests](stock-requests.md), and
-[Transactions](transactions.md). Office users operate the catalogue, stock, jobs, request queue,
+[Transactions](transactions.md), and [Buying](buying.md). Office users operate the catalogue, stock, jobs, request queue,
 and full audit history.
 
 ### Admin
@@ -47,6 +47,7 @@ and [User details](user-details.md). Admins also manage accounts and edit the ma
 | [User details](user-details.md)                     | Editing one user and reviewing their activity                                 |
 | [Profile](profile.md)                               | Managing your profile photo                                                   |
 | [Scanning items](scan-an-item.md)                   | Camera, QR code, barcode, and handheld scanner workflows                      |
+| [Buying](buying.md)                                 | Orders, booking in a delivery, and supplier invoices (Office and Admin)       |
 | [Adding stock from photographs](add-stock.md)       | Assisted stock capture: photographing a delivery and confirming what arrived  |
 | [Assistant](assistant.md)                           | Chat about your stock, send photos, and confirm changes it proposes           |
 | [Reporting an issue](report-an-issue.md)            | Sending a problem report from any signed-in page                              |

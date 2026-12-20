@@ -3,8 +3,9 @@
 ## Who can use this feature?
 
 Office and Admin users, and only when your administrator has turned assisted stock capture on.
-When it is off, **Goods in** does not appear in navigation or on the inventory page, and the
-camera never offers to add a photo to it.
+When it is off, **Goods in** does not appear and the camera never offers to add a photo to it.
+Deliveries that were on an order are booked in through **Book in a delivery**; see
+[Buying](buying.md). Use Goods in for stock that was not on any order.
 
 Nothing you do here changes stock until you select **Add**.
 
@@ -16,7 +17,8 @@ could not settle. Then you add everything to stock with one press.
 
 ## Add a delivery
 
-1. Open **Goods in** in navigation or on Inventory.
+1. Open **Book in a delivery** and choose **Photograph or add by hand** under "It is not on any
+   of these".
 2. Choose **Receiving into** and pick the store. StockControl remembers it for next time on this
    browser, and picks it for you when there is only one store.
 3. Choose **Scan or photograph** to open the camera, or **Choose photos** to use pictures you

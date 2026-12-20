@@ -27,7 +27,8 @@ and open the page already showing it:
 - **Requests to decide** opens the Requests tab under Jobs.
 - **Items low on stock** opens Reorder under Buying.
 - **Jobs to sign off** opens Jobs showing finished jobs the office has not yet signed off.
-- **Orders on their way** opens Buying, for orders sent and not yet fully received.
+- **Orders waiting for delivery** opens the Orders tab under Buying, for orders sent and not yet
+  all delivered.
 
 A tile with nothing in it goes quiet, and when all four are empty the page says nothing is waiting
 on you. Below the tiles, only lists with something in them appear, each limited to five rows with a

@@ -22,7 +22,7 @@ export const officeOrderAndReceive = defineVideo<OrderScene>({
       "This video follows an order from start to finish: add a supplier, order from them, and book in what arrives.",
     );
     await rec.say(
-      "Buying has your orders, your suppliers, and a list of what is running low. Let us add a supplier first.",
+      "Buying opens on a board of what needs doing next. It also has your orders, your suppliers, and a list of what is running low. Let us add a supplier first.",
       async () => {
         await rec.tap(page.getByRole("tab", { name: /Suppliers/ }));
       },
@@ -93,25 +93,22 @@ export const officeOrderAndReceive = defineVideo<OrderScene>({
       },
     );
     await rec.say(
-      "Choose the store and check how many packs arrived on each line. StockControl converts the packs into stock units. If fewer packs arrived, change the number and the rest stays open.",
+      "Choose the store under Put it into, and check how many packs arrived on each line. StockControl converts the packs into stock units. If fewer packs arrived, change the number and the rest stays open.",
       async () => {
         await page.waitForTimeout(800);
       },
     );
     await rec.say(
-      "Press Receive. The stock is booked in, and the part's last paid price is updated.",
+      "Press Add to stock. The stock is booked in, the order says Some still to come or All delivered, and the part's last paid price is updated.",
       async () => {
         await rec.tap(
-          page
-            .getByRole("dialog")
-            .getByRole("button", { name: /Receive|Put/ })
-            .last(),
+          page.getByRole("dialog").getByRole("button", { name: "Add to stock" }).last(),
         );
         await page.getByRole("dialog").waitFor({ state: "hidden" });
       },
     );
     await rec.say(
-      "The order is complete. The invoice from the supplier can be added to it, and that is covered in the next video.",
+      "The order is booked in. The invoice from the supplier can be added to it, and that is covered in the next video.",
       async () => {
         await rec.scroll(400);
       },
