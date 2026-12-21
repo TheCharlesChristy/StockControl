@@ -46,7 +46,7 @@ export const engineerGettingAround = defineVideo({
       "Free to take means what is in the stores, minus what is already set aside for jobs.",
       async () => {
         await rec.scroll(-380);
-        await rec.spotlight(page.getByText(/Free to take is what/), 2600);
+        await rec.spotlight(page.getByText(/Free to take is what/).last(), 2600);
       },
     );
     await rec.say(
