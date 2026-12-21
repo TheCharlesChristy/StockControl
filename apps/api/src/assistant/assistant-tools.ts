@@ -702,7 +702,7 @@ const writeTools: readonly AssistantWriteTool[] = [
         .filter((field) => Object.prototype.hasOwnProperty.call(args, field))
         .map(
           (field) =>
-            `${field}: ${args[field] === null ? "cleared" : sanitise(String(args[field] as string), 120)}`,
+            `${field}: ${args[field] === null ? "cleared" : sanitise(typeof args[field] === "string" ? args[field] : JSON.stringify(args[field]), 120)}`,
         );
       return { summary: `Edit ${nameOf(item)}`, details: changes };
     },
