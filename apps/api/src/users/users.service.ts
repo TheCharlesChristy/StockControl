@@ -8,6 +8,7 @@ import type {
 } from "@stockcontrol/contracts";
 import {
   emailFormatErrors,
+  isAdminRole,
   normaliseUsername,
   passwordPolicyErrors,
   resourceUnavailable,
@@ -65,6 +66,9 @@ function duplicateFieldErrors(error: unknown): Record<string, readonly string[]>
 
 const ACTIVITY_LIMIT = 20;
 
+const CHOOSE_A_ROLE = "Choose Engineer, Office, Admin or Maintainer.";
+const MAINTAINER_ONLY = "Only a Maintainer can give, change or take away a Maintainer's access.";
+
 export class UsersService {
   public constructor(
     private readonly database: Kysely<StockControlDatabase>,
@@ -85,7 +89,11 @@ export class UsersService {
     );
   }
 
-  public create(input: NewUser): Promise<UserView> {
+  public async create(actorId: string, input: NewUser): Promise<UserView> {
+    if (input.role === "Maintainer") {
+      await this.requireMaintainerToGrant(actorId, this.database);
+    }
+
     return this.createOn(this.database, input);
   }
 
@@ -101,6 +109,14 @@ export class UsersService {
     tx: Transaction<StockControlDatabase>,
     input: Omit<NewUser, "password">,
   ): Promise<UserView> {
+    /*
+     * The assistant has no way to prove who is asking for this, so it never
+     * hands out the one role that exists to be held by a named person.
+     */
+    if (input.role === "Maintainer") {
+      throw new ApplicationFailureException(validationFailed({ role: [MAINTAINER_ONLY] }));
+    }
+
     return this.createOn(tx, { ...input, password: randomBytes(32).toString("base64url") });
   }
 
@@ -126,7 +142,7 @@ export class UsersService {
       errors["displayName"] = ["Enter a name."];
     }
     if (!userRoles.includes(role as UserRole)) {
-      errors["role"] = ["Choose Engineer, Office or Admin."];
+      errors["role"] = [CHOOSE_A_ROLE];
     }
     const passwordErrors = passwordPolicyErrors(password);
     if (passwordErrors.length > 0) {
@@ -242,9 +258,7 @@ export class UsersService {
     const email = leaving ? null : input.email === null ? null : input.email?.trim().toLowerCase();
 
     if (role !== undefined && !userRoles.includes(role)) {
-      throw new ApplicationFailureException(
-        validationFailed({ role: ["Choose Engineer, Office or Admin."] }),
-      );
+      throw new ApplicationFailureException(validationFailed({ role: [CHOOSE_A_ROLE] }));
     }
 
     /*
@@ -253,10 +267,19 @@ export class UsersService {
      * to stop an Admin routing a self-demotion or self-deactivation through
      * the assistant instead of their own account page.
      */
-    if (actorId === userId && (isActive === false || (role !== undefined && role !== "Admin"))) {
+    if (
+      actorId === userId &&
+      (isActive === false || (role !== undefined && role !== existing.role))
+    ) {
       throw new ApplicationFailureException(
         validationFailed({ role: ["You cannot change your own role or disable yourself."] }),
       );
+    }
+
+    if (role === "Maintainer" && existing.role !== "Maintainer") {
+      await this.requireMaintainerToGrant(actorId, database);
+    } else if (existing.role === "Maintainer") {
+      await this.requireMaintainer(actorId, database);
     }
 
     if (username !== undefined && usernameFormatErrors(username).length > 0) {
@@ -293,9 +316,9 @@ export class UsersService {
      * out of the demo with no way back in.
      */
     const losingLastAdmin =
-      existing.role === "Admin" &&
+      isAdminRole(existing.role) &&
       existing.isActive &&
-      ((role !== undefined && role !== "Admin") || isActive === false);
+      ((role !== undefined && !isAdminRole(role)) || isActive === false);
 
     if (losingLastAdmin && (await this.activeAdminCount(database)) <= 1) {
       throw new ApplicationFailureException(
@@ -360,7 +383,7 @@ export class UsersService {
   public async remove(userId: string): Promise<void> {
     const existing = await this.require(userId);
 
-    if (existing.role === "Admin" && existing.isActive && (await this.activeAdminCount()) <= 1) {
+    if (isAdminRole(existing.role) && existing.isActive && (await this.activeAdminCount()) <= 1) {
       throw new ApplicationFailureException(
         validationFailed({
           user: ["This is the only active Admin. Promote another Admin first."],
@@ -467,7 +490,7 @@ export class UsersService {
       .withSchema(SCHEMA)
       .selectFrom("users")
       .select((builder) => builder.fn.countAll<string>().as("total"))
-      .where("role", "=", "Admin")
+      .where("role", "in", ["Admin", "Maintainer"])
       .where("is_active", "=", true)
       .executeTakeFirst();
 
@@ -483,6 +506,57 @@ export class UsersService {
       .executeTakeFirst();
 
     return (row?.anonymised_at ?? null) !== null;
+  }
+
+  /**
+   * Whoever is acting on a Maintainer's account has to be a Maintainer. An
+   * Admin who could reset a Maintainer's password could sign in as them, and
+   * the Maintainer's one extra power would then belong to every Admin.
+   */
+  public async requireMayManage(actorId: string, targetId: string): Promise<void> {
+    const target = await this.require(targetId);
+
+    if (target.role === "Maintainer") {
+      await this.requireMaintainer(actorId, this.database);
+    }
+  }
+
+  private async requireMaintainer(actorId: string, database: DatabaseExecutor): Promise<void> {
+    const actor = await this.require(actorId, database);
+
+    if (actor.role !== "Maintainer") {
+      throw new ApplicationFailureException(validationFailed({ role: [MAINTAINER_ONLY] }));
+    }
+  }
+
+  /**
+   * Handing out the role is a Maintainer's to do, with one exception that
+   * lets the very first one exist: while nobody holds it, an Admin may grant
+   * it. After that the door closes, and it reopens only if the last Maintainer
+   * is removed.
+   */
+  private async requireMaintainerToGrant(
+    actorId: string,
+    database: DatabaseExecutor,
+  ): Promise<void> {
+    const actor = await this.require(actorId, database);
+
+    if (actor.role === "Maintainer") {
+      return;
+    }
+
+    const held = await database
+      .withSchema(SCHEMA)
+      .selectFrom("users")
+      .select("id")
+      .where("role", "=", "Maintainer")
+      .where("is_active", "=", true)
+      .limit(1)
+      .executeTakeFirst();
+
+    if (held !== undefined || actor.role !== "Admin") {
+      throw new ApplicationFailureException(validationFailed({ role: [MAINTAINER_ONLY] }));
+    }
   }
 
   private async require(

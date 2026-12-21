@@ -115,12 +115,12 @@ export class UsersController {
     @Req() request: FastifyRequest,
     @Body() rawBody: unknown,
   ): Promise<UserResponse> {
-    requireCapability(request, "manageUsers");
+    const actor = requireCapability(request, "manageUsers");
     const body = bodyOf(rawBody);
     const email = readText(body, "email");
 
     return {
-      user: await this.users.create({
+      user: await this.users.create(actor.id, {
         username: readText(body, "username"),
         ...(email.length === 0 ? {} : { email }),
         displayName: readText(body, "displayName"),
@@ -144,7 +144,7 @@ export class UsersController {
 
     if (roleText.length > 0 && role === undefined) {
       throw new ApplicationFailureException(
-        validationFailed({ role: ["Choose Engineer, Office or Admin."] }),
+        validationFailed({ role: ["Choose Engineer, Office, Admin or Maintainer."] }),
       );
     }
 
@@ -197,6 +197,8 @@ export class UsersController {
     const body = bodyOf(rawBody);
     const newPassword = typeof body["newPassword"] === "string" ? body["newPassword"] : "";
 
+    await this.users.requireMayManage(actor.id, id);
+
     return { user: await this.users.resetPassword(id, newPassword) };
   }
 
@@ -243,6 +245,7 @@ export class UsersController {
       );
     }
 
+    await this.users.requireMayManage(actor.id, id);
     await this.users.remove(id);
 
     return { deleted: true };

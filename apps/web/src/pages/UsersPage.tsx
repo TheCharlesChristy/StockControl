@@ -27,7 +27,7 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { passwordPolicy, userRoles, type UserRole, type UserView } from "@stockcontrol/contracts";
+import { passwordPolicy, type UserRole, type UserView } from "@stockcontrol/contracts";
 import { useCallback, useState, type FormEvent, type ReactElement } from "react";
 import { Link as RouterLink } from "react-router-dom";
 
@@ -44,6 +44,7 @@ import {
 import { ImagePreview } from "../components/ImagePreview";
 import { PhoneList, PhoneListItem } from "../components/PhoneList";
 import { usePhone } from "../components/usePhone";
+import { offeredRoles, mayChangeAccount } from "./team-roles";
 
 function asApiError(caught: unknown): ApiError {
   return caught instanceof ApiError
@@ -62,9 +63,11 @@ function initials(displayName: string): string {
 
 /** Mounted only while open, so its fields need no resetting. */
 function CreateUserDialog({
+  roles,
   onClose,
   onDone,
 }: {
+  readonly roles: readonly UserRole[];
   readonly onClose: () => void;
   readonly onDone: () => void;
 }): ReactElement {
@@ -150,7 +153,7 @@ function CreateUserDialog({
               error={error?.fieldError("role") !== undefined}
               helperText={error?.fieldError("role")}
             >
-              {userRoles.map((option) => (
+              {roles.map((option) => (
                 <MenuItem key={option} value={option}>
                   {option}
                 </MenuItem>
@@ -199,6 +202,8 @@ type PendingChange =
 export function UsersPage(): ReactElement {
   const api = useApi();
   const { user: signedInUser } = useAuth();
+  const actorRole: UserRole = signedInUser?.role ?? "Engineer";
+  const changeable = (target: UserView): boolean => mayChangeAccount(actorRole, target.role);
   const phone = usePhone();
   const [creating, setCreating] = useState(false);
   const [search, setSearch] = useState("");
@@ -269,7 +274,7 @@ export function UsersPage(): ReactElement {
       <PageHeader
         eyebrow="Team & access"
         title="Who can do what"
-        description="Three fixed roles. Permissions are decided by role and enforced on the server for every request."
+        description="Fixed roles. Permissions are decided by role and enforced on the server for every request."
         actions={
           <Button
             variant="contained"
@@ -387,11 +392,11 @@ export function UsersPage(): ReactElement {
                               role: event.target.value as UserRole,
                             })
                           }
-                          disabled={isSelf || busyId === row.id}
+                          disabled={isSelf || busyId === row.id || !changeable(row)}
                           aria-label={`Role for ${row.displayName}`}
                           sx={{ flex: 1 }}
                         >
-                          {userRoles.map((option) => (
+                          {offeredRoles(actorRole, allUsers, row.role).map((option) => (
                             <MenuItem key={option} value={option}>
                               {option}
                             </MenuItem>
@@ -410,7 +415,7 @@ export function UsersPage(): ReactElement {
                                 isActive: event.target.checked,
                               })
                             }
-                            disabled={isSelf || busyId === row.id}
+                            disabled={isSelf || busyId === row.id || !changeable(row)}
                             slotProps={{ input: { "aria-label": `Active: ${row.displayName}` } }}
                           />
                         </Stack>
@@ -480,11 +485,11 @@ export function UsersPage(): ReactElement {
                                 role: event.target.value as UserRole,
                               })
                             }
-                            disabled={isSelf || busyId === row.id}
+                            disabled={isSelf || busyId === row.id || !changeable(row)}
                             aria-label={`Role for ${row.displayName}`}
                             sx={{ minWidth: 130 }}
                           >
-                            {userRoles.map((option) => (
+                            {offeredRoles(actorRole, allUsers, row.role).map((option) => (
                               <MenuItem key={option} value={option}>
                                 {option}
                               </MenuItem>
@@ -504,7 +509,7 @@ export function UsersPage(): ReactElement {
                                 isActive: event.target.checked,
                               })
                             }
-                            disabled={isSelf || busyId === row.id}
+                            disabled={isSelf || busyId === row.id || !changeable(row)}
                             slotProps={{ input: { "aria-label": `Active: ${row.displayName}` } }}
                           />
                         </TableCell>
@@ -535,7 +540,13 @@ export function UsersPage(): ReactElement {
         </Dialog>
       )}
 
-      {creating && <CreateUserDialog onClose={() => setCreating(false)} onDone={users.reload} />}
+      {creating && (
+        <CreateUserDialog
+          roles={offeredRoles(actorRole, allUsers)}
+          onClose={() => setCreating(false)}
+          onDone={users.reload}
+        />
+      )}
     </Box>
   );
 }

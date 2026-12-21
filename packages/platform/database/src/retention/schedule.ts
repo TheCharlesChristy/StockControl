@@ -23,6 +23,8 @@ export interface RetentionWindows {
   readonly alertDays: number;
   /** Who tried to sign in and from what address: shorter than the audit trail because it holds an IP. */
   readonly securityDays: number;
+  /** Anonymous counts of how the app is used. */
+  readonly usageDays: number;
 }
 
 /** Twelve months, which is what ADR 0010 commits to for assistant activity. */
@@ -58,6 +60,14 @@ export const DEFAULT_ALERT_DAYS = 90;
 export const DEFAULT_SECURITY_DAYS = 90;
 
 /**
+ * Four hundred days: a full year plus a month, so this month can be set beside
+ * the same month last year. These rows name no one and no stock, which is why
+ * they may be kept longer than anything that does; the limit is there so the
+ * table stays small, not because the rows become dangerous.
+ */
+export const DEFAULT_USAGE_DAYS = 400;
+
+/**
  * Six years, which is HMRC's period for business records and so how long the
  * stock ledger and the people named on it are kept. Fixed rather than an
  * environment variable: it is a legal minimum, not a preference, and a window
@@ -85,6 +95,7 @@ export const DEFAULT_RETENTION_WINDOWS: RetentionWindows = Object.freeze({
   chatDays: DEFAULT_CHAT_DAYS,
   alertDays: DEFAULT_ALERT_DAYS,
   securityDays: DEFAULT_SECURITY_DAYS,
+  usageDays: DEFAULT_USAGE_DAYS,
 });
 
 /**
@@ -232,6 +243,13 @@ export const RETENTION_RULES: readonly RetentionRule[] = Object.freeze([
     window: "securityDays",
     scope: { kind: "own", column: "occurred_at" },
     reason: "Who tried to sign in and from what address; useful for weeks, not years.",
+  },
+  {
+    table: "usage_events",
+    window: "usageDays",
+    scope: { kind: "own", column: "occurred_hour" },
+    reason:
+      "Anonymous counts of screens, buttons and task times, with no person on any row. Kept a year and a month so a month can be compared with the same month last year.",
   },
   {
     table: "audit_events",
@@ -416,6 +434,7 @@ export const loadRetentionWindows = (
   chatDays: readWindow(environment, "RETENTION_CHAT_DAYS", DEFAULT_CHAT_DAYS),
   alertDays: readWindow(environment, "RETENTION_ALERT_DAYS", DEFAULT_ALERT_DAYS),
   securityDays: readWindow(environment, "RETENTION_SECURITY_DAYS", DEFAULT_SECURITY_DAYS),
+  usageDays: readWindow(environment, "RETENTION_USAGE_DAYS", DEFAULT_USAGE_DAYS),
 });
 
 /** The parent kinds a `parent`-scoped rule can follow. */

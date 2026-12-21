@@ -1,6 +1,14 @@
-export const userRoles = ["Engineer", "Office", "Admin"] as const;
+export const userRoles = ["Engineer", "Office", "Admin", "Maintainer"] as const;
 
 export type UserRole = (typeof userRoles)[number];
+
+/**
+ * A Maintainer holds every Admin power and one more, so anywhere the question
+ * is "may this person run the place" the answer is the same for both. Asking
+ * for `role === "Admin"` instead would quietly lock a Maintainer out of the
+ * one thing a role exists to give them.
+ */
+export const isAdminRole = (role: UserRole): boolean => role === "Admin" || role === "Maintainer";
 
 /**
  * A length-first password policy keeps the rule understandable while allowing

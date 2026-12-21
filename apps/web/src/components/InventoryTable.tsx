@@ -20,10 +20,11 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import type { ItemSummaryView } from "@stockcontrol/contracts";
+import type { ItemSummaryView, UsageSearch } from "@stockcontrol/contracts";
 import {
   useCallback,
   useDeferredValue,
+  useEffect,
   useImperativeHandle,
   useState,
   type ReactElement,
@@ -32,6 +33,7 @@ import {
 import { Link as RouterLink } from "react-router-dom";
 
 import { useApi, useResource } from "../api/ApiContext";
+import { usage } from "../usage/tracker";
 import { downloadCsv, fetchAllRows, toCsv } from "../csv";
 import {
   balanceKindLabel,
@@ -63,6 +65,8 @@ interface InventoryTableProps {
   /** What the search box starts with, so a search made on Home carries over. */
   readonly initialSearch?: string;
   readonly handleRef?: Ref<InventoryTableHandle>;
+  /** Which search box this is, for the anonymous count of searches that found nothing. */
+  readonly searchControl?: UsageSearch;
 }
 
 interface ItemRowProps {
@@ -324,6 +328,7 @@ export function InventoryTable({
   showReservedForYou = false,
   initialSearch = "",
   handleRef,
+  searchControl = "items.search",
 }: InventoryTableProps): ReactElement {
   const api = useApi();
   const phone = usePhone();
@@ -342,6 +347,16 @@ export function InventoryTable({
   const items = useResource(load, {
     rememberAs: `inventory:${deferredSearch}:${String(page)}`,
   });
+
+  /*
+   * Only whether a search found anything is counted, never what was typed.
+   * Page one only, so turning pages is not a second search.
+   */
+  const answered = items.status === "ready" ? items.data : undefined;
+  useEffect(() => {
+    if (answered === undefined || page !== 1 || deferredSearch.trim().length < 2) return;
+    usage.searched(searchControl, answered.rows.length > 0);
+  }, [answered, deferredSearch, page, searchControl]);
 
   const exportCsv = useCallback(async (): Promise<void> => {
     const rows = await fetchAllRows((limit, offset) =>

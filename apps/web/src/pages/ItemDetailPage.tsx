@@ -408,6 +408,7 @@ function ItemDetailPageContent(): ReactElement {
                   <Button
                     variant="contained"
                     data-help-target="item-receive"
+                    data-track="items.add-stock"
                     onClick={() => setOperation("receive")}
                   >
                     Add stock
@@ -471,6 +472,7 @@ function ItemDetailPageContent(): ReactElement {
                     {canManageStock && [
                       <MenuItem
                         key="transfer"
+                        data-track="item.move"
                         onClick={() => {
                           closeMoreActions();
                           setOperation("transfer");
@@ -480,6 +482,7 @@ function ItemDetailPageContent(): ReactElement {
                       </MenuItem>,
                       <MenuItem
                         key="adjust"
+                        data-track="item.fix-count"
                         onClick={() => {
                           closeMoreActions();
                           setOperation("adjust");

@@ -61,6 +61,19 @@ form. Your Admin can see this record, and it is kept for 12 months. It is used
 to answer "who changed that", and it is not used to measure how hard anybody is
 working.
 
+**How the app is used, with no name on it.** To find the places where the app is
+awkward, StockControl counts which screens and buttons are used, how long
+everyday jobs such as taking stock to site take, whether they are finished or
+given up, and which errors appear. A count is stored with only your role
+(Engineer or Office), whether the device was a phone or a computer, the hour,
+and a random code that exists only while the page is open. It holds no name,
+account, network address, search words, item or job. Anything counted by fewer
+than ten counts is not shown. Only the person who maintains the software sees
+the totals, they are kept for 400 days, and they are used only to improve the
+app, never to look at an individual. Because the counts hold nothing that points
+to you, they cannot be looked up or taken out afterwards. You can stop your
+device counting at any time in your profile under Help improve the app.
+
 **Your connection.** Like any website, the servers see the address of the
 device you connect from and the page you asked for. That is used to keep the
 service secure and to find faults. It is not used to look at what you
@@ -121,15 +134,16 @@ make any decision about you automatically.
 
 ### How long it is kept
 
-|                                     |                                                                                                                                                                                                                                                                                                                   |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Stock movements                     | Six years. They are the company's accounting records, and the law sets that period, not us.                                                                                                                                                                                                                       |
-| Your Assistant chats                | Ninety days, or sooner if you delete them.                                                                                                                                                                                                                                                                        |
-| Assistant activity and map changes  | Twelve months, then deleted automatically.                                                                                                                                                                                                                                                                        |
-| Photographs taken to identify stock | Within thirty days at the latest, and usually as soon as the session finishes.                                                                                                                                                                                                                                    |
-| Sign-in sessions                    | Removed once they expire.                                                                                                                                                                                                                                                                                         |
-| Your account                        | Kept while you work here. When you leave it is switched off, which ends your access at once and deletes your email address and profile photograph. Your name stays beside the stock you moved, because those records have to be kept, and six years after your last record it is replaced with "Former employee". |
-| Customer names on jobs              | Six years after the job is closed, the customer's name is removed. The job and its stock movements stay.                                                                                                                                                                                                          |
+|                                         |                                                                                                                                                                                                                                                                                                                   |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stock movements                         | Six years. They are the company's accounting records, and the law sets that period, not us.                                                                                                                                                                                                                       |
+| Your Assistant chats                    | Ninety days, or sooner if you delete them.                                                                                                                                                                                                                                                                        |
+| Anonymous counts of how the app is used | 400 days, then deleted automatically.                                                                                                                                                                                                                                                                             |
+| Assistant activity and map changes      | Twelve months, then deleted automatically.                                                                                                                                                                                                                                                                        |
+| Photographs taken to identify stock     | Within thirty days at the latest, and usually as soon as the session finishes.                                                                                                                                                                                                                                    |
+| Sign-in sessions                        | Removed once they expire.                                                                                                                                                                                                                                                                                         |
+| Your account                            | Kept while you work here. When you leave it is switched off, which ends your access at once and deletes your email address and profile photograph. Your name stays beside the stock you moved, because those records have to be kept, and six years after your last record it is replaced with "Former employee". |
+| Customer names on jobs                  | Six years after the job is closed, the customer's name is removed. The job and its stock movements stay.                                                                                                                                                                                                          |
 
 ### Who else sees it
 
@@ -166,8 +180,10 @@ StockControl sets one cookie, and only once you sign in. It is what keeps you
 signed in, it holds nothing but a random value, and it is deleted when you sign
 out. If you use assisted stock capture it also keeps two reference numbers in
 your browser so a reload does not lose your place. There is no tracking, no
-advertising and no analytics here, which is why there is no banner asking you
-to accept anything. The cookie policy lists everything.
+advertising and no outside analytics here. The only counting is the anonymous
+count of how the app is used, described above, which is held in memory while a
+page is open and stores nothing on your device. That is why there is no banner
+asking you to accept anything. The cookie policy lists everything.
 
 ### What you can ask for
 
@@ -212,7 +228,7 @@ trouble for raising it.
 
 ---
 
-_Last reviewed 4 December 2026._
+_Last reviewed 21 December 2026._
 
 ## A note on the cookie position
 
@@ -230,7 +246,7 @@ assisted capture is in use, so a reload resumes a batch. Regulation 6 covers
 local storage as well as cookies, and the same exemption applies: it is needed
 for something the user asked for. Both are listed on the cookie policy page,
 and `apps/web/src/legal/browser-storage.test.ts` fails if anything else is
-stored in the browser. There is no analytics, no advertising, no embedded third-party
+stored in the browser. There is no outside analytics, no advertising, no embedded third-party
 content, and no third-party font host — the fonts are served by the
 application, which the Content Security Policy enforces rather than trusting.
 

@@ -86,7 +86,17 @@ data (a database export and the stored photographs) and then deletes it,
 including from the live system, within [30] days, and confirms in writing.
 Backups age out on the platform's own cycle and are not restored selectively.
 
-**10. Records.** The Processor keeps the record of processing a processor must
+**10. Anonymous usage counts.** The system counts which screens and buttons
+are used and how long everyday jobs take, with no name, account, network
+address, text or record on any count (see [usage-statistics.md](./usage-statistics.md)).
+The Controller instructs the Processor to use those counts to improve the
+system. They are not shared with anyone else, nobody can be identified from
+them, and the Controller may switch counting off with `USAGE_STATISTICS_ENABLED`.
+The Controller decides who holds the Maintainer role that can read them.
+[Customers in the EU: the Controller must obtain consent for the count unless
+it has taken its own legal advice that an exception applies.]
+
+**11. Records.** The Processor keeps the record of processing a processor must
 keep under Article 30(2).
 
 **11. Liability, term, governing law.** [A solicitor to settle. Liability caps

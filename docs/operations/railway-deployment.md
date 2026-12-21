@@ -99,6 +99,7 @@ On the retention job:
 | `RETENTION_CHAT_DAYS`     | `90`    | Assistant chats (what was said, not changes) |
 | `RETENTION_ALERT_DAYS`    | `90`    | In-app alerts                                |
 | `RETENTION_SECURITY_DAYS` | `90`    | Sign-in record (IP address and browser)      |
+| `RETENTION_USAGE_DAYS`    | `400`   | Anonymous usage counts (Usage statistics)    |
 
 The same job also makes records anonymous after six years (a leaver's name, a
 closed job's customer). That period is fixed, not a variable, because it is the

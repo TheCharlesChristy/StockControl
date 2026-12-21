@@ -84,8 +84,8 @@ procedure, retention schedule and README.
 ## Deliberately not done
 
 - **No consent banner.** Nothing non-essential is stored, and a banner for
-  essential storage is wrong, not just unnecessary. If analytics or anything
-  else is ever added, consent has to be built first.
+  essential storage is wrong, not just unnecessary. If third-party analytics or anything
+  else storing on the device is ever added, consent has to be built first.
 - **No server-side rights-request log.** A table of requests with due dates is
   the better design, but it needs a schema change and migration numbers were
   already being used by the AI work. Until then the procedure asks the

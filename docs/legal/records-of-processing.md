@@ -127,6 +127,18 @@ and edits to location maps. Same basis, same reasoning, shorter retention.
 | **Seen by**     | Admins only, on the Sign-ins and alerts and Who did what tabs. A person sees their own sign-ins in their profile. Usage totals are team-wide and name nobody                                                                                                                                                                                                                                                                                  |
 | **Shared with** | Nobody beyond the hosting processor above                                                                                                                                                                                                                                                                                                                                                                                                     |
 
+### 6b. Anonymous usage counts
+
+|                 |                                                                                                                                                                                                                 |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Why**         | Finding where the app is awkward (give-up rates, slow tasks, repeated errors, empty searches) so it can be improved                                                                                             |
+| **People**      | Anyone using the app who has not switched counting off                                                                                                                                                          |
+| **Data**        | Hour, role (Engineer or Office), phone or computer, a random code that lives only while the page is open, and the screen, button, task, duration or error kind. No account, network address, text or record id  |
+| **Basis**       | Not personal data as stored, because no row can be tied to a person. The device read is covered by the statistical-purposes exception to PECR regulation 6; see the [impact assessment](./impact-assessment.md) |
+| **Kept**        | 400 days (`RETENTION_USAGE_DAYS`)                                                                                                                                                                               |
+| **Seen by**     | The Maintainer role only, on the Usage statistics tab. Groups under ten are hidden                                                                                                                              |
+| **Shared with** | Nobody beyond the hosting processor above                                                                                                                                                                       |
+
 ### 7. Server logs
 
 |                 |                                                                                                                                                            |
@@ -164,7 +176,7 @@ those customers a notice too — see the
 
 Also to confirm, as the Railway audit leaves it open: who handles DNS and TLS
 for the installation's domain. If a proxy or CDN sits in front of it, add it
-here. Nobody else is known. There is no analytics provider, no error-reporting service, no
+here. Nobody else is known. There is no outside analytics provider, no error-reporting service, no
 advertising network, no CDN, and no third-party font host — the fonts are
 served by the application itself, which is enforced by the Content Security
 Policy rather than by remembering.

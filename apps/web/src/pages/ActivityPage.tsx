@@ -2,13 +2,14 @@ import type { ReactElement } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 
 import { useAuth } from "../auth/AuthContext";
-import { canSeeActivityLog, canSeeChatGptActivity } from "../navigation";
+import { canSeeActivityLog, canSeeChatGptActivity, canSeeUsageStatistics } from "../navigation";
 
 export const ACTIVITY_PATH = "/activity";
 export const CHATGPT_ACTIVITY_PATH = "/activity/chatgpt";
 export const SECURITY_ACTIVITY_PATH = "/activity/security";
 export const AUDIT_ACTIVITY_PATH = "/activity/audit";
 export const USAGE_ACTIVITY_PATH = "/activity/usage";
+export const USAGE_STATISTICS_PATH = "/activity/usage-statistics";
 
 /**
  * The shared frame of the activity pages. Their tabs (History and ChatGPT
@@ -45,4 +46,15 @@ export function ActivityLogOnly({
 export function RedirectKeepingQuery({ to }: { readonly to: string }): ReactElement {
   const { search, hash } = useLocation();
   return <Navigate to={`${to}${search}${hash}`} replace />;
+}
+
+/** The Usage statistics tab is the Maintainer's alone; anybody else lands on the movements. */
+export function UsageStatisticsOnly({
+  children,
+}: {
+  readonly children: ReactElement;
+}): ReactElement | null {
+  const { user } = useAuth();
+  if (user === null) return null;
+  return canSeeUsageStatistics(user) ? children : <Navigate to={ACTIVITY_PATH} replace />;
 }

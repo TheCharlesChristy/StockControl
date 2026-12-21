@@ -36,6 +36,7 @@ import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
 import { ApiError } from "../api/ApiClient";
 import { useApi, useResource } from "../api/ApiContext";
 import { useAuth } from "../auth/AuthContext";
+import { mayChangeAccount } from "./team-roles";
 import {
   ErrorState,
   formatDateTime,
@@ -61,10 +62,12 @@ function asApiError(caught: unknown): ApiError {
 function DetailsForm({
   user,
   isSelf,
+  actorRole,
   onSaved,
 }: {
   readonly user: UserView;
   readonly isSelf: boolean;
+  readonly actorRole: UserRole;
   readonly onSaved: () => void;
 }): ReactElement {
   const api = useApi();
@@ -76,6 +79,11 @@ function DetailsForm({
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<ApiError | undefined>(undefined);
+  /* A Maintainer's account, and the role itself, are for a Maintainer to change. */
+  const locked = !mayChangeAccount(actorRole, user.role);
+  const roles = userRoles.filter(
+    (option) => option !== "Maintainer" || actorRole === "Maintainer" || user.role === "Maintainer",
+  );
 
   const uploadPhoto = (event: ChangeEvent<HTMLInputElement>): void => {
     const file = event.target.files?.[0];
@@ -214,13 +222,18 @@ function DetailsForm({
             label="Role"
             value={role}
             onChange={(event) => setRole(event.target.value as UserRole)}
-            disabled={saving || isSelf}
+            disabled={saving || isSelf || locked}
             error={error?.fieldError("role") !== undefined}
             helperText={
-              error?.fieldError("role") ?? (isSelf ? "You cannot change your own role." : undefined)
+              error?.fieldError("role") ??
+              (isSelf
+                ? "You cannot change your own role."
+                : locked
+                  ? "Only a Maintainer can change a Maintainer."
+                  : undefined)
             }
           >
-            {userRoles.map((option) => (
+            {roles.map((option) => (
               <MenuItem key={option} value={option}>
                 {option}
               </MenuItem>
@@ -231,7 +244,7 @@ function DetailsForm({
               <Switch
                 checked={isActive}
                 onChange={(event) => setIsActive(event.target.checked)}
-                disabled={saving || isSelf}
+                disabled={saving || isSelf || locked}
               />
             }
             label="Account is active"
@@ -257,7 +270,7 @@ function DetailsForm({
         </Stack>
       </Box>
 
-      {!isSelf && <PasswordReset user={user} />}
+      {!isSelf && !locked && <PasswordReset user={user} />}
     </Paper>
   );
 }
@@ -488,6 +501,7 @@ function UserDetailPageContent(): ReactElement {
               key={data.user.id}
               user={data.user}
               isSelf={isSelf}
+              actorRole={signedInUser?.role ?? "Engineer"}
               onSaved={() => {
                 activity.reload();
                 if (isSelf) void refreshSession();

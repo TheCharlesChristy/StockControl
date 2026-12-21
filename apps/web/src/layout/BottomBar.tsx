@@ -180,6 +180,7 @@ export function BottomBar({
               aria-label="Scan an item"
               aria-disabled={scanDisabled}
               data-help-target="scan-item"
+              data-track="scan.open"
               onClick={() => {
                 if (!scanDisabled) onScan();
               }}

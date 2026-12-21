@@ -1,4 +1,5 @@
 import {
+  isAdminRole,
   normaliseUsername,
   passwordPolicyErrors,
   usernameFormatErrors,
@@ -41,7 +42,7 @@ export class PostgresAdminPasswordResetRepository implements AdminPasswordResetR
         .where("username", "=", username)
         .executeTakeFirst();
 
-      if (admin === undefined || admin.role !== "Admin" || !admin.is_active) {
+      if (admin === undefined || !isAdminRole(admin.role) || !admin.is_active) {
         return false;
       }
 

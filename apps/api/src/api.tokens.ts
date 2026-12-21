@@ -28,6 +28,7 @@ export const API_TOKENS = {
   billingService: Symbol("billing.service"),
   activityRecorder: Symbol("activity-log.recorder"),
   activityLogService: Symbol("activity-log.service"),
+  usageStatisticsService: Symbol("usage-statistics.service"),
   mcpConfiguration: Symbol("mcp.configuration"),
   mcpAuditService: Symbol("mcp.audit-service"),
   mcpOAuthService: Symbol("mcp.oauth-service"),

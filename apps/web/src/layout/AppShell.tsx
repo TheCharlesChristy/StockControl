@@ -434,6 +434,7 @@ export function AppShell(): ReactElement | null {
                   component={RouterLink}
                   to="/assistant"
                   aria-label="Ask the Assistant"
+                  data-track="assistant.open"
                   sx={{ minWidth: 44, minHeight: 44, color: "primary.main" }}
                 >
                   <AutoAwesomeRounded fontSize="small" />
@@ -463,7 +464,9 @@ export function AppShell(): ReactElement | null {
             {desktopNavigation ? (
               <Chip
                 label={user.role}
-                color={user.role === "Admin" ? "secondary" : "primary"}
+                color={
+                  user.role === "Admin" || user.role === "Maintainer" ? "secondary" : "primary"
+                }
                 variant="outlined"
                 size="small"
               />

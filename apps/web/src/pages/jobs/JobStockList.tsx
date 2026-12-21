@@ -12,7 +12,12 @@ import {
   Stack,
   Typography,
 } from "@mui/material";
-import type { JobDetailView, LocationBalanceView, ReservationView } from "@stockcontrol/contracts";
+import type {
+  JobDetailView,
+  LocationBalanceView,
+  ReservationView,
+  UsageControl,
+} from "@stockcontrol/contracts";
 import { useState, type ReactElement } from "react";
 import { Link as RouterLink } from "react-router-dom";
 
@@ -191,6 +196,7 @@ export function JobStockList({
                       variant="contained"
                       disableElevation
                       sx={{ minHeight: 44 }}
+                      data-track="job.take-to-site"
                       onClick={() => onCollect(reservation)}
                     >
                       Take to site
@@ -217,6 +223,7 @@ export function JobStockList({
                         {
                           key: "bring-back",
                           text: "Bring back to the store",
+                          track: "job.bring-back" as const,
                           run: () => {
                             if (row.balance !== undefined) onPutBack(row.balance);
                           },
@@ -227,6 +234,7 @@ export function JobStockList({
                     ? row.open.map((reservation) => ({
                         key: `release-${reservation.id}`,
                         text: "Don't need the rest",
+                        track: "job.dont-need-rest" as const,
                         run: () => onRelease(reservation),
                       }))
                     : []),
@@ -243,6 +251,7 @@ export function JobStockList({
 interface LineMenuEntry {
   readonly key: string;
   readonly text: string;
+  readonly track: UsageControl;
   readonly run: () => void;
 }
 
@@ -279,6 +288,7 @@ function LineMenu({
         {entries.map((entry) => (
           <MenuItem
             key={entry.key}
+            data-track={entry.track}
             onClick={() => {
               setAnchor(null);
               entry.run();

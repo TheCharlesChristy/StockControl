@@ -1,4 +1,6 @@
-import type { UserRole } from "@stockcontrol/contracts";
+import { isAdminRole, type UserRole } from "@stockcontrol/contracts";
+
+const isAdmin = (role: UserRole | undefined): boolean => role !== undefined && isAdminRole(role);
 
 export interface PageHelpStep {
   readonly title: string;
@@ -339,6 +341,23 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
     );
   }
 
+  if (path === "/activity/usage-statistics") {
+    return content(
+      "Usage statistics",
+      "See where the app is hard to use, from anonymous counts of screens, buttons and task times.",
+      [
+        guidedStep(
+          "Start with Fix these first",
+          "Each line says what was seen and what to change. Copy as a brief gives you the same words to paste to whoever builds the change.",
+        ),
+        guidedStep(
+          "Check the tasks table",
+          "It shows how often an everyday job is started, finished and left, and how long it takes on a phone and on a computer. Figures built on fewer than ten events are hidden.",
+        ),
+      ],
+    );
+  }
+
   if (path === "/activity/chatgpt") {
     return content(
       "ChatGPT activity",
@@ -388,7 +407,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
   if (path === "/locations") {
     return content(
       "Locations",
-      role === "Admin"
+      isAdmin(role)
         ? "Find where things are on the map, and change the layout when the stockroom changes."
         : "Find where things are on the map.",
       [
@@ -404,7 +423,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
           '[data-help-target="locations-map"]',
           "Map",
         ),
-        ...(role === "Admin"
+        ...(isAdmin(role)
           ? [
               guidedStep(
                 "Change the map",
@@ -515,7 +534,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
   }
 
   if (path === "/team") {
-    if (role !== "Admin") {
+    if (!isAdmin(role)) {
       return content("Team & access", "Account access is managed by Admin users.", [
         guidedStep(
           "Ask an Admin to make an access change",
@@ -561,11 +580,11 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
       [
         guidedStep(
           "Update account details",
-          role === "Admin"
+          isAdmin(role)
             ? "Edit Username, Work email, Name, Role, or Account is active, then select Save changes. Emptying the email removes it. You cannot change your own role or disable yourself."
             : "This page is Admin-only. Ask an Admin to update account details or review a colleague’s activity.",
-          role === "Admin" ? '[data-help-target="user-details-form"]' : undefined,
-          role === "Admin" ? "Details form" : undefined,
+          isAdmin(role) ? '[data-help-target="user-details-form"]' : undefined,
+          isAdmin(role) ? "Details form" : undefined,
         ),
         guidedStep(
           "Review the person’s work",

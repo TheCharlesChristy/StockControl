@@ -3,7 +3,12 @@
 ## Who can use this page?
 
 Team & access is Admin-only. Office and Engineer users who try to open it see **Access restricted**.
-Roles are fixed: Engineer, Office, and Admin. There are no per-user permission overrides.
+Roles are fixed: Engineer, Office, Admin, and Maintainer. There are no per-user permission overrides.
+
+A **Maintainer** can do everything an Admin can, and also sees **Usage statistics** under Activity
+(anonymous counts of how the app is used, with suggestions for what to improve). Admins do not see
+that tab. Only a Maintainer can give the role to someone, change it, or reset, disable or delete a
+Maintainer's account. While nobody holds the role yet, an Admin can give it to one person.
 
 ## Find a person
 

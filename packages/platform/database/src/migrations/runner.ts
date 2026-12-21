@@ -58,6 +58,8 @@ export const RUNTIME_TABLE_PRIVILEGES = Object.freeze({
   // Who tried to sign in, and every change made: the API can add to these and read them, never edit or erase them.
   security_events: ["select", "insert"],
   audit_events: ["select", "insert"],
+  // Anonymous counts of how the app is used: added to and read, never edited; retention clears it under the migrator role.
+  usage_events: ["select", "insert"],
   item_photos: ["select", "insert", "update", "delete"],
   /*
    * Assisted stock capture. Delete is granted where a row is temporary
