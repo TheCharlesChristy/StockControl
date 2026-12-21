@@ -44,6 +44,7 @@ export const matchesStoredPhoto = (
   expectedByteLength: number | string,
   expectedSha256: string,
 ): boolean => {
+  if (!Buffer.isBuffer(bytes)) return false;
   const byteLength =
     typeof expectedByteLength === "string" ? Number(expectedByteLength) : expectedByteLength;
   return (
