@@ -12,7 +12,7 @@ export const USAGE_ACTIVITY_PATH = "/activity/usage";
 
 /**
  * The shared frame of the activity pages. Their tabs (History and ChatGPT
- * under Reports, Security, Audit trail and Usage under Admin) are drawn by the
+ * under Reports, Sign-ins and alerts, Who did what and Team use under Admin) are drawn by the
  * section strip above every page, so this only has to hold the page itself.
  */
 export function ActivityPage(): ReactElement {
@@ -30,7 +30,7 @@ export function ChatGptActivityOnly({
   return canSeeChatGptActivity(user, features) ? children : <Navigate to={ACTIVITY_PATH} replace />;
 }
 
-/** The Security, Audit trail and Usage tabs for somebody who may not have them land on the movements. */
+/** The Sign-ins and alerts, Who did what and Team use tabs for somebody who may not have them land on the movements. */
 export function ActivityLogOnly({
   children,
 }: {

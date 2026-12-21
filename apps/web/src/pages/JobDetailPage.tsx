@@ -99,7 +99,7 @@ function CollectDialog({
       .collect(
         reservation.id,
         { sourceLocationId: selectedSourceLocationId, quantity },
-        `Collect ${formatQuantity(quantity)} × ${reservation.itemName} to site`,
+        `Take ${formatQuantity(quantity)} × ${reservation.itemName} to site`,
       )
       .then(() => {
         onDone();
@@ -111,7 +111,7 @@ function CollectDialog({
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>Collect stock to site</DialogTitle>
+      <DialogTitle>Take stock to site</DialogTitle>
       <form onSubmit={handleSubmit} noValidate>
         <DialogContent dividers>
           <Stack spacing={2.5}>

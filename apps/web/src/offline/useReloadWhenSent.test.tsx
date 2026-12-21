@@ -51,7 +51,7 @@ describe("a screen that shows stock", () => {
         kind: "collect",
         path: "/reservations/r-1/collect",
         body: {},
-        summary: "Collect 1 to site",
+        summary: "Take 1 to site",
         performedAt: "2026-12-19T10:00:00.000Z",
       });
       await engine.flush();

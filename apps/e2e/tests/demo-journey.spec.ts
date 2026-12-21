@@ -311,8 +311,7 @@ test("an over-reservation is refused with the quantity actually available", asyn
   await dialog.getByLabel("Quantity").fill("999999");
   await dialog.getByRole("button", { name: "Set aside for job", exact: true }).click();
 
-  await expect(dialog.getByRole("alert")).toContainText("Cannot reserve");
-  await expect(dialog.getByRole("alert")).toContainText("available");
+  await expect(dialog.getByRole("alert")).toContainText("free to take");
 });
 
 /* Acceptance item 5, second half. */
@@ -333,7 +332,7 @@ test("an over-issue is refused with what is actually on the shelf", async ({ pag
   await dialog.getByLabel("Quantity").fill("40");
   await dialog.getByRole("button", { name: "Take from store", exact: true }).click();
 
-  await expect(dialog.getByRole("alert")).toContainText("Cannot issue 40");
+  await expect(dialog.getByRole("alert")).toContainText("You asked for 40");
   await expect(dialog.getByRole("alert")).toContainText("12");
 
   /* Refused means refused: nothing was taken. */

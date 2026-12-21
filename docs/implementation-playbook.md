@@ -31,7 +31,7 @@ but outside this scope.
   components translate and delegate.
 - Every stock change goes through one application function that writes the stock level and its
   transaction row in a single database transaction. No exceptions, no second path.
-- Reject impossible states loudly and specifically. `"Cannot issue 40 from STORE-A1: 12 on hand"`
+- Reject impossible states loudly and specifically. `"Only 12 in STORE-A1. You asked for 40."`
   beats a generic 400.
 - Server-side authorisation on every endpoint, read and write. Never trust the client's idea of the
   user's role.

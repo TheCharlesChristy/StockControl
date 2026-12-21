@@ -66,7 +66,13 @@ describe("the tabs inside a section", () => {
   });
 
   it("keeps the logs and Costs for Admin", () => {
-    expect(tabs("Admin", "admin")).toEqual(["Team", "Security", "Audit trail", "Usage", "Costs"]);
+    expect(tabs("Admin", "admin")).toEqual([
+      "Team",
+      "Sign-ins and alerts",
+      "Who did what",
+      "Team use",
+      "Costs",
+    ]);
     expect(tabs("Office", "admin")).toEqual([]);
   });
 });

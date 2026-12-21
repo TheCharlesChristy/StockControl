@@ -127,7 +127,7 @@ describe("booking stock from a scan", () => {
     });
 
     await userEvent.click(
-      await screen.findByRole("button", { name: /book out 1 to retail unit fit-out/iu }),
+      await screen.findByRole("button", { name: /take 1 to retail unit fit-out/iu }),
     );
 
     expect(requests.find((request) => request.path === "/jobs/job-1/book-out")?.body).toMatchObject(
@@ -147,10 +147,10 @@ describe("booking stock from a scan", () => {
     });
 
     await userEvent.click(
-      await screen.findByRole("button", { name: /book out 1 to retail unit fit-out/iu }),
+      await screen.findByRole("button", { name: /take 1 to retail unit fit-out/iu }),
     );
 
-    expect(await screen.findByRole("status")).toHaveTextContent(/booked to Retail unit fit-out/iu);
+    expect(await screen.findByRole("status")).toHaveTextContent(/taken to Retail unit fit-out/iu);
     expect(requests.find((request) => request.path === "/jobs/job-1/book-out")?.body).toEqual({
       itemId: testItemDetail.id,
       sourceLocationId: "location-1",
@@ -167,7 +167,7 @@ describe("booking stock from a scan", () => {
    * Booked from a loft with no signal: nothing has happened to the stock yet, so
    * the screen must not say it has, and there is no undo to offer.
    */
-  it("says it is saved on the phone, not booked, when there is no signal", async () => {
+  it("says it is saved on the phone, not taken, when there is no signal", async () => {
     const hooks = offlineHooks();
     const requests: RecordedRequest[] = [];
     const api = createFakeApiClient({ ...jobsOfMine }, (request) => requests.push(request));
@@ -175,7 +175,7 @@ describe("booking stock from a scan", () => {
     renderPanel({ api });
 
     await userEvent.click(
-      await screen.findByRole("button", { name: /book out 1 to retail unit fit-out/iu }),
+      await screen.findByRole("button", { name: /take 1 to retail unit fit-out/iu }),
     );
 
     expect(await screen.findByRole("status")).toHaveTextContent(/saved on this phone/iu);
@@ -204,7 +204,7 @@ describe("booking stock from a scan", () => {
     });
 
     await userEvent.click(
-      await screen.findByRole("button", { name: /book out 1 to retail unit fit-out/iu }),
+      await screen.findByRole("button", { name: /take 1 to retail unit fit-out/iu }),
     );
     await userEvent.click(await screen.findByRole("button", { name: /^Undo \(\d+s\)$/u }));
 
@@ -274,7 +274,7 @@ describe("booking stock from a scan", () => {
       await userEvent.type(await screen.findByRole("textbox", { name: "Find a job" }), "hill");
       await userEvent.click(await screen.findByRole("button", { name: /Hill St bathroom/u }));
 
-      expect(await screen.findByRole("button", { name: /^book out 1 to Hill St/iu })).toBeEnabled();
+      expect(await screen.findByRole("button", { name: /^take 1 to Hill St/iu })).toBeEnabled();
       expect(asked.mock.calls.every(([query]) => query?.limit !== undefined)).toBe(true);
       expect(asked).toHaveBeenCalledWith(
         expect.objectContaining({ search: "hill", limit: 9, mineFirst: "true" }),
@@ -381,10 +381,10 @@ describe("booking stock from a scan", () => {
     );
     renderPanel({ api: refusing });
 
-    await userEvent.click(await screen.findByRole("button", { name: /book out 1 to/iu }));
+    await userEvent.click(await screen.findByRole("button", { name: /take 1 to/iu }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Only 3 ea are available.");
-    expect(screen.getByRole("button", { name: /book out 1 to/iu })).toBeEnabled();
+    expect(screen.getByRole("button", { name: /take 1 to/iu })).toBeEnabled();
   });
 
   it("says plainly when none of the item is in a store, instead of offering to book it", async () => {
@@ -395,8 +395,8 @@ describe("booking stock from a scan", () => {
       },
     });
 
-    expect(await screen.findByText(/nothing to book out/iu)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /book out/iu })).toBeNull();
+    expect(await screen.findByText(/nothing to take/iu)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^take \d/iu })).toBeNull();
   });
 
   it("offers the items just scanned so the next one is a tap away", async () => {
@@ -417,7 +417,7 @@ describe("booking stock from a scan", () => {
     rememberRecentItem("someone-else", { id: "item-2", name: "22mm tee" });
     renderPanel();
 
-    await screen.findByRole("button", { name: /book out 1 to/iu });
+    await screen.findByRole("button", { name: /take 1 to/iu });
     expect(screen.queryByRole("button", { name: "22mm tee" })).toBeNull();
   });
 
@@ -425,7 +425,7 @@ describe("booking stock from a scan", () => {
     const onScanNext = vi.fn();
     renderPanel({ onScanNext });
 
-    await userEvent.click(await screen.findByRole("button", { name: /book out 1 to/iu }));
+    await userEvent.click(await screen.findByRole("button", { name: /take 1 to/iu }));
     await userEvent.click(await screen.findByRole("button", { name: "Scan next" }));
 
     expect(onScanNext).toHaveBeenCalledTimes(1);

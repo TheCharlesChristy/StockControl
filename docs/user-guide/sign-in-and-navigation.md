@@ -38,7 +38,7 @@ The sections are role-specific:
 - **Office:** Home, Stock (Items, Map, Vans, and Counts), Jobs (Jobs and Requests), Buying (see
   [Buying](buying.md); the **Book in a delivery** button is on Stock and on Buying), and Reports
   (Reports, History, and ChatGPT where switched on).
-- **Admin:** The Office sections plus Admin (Team, Security, Audit trail, Usage, and Costs).
+- **Admin:** The Office sections plus Admin (Team, Sign-ins and alerts, Who did what, Team use, and Costs).
 
 Office and Admin open the Assistant from the sparkle button in the top bar. Everyone can open an
 item detail page from links or a scan, even when Items is not in their sections. On a desktop the

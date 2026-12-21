@@ -63,8 +63,8 @@ export function SecurityTab(): ReactElement {
     <Box>
       <PageHeader
         eyebrow="Admin"
-        title="Security"
-        description="How people have signed in, and what is worth a second look. A flag is a reason to ask somebody a question, not a finding."
+        title="Sign-ins and alerts"
+        description="Who has signed in, and anything worth a second look. A flag is a reason to ask someone, not proof of a problem."
         actions={<WindowPicker value={days} />}
       />
       {overview.status === "error" && overview.error !== undefined && (

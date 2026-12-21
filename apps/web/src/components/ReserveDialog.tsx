@@ -129,7 +129,7 @@ export function ReserveDialog({
                         </Typography>{" "}
                         {option.name}
                         <Typography variant="body2" color="text.secondary">
-                          {formatQuantity(option.available)} {option.unit} available
+                          {formatQuantity(option.available)} {option.unit} free to take
                         </Typography>
                       </Box>
                     </Stack>
@@ -152,7 +152,7 @@ export function ReserveDialog({
                 error?.fieldError("quantity") ??
                 (selected === null
                   ? "This commits stock to the job without moving it yet."
-                  : `${formatQuantity(selected.available)} ${selected.unit} available`)
+                  : `${formatQuantity(selected.available)} ${selected.unit} free to take`)
               }
             />
           </Stack>

@@ -450,7 +450,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
       [
         guidedStep(
           "Choose the dates",
-          "Job materials, Usage and Movements take a start and end date. They start with the last 90 days.",
+          "Materials used on each job, What gets used and Every stock change take a start and end date. They start with the last 90 days.",
         ),
         guidedStep(
           "A part with no cost is flagged",
@@ -539,10 +539,10 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
           "Team search",
         ),
         guidedStep(
-          "Create a user when they need access",
-          "Select New user, enter Username, Name, Role, and Initial password, then select Create user. A work email is optional. Give the initial password to the person securely.",
+          "Add a person when they need access",
+          "Select Add person, enter Username, Name, Role, and Initial password, then select Add person again. A work email is optional. Give the initial password to the person securely.",
           '[data-help-target="team-new-user"]',
-          "New user",
+          "Add person",
         ),
         guidedStep(
           "Change access deliberately",

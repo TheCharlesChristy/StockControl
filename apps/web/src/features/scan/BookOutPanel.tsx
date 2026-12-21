@@ -301,7 +301,7 @@ export function BookOutPanel({
         </Typography>
         <Typography variant="body2" color="text.secondary">
           {formatQuantity(booked.quantity)} {item.name} went back to{" "}
-          {source?.locationName ?? "where it came from"}. Nothing is booked.
+          {source?.locationName ?? "where it came from"}. Nothing was taken.
         </Typography>
         <Button variant="contained" onClick={onScanNext} sx={{ width: "100%", minHeight: 48 }}>
           Scan next
@@ -319,7 +319,7 @@ export function BookOutPanel({
         </Typography>
         <Typography variant="body2" color="text.secondary">
           {formatQuantity(booked.quantity)} × {item.name} for {booked.jobName ?? "the job"} will be
-          booked as soon as you have signal. You can keep working.
+          recorded as soon as you have signal. You can keep working.
         </Typography>
         <Button variant="contained" onClick={onScanNext} sx={{ width: "100%", minHeight: 48 }}>
           Scan next
@@ -334,7 +334,7 @@ export function BookOutPanel({
         <CheckCircleRounded color="success" sx={{ fontSize: 40 }} />
         <Typography variant="h3" component="p">
           {formatQuantity(booked.quantity)} {item.name}{" "}
-          {booked.jobName === null ? "taken" : `booked to ${booked.jobName}`}
+          {booked.jobName === null ? "taken" : `taken to ${booked.jobName}`}
         </Typography>
         <Typography variant="body2" color="text.secondary">
           {source?.locationName ?? "The store"} now holds {formatQuantity(booked.stillHeld)}{" "}
@@ -384,8 +384,8 @@ export function BookOutPanel({
 
       {source === undefined ? (
         <Alert severity="info">
-          None of this is in a store right now, so there is nothing to book out. The item page has
-          its history and lets you request more.
+          None of this is in a store right now, so there is nothing to take. The item page has its
+          history and lets you request more.
         </Alert>
       ) : (
         <>
@@ -499,12 +499,12 @@ export function BookOutPanel({
             sx={{ minHeight: 52 }}
           >
             {saving
-              ? "Booking…"
+              ? "Taking…"
               : selected === null
                 ? "Choose a job"
                 : selected === NO_JOB
                   ? `Take ${formatQuantity(quantity)} ${item.unit}`
-                  : `Book out ${formatQuantity(quantity)} to ${selectedJob?.name ?? "the job"}`}
+                  : `Take ${formatQuantity(quantity)} to ${selectedJob?.name ?? "the job"}`}
           </Button>
         </>
       )}
