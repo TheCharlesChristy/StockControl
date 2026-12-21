@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { useCallback, useState, type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 
@@ -151,6 +151,8 @@ describe("remembering what a list showed last time", () => {
     );
     const { rerender } = render(view(office));
     await screen.findByText("loading");
+    /* On a loaded runner the first request can start after "loading" is on screen, and resolving nothing leaves the page loading for good. */
+    await waitFor(() => expect(pending[0]).toBeDefined());
     await act(async () => {
       pending[0]?.resolve("office data");
       await Promise.resolve();
