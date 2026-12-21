@@ -111,11 +111,11 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
 
     return content(
       "Home",
-      "Home shows what is waiting on you. A tile with nothing in it goes quiet.",
+      "Home shows what is waiting on you. A line only appears when there is something to do.",
       [
         guidedStep(
-          "Read the tiles",
-          "Each tile counts something waiting on you, and selecting it opens that page: requests to decide, items below their minimum, finished jobs to check, and orders waiting for delivery.",
+          "Read Needs you",
+          "Each line is one thing waiting on you with one button that deals with it: Check a finished job, Order items running low, Return stock left on a closed job, or Book in a delivery.",
           '[data-help-target="dashboard-stats"]',
           "What is waiting on you",
         ),
@@ -123,7 +123,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
           "Review a request",
           "Approve the quantity you can provide, or reject with a reason. The Requests tab under Jobs has the full list.",
           '[data-help-target="dashboard-requests"]',
-          "Stock requests panel",
+          "Requests to approve",
         ),
         guidedStep(
           "Open the work record",

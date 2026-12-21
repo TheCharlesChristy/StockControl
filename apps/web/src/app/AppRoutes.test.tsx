@@ -306,7 +306,9 @@ describe("StockControl application routes", () => {
     renderRoute("/dashboard", new FakeAuthClient(userForRole("Admin")));
 
     expect(await screen.findByRole("heading", { name: /Good to see you/u })).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: "1 Requests to decide" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: "1 request to approve" }),
+    ).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole("button", { name: "Recent activity" }));
     expect(await screen.findByText(/Olivia Desk/u)).toBeInTheDocument();
     expect(screen.queryByText("£184k")).not.toBeInTheDocument();
