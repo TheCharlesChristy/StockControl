@@ -4,8 +4,11 @@ import { ApiError } from "../../api/ApiClient";
 
 /** Long enough that a slow background read is not asked about every second. */
 export const POLL_INTERVAL_MS = 3_000;
-/** Forty seconds of asking, which is past the server's own deadline for the read. */
-const MAX_POLLS = 12;
+/**
+ * Ninety seconds of asking. A first-ever read of the whole month goes on in the
+ * background for up to that long, and every answer in between says it is still going.
+ */
+const MAX_POLLS = 30;
 
 export interface BillingSection<Value> {
   readonly data: Value | undefined;

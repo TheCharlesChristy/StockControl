@@ -884,6 +884,13 @@ export interface AssistantActionsTable {
   readonly decided_at: Date | null;
 }
 
+/** What the Costs page has read from Railway; see migration 0033. */
+export interface RailwayUsageCacheTable {
+  readonly key: string;
+  readonly payload: JSONColumnType<JsonObject, JsonObject, JsonObject>;
+  readonly stored_at: Generated<Date>;
+}
+
 export interface StockControlDatabase {
   readonly ai_usage_events: AiUsageEventsTable;
   readonly assistant_actions: AssistantActionsTable;
@@ -915,6 +922,7 @@ export interface StockControlDatabase {
   readonly supplier_invoice_lines: SupplierInvoiceLinesTable;
   readonly security_events: SecurityEventsTable;
   readonly audit_events: AuditEventsTable;
+  readonly railway_usage_cache: RailwayUsageCacheTable;
   readonly usage_events: UsageEventsTable;
   readonly item_photos: ItemPhotosTable;
   readonly migration_integrity: MigrationIntegrityTable;

@@ -16,6 +16,7 @@ import type { BillingConfiguration } from "./billing-configuration";
 import { addDays, monthStart, nextMonthStart, roundUsd, trailingDays, utcDay } from "./dates";
 import { forecastPeriodEnd } from "./forecast";
 import { analyseRailwayUsage, costOfRows } from "./railway-analysis";
+import type { RailwayViewStore, SettledDayStore } from "./railway-cache-store";
 import { RailwayClient, RailwayRequestError, type RailwayRawData } from "./railway-client";
 
 /** Thirty-one days always covers the whole of the current calendar month so far. */
@@ -26,12 +27,20 @@ const CACHE_MS = 10 * 60_000;
 /** A refresh button must not become a way to hammer Railway. */
 const MIN_REFRESH_MS = 60_000;
 /**
- * The whole trip to Railway, across all its requests. Each request has its own
- * twenty seconds, but three stages of them could otherwise add up to a minute,
- * which is longer than the web server in front will wait. Past this the page
- * is told Railway is slow, rather than being left to look broken.
+ * The whole trip to Railway, across all its requests, for a read nobody is
+ * holding a request open for. A first-ever read has thirty days to fetch two at
+ * a time, and each day is kept as it arrives, so a read that runs out of time
+ * still moves the next one forward.
  */
-const RAILWAY_DEADLINE_MS = 25_000;
+const RAILWAY_DEADLINE_MS = 90_000;
+/**
+ * How long a visit waits for a read that is under way. Past this the page is
+ * handed what there is (older figures, or "still loading") and asks again,
+ * because the web server in front gives up on a request after about a minute.
+ */
+const VISIT_WAIT_MS = 8_000;
+/** Older than this, the saved page is further from the truth than a short wait is worth. */
+const SNAPSHOT_MAX_AGE_MS = 7 * 86_400_000;
 
 /** Within this, our arithmetic and Railway's total are talking about the same bill. */
 const AGREEMENT_TOLERANCE = 0.25;
@@ -133,6 +142,7 @@ export class BillingService {
    */
   private retryNotBefore = Number.NEGATIVE_INFINITY;
   private lastFailure: RailwayOutcome | null = null;
+  private snapshotRestored = false;
 
   public constructor(
     private readonly configuration: BillingConfiguration,
@@ -141,19 +151,86 @@ export class BillingService {
     private readonly logger: Pick<StructuredLogger, "warn" | "log">,
     private readonly now: () => Date = () => new Date(),
     private readonly railwayDeadlineMs: number = RAILWAY_DEADLINE_MS,
+    /** Where the last good page is kept across restarts; without it every restart starts cold. */
+    private readonly viewStore: RailwayViewStore | null = null,
+    private readonly visitWaitMs: number = VISIT_WAIT_MS,
   ) {}
 
   public static forConfiguration(
     configuration: BillingConfiguration,
     ai: AiUsageSource,
     logger: Pick<StructuredLogger, "warn" | "log">,
+    stores: { readonly days: SettledDayStore; readonly view: RailwayViewStore } | null = null,
   ): BillingService {
     return new BillingService(
       configuration,
-      configuration.railway === null ? null : new RailwayClient(configuration.railway),
+      configuration.railway === null
+        ? null
+        : new RailwayClient(configuration.railway, undefined, stores?.days ?? null),
       ai,
       logger,
+      undefined,
+      undefined,
+      stores?.view ?? null,
     );
+  }
+
+  /**
+   * Called once at start-up so the first visit after a deploy finds figures
+   * ready instead of beginning the trip to Railway itself. Never throws.
+   */
+  public async warm(): Promise<void> {
+    if (this.railwaySource === null) {
+      return;
+    }
+    try {
+      const now = this.now();
+      await this.restoreSnapshot(now);
+      const age = this.cached === null ? Number.POSITIVE_INFINITY : now.getTime() - this.cached.at;
+      if (age >= CACHE_MS) {
+        void this.startRailwayRead(this.railwaySource, this.window(now).days, now);
+      }
+    } catch {
+      // A visit will do the same work; start-up must not depend on it.
+    }
+  }
+
+  /** Reads the saved page once, so a restart begins with what the last process knew. */
+  private async restoreSnapshot(now: Date): Promise<void> {
+    if (this.viewStore === null || this.snapshotRestored) {
+      return;
+    }
+    this.snapshotRestored = true;
+    try {
+      const stored = await this.viewStore.load();
+      if (
+        stored !== null &&
+        this.cached === null &&
+        now.getTime() - stored.at < SNAPSHOT_MAX_AGE_MS
+      ) {
+        this.cached = stored;
+      }
+    } catch (error) {
+      this.logger.warn({
+        event: "billing.railway_snapshot_unreadable",
+        error: error instanceof Error ? error.name : "UnknownError",
+      });
+    }
+  }
+
+  /** The read's answer, or null if it is still going after a visitor's patience. */
+  private async waitFor(read: Promise<RailwayOutcome>): Promise<RailwayOutcome | null> {
+    let timer: NodeJS.Timeout | undefined;
+    const patience = new Promise<null>((resolve) => {
+      timer = setTimeout(() => {
+        resolve(null);
+      }, this.visitWaitMs);
+    });
+    try {
+      return await Promise.race([read, patience]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private window(now: Date): { days: readonly string[]; window: BillingWindow } {
@@ -211,6 +288,7 @@ export class BillingService {
       return respond({ view: { state: "not-configured", steps: setupSteps }, at: now.getTime() });
     }
 
+    await this.restoreSnapshot(now);
     const cached = this.cached;
     const age = cached === null ? Number.POSITIVE_INFINITY : now.getTime() - cached.at;
 
@@ -233,7 +311,13 @@ export class BillingService {
       return respond(cached, { refreshing: this.inFlight !== null });
     }
 
-    const outcome = await this.startRailwayRead(this.railwaySource, days, now);
+    const outcome = await this.waitFor(this.startRailwayRead(this.railwaySource, days, now));
+    if (outcome === null) {
+      // Still going. The read carries on without this request, and the page asks again.
+      return cached === null
+        ? respond({ view: { state: "loading" }, at: now.getTime() }, { refreshing: true })
+        : respond(cached, { refreshing: true });
+    }
     if (outcome.view.state !== "ready" && cached !== null) {
       // Older figures are more use than an error where there were figures.
       return respond(cached, {
@@ -274,6 +358,12 @@ export class BillingService {
     if (view.state === "ready") {
       this.lastFailure = null;
       this.cached = { view, at: now.getTime() };
+      void this.viewStore?.save(this.cached).catch((error: unknown) => {
+        this.logger.warn({
+          event: "billing.railway_snapshot_unsaved",
+          error: error instanceof Error ? error.name : "UnknownError",
+        });
+      });
       // The real figure for how long Railway takes, which nothing else records.
       this.logger.log({ event: "billing.railway_loaded", durationMs: Date.now() - startedAt });
     }

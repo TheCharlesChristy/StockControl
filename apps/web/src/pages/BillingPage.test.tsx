@@ -182,7 +182,9 @@ describe("BillingPage while it loads", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(6_000);
     });
-    expect(screen.getByText(/Still waiting on Railway.*up to 30 seconds/u)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Still waiting on Railway.*first time can take a minute/u),
+    ).toBeInTheDocument();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(30_000);
     });
@@ -393,6 +395,34 @@ describe("BillingPage keeping figures on screen", () => {
     expect(screen.queryByText("Updating…")).not.toBeInTheDocument();
   });
 
+  // The very first read after the table is empty: nothing to show yet, but
+  // the server says so quickly instead of holding the request open.
+  it("keeps waiting, and asking, while the server says the first read is still going", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let calls = 0;
+    renderPage({
+      railway: () =>
+        json(
+          ++calls < 3
+            ? { ...railwayResponse, railway: { state: "loading" }, refreshing: true }
+            : railwayResponse,
+        ),
+    });
+
+    expect(await screen.findByText(/Asking Railway for this month's usage/u)).toBeInTheDocument();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_500);
+    });
+    expect(screen.queryByText(/not available right now/u)).not.toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Loading costs" })).toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3_500);
+    });
+    await monthChart();
+    expect(screen.queryByRole("status", { name: "Loading costs" })).not.toBeInTheDocument();
+  });
+
   it("stops asking after a while rather than polling a struggling Railway for ever", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const requests: string[] = [];
@@ -403,7 +433,7 @@ describe("BillingPage keeping figures on screen", () => {
       await vi.advanceTimersByTimeAsync(120_000);
     });
 
-    expect(requests.filter((entry) => entry.includes("railway")).length).toBeLessThanOrEqual(13);
+    expect(requests.filter((entry) => entry.includes("railway")).length).toBeLessThanOrEqual(31);
   });
 
   it("keeps the last figures on screen while Refresh works, and asks for fresh ones", async () => {

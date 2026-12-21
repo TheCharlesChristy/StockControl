@@ -51,6 +51,7 @@ import { AiUsageReader } from "./billing/ai-usage-reader";
 import { loadBillingConfiguration } from "./billing/billing-configuration";
 import { BillingController } from "./billing/billing.controller";
 import { BillingService } from "./billing/billing.service";
+import { RailwayDayStore, RailwayViewCache } from "./billing/railway-cache-store";
 import { DashboardController } from "./dashboard/dashboard.controller";
 import { DashboardService } from "./dashboard/dashboard.service";
 import { DatabaseLifecycle } from "./database/database-lifecycle";
@@ -308,12 +309,17 @@ const providers: Provider[] = [
   },
   {
     provide: API_TOKENS.billingService,
-    useFactory: (database: Database, logger: StructuredLogger) =>
-      BillingService.forConfiguration(
+    useFactory: (database: Database, logger: StructuredLogger) => {
+      const billing = BillingService.forConfiguration(
         loadBillingConfiguration(),
         new AiUsageReader(database),
         logger,
-      ),
+        { days: new RailwayDayStore(database), view: new RailwayViewCache(database) },
+      );
+      // Not awaited: start-up must not wait on another company's server.
+      void billing.warm();
+      return billing;
+    },
     inject: [SYSTEM_TOKENS.database, SYSTEM_TOKENS.logger],
   },
   {

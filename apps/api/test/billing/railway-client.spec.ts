@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { SettledDayStore } from "../../src/billing/railway-cache-store";
+import type { DailyUsage } from "../../src/billing/railway-analysis";
+
 import {
   RAILWAY_GRAPHQL_URL,
   RailwayClient,
@@ -441,6 +444,47 @@ describe("reading usage from Railway", () => {
         expect(asked).not.toContain(kept);
       }
       expect(data.days.map((day) => day.date)).toEqual(month);
+    });
+
+    // The cause of the slow Costs page: every restart began with thirty days
+    // to fetch two at a time, which outlasted the web server's patience.
+    it("outlive a restart when a store is given, so a fresh process asks only for what is still moving", async () => {
+      const kept = new Map<string, DailyUsage>();
+      const store: SettledDayStore = {
+        load: (first) => Promise.resolve([...kept.values()].filter((day) => day.date >= first)),
+        save: (usage) => {
+          kept.set(usage.date, usage);
+          return Promise.resolve();
+        },
+        pruneBefore: () => Promise.resolve(),
+      };
+      await new RailwayClient(configuration, routed({}).fetch, store).load(month, now);
+      await vi.waitFor(() => {
+        expect(kept.size).toBe(30);
+      });
+
+      const afterRestart = routed({});
+      const data = await new RailwayClient(configuration, afterRestart.fetch, store).load(
+        month,
+        now,
+      );
+
+      expect(daysAsked(afterRestart.bodies)).toEqual(["2026-12-04"]);
+      expect(data.days.map((day) => day.date)).toEqual(month);
+    });
+
+    it("are asked of Railway again when the store cannot be read", async () => {
+      const store: SettledDayStore = {
+        load: () => Promise.reject(new Error("connection refused")),
+        save: () => Promise.reject(new Error("connection refused")),
+        pruneBefore: () => Promise.resolve(),
+      };
+      const base = routed({});
+
+      const data = await new RailwayClient(configuration, base.fetch, store).load(month, now);
+
+      expect(daysAsked(base.bodies)).toHaveLength(31);
+      expect(data.days).toHaveLength(31);
     });
 
     it("are forgotten once the window has moved past them", async () => {

@@ -253,7 +253,7 @@ function ChartsWaiting(): ReactElement {
     seconds < 5
       ? "Asking Railway for this month's usage…"
       : seconds < 30
-        ? "Still waiting on Railway. This can take up to 30 seconds."
+        ? "Still waiting on Railway. The very first time can take a minute."
         : "Railway is taking longer than usual. Nothing is wrong with the page; it is still waiting.";
   return (
     <Stack spacing={2.5} role="status" aria-live="polite" aria-label="Loading costs">
@@ -267,8 +267,14 @@ function ChartsWaiting(): ReactElement {
   );
 }
 
-const timeOfDay = (iso: string): string =>
-  new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+const timeOfDay = (iso: string): string => {
+  const when = new Date(iso);
+  const time = when.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  // Figures saved before a restart can be days old, and a bare time would pass them off as today's.
+  return when.toDateString() === new Date().toDateString()
+    ? time
+    : `${when.toLocaleDateString(undefined, { day: "numeric", month: "short" })}, ${time}`;
+};
 
 function Freshness({
   at,
@@ -320,7 +326,7 @@ function RailwayProblem({
   railway,
   onRetry,
 }: {
-  readonly railway: Exclude<RailwayBillingView, { state: "ready" }>;
+  readonly railway: Exclude<RailwayBillingView, { state: "ready" | "loading" }>;
   readonly onRetry: () => void;
 }): ReactElement {
   if (railway.state === "not-configured") {
@@ -367,7 +373,9 @@ export function BillingPage(): ReactElement {
   );
 
   const aiPending = ai.fetching && ai.data === undefined;
-  const railwayPending = railway.fetching && railway.data === undefined;
+  // "loading" is the very first read, before anything has ever been saved to show.
+  const railwayPending =
+    (railway.fetching && railway.data === undefined) || railway.data?.railway.state === "loading";
   const busy = ai.fetching || railway.fetching;
 
   const aiView = ai.data?.ai;
@@ -499,9 +507,11 @@ export function BillingPage(): ReactElement {
             date.
           </Alert>
         )}
-        {railwayView !== undefined && railwayView.state !== "ready" && (
-          <RailwayProblem railway={railwayView} onRetry={railway.retry} />
-        )}
+        {railwayView !== undefined &&
+          railwayView.state !== "ready" &&
+          railwayView.state !== "loading" && (
+            <RailwayProblem railway={railwayView} onRetry={railway.retry} />
+          )}
         {aiView?.state === "unavailable" && (
           <Alert severity="warning">
             <AlertTitle>AI costs are not available right now</AlertTitle>
