@@ -248,13 +248,14 @@ export class StockCaptureController {
     if (!Buffer.isBuffer(bytes) || mediaType === undefined) {
       throw uploadInvalid("Upload a JPEG or WebP photograph.");
     }
+    const uploadBytes = bytes;
 
     await this.capture.uploadImage({
       actorUserId: user.id,
       sessionId: requireUuidParameter(sessionId, "session"),
       imageId: requireUuidParameter(imageId, "image"),
       mediaType,
-      bytes,
+      bytes: uploadBytes,
     });
 
     return { uploaded: true };
