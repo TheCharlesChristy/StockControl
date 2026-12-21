@@ -20,7 +20,11 @@ minimumReleaseAgeExclude:
 overrides:
   "@remix-run/router": 1.23.2
   # The Nest Fastify adapter pins an earlier Fastify release.
-  "@nestjs/platform-fastify>fastify": 5.12.8
+  "@nestjs/platform-fastify>fastify": 5.12.10
+  # The adapter also pins Fastify's inner libraries; a second copy of
+  # light-my-request gives `inject()` a type TypeScript treats as unrelated.
+  "@nestjs/platform-fastify>light-my-request": 6.8.4
+  "@nestjs/platform-fastify>find-my-way": 9.10.2
   # AJV and fast-json-stringify use separate fast-uri major versions.
   "fast-uri@<3.1.9": ^3.1.9
   "fast-uri@>=4.0.0 <4.2.3": ^4.2.3
