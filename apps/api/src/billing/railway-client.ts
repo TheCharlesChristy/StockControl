@@ -1,5 +1,6 @@
 import { addDays, monthStart, startOfDay, utcDay } from "./dates";
 import type { RailwayBillingConfiguration } from "./billing-configuration";
+import type { SettledDayStore } from "./railway-cache-store";
 import type { DailyUsage, ServiceName, UsageRow } from "./railway-analysis";
 import { RAILWAY_MEASUREMENT_NAMES } from "./railway-pricing";
 
@@ -264,10 +265,50 @@ export class RailwayClient {
    */
   private readonly settledDays = new Map<string, DailyUsage>();
 
+  /** Set once the stored days have been read, so a restart asks the database once, not per visit. */
+  private hydrated = false;
+
   public constructor(
     private readonly configuration: RailwayBillingConfiguration,
     private readonly fetchFunction: FetchFunction = globalThis.fetch.bind(globalThis),
+    /**
+     * Where settled days outlive the process. Without it a restart forgets
+     * them and the next read is thirty days of one-request-at-a-time, which
+     * is what made the Costs page take longer than the web server waits.
+     */
+    private readonly dayStore: SettledDayStore | null = null,
   ) {}
+
+  /**
+   * A stored day is a shortcut, never a requirement: if the database cannot be
+   * read the days are simply asked of Railway, as they were before it existed.
+   */
+  private async restoreStoredDays(days: readonly string[]): Promise<void> {
+    if (this.dayStore === null || this.hydrated) {
+      return;
+    }
+    const wanted = new Set(days);
+    try {
+      const first = days[0];
+      if (first !== undefined) {
+        for (const usage of await this.dayStore.load(first)) {
+          if (wanted.has(usage.date) && !this.settledDays.has(usage.date)) {
+            this.settledDays.set(usage.date, usage);
+          }
+        }
+        await this.dayStore.pruneBefore(first);
+      }
+      this.hydrated = true;
+    } catch {
+      // Left unset so the next read tries again.
+    }
+  }
+
+  private settle(usage: DailyUsage): void {
+    this.settledDays.set(usage.date, usage);
+    // Not awaited: the page does not wait on a copy made for the next restart.
+    void this.dayStore?.save(usage).catch(() => undefined);
+  }
 
   /**
    * Runs one query. A partial answer with errors in it is treated as a failure.
@@ -468,6 +509,11 @@ export class RailwayClient {
     now: Date,
     signal: AbortSignal,
   ): Promise<DailyUsage[]> {
+    // Only awaited when there is something to wait for: a tick of delay here
+    // would let the later requests queue ahead of the days.
+    if (this.dayStore !== null && !this.hydrated) {
+      await this.restoreStoredDays(days);
+    }
     const wanted = new Set(days);
     for (const date of this.settledDays.keys()) {
       if (!wanted.has(date)) {
@@ -515,7 +561,7 @@ export class RailwayClient {
           const usage = { date, rows: parseUsageRows(data[`d${String(index)}`]) };
           fresh.set(date, usage);
           if (startOfDay(addDays(date, 1)).getTime() + SETTLE_MS <= now.getTime()) {
-            this.settledDays.set(date, usage);
+            this.settle(usage);
           }
         });
       }),

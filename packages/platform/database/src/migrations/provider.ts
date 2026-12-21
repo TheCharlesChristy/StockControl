@@ -77,6 +77,10 @@ import {
   usageStatisticsMigration,
   usageStatisticsMigrationIntegrity,
 } from "./0032-usage-statistics";
+import {
+  railwayUsageCacheMigration,
+  railwayUsageCacheMigrationIntegrity,
+} from "./0033-railway-usage-cache";
 import type { MigrationIntegrityDescriptor } from "./integrity";
 
 export const MIGRATION_NAMES = [
@@ -112,6 +116,7 @@ export const MIGRATION_NAMES = [
   "0030_offline_commands",
   "0031_invoice_without_file",
   "0032_usage_statistics",
+  "0033_railway_usage_cache",
 ] as const;
 
 const migrations: Readonly<Record<(typeof MIGRATION_NAMES)[number], Migration>> = Object.freeze({
@@ -147,6 +152,7 @@ const migrations: Readonly<Record<(typeof MIGRATION_NAMES)[number], Migration>> 
   "0030_offline_commands": offlineCommandsMigration,
   "0031_invoice_without_file": invoiceWithoutFileMigration,
   "0032_usage_statistics": usageStatisticsMigration,
+  "0033_railway_usage_cache": railwayUsageCacheMigration,
 });
 
 export const MIGRATION_INTEGRITY_MANIFEST = Object.freeze({
@@ -182,6 +188,7 @@ export const MIGRATION_INTEGRITY_MANIFEST = Object.freeze({
   "0030_offline_commands": offlineCommandsMigrationIntegrity,
   "0031_invoice_without_file": invoiceWithoutFileMigrationIntegrity,
   "0032_usage_statistics": usageStatisticsMigrationIntegrity,
+  "0033_railway_usage_cache": railwayUsageCacheMigrationIntegrity,
 }) satisfies Readonly<Record<(typeof MIGRATION_NAMES)[number], MigrationIntegrityDescriptor>>;
 
 export class StockControlMigrationProvider implements MigrationProvider {
