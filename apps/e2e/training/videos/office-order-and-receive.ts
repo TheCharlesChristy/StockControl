@@ -87,9 +87,9 @@ export const officeOrderAndReceive = defineVideo<OrderScene>({
       },
     );
     await rec.say(
-      "The order now says Ordered. When the delivery arrives, press Book in a delivery.",
+      "The order now says Ordered. When the delivery arrives, press Confirm delivery.",
       async () => {
-        await rec.tap(page.getByRole("button", { name: "Book in a delivery" }));
+        await rec.tap(page.getByRole("button", { name: "Confirm delivery" }));
       },
     );
     await rec.say(

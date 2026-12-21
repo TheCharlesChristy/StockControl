@@ -10,7 +10,8 @@ managed from [Job details](job-details.md).
 - Use the search field to search job information.
 - Use the status filter to show Open, Closed, or all relevant jobs.
 - Use the **Show only jobs assigned to me** control to focus on your own assignments.
-- Select a job number to open its detail page.
+- Select anywhere on a job's row, or its number, to open its detail page.
+- Switch **List** to **Board** to see Open, To check and Closed jobs as three columns of cards.
 
 The table shows the number, name, customer, status, how many lines are set aside, assigned people, and created
 date. "Set aside" counts the lines that still have stock to take.

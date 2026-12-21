@@ -88,7 +88,7 @@ export function ReceiveOrderDialog({
 
   return (
     <Dialog open onClose={saving ? undefined : onClose} fullWidth maxWidth="sm">
-      <DialogTitle>Book in a delivery for {order.reference}</DialogTitle>
+      <DialogTitle>Confirm delivery for {order.reference}</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2}>
           {error !== null && (

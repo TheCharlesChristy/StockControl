@@ -179,7 +179,7 @@ export function PurchaseOrderPage(): ReactElement {
                 disabled={busy}
                 onClick={() => setAction("receive")}
               >
-                Book in a delivery
+                Confirm delivery
               </Button>
             )}
             <Button

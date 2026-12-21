@@ -277,7 +277,7 @@ const providers: Provider[] = [
   {
     provide: API_TOKENS.issuesService,
     useFactory: (logger: StructuredLogger) =>
-      new IssuesService(process.env, globalThis.fetch.bind(globalThis), undefined, logger),
+      new IssuesService(process.env, globalThis.fetch.bind(globalThis), logger),
     inject: [SYSTEM_TOKENS.logger],
   },
   {

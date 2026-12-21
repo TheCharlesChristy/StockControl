@@ -160,7 +160,7 @@ export function OrdersTab(): ReactElement {
           description={
             narrowed
               ? "Try fewer words, or look under All."
-              : "Use the Reorder tab to turn what is running low into draft orders."
+              : "Press New order, or use the Reorder tab to turn what is running low into draft orders."
           }
           action={
             narrowed ? (

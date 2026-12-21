@@ -295,7 +295,7 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
   });
 
   /* ---- Requests, activity, locations, vans */
-  await tour.step("Stock requests", () => visit(tour, "/requests", "Requests from the team"));
+  await tour.step("Stock requests", () => visit(tour, "/requests", "Stock requests from the team"));
   await tour.step("Activity log", async () => {
     await visit(tour, "/activity", "Every change, and who made it");
     await page.getByRole("button", { name: "Filters" }).click();
@@ -447,7 +447,7 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
     await tour.pause(1000);
   });
   await tour.step("Book in the delivery", async () => {
-    await page.getByRole("button", { name: "Book in a delivery" }).click();
+    await page.getByRole("button", { name: "Confirm delivery" }).click();
     const dialog = page.getByRole("dialog");
     await tour.pause(1000);
     await dialog.getByRole("button", { name: "Add to stock" }).last().click();
@@ -586,7 +586,7 @@ export async function officeTour(tour: Tour): Promise<void> {
     await tour.pause(1000);
     await tour.scrollThrough();
   });
-  await tour.step("Stock requests", () => visit(tour, "/requests", "Requests from the team"));
+  await tour.step("Stock requests", () => visit(tour, "/requests", "Stock requests from the team"));
   await tour.step("Activity", () => visit(tour, "/activity"));
   await tour.step("Locations", () => visitLocations(tour));
   await tour.step("Vans", () => visit(tour, "/vans"));

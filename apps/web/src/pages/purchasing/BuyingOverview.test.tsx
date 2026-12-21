@@ -1,5 +1,10 @@
-import { render, screen, within } from "@testing-library/react";
-import type { InvoiceSummaryView, PurchaseOrderSummaryView } from "@stockcontrol/contracts";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type {
+  InvoiceSummaryView,
+  PurchaseOrderDetailView,
+  PurchaseOrderSummaryView,
+} from "@stockcontrol/contracts";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { describe, expect, it } from "vitest";
 
@@ -49,6 +54,7 @@ const invoice = (patch: Partial<InvoiceSummaryView>): InvoiceSummaryView => ({
 function renderOverview(
   orders: readonly PurchaseOrderSummaryView[],
   invoices: readonly InvoiceSummaryView[],
+  more: Readonly<Record<string, unknown>> = {},
 ): void {
   render(
     <StockControlProviders
@@ -56,6 +62,7 @@ function renderOverview(
       apiClient={createFakeApiClient({
         "/purchase-orders": { orders },
         "/invoices": { invoices },
+        ...more,
       })}
     >
       <MemoryRouter initialEntries={["/purchasing"]}>
@@ -100,8 +107,8 @@ describe("the Buying overview", () => {
 
     const waiting = column("Waiting for delivery");
     expect(
-      within(waiting).getByRole("link", { name: "Book in a delivery, PO-0002" }),
-    ).toHaveAttribute("href", "/book-in?order=o2");
+      within(waiting).getByRole("button", { name: "Confirm delivery, PO-0002" }),
+    ).toBeVisible();
     expect(within(waiting).getByText(/Some has arrived, some is still to come/u)).toBeVisible();
 
     // PO-0004 is delivered with no invoice; PO-0005 has one, so it is waiting on the invoice instead.
@@ -142,5 +149,65 @@ describe("the Buying overview", () => {
 
     expect(await screen.findByText("Nothing is waiting for a delivery.")).toBeVisible();
     expect(screen.getByText("No invoice is waiting.")).toBeVisible();
+  });
+
+  // Issue 377: confirming a delivery should not take anybody to a new page.
+  it("confirms a delivery in a box over the board", async () => {
+    const detail: PurchaseOrderDetailView = {
+      ...order({ id: "o2", reference: "PO-0002" }),
+      note: null,
+      supplierEmail: null,
+      supplierPhone: null,
+      lines: [],
+    };
+    renderOverview([order({ id: "o2", reference: "PO-0002", status: "Sent" })], [], {
+      "/purchase-orders/o2": { order: detail },
+      "/locations": { locations: [] },
+    });
+
+    await userEvent.click(await screen.findByRole("button", { name: "Confirm delivery, PO-0002" }));
+
+    expect(
+      await screen.findByRole("dialog", { name: "Confirm delivery for PO-0002" }),
+    ).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.getByRole("region", { name: "Waiting for delivery" })).toBeVisible();
+  });
+
+  // Issue 372: there was no way to start an order by hand.
+  it("offers a New order button beside the board", async () => {
+    renderOverview([], []);
+
+    expect(await screen.findByRole("button", { name: "New order" })).toBeVisible();
+    expect(screen.queryByRole("link", { name: /book in a delivery/iu })).not.toBeInTheDocument();
+  });
+
+  it("starts an order by asking who it is for, then what to buy", async () => {
+    const supplier = {
+      id: "supplier-1",
+      name: "Local Pipe",
+      contactName: null,
+      email: null,
+      phone: null,
+      notes: null,
+      isActive: true,
+      itemCount: 0,
+      openOrderCount: 0,
+    };
+    renderOverview([], [], {
+      "/suppliers": { suppliers: [supplier] },
+      "/suppliers/supplier-1": { supplier: { ...supplier, items: [] } },
+    });
+
+    await userEvent.click(await screen.findByRole("button", { name: "New order" }));
+    const dialog = await screen.findByRole("dialog", { name: "New order" });
+    expect(within(dialog).getByRole("button", { name: "Next" })).toBeDisabled();
+
+    await userEvent.click(within(dialog).getByRole("combobox", { name: "Who is it for?" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Local Pipe" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Next" }));
+
+    expect(await screen.findByRole("dialog", { name: "New order from Local Pipe" })).toBeVisible();
   });
 });

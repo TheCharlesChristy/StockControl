@@ -154,7 +154,7 @@ export const navigationSections: readonly NavigationSection[] = [
       },
       {
         path: "/requests",
-        label: "Requests",
+        label: "Stock requests",
         title: "Stock requests",
         description: "Review requests from the team.",
         roles: office,

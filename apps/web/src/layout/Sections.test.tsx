@@ -27,7 +27,7 @@ function renderAt(
 }
 
 describe("the tabs along the top of a section", () => {
-  it("shows Office the four pages of Stock, with Book in a delivery beside them", async () => {
+  it("shows Office the four pages of Stock, with Add stock beside them", async () => {
     setDesktopViewport(true);
     renderAt("/inventory", { role: "Office", features: { stockCapture: true } });
 
@@ -41,23 +41,19 @@ describe("the tabs along the top of a section", () => {
       "aria-selected",
       "true",
     );
-    expect(screen.getByRole("link", { name: /^book in a delivery/iu })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /^add stock/iu })).toHaveAttribute(
       "href",
-      "/book-in",
+      "/stock-capture",
     );
   });
 
-  // Charles's first demo: the button was missing on a copy with photo capture off, so people had
-  // no obvious way to say a delivery had arrived. It must not depend on that switch.
-  it("shows Book in a delivery even where stock capture is switched off", async () => {
+  // Add stock opens the Goods in flow, which only exists where capture is on.
+  it("leaves Add stock out where stock capture is switched off", async () => {
     setDesktopViewport(true);
     renderAt("/inventory", { role: "Office", features: { stockCapture: false } });
 
     await screen.findByRole("tablist", { name: "Stock pages" });
-    expect(screen.getByRole("link", { name: /^book in a delivery/iu })).toHaveAttribute(
-      "href",
-      "/book-in",
-    );
+    expect(screen.queryByRole("link", { name: /^add stock/iu })).not.toBeInTheDocument();
   });
 
   it("does not draw the strip over a page opened from a tab", async () => {
@@ -100,7 +96,9 @@ describe("the tabs along the top of a section", () => {
     );
 
     const tabs = await screen.findByRole("tablist", { name: "Jobs pages" });
-    expect(await within(tabs).findByRole("tab", { name: /Requests, 3 waiting/u })).toBeVisible();
+    expect(
+      await within(tabs).findByRole("tab", { name: /Stock requests, 3 waiting/u }),
+    ).toBeVisible();
     expect(
       await screen.findByRole("link", { name: /^Jobs.*3 waiting for a decision/u }),
     ).toBeVisible();

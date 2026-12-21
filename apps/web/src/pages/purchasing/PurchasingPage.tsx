@@ -1,10 +1,12 @@
+import AddRounded from "@mui/icons-material/AddRounded";
 import { Box, Button, Tab, Tabs } from "@mui/material";
-import type { ReactElement } from "react";
-import { Link as RouterLink, useSearchParams } from "react-router-dom";
+import { useState, type ReactElement } from "react";
+import { useSearchParams } from "react-router-dom";
 
 import { PageHeader } from "../../components/DataStates";
 import { BuyingOverview } from "./BuyingOverview";
 import { InvoicesTab } from "./InvoicesTab";
+import { NewOrderDialog } from "./NewOrderDialog";
 import { OrdersTab } from "./OrdersTab";
 import { ReorderTab } from "./ReorderTab";
 import { SuppliersTab } from "./SuppliersTab";
@@ -19,6 +21,7 @@ type TabName = (typeof TABS)[number];
  */
 export function PurchasingPage(): ReactElement {
   const [params, setParams] = useSearchParams();
+  const [creating, setCreating] = useState(false);
   const requested = params.get("tab");
   const tab: TabName = TABS.find((candidate) => candidate === requested) ?? "overview";
 
@@ -28,8 +31,8 @@ export function PurchasingPage(): ReactElement {
         eyebrow="Buying"
         title="Buying"
         actions={
-          <Button variant="contained" component={RouterLink} to="/book-in">
-            Book in a delivery
+          <Button variant="contained" startIcon={<AddRounded />} onClick={() => setCreating(true)}>
+            New order
           </Button>
         }
         description="See where every order is and what needs doing next. StockControl never contacts a supplier itself: you send each order from your own email."
@@ -53,6 +56,7 @@ export function PurchasingPage(): ReactElement {
       {tab === "invoices" && <InvoicesTab />}
       {tab === "reorder" && <ReorderTab />}
       {tab === "suppliers" && <SuppliersTab />}
+      {creating && <NewOrderDialog onClose={() => setCreating(false)} />}
     </Box>
   );
 }

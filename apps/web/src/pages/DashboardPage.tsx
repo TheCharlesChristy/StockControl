@@ -493,8 +493,8 @@ function OfficeDashboard({
             {counts.ordersOnTheWay > 0 && canPurchase && (
               <NeedsLine
                 text={`${plural(counts.ordersOnTheWay, "order", "orders")} waiting for delivery`}
-                action="Book in"
-                to="/book-in"
+                action="Confirm delivery"
+                to="/purchasing"
               />
             )}
           </List>

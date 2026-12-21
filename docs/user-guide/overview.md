@@ -28,7 +28,7 @@ do:
 - **Jobs finished, ready to check**: **Check** opens Jobs showing the finished jobs.
 - **Items running low**: **Order them** opens Reorder under Buying.
 - **A closed job with stock still on site**: **Return it** opens that job.
-- **Orders waiting for delivery**: **Book in** opens Book in a delivery.
+- **Orders waiting for delivery**: **Confirm delivery** opens Buying, where the order's card has the same button.
 
 When nothing needs doing, the page says nothing is waiting on you.
 

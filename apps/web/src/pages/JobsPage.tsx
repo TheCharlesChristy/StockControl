@@ -24,7 +24,7 @@ import {
   ToggleButtonGroup,
   Typography,
 } from "@mui/material";
-import type { JobStatus } from "@stockcontrol/contracts";
+import type { JobStatus, JobSummaryView } from "@stockcontrol/contracts";
 import { useCallback, useDeferredValue, useState, type FormEvent, type ReactElement } from "react";
 import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
 
@@ -39,11 +39,16 @@ import {
   LoadingRows,
   PageHeader,
 } from "../components/DataStates";
+import { Board, BoardColumn } from "../components/Board";
 import { PhoneList, PhoneListItem } from "../components/PhoneList";
 import { usePhone } from "../components/usePhone";
+import { ViewToggle, viewFrom } from "../components/ViewToggle";
 
 /** "SignOff" is Open jobs an engineer has finished and the office has yet to sign off. */
 type Filter = JobStatus | "All" | "SignOff";
+
+/** More than this in one column is a list's job, and a board that long is not one anyone can scan. */
+const BOARD_COLUMN_LIMIT = 25;
 
 /** Mounted only while open, so its fields need no resetting. */
 function CreateJobDialog({ onClose }: { readonly onClose: () => void }): ReactElement {
@@ -127,10 +132,12 @@ function CreateJobDialog({ onClose }: { readonly onClose: () => void }): ReactEl
 
 export function JobsPage(): ReactElement {
   const phone = usePhone();
+  const navigate = useNavigate();
   const api = useApi();
   const { user } = useAuth();
   const canManageJobs = useCapability("manageJobs");
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const view = viewFrom(params);
   const [filter, setFilter] = useState<Filter>(
     params.get("filter") === "signoff" ? "SignOff" : "Open",
   );
@@ -145,16 +152,19 @@ export function JobsPage(): ReactElement {
     (signal: AbortSignal) =>
       api.listJobs(
         {
-          ...(filter === "All" ? {} : { status: filter === "SignOff" ? "Open" : filter }),
+          /* The board has a column for every status, so it asks for all of them. */
+          ...(filter === "All" || view === "board"
+            ? {}
+            : { status: filter === "SignOff" ? "Open" : filter }),
           search: deferredSearch,
           ...(assignedTo === undefined ? {} : { assignedTo }),
         },
         signal,
       ),
-    [api, filter, deferredSearch, assignedTo],
+    [api, filter, view, deferredSearch, assignedTo],
   );
   const jobs = useResource(load, {
-    rememberAs: `jobs:${filter}:${deferredSearch}:${assignedTo ?? "all"}`,
+    rememberAs: `jobs:${view === "board" ? "board" : filter}:${deferredSearch}:${assignedTo ?? "all"}`,
   });
   const loaded = jobs.data?.jobs ?? [];
   const rows = filter === "SignOff" ? loaded.filter((job) => job.finishedAt !== null) : loaded;
@@ -203,22 +213,24 @@ export function JobsPage(): ReactElement {
           sx={{ flex: 1 }}
         />
 
-        <ToggleButtonGroup
-          exclusive
-          size="small"
-          value={filter}
-          onChange={(_, next: Filter | null) => {
-            if (next !== null) {
-              setFilter(next);
-            }
-          }}
-          aria-label="Filter jobs by status"
-        >
-          <ToggleButton value="Open">Open</ToggleButton>
-          {user?.role !== "Engineer" && <ToggleButton value="SignOff">To check</ToggleButton>}
-          <ToggleButton value="Closed">Closed</ToggleButton>
-          <ToggleButton value="All">All</ToggleButton>
-        </ToggleButtonGroup>
+        {view === "list" && (
+          <ToggleButtonGroup
+            exclusive
+            size="small"
+            value={filter}
+            onChange={(_, next: Filter | null) => {
+              if (next !== null) {
+                setFilter(next);
+              }
+            }}
+            aria-label="Filter jobs by status"
+          >
+            <ToggleButton value="Open">Open</ToggleButton>
+            {user?.role !== "Engineer" && <ToggleButton value="SignOff">To check</ToggleButton>}
+            <ToggleButton value="Closed">Closed</ToggleButton>
+            <ToggleButton value="All">All</ToggleButton>
+          </ToggleButtonGroup>
+        )}
 
         <ToggleButton
           value="mine"
@@ -229,6 +241,12 @@ export function JobsPage(): ReactElement {
         >
           Assigned to me
         </ToggleButton>
+
+        <ViewToggle
+          value={view}
+          label="How to show jobs"
+          onChange={(next) => setParams(next === "list" ? {} : { view: next }, { replace: true })}
+        />
       </Stack>
 
       {jobs.status === "error" && jobs.error !== undefined && (
@@ -237,7 +255,7 @@ export function JobsPage(): ReactElement {
 
       {jobs.status === "loading" && jobs.data === undefined && <LoadingRows rows={5} />}
 
-      {jobs.data !== undefined && rows.length === 0 && (
+      {jobs.data !== undefined && (view === "board" ? loaded : rows).length === 0 && (
         <EmptyState
           title={
             search.length > 0
@@ -258,7 +276,9 @@ export function JobsPage(): ReactElement {
         />
       )}
 
-      {rows.length > 0 && (
+      {view === "board" && loaded.length > 0 && <JobsBoard jobs={loaded} />}
+
+      {view === "list" && rows.length > 0 && (
         <Paper variant="outlined" data-help-target="jobs-results">
           {phone ? (
             <PhoneList label="Jobs">
@@ -316,7 +336,17 @@ export function JobsPage(): ReactElement {
                 </TableHead>
                 <TableBody>
                   {rows.map((job) => (
-                    <TableRow key={job.id} hover>
+                    <TableRow
+                      key={job.id}
+                      hover
+                      onClick={(event) => {
+                        /* The number is a real link, so a click on it must not be followed twice. */
+                        if ((event.target as HTMLElement).closest("a") === null) {
+                          void navigate(`/jobs/${job.id}`);
+                        }
+                      }}
+                      sx={{ cursor: "pointer" }}
+                    >
                       <TableCell>
                         <Link component={RouterLink} to={`/jobs/${job.id}`} underline="hover">
                           {job.number}
@@ -359,5 +389,68 @@ export function JobsPage(): ReactElement {
         />
       )}
     </Box>
+  );
+}
+
+function JobsBoard({ jobs }: { readonly jobs: readonly JobSummaryView[] }): ReactElement {
+  const open = jobs.filter((job) => job.status === "Open" && job.finishedAt === null);
+  const toCheck = jobs.filter((job) => job.status === "Open" && job.finishedAt !== null);
+  const closed = jobs.filter((job) => job.status === "Closed");
+
+  return (
+    <Box data-help-target="jobs-results">
+      <Board columns={3}>
+        <JobsColumn title="Open" jobs={open} empty="No open jobs." />
+        <JobsColumn
+          title="To check"
+          jobs={toCheck}
+          empty="No finished job is waiting to be checked."
+        />
+        <JobsColumn title="Closed" jobs={closed} empty="No closed jobs." />
+      </Board>
+    </Box>
+  );
+}
+
+function JobsColumn({
+  title,
+  jobs,
+  empty,
+}: {
+  readonly title: string;
+  readonly jobs: readonly JobSummaryView[];
+  readonly empty: string;
+}): ReactElement {
+  return (
+    <BoardColumn title={title} count={jobs.length} empty={empty}>
+      {jobs.slice(0, BOARD_COLUMN_LIMIT).map((job) => (
+        <Paper
+          key={job.id}
+          variant="outlined"
+          component={RouterLink}
+          to={`/jobs/${job.id}`}
+          sx={{ display: "block", p: 1.5, color: "text.primary", textDecoration: "none" }}
+        >
+          <Typography sx={{ fontWeight: 800, color: "primary.main" }}>{job.number}</Typography>
+          <Typography sx={{ fontWeight: 600 }}>{job.name}</Typography>
+          <Typography variant="body2" color="text.secondary">
+            {[
+              job.customer,
+              ...(job.assignees.length === 0
+                ? []
+                : [job.assignees.map((person) => person.displayName).join(", ")]),
+            ].join(" · ")}
+          </Typography>
+          <Typography variant="body2" color="text.secondary">
+            {job.openReservationCount} set aside · Created {formatDate(job.createdAt)}
+          </Typography>
+        </Paper>
+      ))}
+      {jobs.length > BOARD_COLUMN_LIMIT && (
+        <Typography variant="body2" color="text.secondary">
+          Showing {BOARD_COLUMN_LIMIT} of {jobs.length}. Search to narrow it down, or use the list.
+        </Typography>
+      )}
+    </BoardColumn>
   );
 }
