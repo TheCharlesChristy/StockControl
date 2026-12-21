@@ -36,6 +36,7 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactElement } f
 import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
 
 import { ApiError } from "../api/ApiClient";
+import { useUsageTask } from "../usage/useUsageTask";
 import { useApi, useResource } from "../api/ApiContext";
 import { useReloadWhenSent } from "../offline/OfflineContext";
 import { useAuth } from "../auth/AuthContext";
@@ -78,6 +79,7 @@ function CollectDialog({
   const [quantity, setQuantity] = useState(formatQuantity(reservation.quantityOutstanding));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<ApiError | undefined>(undefined);
+  const taskDone = useUsageTask("take-to-site");
 
   const loadItem = useCallback(
     (signal: AbortSignal) => api.getItem(reservation.itemId, signal),
@@ -102,6 +104,7 @@ function CollectDialog({
         `Take ${formatQuantity(quantity)} × ${reservation.itemName} to site`,
       )
       .then(() => {
+        taskDone();
         onDone();
         onClose();
       })
@@ -551,7 +554,11 @@ function JobDetailPageContent(): ReactElement {
                  * with nothing out there it has nothing to ask.
                  */}
                 {canFinish && (!canManageJobs || data.jobSiteStock.length > 0) && (
-                  <Button variant="outlined" onClick={() => setFinishing(true)}>
+                  <Button
+                    variant="outlined"
+                    data-track="job.finish"
+                    onClick={() => setFinishing(true)}
+                  >
                     {canManageJobs ? "Count what was used" : "I've finished this job"}
                   </Button>
                 )}

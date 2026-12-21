@@ -145,7 +145,8 @@ const insertEvent = async (
  * limited to the people who run the stockroom's records. An Engineer in a van
  * has no use for it, and every extra way in is a way for something to go wrong.
  */
-export const roleMayUseChatGpt = (role: string): boolean => role === "Office" || role === "Admin";
+export const roleMayUseChatGpt = (role: string): boolean =>
+  role === "Office" || role === "Admin" || role === "Maintainer";
 
 export const CHATGPT_ROLE_MESSAGE =
   "Assistants such as ChatGPT can only be connected by Office and Admin users. Ask an administrator if you need it.";

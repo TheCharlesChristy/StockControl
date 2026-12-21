@@ -5,6 +5,7 @@ import type {
   OfficeDashboardResponse,
   UserRole,
 } from "@stockcontrol/contracts";
+import { isAdminRole } from "@stockcontrol/contracts";
 import type { StockControlDatabase } from "@stockcontrol/platform-database";
 import { sql, type Kysely } from "kysely";
 
@@ -96,7 +97,7 @@ export class DashboardService {
     ]);
 
     return {
-      role: viewer.role === "Admin" ? "Admin" : "Office",
+      role: isAdminRole(viewer.role) ? "Admin" : "Office",
       lowStock: lowStock.rows,
       upcomingJobs: upcomingJobs.slice(0, RECENT_LIMIT),
       closedJobsWithStock,

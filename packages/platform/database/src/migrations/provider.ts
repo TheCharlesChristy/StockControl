@@ -73,6 +73,10 @@ import {
   invoiceWithoutFileMigration,
   invoiceWithoutFileMigrationIntegrity,
 } from "./0031-invoice-without-file";
+import {
+  usageStatisticsMigration,
+  usageStatisticsMigrationIntegrity,
+} from "./0032-usage-statistics";
 import type { MigrationIntegrityDescriptor } from "./integrity";
 
 export const MIGRATION_NAMES = [
@@ -107,6 +111,7 @@ export const MIGRATION_NAMES = [
   "0029_supplier_packs",
   "0030_offline_commands",
   "0031_invoice_without_file",
+  "0032_usage_statistics",
 ] as const;
 
 const migrations: Readonly<Record<(typeof MIGRATION_NAMES)[number], Migration>> = Object.freeze({
@@ -141,6 +146,7 @@ const migrations: Readonly<Record<(typeof MIGRATION_NAMES)[number], Migration>> 
   "0029_supplier_packs": supplierPacksMigration,
   "0030_offline_commands": offlineCommandsMigration,
   "0031_invoice_without_file": invoiceWithoutFileMigration,
+  "0032_usage_statistics": usageStatisticsMigration,
 });
 
 export const MIGRATION_INTEGRITY_MANIFEST = Object.freeze({
@@ -175,6 +181,7 @@ export const MIGRATION_INTEGRITY_MANIFEST = Object.freeze({
   "0029_supplier_packs": supplierPacksMigrationIntegrity,
   "0030_offline_commands": offlineCommandsMigrationIntegrity,
   "0031_invoice_without_file": invoiceWithoutFileMigrationIntegrity,
+  "0032_usage_statistics": usageStatisticsMigrationIntegrity,
 }) satisfies Readonly<Record<(typeof MIGRATION_NAMES)[number], MigrationIntegrityDescriptor>>;
 
 export class StockControlMigrationProvider implements MigrationProvider {

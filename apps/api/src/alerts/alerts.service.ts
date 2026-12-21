@@ -27,42 +27,42 @@ const KINDS: Readonly<Record<AlertKind, KindInfo>> = {
   NewRequest: {
     label: "A new request is waiting",
     description: "When an engineer asks for stock and it needs approving.",
-    roles: ["Office", "Admin"],
+    roles: ["Office", "Admin", "Maintainer"],
   },
   LowStock: {
     label: "A part is running low",
     description: "When what is available drops below the level you set for that part.",
-    roles: ["Office", "Admin"],
+    roles: ["Office", "Admin", "Maintainer"],
   },
   VanBelowLevel: {
     label: "A van is below its usual level",
     description: "When a van holds less of a part than it should.",
-    roles: ["Office", "Admin"],
+    roles: ["Office", "Admin", "Maintainer"],
   },
   JobFinished: {
     label: "A job is ready to sign off",
     description: "When an engineer finishes a job and it is waiting for you.",
-    roles: ["Office", "Admin"],
+    roles: ["Office", "Admin", "Maintainer"],
   },
   StocktakeReady: {
     label: "A stock count is ready to review",
     description: "When a count of a store or van has been finished and is waiting for you.",
-    roles: ["Office", "Admin"],
+    roles: ["Office", "Admin", "Maintainer"],
   },
   JobSentBack: {
     label: "My finished job is sent back",
     description: "When the office says a job you finished needs another look.",
-    roles: ["Engineer", "Office", "Admin"],
+    roles: ["Engineer", "Office", "Admin", "Maintainer"],
   },
   JobReopened: {
     label: "A job I worked on is reopened",
     description: "When the office reopens a closed job you were assigned to or finished.",
-    roles: ["Engineer", "Office", "Admin"],
+    roles: ["Engineer", "Office", "Admin", "Maintainer"],
   },
   RequestDecided: {
     label: "My request is decided",
     description: "When the office approves or turns down something you asked for.",
-    roles: ["Engineer", "Office", "Admin"],
+    roles: ["Engineer", "Office", "Admin", "Maintainer"],
   },
 };
 

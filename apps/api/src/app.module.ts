@@ -43,6 +43,8 @@ import { SessionService } from "./auth/session-service";
 import { SignInRateLimiter } from "./auth/sign-in-rate-limiter";
 import { ActivityLogController } from "./activity-log/activity-log.controller";
 import { ActivityLogService } from "./activity-log/activity-log.service";
+import { UsageStatisticsController } from "./usage-statistics/usage-statistics.controller";
+import { UsageStatisticsService } from "./usage-statistics/usage-statistics.service";
 import { ActivityRecorder } from "./activity-log/activity-recorder";
 import { AuditInterceptor } from "./activity-log/audit.interceptor";
 import { AiUsageReader } from "./billing/ai-usage-reader";
@@ -182,6 +184,11 @@ const providers: Provider[] = [
   {
     provide: API_TOKENS.activityLogService,
     useFactory: (database: Database) => new ActivityLogService(database),
+    inject: [SYSTEM_TOKENS.database],
+  },
+  {
+    provide: API_TOKENS.usageStatisticsService,
+    useFactory: (database: Database) => new UsageStatisticsService(database),
     inject: [SYSTEM_TOKENS.database],
   },
   {
@@ -547,6 +554,7 @@ const mcpProviders: Provider[] = mcpEnabled
     DashboardController,
     BillingController,
     ActivityLogController,
+    UsageStatisticsController,
     InventoryController,
     ItemImportController,
     JobsController,

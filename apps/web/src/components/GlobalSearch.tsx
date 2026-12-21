@@ -28,6 +28,7 @@ import { useNavigate } from "react-router-dom";
 import { useApi, useResource } from "../api/ApiContext";
 import { useCapability } from "../auth/useCapability";
 import { useDebouncedValue } from "../hooks/use-debounced-value";
+import { usage } from "../usage/tracker";
 
 const SEARCH_DEBOUNCE_MS = 250;
 const MIN_QUERY_LENGTH = 2;
@@ -159,6 +160,11 @@ export function GlobalSearch(): ReactElement {
     groups === null
       ? 0
       : groups.parts.length + groups.jobs.length + groups.places.length + groups.people.length;
+
+  /* Whether it found anything, never what was typed. */
+  useEffect(() => {
+    if (groups !== null && !searching) usage.searched("global.search", total > 0);
+  }, [groups, searching, total]);
 
   const renderGroup = (
     label: string,

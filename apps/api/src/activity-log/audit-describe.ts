@@ -23,6 +23,11 @@ const NOT_AUDITED_AREAS: ReadonlySet<string> = new Set([
   "system",
   "dashboard",
   "activity-log",
+  /*
+   * Counting how the app is used is the app watching itself, not somebody
+   * changing something, and a line per batch would bury the real record.
+   */
+  "usage-statistics",
 ]);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

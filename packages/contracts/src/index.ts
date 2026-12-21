@@ -22,6 +22,7 @@ export * from "./purchasing";
 export * from "./stock-capture";
 export * from "./stock-requests";
 export * from "./system";
+export * from "./usage-statistics";
 export * from "./users";
 export * from "./stocktake";
 export * from "./vans";

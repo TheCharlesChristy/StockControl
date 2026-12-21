@@ -40,7 +40,7 @@ export interface SeededUser {
   readonly username: string;
   readonly email: string | null;
   readonly displayName: string;
-  readonly role: "Engineer" | "Office" | "Admin";
+  readonly role: "Engineer" | "Office" | "Admin" | "Maintainer";
 }
 
 export interface SeededLocation {

@@ -34,7 +34,7 @@ export interface MigrationIntegrityTable {
   readonly recorded_at: Generated<Date>;
 }
 
-export type UserRole = "Engineer" | "Office" | "Admin";
+export type UserRole = "Engineer" | "Office" | "Admin" | "Maintainer";
 export type LocationKind = "Store" | "JobSite" | "Van";
 export type MapBackgroundKind = "Blank" | "FloorPlan";
 export type MapStatus = "Active" | "Archived";
@@ -60,8 +60,31 @@ export interface UsersTable {
   readonly deactivated_at: Date | null;
   /** Set once the retention job has replaced the person's details with a placeholder. */
   readonly anonymised_at: Date | null;
+  /** False once the person has switched off the anonymous counting of how they use the app. */
+  readonly usage_statistics_enabled: Generated<boolean>;
+  /** True once the person has dismissed the one-line notice about the counting. */
+  readonly usage_notice_seen: Generated<boolean>;
   readonly created_at: GeneratedImmutableColumn<Date>;
   readonly updated_at: Generated<Date>;
+}
+
+/**
+ * One anonymous thing that happened in the app. There is no user id on
+ * purpose, and every text column holds a value from a fixed list in
+ * `@stockcontrol/contracts`.
+ */
+export interface UsageEventsTable {
+  readonly id: GeneratedImmutableColumn<string>;
+  readonly occurred_hour: ImmutableColumn<Date>;
+  readonly visit_id: ImmutableColumn<string>;
+  readonly role: ImmutableColumn<"Engineer" | "Office">;
+  readonly device: ImmutableColumn<"phone" | "desktop">;
+  readonly kind: ImmutableColumn<string>;
+  readonly screen: ImmutableColumn<string>;
+  readonly control: ImmutableColumn<string | null>;
+  readonly task: ImmutableColumn<string | null>;
+  readonly duration_ms: ImmutableColumn<number | null>;
+  readonly error_kind: ImmutableColumn<string | null>;
 }
 
 export type SecurityEventKind =
@@ -892,6 +915,7 @@ export interface StockControlDatabase {
   readonly supplier_invoice_lines: SupplierInvoiceLinesTable;
   readonly security_events: SecurityEventsTable;
   readonly audit_events: AuditEventsTable;
+  readonly usage_events: UsageEventsTable;
   readonly item_photos: ItemPhotosTable;
   readonly migration_integrity: MigrationIntegrityTable;
   readonly command_receipts: CommandReceiptsTable;

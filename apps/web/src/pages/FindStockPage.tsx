@@ -34,7 +34,11 @@ export function FindStockPage(): ReactElement | null {
         description="Search by name, code, barcode or part number. Free to take is what is in stores and not set aside for a job."
       />
       <Box data-help-target="find-stock-table">
-        <InventoryTable showReservedForYou initialSearch={params.get("search") ?? ""} />
+        <InventoryTable
+          showReservedForYou
+          initialSearch={params.get("search") ?? ""}
+          searchControl="find.search"
+        />
       </Box>
     </Box>
   );

@@ -22,6 +22,7 @@ import { useApi, useResource } from "../../api/ApiContext";
 import { asApiError } from "../../api/as-api-error";
 import { ErrorState, formatQuantity, LoadingRows } from "../../components/DataStates";
 import { decimalInputSlotProps } from "../../components/decimal-input";
+import { useUsageTask } from "../../usage/useUsageTask";
 
 interface Destination {
   readonly id: string;
@@ -111,6 +112,7 @@ export function PutBackDialog({ job, balance, onClose, onDone }: PutBackDialogPr
   const [error, setError] = useState<ApiError | null>(null);
   const [saving, setSaving] = useState(false);
   const chosen = destinationId || (places.destinations[0]?.id ?? "");
+  const taskDone = useUsageTask("bring-back");
 
   const save = (): void => {
     if (balance.itemId === undefined) return;
@@ -124,7 +126,10 @@ export function PutBackDialog({ job, balance, onClose, onDone }: PutBackDialogPr
         { itemId: balance.itemId, quantity, destinationLocationId: chosen },
         `Brought back ${formatQuantity(quantity)} from ${job.name}`,
       )
-      .then(onDone)
+      .then(() => {
+        taskDone();
+        onDone();
+      })
       .catch((caught: unknown) => setError(asApiError(caught)))
       .finally(() => setSaving(false));
   };
@@ -203,6 +208,7 @@ export function FinishJobDialog({ job, onClose, onDone }: FinishJobDialogProps):
   const [error, setError] = useState<ApiError | null>(null);
   const [saving, setSaving] = useState(false);
   const chosen = destinationId || (places.destinations[0]?.id ?? "");
+  const taskDone = useUsageTask("finish-job");
 
   const answerFor = (balance: LocationBalanceView): Answer =>
     answers[balance.itemId ?? ""] ?? { used: "0", putBack: "0" };
@@ -241,7 +247,10 @@ export function FinishJobDialog({ job, onClose, onDone }: FinishJobDialogProps):
         },
         `Finish ${job.name}`,
       )
-      .then(onDone)
+      .then(() => {
+        taskDone();
+        onDone();
+      })
       .catch((caught: unknown) => {
         setError(asApiError(caught));
         setStep("choose");

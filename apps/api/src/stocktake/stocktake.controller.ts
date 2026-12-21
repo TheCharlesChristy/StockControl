@@ -6,6 +6,7 @@ import type {
   StocktakeUnderCountResponse,
 } from "@stockcontrol/contracts";
 import {
+  isAdminRole,
   MAX_STOCKTAKE_POSTED_LINES,
   roleHasCapability,
   validationFailed,
@@ -32,7 +33,7 @@ function viewerOf(request: FastifyRequest): StocktakeViewer {
   return {
     userId: user.id,
     canManage: roleHasCapability(user.role, "manageStock"),
-    isAdmin: user.role === "Admin",
+    isAdmin: isAdminRole(user.role),
   };
 }
 
