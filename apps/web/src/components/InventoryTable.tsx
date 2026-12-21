@@ -135,7 +135,7 @@ function ItemCard({
               {item.reference}
               {showReservedForYou &&
                 Number(item.reservedForYou) > 0 &&
-                ` · ${formatQuantity(item.reservedForYou)} committed for you`}
+                ` · ${formatQuantity(item.reservedForYou)} set aside for you`}
             </Typography>
             {(item.belowThreshold || !item.isActive) && (
               <Stack direction="row" spacing={0.75} sx={{ mt: 0.5 }}>
@@ -153,7 +153,7 @@ function ItemCard({
               </Typography>
             </Typography>
             <Typography variant="caption" color="text.secondary">
-              ready to use
+              free to take
             </Typography>
           </Box>
         </Link>
@@ -249,9 +249,6 @@ function ItemRow({ item, showReservedForYou, columnCount }: ItemRowProps): React
         </TableCell>
         <TableCell align="right" sx={{ display: { xs: "none", sm: "table-cell" } }}>
           {formatQuantity(item.onHand)}
-        </TableCell>
-        <TableCell align="right" sx={{ display: { xs: "none", sm: "table-cell" } }}>
-          {formatQuantity(item.reserved)}
         </TableCell>
         {showReservedForYou && (
           <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
@@ -358,11 +355,11 @@ export function InventoryTable({
           "Item code",
           "Name",
           "Unit",
-          "On hand",
+          "In stock",
           "In stores",
-          "At job sites",
-          "Reserved",
-          "Available",
+          "On job sites",
+          "Set aside",
+          "Free to take",
         ],
         rows.map((item) => [
           item.reference,
@@ -385,8 +382,8 @@ export function InventoryTable({
 
   const data = items.data;
   const pageCount = data === undefined ? 1 : Math.max(1, Math.ceil(data.total / PAGE_SIZE));
-  /* Expander, ID, name, on hand, reserved, available, unit — plus the optional column. */
-  const columnCount = showReservedForYou ? 8 : 7;
+  /* Expander, ID, name, in stock, free to take, unit — plus the optional column. */
+  const columnCount = showReservedForYou ? 7 : 6;
 
   return (
     <Box>
@@ -413,7 +410,7 @@ export function InventoryTable({
       />
 
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
-        Ready to use means stock in stores minus stock already committed to jobs.
+        Free to take is what is in stores and not set aside for a job.
       </Typography>
 
       {items.status === "error" && items.error !== undefined && (
@@ -458,17 +455,14 @@ export function InventoryTable({
                     <TableCell sx={{ whiteSpace: "nowrap" }}>Item code</TableCell>
                     <TableCell>Name</TableCell>
                     <TableCell align="right" sx={{ display: { xs: "none", sm: "table-cell" } }}>
-                      Total in stock
-                    </TableCell>
-                    <TableCell align="right" sx={{ display: { xs: "none", sm: "table-cell" } }}>
-                      Committed to jobs
+                      In stock
                     </TableCell>
                     {showReservedForYou && (
                       <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-                        Committed for you
+                        Set aside for you
                       </TableCell>
                     )}
-                    <TableCell align="right">Ready to use</TableCell>
+                    <TableCell align="right">Free to take</TableCell>
                     <TableCell sx={{ display: { xs: "none", sm: "table-cell" } }}>Unit</TableCell>
                   </TableRow>
                 </TableHead>

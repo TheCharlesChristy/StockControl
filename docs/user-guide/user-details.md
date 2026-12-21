@@ -37,7 +37,7 @@ save. Their name stays beside the stock they moved. Six years after their last r
 Recent activity shows the person’s latest stock movements. Select **See the full log** to open
 [Transactions](transactions.md) filtered to that actor.
 
-Open reservations show Reserved, Collected, and Outstanding quantities. Stock requests can be reviewed
+Open reservations show set aside, taken to site, and still-to-take quantities. Stock requests can be reviewed
 from this page using the same approval, rejection, and withdrawal controls described in [Stock requests](stock-requests.md).
 
 ## Delete an account

@@ -13,7 +13,7 @@ From [Item details](item-details.md), select **Request stock** and:
 4. Select **Send request**.
 
 The request starts as **Waiting** and does not reduce availability. Naming a job tells the reviewer
-that approval should reserve the stock for that job.
+that approval should set the stock aside for that job.
 
 ## Track or withdraw your request
 
@@ -36,7 +36,7 @@ job when present.
 3. Add an optional decision note.
 4. Select **Approve**.
 
-For a job-specific request, approval reserves the approved quantity against that job. Select **View reservation** from the confirmation or the approved request to find that reservation and collect stock to site. For a general
+For a job-specific request, approval sets the approved quantity aside for that job. Select **See the job** from the confirmation or the approved request to find it and take stock to site. For a general
 stock request, approval records the decision without creating a reservation. Approval still must
 respect current available stock.
 

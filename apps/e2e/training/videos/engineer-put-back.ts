@@ -47,15 +47,19 @@ export const engineerPutBack = defineVideo<PutBackScene>({
       await page.waitForURL(/\/jobs\/[0-9a-f-]+$/);
     });
     await rec.say(
-      "This is the stock list for the job. Each line shows what has been reserved, and what is on site now: everything taken to the job and not yet used up.",
+      "This is the stock list for the job. Each line shows what has been set aside, and what is on site now: everything taken to the job and not yet used up.",
       async () => {
         await rec.scroll(900);
         await rec.spotlight(page.getByRole("list", { name: "Job stock" }), 2600);
       },
     );
-    await rec.say("Find the part you have left over, and press Put back.", async () => {
-      await rec.tap(page.getByRole("button", { name: "Put back" }).first());
-    });
+    await rec.say(
+      "Find the part you have left over. Press the three dots on its line, then Bring back to the store.",
+      async () => {
+        await rec.tap(page.getByRole("button", { name: /^More for / }).first());
+        await rec.tap(page.getByRole("menuitem", { name: "Bring back to the store" }));
+      },
+    );
     await rec.say(
       "Type how many are going back. It starts with all of them, so change it if only some are.",
       async () => {
@@ -71,9 +75,9 @@ export const engineerPutBack = defineVideo<PutBackScene>({
         await rec.tap(page.getByRole("option", { name: new RegExp(item.locationName) }).first());
       },
     );
-    await rec.say("Press Put back.", async () => {
+    await rec.say("Press Bring back.", async () => {
       await rec.tap(
-        page.getByRole("dialog").getByRole("button", { name: "Put back", exact: true }),
+        page.getByRole("dialog").getByRole("button", { name: "Bring back", exact: true }),
       );
       await page.getByRole("dialog").waitFor({ state: "hidden" });
     });

@@ -1,6 +1,19 @@
-import { Box, Button, Chip, Link, List, ListItem, Stack, Typography } from "@mui/material";
+import MoreHorizRounded from "@mui/icons-material/MoreHorizRounded";
+import {
+  Box,
+  Button,
+  Chip,
+  IconButton,
+  Link,
+  List,
+  ListItem,
+  Menu,
+  MenuItem,
+  Stack,
+  Typography,
+} from "@mui/material";
 import type { JobDetailView, LocationBalanceView, ReservationView } from "@stockcontrol/contracts";
-import type { ReactElement } from "react";
+import { useState, type ReactElement } from "react";
 import { Link as RouterLink } from "react-router-dom";
 
 import { formatQuantity } from "../../components/DataStates";
@@ -149,7 +162,7 @@ export function JobStockList({
                 (left > 0 ? (
                   <Typography sx={{ fontWeight: 750, whiteSpace: "nowrap" }}>
                     {quantity(left)}
-                    {unit} left
+                    {unit} still to take
                   </Typography>
                 ) : (
                   <Chip size="small" color="success" variant="outlined" label="All on site" />
@@ -161,7 +174,7 @@ export function JobStockList({
              * whether those are metres or items.
              */}
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
-              {row.open.length > 0 && `Reserved ${quantity(reserved)}${unit}`}
+              {row.open.length > 0 && `Set aside ${quantity(reserved)}${unit}`}
               {row.open.length > 0 && row.balance !== undefined && " · "}
               {row.balance !== undefined && `On site ${quantity(onSite)}${unit}`}
             </Typography>
@@ -180,20 +193,9 @@ export function JobStockList({
                       sx={{ minHeight: 44 }}
                       onClick={() => onCollect(reservation)}
                     >
-                      Collect to site
+                      Take to site
                     </Button>
                   ))}
-              {job.status === "Open" && canCollect && row.balance?.itemId !== undefined && (
-                <Button
-                  size="small"
-                  sx={{ minHeight: 44 }}
-                  onClick={() => {
-                    if (row.balance !== undefined) onPutBack(row.balance);
-                  }}
-                >
-                  Put back
-                </Button>
-              )}
               {job.status === "Closed" && canManageStock && row.balance?.itemId !== undefined && (
                 <Button
                   size="small"
@@ -207,22 +209,85 @@ export function JobStockList({
                   Return to a store
                 </Button>
               )}
-              {canRelease &&
-                row.open.map((reservation) => (
-                  <Button
-                    key={`release-${reservation.id}`}
-                    size="small"
-                    color="inherit"
-                    sx={{ minHeight: 44, color: "text.secondary" }}
-                    onClick={() => onRelease(reservation)}
-                  >
-                    Release remaining
-                  </Button>
-                ))}
+              <LineMenu
+                label={row.title}
+                entries={[
+                  ...(job.status === "Open" && canCollect && row.balance?.itemId !== undefined
+                    ? [
+                        {
+                          key: "bring-back",
+                          text: "Bring back to the store",
+                          run: () => {
+                            if (row.balance !== undefined) onPutBack(row.balance);
+                          },
+                        },
+                      ]
+                    : []),
+                  ...(canRelease
+                    ? row.open.map((reservation) => ({
+                        key: `release-${reservation.id}`,
+                        text: "Don't need the rest",
+                        run: () => onRelease(reservation),
+                      }))
+                    : []),
+                ]}
+              />
             </Stack>
           </ListItem>
         );
       })}
     </List>
+  );
+}
+
+interface LineMenuEntry {
+  readonly key: string;
+  readonly text: string;
+  readonly run: () => void;
+}
+
+/**
+ * Taking stock to site is what nearly every visit to a line is for, so it is
+ * the one button. Giving stock back is rarer and sits behind this menu, which
+ * keeps three buttons from competing on every row.
+ */
+function LineMenu({
+  label,
+  entries,
+}: {
+  readonly label: string;
+  readonly entries: readonly LineMenuEntry[];
+}): ReactElement | null {
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+
+  if (entries.length === 0) {
+    return null;
+  }
+
+  return (
+    <>
+      <IconButton
+        aria-label={`More for ${label}`}
+        aria-haspopup="menu"
+        aria-expanded={anchor !== null}
+        sx={{ minHeight: 44, minWidth: 44 }}
+        onClick={(event) => setAnchor(event.currentTarget)}
+      >
+        <MoreHorizRounded />
+      </IconButton>
+      <Menu anchorEl={anchor} open={anchor !== null} onClose={() => setAnchor(null)}>
+        {entries.map((entry) => (
+          <MenuItem
+            key={entry.key}
+            onClick={() => {
+              setAnchor(null);
+              entry.run();
+            }}
+          >
+            {entry.text}
+          </MenuItem>
+        ))}
+      </Menu>
+    </>
   );
 }

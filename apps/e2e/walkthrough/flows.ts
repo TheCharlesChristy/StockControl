@@ -162,18 +162,18 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
     await page.getByRole("link", { name: /ITM-/ }).first().click();
     await page.waitForURL(/\/inventory\/[0-9a-f-]+$/);
   });
-  await tour.step("Receive 40 into a store", async () => {
-    await page.getByRole("button", { name: "Receive", exact: true }).click();
+  await tour.step("Add 40 to a store", async () => {
+    await page.getByRole("button", { name: "Add stock", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await chooseFirstOption(page, dialog, "Location");
     await dialog.getByLabel("Quantity").fill("40");
     await tour.pause(700);
-    await dialog.getByRole("button", { name: "Receive", exact: true }).click();
+    await dialog.getByRole("button", { name: "Add stock", exact: true }).click();
     await expect(dialog).toBeHidden();
   });
-  await tour.step("Transfer 10 between stores", async () => {
-    await page.getByRole("button", { name: "More actions", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Transfer between stores", exact: true }).click();
+  await tour.step("Move 10 to another store", async () => {
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Move to another store", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await chooseFirstOption(page, dialog, "From location");
     await dialog.getByRole("combobox", { name: "To location" }).click();
@@ -189,12 +189,12 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
     await destination.click();
     await dialog.getByLabel("Quantity").fill("10");
     await tour.pause(700);
-    await dialog.getByRole("button", { name: "Transfer", exact: true }).click();
+    await dialog.getByRole("button", { name: "Move stock", exact: true }).click();
     await expect(dialog).toBeHidden();
   });
-  await tour.step("Correct a counted quantity", async () => {
-    await page.getByRole("button", { name: "More actions", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Correct a counted quantity", exact: true }).click();
+  await tour.step("Fix the count", async () => {
+    await page.getByRole("button", { name: "More", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Fix the count", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await chooseFirstOption(page, dialog, "Location");
     await dialog.getByLabel("Total counted").fill("25");
@@ -258,28 +258,28 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
       .click();
     await page.waitForURL(/\/jobs\/[0-9a-f-]+$/);
   });
-  await tour.step("Reserve stock for the job", async () => {
-    await page.getByRole("button", { name: "Reserve for this job" }).click();
+  await tour.step("Set stock aside for the job", async () => {
+    await page.getByRole("button", { name: "Set aside stock" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Item").fill(itemName);
     await page.getByRole("option").first().click();
     await dialog.getByLabel("Quantity").fill("8");
     await tour.pause(700);
-    await dialog.getByRole("button", { name: "Reserve for job", exact: true }).click();
+    await dialog.getByRole("button", { name: "Set aside for job", exact: true }).click();
     await expect(dialog).toBeHidden();
   });
   await tour.step("Collect 3 to site", async () => {
-    await page.getByRole("button", { name: "Collect to site" }).first().click();
+    await page.getByRole("button", { name: "Take to site" }).first().click();
     const dialog = page.getByRole("dialog");
     await chooseFirstOption(page, dialog, "Take from store");
     await dialog.getByLabel("Quantity").fill("3");
     await tour.pause(700);
-    await dialog.getByRole("button", { name: "Collect to site", exact: true }).click();
+    await dialog.getByRole("button", { name: "Take to site", exact: true }).click();
     await expect(dialog).toBeHidden();
     await tour.scrollThrough();
   });
   await tour.step("Finish the job (Office signs it off later)", async () => {
-    await page.getByRole("button", { name: "Finish job" }).click();
+    await page.getByRole("button", { name: /I've finished this job|Count what was used/ }).click();
     const dialog = page.getByRole("dialog");
     /* What was collected to site was used, so nothing needs putting back. */
     for (const field of await dialog.getByLabel(/^Used of/).all()) {
@@ -573,7 +573,7 @@ export async function officeTour(tour: Tour): Promise<void> {
       .click();
     await page.waitForURL(/\/jobs\/[0-9a-f-]+$/);
     await tour.pause(1000);
-    await page.getByRole("button", { name: "Sign off and close" }).first().click();
+    await page.getByRole("button", { name: "Check and close" }).first().click();
     const dialog = page.getByRole("dialog");
     if (await dialog.isVisible().catch(() => false)) {
       await tour.pause(900);

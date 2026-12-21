@@ -15,13 +15,13 @@ import { usePhone } from "./usePhone";
  * which page you are looking at. Every transaction screen reads from here.
  */
 export const transactionKindLabels: Readonly<Record<TransactionKind, string>> = {
-  Receive: "Receive",
+  Receive: "Stock added",
   Issue: "Taken from store",
-  Transfer: "Transfer",
-  Adjust: "Adjust",
-  Reserve: "Reserve",
-  Collect: "Collected to site",
-  Release: "Reservation released",
+  Transfer: "Moved",
+  Adjust: "Count fixed",
+  Reserve: "Set aside",
+  Collect: "Taken to site",
+  Release: "Set-aside freed",
   Reversal: "Undone",
 };
 

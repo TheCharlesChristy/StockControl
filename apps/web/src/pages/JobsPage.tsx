@@ -164,7 +164,7 @@ export function JobsPage(): ReactElement {
       <PageHeader
         eyebrow="Jobs"
         title="Jobs and their stock"
-        description="Open a job to reserve stock for it, collect stock to site, or close it."
+        description="Open a job to set stock aside, take it to site, or close it."
         actions={
           canManageJobs ? (
             <Button
@@ -215,7 +215,7 @@ export function JobsPage(): ReactElement {
           aria-label="Filter jobs by status"
         >
           <ToggleButton value="Open">Open</ToggleButton>
-          {user?.role !== "Engineer" && <ToggleButton value="SignOff">To sign off</ToggleButton>}
+          {user?.role !== "Engineer" && <ToggleButton value="SignOff">To check</ToggleButton>}
           <ToggleButton value="Closed">Closed</ToggleButton>
           <ToggleButton value="All">All</ToggleButton>
         </ToggleButtonGroup>
@@ -252,7 +252,7 @@ export function JobsPage(): ReactElement {
             mineOnly
               ? "Turn off “Assigned to me” to see every job, or ask an Office user to put you on one."
               : canManageJobs
-                ? "Create a job, then reserve the stock it needs."
+                ? "Create a job, then set aside the stock it needs."
                 : "An Office user creates jobs. Ask them to set one up."
           }
         />
@@ -292,9 +292,7 @@ export function JobsPage(): ReactElement {
                       ].join(" · ")}
                     </Typography>
                     <Typography variant="body2" color="text.secondary">
-                      {job.openReservationCount} open commitment
-                      {job.openReservationCount === 1 ? "" : "s"} · Created{" "}
-                      {formatDate(job.createdAt)}
+                      {job.openReservationCount} set aside · Created {formatDate(job.createdAt)}
                     </Typography>
                   </Link>
                 </PhoneListItem>
@@ -312,7 +310,7 @@ export function JobsPage(): ReactElement {
                       Assigned to
                     </TableCell>
                     <TableCell>Status</TableCell>
-                    <TableCell align="right">Open commitments</TableCell>
+                    <TableCell align="right">Set aside</TableCell>
                     <TableCell>Created</TableCell>
                   </TableRow>
                 </TableHead>

@@ -13,21 +13,21 @@ Inventory is available to Office and Admin users. Engineers use **Stock > Find**
 
 The table shows:
 
-- **Total in stock:** all locations combined.
-- **Committed to jobs:** open reservations.
-- **Ready to use:** store stock less open reservations.
+- **In stock:** all locations combined.
+- **Free to take:** store stock that is not set aside for a job.
 - **Unit:** the unit used for that item, such as `ea`, `m`, or `L`.
 
 The expanded breakdown labels each location as a Store or Job site. Job-site stock remains visible,
-but it is not included in Ready to use.
+but it is not included in Free to take.
 
 Use pagination to move through results. The table reports the total number of matching items.
 
 ## Export inventory
 
-Select **Export CSV**. The export includes every row matching the current search, not only the page
+Select **More**, then **Download as a spreadsheet (CSV)**. Office and Admin can also import items
+from the same menu. The export includes every row matching the current search, not only the page
 currently visible. It includes item code, name, unit, on-hand quantity, store quantity, job-site
-quantity, reserved quantity, and available quantity.
+quantity, set-aside quantity, and free-to-take quantity.
 
 ## Create an item — Office and Admin
 
@@ -37,7 +37,7 @@ quantity, reserved quantity, and available quantity.
 4. Select **Create item**.
 
 The reference is allocated by StockControl. The low-stock minimum controls whether the item appears
-in the dashboard’s Low on stock panel. Receive stock from the new item’s detail page; creating the
+in the dashboard’s Low on stock panel. Add stock from the new item’s detail page; creating the
 catalogue record does not create stock.
 
 Related: [Item details](item-details.md), [Overview](overview.md), [Transactions](transactions.md).

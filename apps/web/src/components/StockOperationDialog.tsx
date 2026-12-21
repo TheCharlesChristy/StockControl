@@ -22,21 +22,21 @@ import { decimalInputSlotProps, decimalText } from "./decimal-input";
 export type StockOperation = "receive" | "issue" | "transfer" | "adjust";
 
 const titles: Readonly<Record<StockOperation, string>> = {
-  receive: "Receive stock",
+  receive: "Add stock",
   issue: "Take from store",
-  transfer: "Transfer stock",
+  transfer: "Move to another store",
   /*
    * "Adjust" on its own suggests a difference — add three, take two away — but
    * the field below is the new total. Someone who counts five boxes on a shelf
    * holding six hundred should be in no doubt which number to type.
    */
-  adjust: "Correct the counted quantity",
+  adjust: "Fix the count",
 };
 
 const submitLabels: Readonly<Record<StockOperation, string>> = {
-  receive: "Receive",
+  receive: "Add stock",
   issue: "Take from store",
-  transfer: "Transfer",
+  transfer: "Move stock",
   adjust: "Save new count",
 };
 

@@ -48,9 +48,9 @@ export const officeReceiveAndMoveStock = defineVideo({
       await page.waitForURL(/\/inventory\/[0-9a-f-]+$/);
     });
     await rec.say(
-      "This is the part's page. It has no stock yet. When a delivery arrives, press Receive.",
+      "This is the part's page. It has no stock yet. When a delivery arrives, press Add stock.",
       async () => {
-        await rec.tap(page.getByRole("button", { name: "Receive", exact: true }));
+        await rec.tap(page.getByRole("button", { name: "Add stock", exact: true }));
       },
     );
     await rec.say(
@@ -63,19 +63,19 @@ export const officeReceiveAndMoveStock = defineVideo({
       },
     );
     await rec.say(
-      "Press Receive. The stock is added, and the change is recorded against your name.",
+      "Press Add stock. The stock is added, and the change is recorded against your name.",
       async () => {
         await rec.tap(
-          page.getByRole("dialog").getByRole("button", { name: "Receive", exact: true }),
+          page.getByRole("dialog").getByRole("button", { name: "Add stock", exact: true }),
         );
         await page.getByRole("dialog").waitFor({ state: "hidden" });
       },
     );
     await rec.say(
-      "To move some of it to another store, open More actions, and choose Transfer between stores.",
+      "To move some of it to another store, open More, and choose Move to another store.",
       async () => {
-        await rec.tap(page.getByRole("button", { name: "More actions", exact: true }));
-        await rec.tap(page.getByRole("menuitem", { name: "Transfer between stores", exact: true }));
+        await rec.tap(page.getByRole("button", { name: "More", exact: true }));
+        await rec.tap(page.getByRole("menuitem", { name: "Move to another store", exact: true }));
       },
     );
     await rec.say("Say where it is coming from, where it is going to, and how many.", async () => {
@@ -86,19 +86,17 @@ export const officeReceiveAndMoveStock = defineVideo({
       await rec.tap(page.getByRole("option").nth(1));
       await rec.type(dialog.getByLabel("Quantity"), "10");
     });
-    await rec.say("Press Transfer.", async () => {
+    await rec.say("Press Move stock.", async () => {
       await rec.tap(
-        page.getByRole("dialog").getByRole("button", { name: "Transfer", exact: true }),
+        page.getByRole("dialog").getByRole("button", { name: "Move stock", exact: true }),
       );
       await page.getByRole("dialog").waitFor({ state: "hidden" });
     });
     await rec.say(
-      "If you count a shelf and find the figure is wrong, do not just change it. Open More actions again, and choose Correct a counted quantity.",
+      "If you count a shelf and find the figure is wrong, do not just change it. Open More again, and choose Fix the count.",
       async () => {
-        await rec.tap(page.getByRole("button", { name: "More actions", exact: true }));
-        await rec.tap(
-          page.getByRole("menuitem", { name: "Correct a counted quantity", exact: true }),
-        );
+        await rec.tap(page.getByRole("button", { name: "More", exact: true }));
+        await rec.tap(page.getByRole("menuitem", { name: "Fix the count", exact: true }));
       },
     );
     await rec.say(

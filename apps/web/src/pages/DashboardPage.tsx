@@ -363,8 +363,8 @@ function EngineerDashboard({
                     <Typography variant="body2" color="text.secondary">
                       {job.customer} ·{" "}
                       {reserved.length === 0
-                        ? "nothing reserved for you"
-                        : `${String(reserved.length)} reserved for you`}{" "}
+                        ? "nothing set aside for you"
+                        : `${String(reserved.length)} set aside for you`}{" "}
                       ·{" "}
                       {job.jobSiteStock.length === 0
                         ? "nothing on site"
@@ -375,7 +375,7 @@ function EngineerDashboard({
                         size="small"
                         color="success"
                         variant="outlined"
-                        label="Finished, waiting for the office"
+                        label="Finished, waiting to be checked"
                         sx={{ mt: 1 }}
                       />
                     )}
@@ -395,7 +395,7 @@ function EngineerDashboard({
       </Box>
 
       {elsewhere.length > 0 && (
-        <Panel title="Also committed to you">
+        <Panel title="Also set aside for you">
           <ReservationList reservations={elsewhere} showOwner={false} />
         </Panel>
       )}
@@ -503,7 +503,7 @@ function OfficeDashboard({
           />
           <NeedsTile
             count={counts.jobsAwaitingSignOff}
-            label="Jobs to sign off"
+            label="Jobs to check"
             to="/jobs?filter=signoff"
             urgent
           />
@@ -571,7 +571,7 @@ function OfficeDashboard({
                       </Link>
                     </Stack>
                   }
-                  secondary={`${formatQuantity(item.available)} ${item.unit} ready to use, minimum ${formatQuantity(item.lowStockThreshold ?? "0")}`}
+                  secondary={`${formatQuantity(item.available)} ${item.unit} free to take, minimum ${formatQuantity(item.lowStockThreshold ?? "0")}`}
                 />
                 {/*
                  * A state, not an instruction. "Reorder" reads as a button that
@@ -650,7 +650,7 @@ function OfficeDashboard({
                   }
                 />
                 <Chip
-                  label={`${job.openReservationCount} committed`}
+                  label={`${job.openReservationCount} set aside`}
                   size="small"
                   variant="outlined"
                 />
@@ -665,7 +665,7 @@ function OfficeDashboard({
           Also worth a look
         </Typography>
         <Stack spacing={1}>
-          <Folded title="Stock waiting to be collected">
+          <Folded title="Stock waiting to be taken to site">
             <Box sx={{ px: 2.5, py: 1 }}>
               <Button size="small" onClick={() => setMineOnly((only) => !only)}>
                 {mineOnly ? "Show everyone" : "Show mine"}
@@ -674,8 +674,8 @@ function OfficeDashboard({
             {reservations.length === 0 ? (
               <Empty>
                 {mineOnly
-                  ? "You have no stock committed to you that is still waiting."
-                  : "Nothing is committed and waiting to be collected."}
+                  ? "You have no stock set aside for you that is still waiting."
+                  : "Nothing is set aside and waiting to be taken."}
               </Empty>
             ) : (
               <ReservationList reservations={reservations} showOwner={!mineOnly} />

@@ -1,7 +1,6 @@
 import AddRounded from "@mui/icons-material/AddRounded";
-import FileDownloadRounded from "@mui/icons-material/FileDownloadRounded";
-import UploadFileRounded from "@mui/icons-material/UploadFileRounded";
-import { Alert, Box, Button, Stack } from "@mui/material";
+import MoreHorizRounded from "@mui/icons-material/MoreHorizRounded";
+import { Alert, Box, Button, Menu, MenuItem, Stack } from "@mui/material";
 import type { ItemDetailView } from "@stockcontrol/contracts";
 import { useRef, useState, type ReactElement } from "react";
 import { Link as RouterLink } from "react-router-dom";
@@ -20,6 +19,7 @@ export function InventoryPage(): ReactElement {
   const [created, setCreated] = useState<ItemDetailView | null>(null);
   const table = useRef<InventoryTableHandle>(null);
   const [exportFailed, setExportFailed] = useState(false);
+  const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
 
   if (user === null) {
     return <LoadingRows />;
@@ -30,7 +30,7 @@ export function InventoryPage(): ReactElement {
       <PageHeader
         eyebrow="Inventory"
         title="What you have, and where"
-        description="Search by item code, name, barcode or part number. Expand a row to see the per-location breakdown. Available is what is free to take: it counts stores only, never stock already dropped at a job site."
+        description="Search to find any item and see where it is."
         actions={
           <Stack
             direction="row"
@@ -39,52 +39,49 @@ export function InventoryPage(): ReactElement {
             flexWrap="wrap"
             data-help-target="inventory-actions"
           >
+            {/*
+             * Import and export are occasional jobs, so they share one menu
+             * and leave "New item" as the only button competing for attention.
+             */}
             <Button
               variant="outlined"
-              data-help-target="inventory-export"
-              aria-label="Export CSV"
-              startIcon={<FileDownloadRounded />}
-              onClick={() => {
-                setExportFailed(false);
-                /* A button that does nothing is read as a button that worked. */
-                void table.current?.exportCsv().catch(() => {
-                  setExportFailed(true);
-                });
-              }}
-              /*
-               * Three labelled buttons wrap to a second row on a phone. The
-               * export is the least used, so it shrinks to its icon there.
-               */
-              sx={{
-                minWidth: 44,
-                px: { xs: 1.25, sm: 2 },
-                "& .MuiButton-startIcon": { mr: { xs: 0, sm: 1 }, ml: { xs: 0, sm: -0.5 } },
-              }}
+              data-help-target="inventory-more"
+              startIcon={<MoreHorizRounded />}
+              aria-haspopup="menu"
+              aria-expanded={moreAnchor !== null}
+              onClick={(event) => setMoreAnchor(event.currentTarget)}
             >
-              <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
-                Export CSV
-              </Box>
+              More
             </Button>
-            {canManageCatalogue && canManageStock && (
-              <Button
-                component={RouterLink}
-                to="/inventory/import"
-                variant="outlined"
-                data-help-target="inventory-import"
-                aria-label="Import items"
-                startIcon={<UploadFileRounded />}
-                /* Icon-only on a phone for the same reason as the export button. */
-                sx={{
-                  minWidth: 44,
-                  px: { xs: 1.25, sm: 2 },
-                  "& .MuiButton-startIcon": { mr: { xs: 0, sm: 1 }, ml: { xs: 0, sm: -0.5 } },
+            <Menu
+              anchorEl={moreAnchor}
+              open={moreAnchor !== null}
+              onClose={() => setMoreAnchor(null)}
+            >
+              <MenuItem
+                data-help-target="inventory-export"
+                onClick={() => {
+                  setMoreAnchor(null);
+                  setExportFailed(false);
+                  /* A menu entry that does nothing is read as one that worked. */
+                  void table.current?.exportCsv().catch(() => {
+                    setExportFailed(true);
+                  });
                 }}
               >
-                <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
-                  Import
-                </Box>
-              </Button>
-            )}
+                Download as a spreadsheet (CSV)
+              </MenuItem>
+              {canManageCatalogue && canManageStock && (
+                <MenuItem
+                  component={RouterLink}
+                  to="/inventory/import"
+                  data-help-target="inventory-import"
+                  onClick={() => setMoreAnchor(null)}
+                >
+                  Import items from a spreadsheet
+                </MenuItem>
+              )}
+            </Menu>
             {canManageCatalogue && (
               <Button
                 variant="contained"
@@ -111,7 +108,7 @@ export function InventoryPage(): ReactElement {
           <Stack direction="row" spacing={1}>
             {canManageStock && (
               <Button component={RouterLink} to={`/inventory/${created.id}?receive=1`}>
-                Receive stock
+                Add stock
               </Button>
             )}
             <Button component={RouterLink} to={`/inventory/${created.id}`}>

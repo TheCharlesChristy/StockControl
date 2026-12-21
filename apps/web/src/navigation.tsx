@@ -103,14 +103,14 @@ export const navigationSections: readonly NavigationSection[] = [
         path: "/stock",
         label: "Find",
         title: "Find stock",
-        description: "Search what is ready to use.",
+        description: "Search what is free to take.",
         roles: ["Engineer"],
       },
       {
         path: "/inventory",
         label: "Items",
         title: "Inventory",
-        description: "Find stock and see what is ready to use in each store.",
+        description: "Find stock and see what is free to take in each store.",
         roles: office,
       },
       {
@@ -139,14 +139,14 @@ export const navigationSections: readonly NavigationSection[] = [
   {
     id: "jobs",
     label: "Jobs",
-    description: "Reserve stock for jobs and collect it to site.",
+    description: "Set stock aside for jobs and take it to site.",
     icon: WorkOutlineRounded,
     tabs: [
       {
         path: "/jobs",
         label: "Jobs",
         title: "Jobs",
-        description: "Reserve stock for jobs and collect it to site.",
+        description: "Set stock aside for jobs and take it to site.",
         roles: everyone,
       },
       {

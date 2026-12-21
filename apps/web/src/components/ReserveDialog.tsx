@@ -85,7 +85,7 @@ export function ReserveDialog({
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle>
-        {job === undefined ? "Reserve stock for a job" : `Reserve stock for job ${job.number}`}
+        {job === undefined ? "Set aside stock for a job" : `Set aside stock for job ${job.number}`}
       </DialogTitle>
       <form onSubmit={handleSubmit} noValidate>
         <DialogContent dividers>
@@ -171,7 +171,7 @@ export function ReserveDialog({
               quantity.trim().length === 0
             }
           >
-            {submitting ? "Reserving…" : "Reserve for job"}
+            {submitting ? "Setting aside…" : "Set aside for job"}
           </Button>
         </DialogActions>
       </form>
