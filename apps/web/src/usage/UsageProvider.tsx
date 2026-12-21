@@ -137,7 +137,9 @@ export function UsageProvider({ children }: { readonly children: ReactNode }): R
       <Snackbar
         open={noticeOpen}
         anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
-        sx={{ mb: { xs: 9, md: 2 } }}
+        // Under dialogs, not over them: a notice that sits on top of a dialog's
+        // buttons blocks the very thing the person opened the dialog to do.
+        sx={{ mb: { xs: 9, md: 2 }, zIndex: (theme) => theme.zIndex.modal - 1 }}
       >
         <Alert
           severity="info"
