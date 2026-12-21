@@ -237,30 +237,30 @@ export const navigationSections: readonly NavigationSection[] = [
         path: "/team",
         label: "Team",
         title: "Team & access",
-        description: "Create users, set their role and review what they have done.",
+        description: "Add people, set their role and reset their password.",
         roles: ["Admin"],
       },
       {
         path: "/activity/security",
-        label: "Security",
+        label: "Sign-ins and alerts",
         title: "Activity",
-        description: "Sign-ins and security events.",
+        description: "Who has signed in, and anything worth a second look.",
         roles: ["Admin"],
         remembersFilters: true,
       },
       {
         path: "/activity/audit",
-        label: "Audit trail",
+        label: "Who did what",
         title: "Activity",
-        description: "Who changed what, in the system itself.",
+        description: "Who changed what in the app.",
         roles: ["Admin"],
         remembersFilters: true,
       },
       {
         path: "/activity/usage",
-        label: "Usage",
+        label: "Team use",
         title: "Activity",
-        description: "Who has been using the system, and how much.",
+        description: "How much the team uses the app.",
         roles: ["Admin"],
         remembersFilters: true,
       },
@@ -408,7 +408,7 @@ export function canSeeChatGptActivity(
 }
 
 /**
- * The Security, Audit trail and Usage tabs show how named colleagues sign in
+ * The Sign-ins and alerts, Who did what and Team use tabs show how named colleagues sign in
  * and what they change, so they are for Admins only. The server enforces it;
  * this only keeps a tab out of sight for somebody who would be refused.
  */

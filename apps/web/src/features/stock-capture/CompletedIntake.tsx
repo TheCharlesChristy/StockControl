@@ -54,7 +54,7 @@ export function CompletedIntake({
             {name}
           </Typography>
           <Typography color="text.secondary">
-            {storeName === null ? "" : `Received into ${storeName} · `}
+            {storeName === null ? "" : `Added to ${storeName} · `}
             {historyStatusText(committedEntryCount, closedAt)}
           </Typography>
         </Stack>

@@ -56,7 +56,7 @@ What is deliberately **not** done, and should stay that way:
 
 ### The sign-in and change record
 
-Added with the Security, Audit trail and Usage tabs. It records who tried to
+Added with the Sign-ins and alerts, Who did what and Team use tabs. It records who tried to
 sign in (time, outcome, network address, a short browser label) and who made
 each change. It is monitoring of staff, so it is held to the same test as the
 ledger:

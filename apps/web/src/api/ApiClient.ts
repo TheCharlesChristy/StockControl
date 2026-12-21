@@ -712,7 +712,7 @@ export class ApiClient {
       readonly sourceLocationId: string;
       readonly quantity: string;
     },
-    summary = "Book out stock",
+    summary = "Take stock",
   ): Promise<BookOutResponse | QueuedResult> {
     return this.sendOrQueue<BookOutResponse>("book-out", `/jobs/${jobId}/book-out`, body, summary);
   }
@@ -758,7 +758,7 @@ export class ApiClient {
   public async finishJob(
     jobId: string,
     body: FinishJobRequest,
-    summary = "Finish a job",
+    summary = "Finish the job",
   ): Promise<JobDetailView | QueuedResult> {
     const result = await this.sendOrQueue<{ job: JobDetailView }>(
       "finish",
@@ -774,7 +774,7 @@ export class ApiClient {
   public collect(
     reservationId: string,
     body: { readonly sourceLocationId: string; readonly quantity: string },
-    summary = "Collect stock to site",
+    summary = "Take stock to site",
   ): Promise<StockOperationResponse | QueuedResult> {
     return this.sendOrQueue<StockOperationResponse>(
       "collect",

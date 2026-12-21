@@ -100,7 +100,7 @@ function CreateUserDialog({
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>New user</DialogTitle>
+      <DialogTitle>Add a person</DialogTitle>
       <form onSubmit={handleSubmit} noValidate>
         <DialogContent dividers>
           <Stack spacing={2.5}>
@@ -183,7 +183,7 @@ function CreateUserDialog({
             Cancel
           </Button>
           <Button type="submit" variant="contained" disabled={submitting}>
-            {submitting ? "Creating…" : "Create user"}
+            {submitting ? "Adding…" : "Add person"}
           </Button>
         </DialogActions>
       </form>
@@ -277,7 +277,7 @@ export function UsersPage(): ReactElement {
             startIcon={<PersonAddRounded />}
             onClick={() => setCreating(true)}
           >
-            New user
+            Add person
           </Button>
         }
       />

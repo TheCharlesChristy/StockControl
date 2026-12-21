@@ -268,7 +268,7 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
     await dialog.getByRole("button", { name: "Set aside for job", exact: true }).click();
     await expect(dialog).toBeHidden();
   });
-  await tour.step("Collect 3 to site", async () => {
+  await tour.step("Take 3 to site", async () => {
     await page.getByRole("button", { name: "Take to site" }).first().click();
     const dialog = page.getByRole("dialog");
     await chooseFirstOption(page, dialog, "Take from store");
@@ -491,11 +491,11 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
   /* ---- Reports */
   await tour.step("Reports", () => visit(tour, "/reports", "Reports"));
   for (const report of [
-    "Stock value",
-    "Job materials",
-    "Usage by item",
-    "Low stock",
-    "Movements",
+    "What the stock is worth",
+    "Materials used on each job",
+    "What gets used",
+    "Running low",
+    "Every stock change",
   ]) {
     await tour.step(`Report: ${report}`, async () => {
       await tour.go("/reports");
@@ -510,8 +510,8 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
 
   /* ---- Team and costs (Admin only) */
   await tour.step("Team and access", () => visit(tour, "/team", "Who can do what"));
-  await tour.step("New user form (cancelled, nobody is created)", async () => {
-    await page.getByRole("button", { name: "New user" }).click();
+  await tour.step("Add person form (cancelled, nobody is created)", async () => {
+    await page.getByRole("button", { name: "Add person" }).click();
     await tour.pause(1800);
     await page.getByRole("button", { name: "Cancel" }).click();
   });

@@ -13,7 +13,7 @@ import { ReportsPage } from "./ReportsPage";
 
 const stockValue: ReportView = {
   id: "stock-value",
-  title: "Stock value",
+  title: "What the stock is worth",
   description: "What is on the shelves and in vans right now.",
   from: null,
   to: null,
@@ -33,7 +33,7 @@ const stockValue: ReportView = {
 
 const movements: ReportView = {
   id: "movements",
-  title: "Movements",
+  title: "Every stock change",
   description: "Every ledger entry.",
   from: "2026-09-10",
   to: "2026-12-08",
@@ -92,7 +92,7 @@ describe("the reports hub", () => {
             reports: [
               {
                 id: "usage",
-                title: "Usage by item",
+                title: "What gets used",
                 description: "What is used.",
                 usesDates: true,
               },
@@ -109,7 +109,7 @@ describe("the reports hub", () => {
     );
 
     const list = await screen.findByRole("list", { name: "Reports" });
-    expect(within(list).getByRole("link", { name: /Usage by item/u })).toHaveAttribute(
+    expect(within(list).getByRole("link", { name: /What gets used/u })).toHaveAttribute(
       "href",
       "/reports/usage",
     );
@@ -123,7 +123,7 @@ describe("a report", () => {
       "/locations": { locations: [] },
     });
 
-    const table = await screen.findByRole("table", { name: "Stock value" });
+    const table = await screen.findByRole("table", { name: "What the stock is worth" });
     expect(within(table).getAllByText("£21.08")).toHaveLength(2);
     expect(within(table).getByText("–")).toBeInTheDocument();
     expect(screen.getByText(/left out of the total/u)).toBeInTheDocument();
@@ -210,7 +210,7 @@ describe("a report", () => {
       "/locations": { locations: [] },
     });
 
-    const table = await screen.findByRole("table", { name: "Movements" });
+    const table = await screen.findByRole("table", { name: "Every stock change" });
     expect(within(table).getAllByRole("row")).toHaveLength(1 + 50 + 1);
     expect(screen.getByText("Showing 1 to 50 of 120 rows")).toBeInTheDocument();
 

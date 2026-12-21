@@ -21,7 +21,7 @@ export function ReportsPage(): ReactElement {
       <PageHeader
         eyebrow="Reports"
         title="Reports"
-        description="Complete, filtered tables you can download as CSV or print. Each one is read-only: opening a report changes nothing."
+        description="Pick a report to read, download as a spreadsheet (CSV) or print. Opening one never changes anything."
       />
       {reports.status === "loading" && reports.data === undefined && (
         <LoadingRows rows={4} label="Loading reports" />

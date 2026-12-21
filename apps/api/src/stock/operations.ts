@@ -220,7 +220,7 @@ export function issue(command: IssueCommand): StockDecision {
   const onHand = quantityAt(command.snapshot, command.location.id);
 
   if (!atLeast(onHand, command.quantity)) {
-    return refuse(insufficientStock("issue", command.quantity, command.location.code, onHand));
+    return refuse(insufficientStock(command.quantity, command.location.code, onHand));
   }
 
   return allow({
@@ -265,7 +265,7 @@ export function transfer(command: TransferCommand): StockDecision {
   const onHand = quantityAt(command.snapshot, command.from.id);
 
   if (!atLeast(onHand, command.quantity)) {
-    return refuse(insufficientStock("transfer", command.quantity, command.from.code, onHand));
+    return refuse(insufficientStock(command.quantity, command.from.code, onHand));
   }
 
   return allow({
@@ -434,7 +434,7 @@ export function collect(command: CollectCommand): StockDecision {
   const onHand = quantityAt(command.snapshot, command.source.id);
 
   if (!atLeast(onHand, command.quantity)) {
-    return refuse(insufficientStock("collect", command.quantity, command.source.code, onHand));
+    return refuse(insufficientStock(command.quantity, command.source.code, onHand));
   }
 
   const quantityCollected = add(command.reservation.quantityCollected, command.quantity);

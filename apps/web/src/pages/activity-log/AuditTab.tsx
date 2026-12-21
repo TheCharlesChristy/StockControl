@@ -65,8 +65,8 @@ export function AuditTab(): ReactElement {
     <Box>
       <PageHeader
         eyebrow="Admin"
-        title="Audit trail"
-        description="Every change made in the app: who, what, when and from which device. Looking at a page is not recorded. Stock movements also stay in full on the Stock movements tab, which is the six-year record."
+        title="Who did what"
+        description="Every change made in the app: who, what, when and from which device. Looking at a page is not recorded. Stock changes are kept in full on the History tab."
       />
       <Paper variant="outlined" sx={{ p: 2, mb: 2.5 }}>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
@@ -113,7 +113,7 @@ export function AuditTab(): ReactElement {
       {!phone && audit.data !== undefined && audit.data.rows.length > 0 && (
         <Paper variant="outlined">
           <TableContainer>
-            <Table aria-label="Audit trail" size="small">
+            <Table aria-label="Who did what" size="small">
               <TableHead>
                 <TableRow>
                   <TableCell>When</TableCell>

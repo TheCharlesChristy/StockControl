@@ -11,15 +11,15 @@ Use **Search the team** to search by name, username, email, or role. The table s
 email, role, created date, and whether the account is active. An account with no email address shows
 a dash. Select a person’s name to open [User details](user-details.md).
 
-## Create a user
+## Add a person
 
-1. Select **New user**.
+1. Select **Add person**.
 2. Enter a **Username** and **Name**. The username is what the person signs in with.
 3. Optionally enter a **Work email**. It is contact information only — StockControl never sends to
    it — so leave it blank for anyone without an address.
 4. Choose a **Role**.
 5. Set an **Initial password** of 15–128 characters. A unique passphrase is a good choice.
-6. Select **Create user**.
+6. Select **Add person** again to save.
 
 Tell the person their initial password securely. StockControl does not send an invitation or password
 email.

@@ -276,7 +276,7 @@ export function StockOperationDialog({
                     }`
                   : currentAtLocation === undefined
                     ? `Quantity in ${item.unit}`
-                    : `${formatQuantity(currentAtLocation)} ${item.unit} is available at this location.`)
+                    : `${formatQuantity(currentAtLocation)} ${item.unit} is in this store.`)
               }
             />
 

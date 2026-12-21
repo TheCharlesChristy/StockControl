@@ -97,7 +97,7 @@ export function McpActivityPage(): ReactElement {
       <PageHeader
         eyebrow="Via ChatGPT"
         title="ChatGPT activity"
-        description="Every MCP tool call is retained with sanitized arguments, its result, and any linked StockControl record. Incomplete calls remain visible for reconciliation."
+        description="Everything ChatGPT has looked at or changed, what it asked for, and what happened. Calls that did not finish are kept too."
       />
       <Paper variant="outlined" sx={{ p: 2, mb: 2.5 }}>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>

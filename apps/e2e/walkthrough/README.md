@@ -98,7 +98,7 @@ the script touches the AI provider.
 Everything it creates is named `Walkthrough <date time> ...` (an item, a job, a
 supplier and its order and invoice, a van if there were none, a stock count) so
 you can find and delete it. A posted stock count adjusts the quantity of the
-walkthrough's own item only. The "New user" form is opened and cancelled; no
+walkthrough's own item only. The "Add person" form is opened and cancelled; no
 account is created.
 
 ## Not covered

@@ -95,10 +95,10 @@ export const engineerBookOut = defineVideo<BookOutScene>({
       },
     );
     await rec.say(
-      "Check the store it says you are taking them from. Then press Book out.",
+      "Check the store it says you are taking them from. Then press Take.",
       async () => {
         await rec.spotlight(page.getByRole("combobox", { name: /Take it from/ }), 1800);
-        await rec.tap(page.getByRole("button", { name: /^Book out 4 to/ }));
+        await rec.tap(page.getByRole("button", { name: /^Take 4 to/ }));
       },
     );
     await rec.say(

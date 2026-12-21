@@ -158,7 +158,7 @@ test("engineer: offline mode end to end", async ({ browser }, testInfo) => {
       await page.getByLabel("Item code or barcode").fill(code);
       await page.getByRole("button", { name: "Find item" }).click();
       await page.getByRole("button", { name: jobName, exact: true }).click();
-      await page.getByRole("button", { name: /^Book out 1 /u }).click();
+      await page.getByRole("button", { name: /^Take 1 /u }).click();
       await expect(page.getByText("Saved on this phone").first()).toBeVisible();
     });
 
