@@ -99,17 +99,20 @@ describe("the Buying overview", () => {
     );
 
     const toSend = await screen.findByRole("region", { name: "To send" });
-    expect(within(toSend).getByRole("link", { name: "PO-0001 · Local Pipe" })).toBeVisible();
+    expect(within(toSend).getByRole("link", { name: "Local Pipe" })).toBeVisible();
     expect(within(toSend).getByRole("link", { name: "Send or print, PO-0001" })).toHaveAttribute(
       "href",
       "/purchasing/orders/o1",
     );
 
-    const waiting = column("Waiting for delivery");
+    const waiting = column("On its way");
     expect(
       within(waiting).getByRole("button", { name: "Confirm delivery, PO-0002" }),
     ).toBeVisible();
-    expect(within(waiting).getByText(/Some has arrived, some is still to come/u)).toBeVisible();
+    expect(
+      within(waiting).getByRole("button", { name: "Confirm the rest, PO-0003" }),
+    ).toBeVisible();
+    expect(within(waiting).getByText("Some has arrived")).toBeVisible();
 
     // PO-0004 is delivered with no invoice; PO-0005 has one, so it is waiting on the invoice instead.
     const needsInvoice = column("Needs an invoice");
@@ -131,7 +134,7 @@ describe("the Buying overview", () => {
       ],
     );
 
-    const pay = await screen.findByRole("region", { name: "To check and pay" });
+    const pay = await screen.findByRole("region", { name: "To pay" });
     const buttons = within(pay)
       .getAllByRole("link", { name: /^(Check it|Mark as paid)/u })
       .map((link) => link.getAttribute("aria-label"));
@@ -139,7 +142,7 @@ describe("the Buying overview", () => {
       "Check it, LATE from Local Pipe",
       "Mark as paid, LATER from Local Pipe",
     ]);
-    expect(within(pay).getByText("Overdue")).toBeVisible();
+    expect(within(pay).getByText(/overdue$/u)).toBeVisible();
     expect(within(pay).queryByText(/PAID/u)).not.toBeInTheDocument();
     expect(within(pay).queryByText(/GONE/u)).not.toBeInTheDocument();
   });
@@ -147,7 +150,7 @@ describe("the Buying overview", () => {
   it("says plainly when there is nothing to do", async () => {
     renderOverview([], []);
 
-    expect(await screen.findByText("Nothing is waiting for a delivery.")).toBeVisible();
+    expect(await screen.findByText("No order is on its way.")).toBeVisible();
     expect(screen.getByText("No invoice is waiting.")).toBeVisible();
   });
 
@@ -172,7 +175,7 @@ describe("the Buying overview", () => {
     ).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(screen.getByRole("region", { name: "Waiting for delivery" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "On its way" })).toBeVisible();
   });
 
   // Issue 372: there was no way to start an order by hand.

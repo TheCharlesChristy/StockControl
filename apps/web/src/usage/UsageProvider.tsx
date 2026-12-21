@@ -138,13 +138,23 @@ export function UsageProvider({ children }: { readonly children: ReactNode }): R
         open={noticeOpen}
         anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
         // Under dialogs, not over them: a notice that sits on top of a dialog's
-        // buttons blocks the very thing the person opened the dialog to do.
-        sx={{ mb: { xs: 9, md: 2 }, zIndex: (theme) => theme.zIndex.modal - 1 }}
+        // buttons blocks the very thing the person opened the dialog to do. Raised
+        // clear of the page's own bottom row for the same reason: the map's drawing
+        // tools, and the main button of a part or van on a phone.
+        sx={{ mb: { xs: 18, md: 10 }, zIndex: (theme) => theme.zIndex.modal - 1 }}
       >
         <Alert
           severity="info"
           variant="filled"
           role="status"
+          icon={false}
+          sx={{
+            maxWidth: 720,
+            /* On a phone the buttons go under the words, which need the whole width. */
+            flexWrap: { xs: "wrap", sm: "nowrap" },
+            "& .MuiAlert-message": { flex: { xs: "1 1 100%", sm: 1 } },
+            "& .MuiAlert-action": { alignItems: "center", gap: 0.5, whiteSpace: "nowrap", pt: 0 },
+          }}
           action={
             <>
               <Button color="inherit" size="small" onClick={switchOff}>

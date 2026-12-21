@@ -5,8 +5,6 @@ import {
   Chip,
   IconButton,
   Link,
-  List,
-  ListItem,
   Menu,
   MenuItem,
   Stack,
@@ -21,8 +19,10 @@ import type {
 import { useState, type ReactElement } from "react";
 import { Link as RouterLink } from "react-router-dom";
 
-import { formatQuantity } from "../../components/DataStates";
-import { ItemAvatar } from "../../components/ItemAvatar";
+import { formatAmount } from "../../components/DataStates";
+import { RowFigure } from "../../components/Rows";
+import { StoreLabels } from "../../components/ShelfLabel";
+import { colours } from "../../theme";
 
 /**
  * One item on a job, with everything the job knows about it. The job page used
@@ -45,10 +45,6 @@ function sum(values: readonly string[]): number {
 }
 
 /** Three decimals is what the ledger stores, and it hides the float noise of adding them. */
-function quantity(value: number): string {
-  return formatQuantity(value.toFixed(3));
-}
-
 export function buildJobStockRows(job: JobDetailView): readonly JobStockRow[] {
   const rows = new Map<string, JobStockRow>();
 
@@ -105,7 +101,7 @@ interface JobStockListProps {
 
 /**
  * Reserved, on site and still to collect sit on one line per item, with the
- * one thing a person usually does next as the only filled-in-looking button.
+ * one thing a person usually does next as the only button.
  */
 export function JobStockList({
   job,
@@ -122,90 +118,104 @@ export function JobStockList({
 
   if (rows.length === 0) {
     return (
-      <Box sx={{ px: 2.5, py: 3 }}>
+      <Box sx={{ py: 3 }}>
         <Typography color="text.secondary">
-          Nothing is reserved for this job and nothing has been collected to its site.
+          Nothing is set aside for this job, and nothing is on its site.
         </Typography>
       </Box>
     );
   }
 
   return (
-    <List disablePadding aria-label="Job stock" data-help-target="job-reservations">
+    <Box
+      component="ul"
+      aria-label="Job stock"
+      data-help-target="job-reservations"
+      sx={{ listStyle: "none", m: 0, p: 0 }}
+    >
       {rows.map((row) => {
         const reserved = sum(row.open.map((reservation) => reservation.quantityReserved));
         const left = sum(row.open.map((reservation) => reservation.quantityOutstanding));
         const onSite = row.balance === undefined ? 0 : Number(row.balance.quantity);
-        const unit = row.unit === undefined ? "" : ` ${row.unit}`;
         const focused = row.open.some((reservation) => reservation.id === focusId);
+        const toTake = row.open.filter(
+          (reservation) => Number(reservation.quantityOutstanding) > 0,
+        );
 
         return (
-          <ListItem
+          <Box
+            component="li"
             key={row.key}
-            divider
             id={row.open[0] === undefined ? undefined : `reservation-${row.open[0].id}`}
             tabIndex={focused ? -1 : undefined}
-            sx={{ display: "block", py: 2, ...(focused ? { bgcolor: "action.selected" } : {}) }}
+            sx={{
+              py: 1.75,
+              borderBottom: `1px solid ${colours.line}`,
+              ...(focused ? { bgcolor: "action.selected", px: 1.5, mx: -1.5 } : {}),
+            }}
           >
-            <Stack direction="row" spacing={1.5} alignItems="center">
-              <ItemAvatar name={row.name ?? row.title} photoUrl={row.photoUrl} size={36} />
+            <Stack direction="row" spacing={2} alignItems="flex-start">
               <Box sx={{ minWidth: 0, flex: 1 }}>
                 {row.itemId !== undefined && row.name !== undefined ? (
-                  <>
-                    <Link component={RouterLink} to={`/inventory/${row.itemId}`} underline="hover">
-                      {row.title}
-                    </Link>
-                    <Typography variant="body2" color="text.secondary">
-                      {row.name}
-                    </Typography>
-                  </>
+                  <Link
+                    component={RouterLink}
+                    to={`/inventory/${row.itemId}`}
+                    underline="hover"
+                    color="inherit"
+                    sx={{ fontSize: "1.0625rem", fontWeight: 700, lineHeight: 1.3 }}
+                  >
+                    {row.name}
+                  </Link>
                 ) : (
-                  <Typography>{row.title}</Typography>
+                  <Typography sx={{ fontSize: "1.0625rem", fontWeight: 700 }}>
+                    {row.title}
+                  </Typography>
                 )}
+                <Box
+                  sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, mt: 0.5 }}
+                >
+                  {left > 0 && <StoreLabels stores={toTake[0]?.stores} show={2} />}
+                  {/*
+                   * With the unit, because "127, 50.8, 76.2" on its own does not
+                   * say whether those are metres or items.
+                   */}
+                  <Typography variant="body2" color="text.secondary">
+                    {[
+                      ...(row.open.length > 0
+                        ? [`Set aside ${formatAmount(reserved.toFixed(3), row.unit)}`]
+                        : []),
+                      ...(row.balance === undefined
+                        ? []
+                        : [`On site ${formatAmount(onSite.toFixed(3), row.unit)}`]),
+                    ].join(", ")}
+                  </Typography>
+                </Box>
               </Box>
               {row.open.length > 0 &&
                 (left > 0 ? (
-                  <Typography sx={{ fontWeight: 750, whiteSpace: "nowrap" }}>
-                    {quantity(left)}
-                    {unit} still to take
-                  </Typography>
+                  <RowFigure value={formatAmount(left.toFixed(3), row.unit)} label="to take" />
                 ) : (
-                  <Chip size="small" color="success" variant="outlined" label="All on site" />
+                  <Chip size="small" color="success" label="All on site" />
                 ))}
             </Stack>
 
-            {/*
-             * With the unit, because "127 · 50.8 · 76.2" on its own does not say
-             * whether those are metres or items.
-             */}
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
-              {row.open.length > 0 && `Set aside ${quantity(reserved)}${unit}`}
-              {row.open.length > 0 && row.balance !== undefined && " · "}
-              {row.balance !== undefined && `On site ${quantity(onSite)}${unit}`}
-            </Typography>
-
-            <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 0.5 }}>
+            <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mt: 1 }}>
               {canCollect &&
-                left > 0 &&
-                row.open
-                  .filter((reservation) => Number(reservation.quantityOutstanding) > 0)
-                  .map((reservation) => (
-                    <Button
-                      key={reservation.id}
-                      size="small"
-                      variant="contained"
-                      disableElevation
-                      sx={{ minHeight: 44 }}
-                      data-track="job.take-to-site"
-                      onClick={() => onCollect(reservation)}
-                    >
-                      Take to site
-                    </Button>
-                  ))}
+                toTake.map((reservation) => (
+                  <Button
+                    key={reservation.id}
+                    variant="outlined"
+                    data-track="job.take-to-site"
+                    onClick={() => onCollect(reservation)}
+                  >
+                    {toTake.length > 1
+                      ? `Take ${formatAmount(reservation.quantityOutstanding, reservation.unit)} to site`
+                      : "Take to site"}
+                  </Button>
+                ))}
               {job.status === "Closed" && canManageStock && row.balance?.itemId !== undefined && (
                 <Button
-                  size="small"
-                  sx={{ minHeight: 44 }}
+                  variant="outlined"
                   onClick={() => {
                     if (row.balance?.itemId !== undefined) {
                       onReturn(row.balance.itemId, row.balance.locationId);
@@ -216,7 +226,7 @@ export function JobStockList({
                 </Button>
               )}
               <LineMenu
-                label={row.title}
+                label={row.name ?? row.title}
                 entries={[
                   ...(job.status === "Open" && canCollect && row.balance?.itemId !== undefined
                     ? [
@@ -241,10 +251,10 @@ export function JobStockList({
                 ]}
               />
             </Stack>
-          </ListItem>
+          </Box>
         );
       })}
-    </List>
+    </Box>
   );
 }
 

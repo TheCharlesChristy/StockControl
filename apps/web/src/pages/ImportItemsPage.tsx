@@ -1,4 +1,3 @@
-import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded";
 import FileDownloadRounded from "@mui/icons-material/FileDownloadRounded";
 import UploadFileRounded from "@mui/icons-material/UploadFileRounded";
 import {
@@ -7,8 +6,6 @@ import {
   Button,
   Chip,
   CircularProgress,
-  Divider,
-  IconButton,
   List,
   ListItem,
   ListItemText,
@@ -34,6 +31,7 @@ import { decodeCsvBytes } from "../csv-decode";
 import { useCapability } from "../auth/useCapability";
 import { downloadCsv, toCsv } from "../csv";
 import { PageHeader } from "../components/DataStates";
+import { BackLink } from "../layout/PageChrome";
 
 /** How many rows needing attention are listed before the rest are left to the download. */
 const SHOWN_ISSUES = 25;
@@ -163,15 +161,10 @@ export function ImportItemsPage(): ReactElement {
 
   return (
     <Box>
+      <BackLink to="/inventory" label="Stock" />
       <PageHeader
-        eyebrow="Inventory"
         title="Import your parts list"
-        description="Add many items at once from a spreadsheet. You will see exactly what will happen before anything is saved."
-        leading={
-          <IconButton component={RouterLink} to="/inventory" aria-label="Back to inventory">
-            <ArrowBackRounded />
-          </IconButton>
-        }
+        detail="You will see exactly what will happen before anything is saved."
       />
 
       <Stepper activeStep={step} sx={{ mb: 3 }}>
@@ -267,13 +260,13 @@ export function ImportItemsPage(): ReactElement {
               </Stack>
 
               {needAttention.length > 0 && (
-                <Paper variant="outlined">
+                <Box>
                   <Stack
                     direction="row"
                     alignItems="center"
                     justifyContent="space-between"
                     spacing={1}
-                    sx={{ px: 2, py: 1.5 }}
+                    sx={{ py: 1.5 }}
                   >
                     <Typography variant="h3" component="h2">
                       Rows left out
@@ -287,7 +280,6 @@ export function ImportItemsPage(): ReactElement {
                       Download these {needAttention.length}
                     </Button>
                   </Stack>
-                  <Divider />
                   <List disablePadding>
                     {needAttention.slice(0, SHOWN_ISSUES).map((row) => (
                       <ListItem key={row.row} divider sx={{ alignItems: "flex-start" }}>
@@ -304,12 +296,12 @@ export function ImportItemsPage(): ReactElement {
                     ))}
                   </List>
                   {needAttention.length > SHOWN_ISSUES && (
-                    <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 1.5 }}>
+                    <Typography variant="body2" color="text.secondary" sx={{ py: 1.5 }}>
                       and {needAttention.length - SHOWN_ISSUES} more. Download the list to see them
                       all.
                     </Typography>
                   )}
-                </Paper>
+                </Box>
               )}
 
               {preview.ready === 0 && (

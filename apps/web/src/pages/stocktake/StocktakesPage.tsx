@@ -10,7 +10,6 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Paper,
   Stack,
   Table,
   TableBody,
@@ -28,16 +27,11 @@ import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { useApi, useResource } from "../../api/ApiContext";
 import { asApiError } from "../../api/as-api-error";
 import { useCapability } from "../../auth/useCapability";
-import {
-  EmptyState,
-  ErrorState,
-  formatDate,
-  LoadingRows,
-  PageHeader,
-} from "../../components/DataStates";
+import { EmptyState, ErrorState, formatDate, LoadingRows } from "../../components/DataStates";
 import { PhoneList, PhoneListItem } from "../../components/PhoneList";
 import { usePhone } from "../../components/usePhone";
 import { statusColours, statusLabels } from "./stocktake-format";
+import { PageActions } from "../../layout/PageChrome";
 
 function progress(count: StocktakeSummaryView): string {
   return count.status === "Counting"
@@ -132,14 +126,14 @@ function CountTable({
 
   if (phone) {
     return (
-      <Paper variant="outlined">
+      <Box>
         <PhoneList label="Stock counts">
           {counts.map((count) => (
             <PhoneListItem key={count.id}>
               <Box
                 component={RouterLink}
                 to={`/stocktakes/${count.id}`}
-                sx={{ display: "block", p: 1.75, color: "inherit", textDecoration: "none" }}
+                sx={{ display: "block", py: 1.5, color: "inherit", textDecoration: "none" }}
               >
                 <Typography sx={{ fontWeight: 800 }}>{count.locationName}</Typography>
                 <Typography variant="body2" color="text.secondary">
@@ -155,12 +149,12 @@ function CountTable({
             </PhoneListItem>
           ))}
         </PhoneList>
-      </Paper>
+      </Box>
     );
   }
 
   return (
-    <TableContainer component={Paper} variant="outlined">
+    <TableContainer>
       <Table aria-label="Stock counts">
         <TableHead>
           <TableRow>
@@ -220,16 +214,7 @@ export function StocktakesPage(): ReactElement {
 
   return (
     <Box>
-      <PageHeader
-        eyebrow="Stock counts"
-        title={canManage ? "Count a store or a van" : "Counts of my van"}
-        description={
-          canManage
-            ? "Count what is really there, then post the differences as adjustments. Nothing changes in stock until you post."
-            : "When the office asks for your van to be counted, it appears here. Count what is in it; you will not be shown what the system expects."
-        }
-        actions={canManage ? startButton : undefined}
-      />
+      <PageActions>{canManage ? startButton : undefined}</PageActions>
 
       {counts.status === "loading" && counts.data === undefined && (
         <LoadingRows rows={4} label="Loading stock counts" />

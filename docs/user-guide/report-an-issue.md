@@ -3,7 +3,7 @@
 ## Who can use this feature?
 
 When the installation's administrator has configured GitHub issue reporting, every signed-in user
-can report an issue from the top bar. The control is hidden when the integration is not configured.
+can report an issue from their account menu. The entry is hidden when the integration is not configured.
 The report automatically includes the page you were viewing so the team can identify the context.
 
 ## Submit a report

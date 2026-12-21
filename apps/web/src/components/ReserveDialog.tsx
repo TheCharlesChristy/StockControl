@@ -16,7 +16,7 @@ import { useEffect, useState, type FormEvent, type ReactElement } from "react";
 
 import { ApiError } from "../api/ApiClient";
 import { useApi } from "../api/ApiContext";
-import { formatQuantity } from "./DataStates";
+import { formatAmount } from "./DataStates";
 import { ItemAvatar } from "./ItemAvatar";
 import { JobSearchField } from "./JobSearchField";
 import { decimalInputSlotProps, decimalText } from "./decimal-input";
@@ -129,7 +129,7 @@ export function ReserveDialog({
                         </Typography>{" "}
                         {option.name}
                         <Typography variant="body2" color="text.secondary">
-                          {formatQuantity(option.available)} {option.unit} free to take
+                          {formatAmount(option.available, option.unit)} free to take
                         </Typography>
                       </Box>
                     </Stack>
@@ -151,8 +151,8 @@ export function ReserveDialog({
               helperText={
                 error?.fieldError("quantity") ??
                 (selected === null
-                  ? "This commits stock to the job without moving it yet."
-                  : `${formatQuantity(selected.available)} ${selected.unit} free to take`)
+                  ? "This holds the stock for the job. It does not move it yet."
+                  : `${formatAmount(selected.available, selected.unit)} free to take`)
               }
             />
           </Stack>

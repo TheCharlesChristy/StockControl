@@ -1,14 +1,11 @@
-import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded";
 import FileDownloadRounded from "@mui/icons-material/FileDownloadRounded";
 import PrintRounded from "@mui/icons-material/PrintRounded";
 import {
   Alert,
   Box,
   Button,
-  IconButton,
   MenuItem,
   Pagination,
-  Paper,
   Stack,
   Table,
   TableBody,
@@ -36,6 +33,7 @@ import {
 } from "../../components/DataStates";
 import { downloadCsv, toCsv } from "../../csv";
 import { formatPounds } from "../../money";
+import { BackLink } from "../../layout/PageChrome";
 
 /* Reports are built whole on the server (totals, CSV and print need every row), but a
    20,000-row Movements table in the page froze phones and made a 100,000 px scroll. */
@@ -138,15 +136,10 @@ function ReportBody(): ReactElement {
 
   return (
     <Box className="print-report">
+      <BackLink to="/reports" label="Reports" />
       <PageHeader
-        eyebrow="Reports"
         title={report?.title ?? "Report"}
-        description={report?.description}
-        leading={
-          <IconButton component={RouterLink} to="/reports" aria-label="Back to reports">
-            <ArrowBackRounded />
-          </IconButton>
-        }
+        detail={report?.description}
         actions={
           report === undefined ? undefined : (
             <Stack direction="row" spacing={1}>
@@ -276,7 +269,7 @@ function ReportBody(): ReactElement {
               description="No rows match. Try other dates, or come back once there is something to report."
             />
           ) : (
-            <TableContainer component={Paper} variant="outlined">
+            <TableContainer>
               <Table size="small" aria-label={report.title}>
                 <TableHead>
                   <TableRow>

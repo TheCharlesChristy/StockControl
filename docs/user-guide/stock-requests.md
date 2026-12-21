@@ -56,5 +56,5 @@ A rejection reason is required and is shown with the decision-maker’s name.
 - **Rejected** — declined with a decision reason.
 - **Withdrawn** — cancelled by the requester.
 
-Related: [Overview](overview.md), [Item details](item-details.md), [Job details](job-details.md),
+Related: [Home](overview.md), [Item details](item-details.md), [Job details](job-details.md),
 [Transactions](transactions.md).

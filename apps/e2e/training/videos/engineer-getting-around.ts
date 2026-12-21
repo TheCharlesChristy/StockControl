@@ -31,7 +31,7 @@ export const engineerGettingAround = defineVideo({
     await rec.say(
       "This is Home. It has a search box for finding a part, and the jobs you are on, with what has been set aside for you on each one.",
       async () => {
-        await expect(page.getByRole("heading", { name: /Good to see you/ })).toBeVisible();
+        await expect(page.getByRole("heading", { name: /^Hello/ })).toBeVisible();
         await rec.scroll(380);
         await rec.scroll(-380);
       },
@@ -45,8 +45,10 @@ export const engineerGettingAround = defineVideo({
     await rec.say(
       "Free to take means what is in the stores, minus what is already set aside for jobs.",
       async () => {
-        await rec.scroll(-380);
-        await rec.spotlight(page.getByText(/Free to take is what/).last(), 2600);
+        await rec.spotlight(
+          page.getByRole("list", { name: "Inventory" }).getByText("free").first(),
+          2600,
+        );
       },
     );
     await rec.say(
@@ -78,7 +80,7 @@ export const engineerGettingAround = defineVideo({
       await page.waitForURL(/\/jobs$/);
     });
     await rec.say("These are the jobs you are on. Press one to open it.", async () => {
-      await rec.tap(page.getByRole("main").getByRole("link", { name: /^J-/ }).first());
+      await rec.tap(page.locator('main a[href^="/jobs/"]').first());
       await page.waitForURL(/\/jobs\/[0-9a-f-]+$/);
     });
     await rec.say(
@@ -92,7 +94,7 @@ export const engineerGettingAround = defineVideo({
     await rec.say(
       "If you are ever stuck, open the menu behind the circle with your initials and press How to use this page. It gives you a short guide to the page you are on.",
       async () => {
-        await rec.tap(page.getByRole("button", { name: "Your account" }));
+        await rec.tap(page.getByRole("button", { name: /^Your account/ }));
         await rec.tap(page.getByRole("menuitem", { name: "How to use this page" }));
         await page.waitForTimeout(600);
       },
@@ -103,7 +105,7 @@ export const engineerGettingAround = defineVideo({
     await rec.say(
       "When you have finished for the day, open the same menu and press Sign out.",
       async () => {
-        await rec.tap(page.getByRole("button", { name: "Your account" }));
+        await rec.tap(page.getByRole("button", { name: /^Your account/ }));
         await rec.tap(page.getByRole("menuitem", { name: "Sign out" }));
         await page.waitForURL(/sign-in/);
       },

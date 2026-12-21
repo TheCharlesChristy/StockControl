@@ -72,10 +72,10 @@ export const officeRequestsAndSignOff = defineVideo<RequestsScene>({
       "This video shows two jobs the office does most days: answering the team's requests for stock, and checking and closing jobs that engineers have finished.",
     );
     await rec.say(
-      "Open Jobs from the menu, then the Requests tab. The number beside it, and on Home, is how many are waiting for you.",
+      "Open Jobs from the menu, then the Stock requests tab. The number beside it, and on Home, is how many are waiting for you.",
       async () => {
         await rec.tap(page.getByRole("link", { name: /^Jobs/ }).first());
-        await rec.tap(page.getByRole("tab", { name: /^Requests/ }));
+        await rec.tap(page.getByRole("tab", { name: /^Stock requests/ }));
         await page.waitForURL(/\/requests$/);
       },
     );
@@ -122,13 +122,10 @@ export const officeRequestsAndSignOff = defineVideo<RequestsScene>({
       await rec.type(page.getByLabel("Search jobs"), job.number);
       await page.waitForTimeout(1200);
     });
-    await rec.say(
-      "A job an engineer has finished says Waiting to be checked. Open it.",
-      async () => {
-        await rec.tap(page.getByRole("link", { name: new RegExp(job.number) }).first());
-        await page.waitForURL(/\/jobs\/[0-9a-f-]+$/);
-      },
-    );
+    await rec.say("A job an engineer has finished says To check. Open it.", async () => {
+      await rec.tap(page.locator('main a[href^="/jobs/"]').first());
+      await page.waitForURL(/\/jobs\/[0-9a-f-]+$/);
+    });
     await rec.say(
       "Check what the engineer reported. It says how many of each part were used, and how many went back to a store.",
       async () => {

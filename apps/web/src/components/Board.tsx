@@ -1,5 +1,7 @@
-import { Box, Chip, Paper, Stack, Typography } from "@mui/material";
+import { Box, Stack, Typography } from "@mui/material";
 import type { ReactElement, ReactNode } from "react";
+
+import { colours } from "../theme";
 
 /**
  * A row of columns on one sheet, with a dashed line between neighbours so each
@@ -11,11 +13,11 @@ export function Board({
   columns,
   children,
 }: {
-  /** Three fit side by side on a tablet; four need a wide desktop and pair up before that. */
+  /** Three fit side by side on a tablet; four need a desktop and pair up before that. */
   readonly columns: 3 | 4;
   readonly children: ReactNode;
 }): ReactElement {
-  const wideAt = columns === 3 ? "md" : "xl";
+  const wideAt = columns === 3 ? "md" : "lg";
   const across = `repeat(${String(columns)}, minmax(0, 1fr))`;
 
   /*
@@ -25,40 +27,40 @@ export function Board({
    * it, which emotion writes after the media queries.
    */
   return (
-    <Paper
-      variant="outlined"
+    <Box
       sx={(theme) => ({
         display: "grid",
-        alignItems: "start",
-        bgcolor: "background.default",
+        borderRadius: "12px",
+        bgcolor: colours.wash,
         overflow: "hidden",
+        py: { xs: 0, md: 1 },
         gridTemplateColumns: "minmax(0, 1fr)",
         "& > section": {
           p: 2,
           minWidth: 0,
           borderWidth: 0,
           borderStyle: "dashed",
-          borderColor: "divider",
+          borderColor: "#B4BECD",
         },
-        "& > section:nth-of-type(n+2)": { borderTopWidth: 1 },
+        "& > section:nth-of-type(n+2)": { borderTopWidth: 2 },
         ...(columns === 4
           ? {
               [theme.breakpoints.up("md")]: {
                 gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
                 "&& > section:nth-of-type(n+2)": { borderTopWidth: 0 },
-                "&& > section:nth-of-type(n+3)": { borderTopWidth: 1 },
-                "&& > section:nth-of-type(2n)": { borderLeftWidth: 1 },
+                "&& > section:nth-of-type(n+3)": { borderTopWidth: 2 },
+                "&& > section:nth-of-type(2n)": { borderLeftWidth: 2 },
               },
             }
           : {}),
         [theme.breakpoints.up(wideAt)]: {
           gridTemplateColumns: across,
-          "&& > section:nth-of-type(n+2)": { borderTopWidth: 0, borderLeftWidth: 1 },
+          "&& > section:nth-of-type(n+2)": { borderTopWidth: 0, borderLeftWidth: 2 },
         },
       })}
     >
       {children}
-    </Paper>
+    </Box>
   );
 }
 
@@ -77,10 +79,12 @@ export function BoardColumn({
     <Box component="section" aria-label={title}>
       <Stack spacing={1.5}>
         <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
-          <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 800 }}>
+          <Typography component="h2" sx={{ fontSize: "1.125rem", fontWeight: 700 }}>
             {title}
           </Typography>
-          <Chip size="small" label={count} color={count > 0 ? "primary" : "default"} />
+          <Typography sx={{ fontSize: "1.125rem", fontWeight: 700 }} color="text.secondary">
+            {count}
+          </Typography>
         </Stack>
         {count === 0 ? <Typography color="text.secondary">{empty}</Typography> : children}
       </Stack>

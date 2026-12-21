@@ -111,7 +111,7 @@ export function PageHelp({
       <GlobalStyles
         styles={{
           ".page-help-highlight": {
-            outline: "3px solid #F59E0B",
+            outline: "3px solid #00309D",
             outlineOffset: "4px",
             boxShadow: "0 0 0 8px rgba(245, 158, 11, 0.18)",
             borderRadius: "4px",

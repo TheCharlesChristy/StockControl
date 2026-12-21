@@ -1,5 +1,4 @@
 import PersonAddRounded from "@mui/icons-material/PersonAddRounded";
-import SearchRounded from "@mui/icons-material/SearchRounded";
 import {
   Alert,
   Avatar,
@@ -11,11 +10,8 @@ import {
   DialogContent,
   DialogContentText,
   DialogTitle,
-  Divider,
-  InputAdornment,
   Link,
   MenuItem,
-  Paper,
   Stack,
   Switch,
   Table,
@@ -34,17 +30,12 @@ import { Link as RouterLink } from "react-router-dom";
 import { ApiError } from "../api/ApiClient";
 import { useApi, useResource } from "../api/ApiContext";
 import { useAuth } from "../auth/AuthContext";
-import {
-  EmptyState,
-  ErrorState,
-  formatDate,
-  LoadingRows,
-  PageHeader,
-} from "../components/DataStates";
+import { EmptyState, ErrorState, formatDate, LoadingRows } from "../components/DataStates";
 import { ImagePreview } from "../components/ImagePreview";
 import { PhoneList, PhoneListItem } from "../components/PhoneList";
 import { usePhone } from "../components/usePhone";
 import { offeredRoles, mayChangeAccount } from "./team-roles";
+import { PageActions, PageSearch } from "../layout/PageChrome";
 
 function asApiError(caught: unknown): ApiError {
   return caught instanceof ApiError
@@ -271,39 +262,23 @@ export function UsersPage(): ReactElement {
 
   return (
     <Box>
-      <PageHeader
-        eyebrow="Team & access"
-        title="Who can do what"
-        description="Fixed roles. Permissions are decided by role and enforced on the server for every request."
-        actions={
-          <Button
-            variant="contained"
-            data-help-target="team-new-user"
-            startIcon={<PersonAddRounded />}
-            onClick={() => setCreating(true)}
-          >
-            Add person
-          </Button>
-        }
-      />
+      <PageActions>
+        <Button
+          variant="contained"
+          data-help-target="team-new-user"
+          startIcon={<PersonAddRounded />}
+          onClick={() => setCreating(true)}
+        >
+          Add person
+        </Button>
+      </PageActions>
 
-      <TextField
-        data-help-target="team-search"
-        fullWidth
+      <PageSearch
         label="Search the team"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
         placeholder="Name, username, email or role"
-        slotProps={{
-          input: {
-            startAdornment: (
-              <InputAdornment position="start">
-                <SearchRounded fontSize="small" />
-              </InputAdornment>
-            ),
-          },
-        }}
-        sx={{ mb: 2.5 }}
+        value={search}
+        onChange={setSearch}
+        helpTarget="team-search"
       />
 
       {actionError !== undefined && (
@@ -326,16 +301,15 @@ export function UsersPage(): ReactElement {
       )}
 
       {rows.length > 0 && (
-        <Paper variant="outlined" data-help-target="team-results">
+        <Box data-help-target="team-results">
           {/*
            * Above the table, not below it: this explains what the controls in
            * the rows do, and an explanation read after the fact is no use.
            */}
-          <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 1.5 }}>
+          <Typography variant="body2" color="text.secondary" sx={{ py: 1.5 }}>
             Open a name to edit their details or review what they have done. Disabling someone ends
             their active sessions immediately. You cannot change your own role or disable yourself.
           </Typography>
-          <Divider />
           {phone ? (
             <PhoneList label="Users">
               {rows.map((row) => {
@@ -343,7 +317,7 @@ export function UsersPage(): ReactElement {
 
                 return (
                   <PhoneListItem key={row.id}>
-                    <Box sx={{ px: 2, py: 1.5 }}>
+                    <Box sx={{ py: 1.5 }}>
                       <Stack direction="row" spacing={1.5} alignItems="center">
                         <ImagePreview
                           src={row.profilePhotoUrl}
@@ -520,7 +494,7 @@ export function UsersPage(): ReactElement {
               </Table>
             </TableContainer>
           )}
-        </Paper>
+        </Box>
       )}
 
       {confirmation !== null && (

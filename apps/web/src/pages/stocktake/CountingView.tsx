@@ -214,7 +214,7 @@ export function CountingView({
         Add a part that is not on the list
       </Button>
 
-      <Paper variant="outlined" sx={{ mb: 2 }}>
+      <Box sx={{ mb: 2 }}>
         <Box component="ul" aria-label="Parts to count" sx={{ listStyle: "none", m: 0, p: 0 }}>
           {shown.map((line) => (
             <Box
@@ -262,7 +262,7 @@ export function CountingView({
             Show {Math.min(PAGE, visible.length - shown.length)} more
           </Button>
         )}
-      </Paper>
+      </Box>
 
       <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ mb: 2 }}>
         <Button

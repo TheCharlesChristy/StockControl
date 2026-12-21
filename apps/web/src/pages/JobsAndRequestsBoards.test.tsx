@@ -49,7 +49,7 @@ function renderJobs(jobs: readonly JobSummaryView[], route = "/jobs"): void {
 
 describe("the Jobs page", () => {
   // Issue 374: only the job number was a link, so clicking anywhere else on the row did nothing.
-  it("opens a job when its row is clicked, not just its number", async () => {
+  it("opens a job when its row is clicked, not just its name", async () => {
     renderJobs([job({ id: "job-7", number: "J-7", name: "Boiler swap" })]);
 
     await userEvent.click(await screen.findByText("Boiler swap"));
@@ -57,11 +57,11 @@ describe("the Jobs page", () => {
     expect(await screen.findByTestId("where")).toHaveTextContent("/jobs/job-7");
   });
 
-  // Clicking the number itself is also a row click, which would otherwise navigate twice.
-  it("follows the job number link once", async () => {
-    renderJobs([job({ id: "job-7", number: "J-7" })]);
+  // Clicking the name itself is also a row click, which would otherwise navigate twice.
+  it("follows the link on the job's name once", async () => {
+    renderJobs([job({ id: "job-7", number: "J-7", name: "Boiler swap" })]);
 
-    await userEvent.click(await screen.findByRole("link", { name: "J-7" }));
+    await userEvent.click(await screen.findByRole("link", { name: "Boiler swap" }));
 
     expect(await screen.findByTestId("where")).toHaveTextContent("/jobs/job-7");
   });
@@ -113,28 +113,11 @@ describe("the Stock requests page", () => {
   });
 
   // Issue 373: "Requests" did not say they were requests for stock.
-  it("is named Stock requests", async () => {
-    render(
-      <StockControlProviders
-        authClient={createStubAuthClient({ role: "Office" })}
-        apiClient={createFakeApiClient()}
-      >
-        <MemoryRouter>
-          <RequestsPage />
-        </MemoryRouter>
-      </StockControlProviders>,
-    );
-
-    expect(
-      await screen.findByRole("heading", { name: "Stock requests from the team" }),
-    ).toBeVisible();
-  });
-
   it("sorts requests into Waiting, Approved and Rejected columns on the board", async () => {
     const rows = [
-      request({ id: "r1", reference: "REQ-1", status: "Pending" }),
-      request({ id: "r2", reference: "REQ-2", status: "Approved" }),
-      request({ id: "r3", reference: "REQ-3", status: "Rejected" }),
+      request({ id: "r1", itemName: "Part 1", status: "Pending" }),
+      request({ id: "r2", itemName: "Part 2", status: "Approved" }),
+      request({ id: "r3", itemName: "Part 3", status: "Rejected" }),
     ];
     render(
       <StockControlProviders
@@ -150,13 +133,13 @@ describe("the Stock requests page", () => {
     );
 
     const waiting = await screen.findByRole("region", { name: "Waiting" });
-    expect(within(waiting).getByText(/REQ-1/u)).toBeVisible();
+    expect(within(waiting).getByText("Part 1")).toBeVisible();
     expect(within(waiting).getByRole("button", { name: "Approve" })).toBeVisible();
     expect(
-      within(screen.getByRole("region", { name: "Approved" })).getByText(/REQ-2/u),
+      within(screen.getByRole("region", { name: "Approved" })).getByText("Part 2"),
     ).toBeVisible();
     expect(
-      within(screen.getByRole("region", { name: "Rejected" })).getByText(/REQ-3/u),
+      within(screen.getByRole("region", { name: "Rejected" })).getByText("Part 3"),
     ).toBeVisible();
   });
 });

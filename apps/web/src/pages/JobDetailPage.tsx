@@ -1,4 +1,3 @@
-import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded";
 import {
   Alert,
   Box,
@@ -9,9 +8,7 @@ import {
   DialogContent,
   DialogContentText,
   DialogTitle,
-  Divider,
   MenuItem,
-  Paper,
   Stack,
   Tab,
   Table,
@@ -33,7 +30,7 @@ import type {
   ReservationView,
 } from "@stockcontrol/contracts";
 import { useCallback, useEffect, useState, type FormEvent, type ReactElement } from "react";
-import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 
 import { ApiError } from "../api/ApiClient";
 import { useUsageTask } from "../usage/useUsageTask";
@@ -43,6 +40,8 @@ import { useAuth } from "../auth/AuthContext";
 import { useCapability } from "../auth/useCapability";
 import {
   ErrorState,
+  formatAmount,
+  formatDate,
   formatDateTime,
   formatTransactionTime,
   formatQuantity,
@@ -57,6 +56,8 @@ import { JobCosting } from "./jobs/JobCosting";
 import { FinishJobDialog, JobReasonDialog, PutBackDialog } from "./jobs/JobStockDialogs";
 import { JobStockList } from "./jobs/JobStockList";
 import { decimalInputSlotProps, decimalText } from "../components/decimal-input";
+import { SectionHeading } from "../components/Rows";
+import { BackLink } from "../layout/PageChrome";
 
 function asApiError(caught: unknown): ApiError {
   return caught instanceof ApiError
@@ -126,8 +127,7 @@ function CollectDialog({
               />
               <Typography variant="body2" color="text.secondary">
                 {reservation.itemReference} — {reservation.itemName}.{" "}
-                {formatQuantity(reservation.quantityOutstanding)} {reservation.unit} remaining to
-                collect.
+                {formatAmount(reservation.quantityOutstanding, reservation.unit)} still to take.
               </Typography>
             </Stack>
             {error !== undefined && !error.hasFieldErrors && (
@@ -166,7 +166,7 @@ function CollectDialog({
                 error?.fieldError("sourceLocationId") ??
                 (selectedSource === undefined
                   ? "Choose the store where this item is held."
-                  : `${formatQuantity(selectedSource.quantity)} ${reservation.unit} is held here.`)
+                  : `${formatAmount(selectedSource.quantity, reservation.unit)} is held here.`)
               }
             >
               {stores.length === 0 && (
@@ -252,8 +252,8 @@ function ReleaseDialog({
         <DialogContent dividers>
           <Stack spacing={2.5}>
             <Typography variant="body2" color="text.secondary">
-              Frees up the {formatQuantity(reservation.quantityOutstanding)} {reservation.unit}{" "}
-              still in stores so others can take it. Anything already taken to site stays there.
+              Frees up the {formatAmount(reservation.quantityOutstanding, reservation.unit)} still
+              in stores so others can take it. Anything already taken to site stays there.
             </Typography>
             {error !== undefined && !error.hasFieldErrors && (
               <Alert severity={error.isPermissionDenied ? "warning" : "error"} role="alert">
@@ -333,13 +333,8 @@ function AssigneesPanel({
   };
 
   return (
-    <Paper variant="outlined">
-      <Stack
-        direction="row"
-        alignItems="center"
-        justifyContent="space-between"
-        sx={{ px: 2.5, py: 2 }}
-      >
+    <Box>
+      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ py: 1 }}>
         <Typography variant="h3" component="h2">
           Who is on this job
         </Typography>
@@ -349,8 +344,7 @@ function AssigneesPanel({
           </Button>
         )}
       </Stack>
-      <Divider />
-      <Box sx={{ px: 2.5, py: 2 }}>
+      <Box sx={{ py: 1 }}>
         {error !== undefined && (
           <Alert severity="error" role="alert" sx={{ mb: 2 }}>
             {error.message}
@@ -401,7 +395,7 @@ function AssigneesPanel({
           </Box>
         )}
       </Box>
-    </Paper>
+    </Box>
   );
 }
 
@@ -520,9 +514,7 @@ function JobDetailPageContent(): ReactElement {
 
   return (
     <Box>
-      <Button component={RouterLink} to="/jobs" startIcon={<ArrowBackRounded />} sx={{ mb: 1.5 }}>
-        Back to jobs
-      </Button>
+      <BackLink to="/jobs" label="Jobs" />
 
       {job.status === "error" && job.error !== undefined && (
         <ErrorState error={job.error} onRetry={job.reload} />
@@ -533,9 +525,26 @@ function JobDetailPageContent(): ReactElement {
       {data !== undefined && (
         <>
           <PageHeader
-            eyebrow={data.number}
             title={data.name}
-            description={`${data.customer} · created ${formatDateTime(data.createdAt)}`}
+            detail={
+              <Box
+                data-help-target="job-summary"
+                sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1 }}
+              >
+                <span>
+                  {[
+                    data.number,
+                    data.customer,
+                    `started ${formatDate(data.createdAt)}`,
+                    ...(data.closedAt === null ? [] : [`closed ${formatDate(data.closedAt)}`]),
+                  ].join(", ")}
+                </span>
+                {data.status === "Closed" && <Chip size="small" label="Closed" />}
+                {data.status === "Open" && data.finish !== null && (
+                  <Chip size="small" color="warning" label="Waiting to be checked" />
+                )}
+              </Box>
+            }
             actions={
               <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
                 {data.status === "Open" && canReserve && (
@@ -565,7 +574,6 @@ function JobDetailPageContent(): ReactElement {
                 {data.status === "Open" && canManageJobs && (
                   <Button
                     variant="outlined"
-                    color="warning"
                     data-help-target="job-close"
                     onClick={() => setConfirmingClose(true)}
                     disabled={closing}
@@ -644,30 +652,6 @@ function JobDetailPageContent(): ReactElement {
               </Alert>
             )}
 
-            <Stack
-              direction="row"
-              useFlexGap
-              flexWrap="wrap"
-              columnGap={3}
-              rowGap={0.5}
-              alignItems="center"
-              data-help-target="job-summary"
-            >
-              <Chip
-                label={
-                  data.status === "Open" && data.finish !== null
-                    ? "Waiting to be checked"
-                    : data.status
-                }
-                color={data.status === "Open" ? "primary" : "default"}
-              />
-              <Typography variant="body2" color="text.secondary">
-                {openReservations.length} line{openReservations.length === 1 ? "" : "s"} set aside ·{" "}
-                {data.jobSiteStock.length} on site
-                {data.closedAt === null ? "" : ` · closed ${formatDate(data.closedAt)}`}
-              </Typography>
-            </Stack>
-
             <Tabs
               value={tab}
               onChange={(_event, next: JobTab) => {
@@ -696,11 +680,7 @@ function JobDetailPageContent(): ReactElement {
 
             {tab === "stock" && (
               <Stack spacing={2}>
-                <Paper variant="outlined">
-                  <Typography variant="h3" component="h2" sx={{ px: 2.5, py: 2 }}>
-                    Stock for this job
-                  </Typography>
-                  <Divider />
+                <Box>
                   <JobStockList
                     job={data}
                     focusId={focusId}
@@ -712,7 +692,7 @@ function JobDetailPageContent(): ReactElement {
                     onPutBack={setPuttingBack}
                     onReturn={startReturn}
                   />
-                </Paper>
+                </Box>
 
                 {returnError !== null && (
                   <Alert severity="error" role="alert" onClose={() => setReturnError(null)}>
@@ -735,7 +715,7 @@ function JobDetailPageContent(): ReactElement {
                         {earlier.map((reservation) => (
                           <Typography component="li" variant="body2" key={reservation.id}>
                             {reservation.itemReference} — {reservation.itemName}:{" "}
-                            {formatQuantity(reservation.quantityReserved)} {reservation.unit},{" "}
+                            {formatAmount(reservation.quantityReserved, reservation.unit)},{" "}
                             {formatQuantity(reservation.quantityCollected)} collected ·{" "}
                             {reservation.status} · {reservation.createdByName}
                           </Typography>
@@ -758,15 +738,12 @@ function JobDetailPageContent(): ReactElement {
             {tab === "activity" && (
               <Stack spacing={2}>
                 {data.events.length > 0 && (
-                  <Paper variant="outlined" data-testid="job-history">
-                    <Typography variant="h3" component="h2" sx={{ px: 2.5, py: 2 }}>
-                      History
-                    </Typography>
-                    <Divider />
+                  <Box data-testid="job-history">
+                    <SectionHeading title="History" />
                     <Stack
                       component="ul"
                       spacing={1.5}
-                      sx={{ m: 0, px: 2.5, py: 2, listStyle: "none" }}
+                      sx={{ m: 0, p: 0, py: 1, listStyle: "none" }}
                     >
                       {data.events.map((event) => (
                         <Typography component="li" key={`${event.kind}-${event.at}`}>
@@ -776,16 +753,13 @@ function JobDetailPageContent(): ReactElement {
                         </Typography>
                       ))}
                     </Stack>
-                  </Paper>
+                  </Box>
                 )}
 
-                <Paper variant="outlined">
-                  <Typography variant="h3" component="h2" sx={{ px: 2.5, py: 2 }}>
-                    Stock movements
-                  </Typography>
-                  <Divider />
+                <Box>
+                  <SectionHeading title="Stock movements" />
                   {data.recentTransactions.length === 0 ? (
-                    <Box sx={{ px: 2.5, py: 3 }}>
+                    <Box sx={{ py: 2 }}>
                       <Typography color="text.secondary">Nothing has happened yet.</Typography>
                     </Box>
                   ) : (
@@ -796,7 +770,7 @@ function JobDetailPageContent(): ReactElement {
                             <TableRow>
                               <TableCell>When</TableCell>
                               <TableCell>What</TableCell>
-                              <TableCell>Item</TableCell>
+                              <TableCell>Part</TableCell>
                               <TableCell align="right">Quantity</TableCell>
                               <TableCell>Who</TableCell>
                             </TableRow>
@@ -817,22 +791,13 @@ function JobDetailPageContent(): ReactElement {
                                     />
                                   </TableCell>
                                   <TableCell>
-                                    <Stack direction="row" spacing={1} alignItems="center">
-                                      <ItemAvatar
-                                        name={transaction.itemName}
-                                        photoUrl={transaction.itemPhotoUrl}
-                                        size={32}
-                                      />
-                                      <Box>
-                                        <Typography>{transaction.itemReference}</Typography>
-                                        <Typography variant="body2" color="text.secondary">
-                                          {transaction.itemName}
-                                        </Typography>
-                                      </Box>
-                                    </Stack>
+                                    <Typography>{transaction.itemName}</Typography>
+                                    <Typography variant="body2" color="text.secondary">
+                                      {transaction.itemReference}
+                                    </Typography>
                                   </TableCell>
                                   <TableCell align="right">
-                                    {formatQuantity(transaction.quantity)} {transaction.unit}
+                                    {formatAmount(transaction.quantity, transaction.unit)}
                                   </TableCell>
                                   <TableCell>{transaction.actorName}</TableCell>
                                 </TableRow>
@@ -851,7 +816,7 @@ function JobDetailPageContent(): ReactElement {
                       )}
                     </>
                   )}
-                </Paper>
+                </Box>
               </Stack>
             )}
           </Stack>
@@ -999,12 +964,4 @@ function jobEventLabel(kind: JobEventKind): string {
     : kind === "SentBack"
       ? "Sent back"
       : "Reopened";
-}
-
-function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-  });
 }

@@ -5,7 +5,7 @@ inspect one item, perform direct stock operations, request stock, print a label,
 
 ## Understand the page
 
-**Free to take** is the large number at the top: stock in stores that is not set aside for a job.
+The large number at the top is what is **free to take**: stock in stores that is not set aside for a job.
 Beneath it, one line gives the rest:
 
 - **set aside for jobs**: stock held for open jobs but not yet taken.
@@ -14,10 +14,11 @@ Beneath it, one line gives the rest:
 
 The main buttons are the ones people use most: **Add stock** (Office and Admin), **Take from store**
 and **Request stock**. **More** holds **Set aside for a job**, **Show on map**, and for Office and
-Admin **Move to another store**, **Fix the count**, edit and archive.
+Admin **Move to another store**, **Fix the count**, **Edit its details** and **Archive this part**.
 
-The **Where it is** table shows the exact quantity and whether the location is a Store or Job
-site. Photos (**Show photos**), **Cost** and **Label, QR code and barcode** are closed until you open
+**Where it is** has one line for each place that holds the part. The outlined label is the
+location's code, the same one that is on the shelf. Office and Admin can press **Fix the count** on
+the line that is wrong. Photos (**Show photos**), **Cost** and **Label, QR code and barcode** are closed until you open
 them; **Print label** is inside the last one. The history shows the latest five movements, with a
 link to the full log.
 
@@ -57,8 +58,8 @@ The total remains unchanged; the quantity moves from one store to another.
 
 ### Fix the count — Office and Admin
 
-1. Open **More** and select **Fix the count**.
-2. Choose **Location**.
+1. Select **Fix the count** beside the place that is wrong, or open **More** and select it there.
+2. Check **Location**.
 3. Enter the complete new count in **Total counted**. This replaces the recorded quantity; it is
    not added to it.
 4. Enter a **Reason**.
@@ -80,14 +81,14 @@ creating a reservation.
 
 ## Catalogue and photos — Office and Admin
 
-Open **More** and select **Edit item details** to change the name, unit, barcode,
+Open **More** and select **Edit its details** to change the name, unit, barcode,
 manufacturer part number, or low-stock minimum. The item reference and its history do not change.
 
 The item photo section allows up to ten photos. Select **Add photos**, choose PNG or JPEG files,
 then use the photo controls to set a **Primary photo** or remove a photo. The primary photo appears
 where the item is referenced elsewhere in the app.
 
-Select **Archive item** to take an item out of normal use while keeping its history. Archived items
+Select **Archive this part** to take an item out of normal use while keeping its history. Archived items
 cannot be added to, taken from a store, or set aside and are labelled as Archived in lists.
 
 ## Labels and history
@@ -97,8 +98,8 @@ cannot be added to, taken from a store, or set aside and are labelled as Archive
   layout.
 - Select **See the full log** to open Transactions filtered to this item.
 
-Office and Admin users see the item’s recent activity with the actor. Engineers see **Your activity
-on this item**, limited to their own actions.
+Office and Admin users see **Last movements** with who made each one. Engineers see **What you
+moved**, limited to their own actions.
 
-Related: [Inventory](inventory.md), [Jobs](jobs.md), [Stock requests](stock-requests.md),
+Related: [Parts](inventory.md), [Jobs](jobs.md), [Stock requests](stock-requests.md),
 [Transactions](transactions.md), [Scanning items](scan-an-item.md).

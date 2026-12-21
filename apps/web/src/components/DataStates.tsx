@@ -3,10 +3,10 @@ import InboxRounded from "@mui/icons-material/InboxRounded";
 import LockOutlined from "@mui/icons-material/LockOutlined";
 import { Alert, AlertTitle, Box, Button, Paper, Skeleton, Stack, Typography } from "@mui/material";
 import type { TransactionKind } from "@stockcontrol/contracts";
-import { useState, type ReactElement, type ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import type { ApiError } from "../api/ApiClient";
-import { usePhone } from "./usePhone";
+import { colours } from "../theme";
 
 /**
  * What each kind of movement is called on screen. The stored kind is `Issue`,
@@ -28,6 +28,21 @@ export const transactionKindLabels: Readonly<Record<TransactionKind, string>> = 
 /** What a kind of place is called beside a balance. */
 export function balanceKindLabel(kind: "Store" | "JobSite" | "Van"): string {
   return kind === "Store" ? "Store" : kind === "Van" ? "Van" : "Job site";
+}
+
+/*
+ * "ea" says nothing a bare number does not, and "5 ea" reads as a code. A
+ * measured part keeps its unit, because 5 m and 5 lengths are different asks.
+ */
+const COUNTED_UNITS = new Set(["ea", "each"]);
+
+/** A quantity as somebody would say it: "109", "5 m", "1,143". */
+export function formatAmount(value: string, unit?: string): string {
+  const [whole = "", decimals] = formatQuantity(value).split(".");
+  const grouped = whole.replace(/\B(?=(\d{3})+$)/gu, ",");
+  const amount = decimals === undefined ? grouped : `${grouped}.${decimals}`;
+
+  return unit === undefined || COUNTED_UNITS.has(unit.toLowerCase()) ? amount : `${amount} ${unit}`;
 }
 
 /** Trims trailing zeros so a table reads "7" and "7.5", not "7.000". */
@@ -147,75 +162,39 @@ export function EmptyState({ title, description, action }: EmptyStateProps): Rea
 }
 
 interface PageHeaderProps {
-  readonly eyebrow: string;
   readonly title: string;
-  readonly description?: string | undefined;
+  /** What tells this one apart from others like it: its customer, its code. Not instructions. */
+  readonly detail?: ReactNode | undefined;
   readonly leading?: ReactNode | undefined;
   readonly actions?: ReactNode | undefined;
 }
 
-export function PageHeader({
-  eyebrow,
-  title,
-  description,
-  leading,
-  actions,
-}: PageHeaderProps): ReactElement {
-  const phone = usePhone();
-  const [expanded, setExpanded] = useState(false);
-  // A paragraph of explanation pushes the real content below the first screen
-  // on a phone, so it is folded to two lines with a way to read the rest.
-  const foldable = phone && description !== undefined && description.length > 90;
-  const folded = foldable && !expanded;
+/**
+ * The top of a page about one thing. Pages with one fixed name (Stock, Jobs)
+ * are named by the frame instead and only fill in their `PageActions`.
+ */
+export function PageHeader({ title, detail, leading, actions }: PageHeaderProps): ReactElement {
   return (
     <Stack
       direction={{ xs: "column", sm: "row" }}
-      spacing={2}
-      alignItems={{ xs: "stretch", sm: "flex-end" }}
+      alignItems={{ xs: "stretch", sm: "center" }}
       justifyContent="space-between"
       useFlexGap
       flexWrap="wrap"
-      sx={{ mb: 3 }}
+      columnGap={3}
+      rowGap={1.5}
+      sx={{ mb: 2.5 }}
     >
-      <Stack direction="row" spacing={1.5} alignItems="center">
+      <Stack direction="row" spacing={1.5} alignItems="center" sx={{ minWidth: 0 }}>
         {leading}
-        <Box>
-          <Typography variant="overline" color="primary.main">
-            {eyebrow}
-          </Typography>
-          <Typography component="h1" variant="h2" sx={{ mt: 0.25 }}>
+        <Box sx={{ minWidth: 0 }}>
+          <Typography component="h1" variant="h1" sx={{ overflowWrap: "anywhere" }}>
             {title}
           </Typography>
-          {description !== undefined && (
-            <Typography
-              color="text.secondary"
-              sx={{
-                mt: 0.75,
-                maxWidth: 680,
-                ...(folded
-                  ? {
-                      display: "-webkit-box",
-                      WebkitLineClamp: 2,
-                      WebkitBoxOrient: "vertical",
-                      overflow: "hidden",
-                    }
-                  : {}),
-              }}
-            >
-              {description}
+          {detail !== undefined && (
+            <Typography component="div" color="text.secondary" sx={{ mt: 0.5, maxWidth: 720 }}>
+              {detail}
             </Typography>
-          )}
-          {foldable && (
-            <Button
-              size="small"
-              onClick={() => {
-                setExpanded((value) => !value);
-              }}
-              aria-expanded={expanded}
-              sx={{ mt: 0.25, ml: -1, minHeight: 44 }}
-            >
-              {expanded ? "Less" : "More"}
-            </Button>
           )}
         </Box>
       </Stack>
@@ -274,9 +253,9 @@ export function StatTileGrid({
 }
 
 const tones = {
-  neutral: { background: "#F7F8FA", foreground: "#3F4858" },
-  primary: { background: "#EAF0FC", foreground: "#002477" },
-  warning: { background: "#FEF3C7", foreground: "#92400E" },
+  neutral: { background: colours.wash, foreground: colours.ink },
+  primary: { background: colours.bluePale, foreground: colours.ink },
+  warning: { background: colours.amberPale, foreground: colours.ink },
 } as const;
 
 export function StatTile({

@@ -5,13 +5,12 @@ The web client serves these font files itself rather than loading them from a
 content delivery network, so that opening the application does not disclose a
 user's IP address to a third party.
 
-Both families are licensed under the SIL Open Font License, Version 1.1, which
+The family is licensed under the SIL Open Font License, Version 1.1, which
 permits this redistribution. The licence text follows.
 
-  Inter               Copyright (c) 2016 The Inter Project Authors
-                      https://github.com/rsms/inter
-  DM Serif Display    Copyright (c) 2018 Colophon Foundry
-                      https://github.com/googlefonts/dm-fonts
+  Atkinson Hyperlegible Next
+                      Copyright 2020-2024 The Atkinson Hyperlegible Next Project Authors
+                      https://github.com/googlefonts/atkinson-hyperlegible-next
 
 -------------------------------------------------------------------------------
 

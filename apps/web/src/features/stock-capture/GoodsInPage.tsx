@@ -1,4 +1,4 @@
-import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded";
+import ChevronLeftRounded from "@mui/icons-material/ChevronLeftRounded";
 import AddRounded from "@mui/icons-material/AddRounded";
 import { Alert, Box, Button, Stack, useMediaQuery, useTheme } from "@mui/material";
 import type {
@@ -354,7 +354,7 @@ export function GoodsInPage({
         <Button
           component={RouterLink}
           to={`/assistant?chat=${encodeURIComponent(returnChat)}`}
-          startIcon={<ArrowBackRounded />}
+          startIcon={<ChevronLeftRounded />}
         >
           Back to the conversation
         </Button>
@@ -375,9 +375,8 @@ export function GoodsInPage({
   return (
     <Box sx={{ pb: 4 }}>
       <PageHeader
-        eyebrow="Stock"
         title="Goods in"
-        description="Photograph or scan what has arrived. Anything StockControl already knows is filled in; you only deal with the rest."
+        detail="Photograph or scan what has arrived."
         actions={actions}
       />
 

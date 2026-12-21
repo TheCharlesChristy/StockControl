@@ -28,7 +28,7 @@ describe("an item's usual cost", () => {
 
     await userEvent.type(screen.getByRole("textbox", { name: /Name/u }), "Isolating valve");
     await userEvent.type(screen.getByRole("textbox", { name: /Usual cost/u }), "4.5");
-    await userEvent.click(screen.getByRole("button", { name: "Create item" }));
+    await userEvent.click(screen.getByRole("button", { name: "Create part" }));
 
     await waitFor(() =>
       expect(recorded.find((request) => request.method === "POST")?.body).toMatchObject({

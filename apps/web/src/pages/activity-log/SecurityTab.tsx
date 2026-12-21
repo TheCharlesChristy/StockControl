@@ -21,11 +21,11 @@ import {
   ErrorState,
   formatDateTime,
   LoadingRows,
-  PageHeader,
   StatTile,
   StatTileGrid,
 } from "../../components/DataStates";
 import { useWindowDays, WindowPicker } from "./WindowPicker";
+import { PageActions } from "../../layout/PageChrome";
 
 const resultLabel: Readonly<
   Record<
@@ -61,12 +61,12 @@ export function SecurityTab(): ReactElement {
 
   return (
     <Box>
-      <PageHeader
-        eyebrow="Admin"
-        title="Sign-ins and alerts"
-        description="Who has signed in, and anything worth a second look. A flag is a reason to ask someone, not proof of a problem."
-        actions={<WindowPicker value={days} />}
-      />
+      <PageActions>
+        <WindowPicker value={days} />
+      </PageActions>
+      <Typography color="text.secondary" sx={{ mb: 2.5, maxWidth: 720 }}>
+        A flag is a reason to ask someone, not proof of a problem.
+      </Typography>
       {overview.status === "error" && overview.error !== undefined && (
         <ErrorState error={overview.error} onRetry={overview.reload} />
       )}
@@ -120,7 +120,7 @@ export function SecurityTab(): ReactElement {
         ))}
       </Paper>
 
-      <Paper variant="outlined" sx={{ mt: 2.5 }}>
+      <Box sx={{ mt: 2.5 }}>
         <Typography variant="h4" component="h2" sx={{ p: 2, pb: 1 }}>
           Sign-in record
         </Typography>
@@ -131,7 +131,7 @@ export function SecurityTab(): ReactElement {
           data?.signIns.map((row) => {
             const result = resultLabel[row.kind];
             return (
-              <Box key={row.id} sx={{ px: 2, py: 1.25, borderTop: 1, borderColor: "divider" }}>
+              <Box key={row.id} sx={{ py: 1.25, borderTop: 1, borderColor: "divider" }}>
                 <Stack
                   direction="row"
                   spacing={1}
@@ -193,7 +193,7 @@ export function SecurityTab(): ReactElement {
           what was typed. Kept for 90 days. The latest 100 are shown
           {data?.truncated === true ? ", and there were more than the page can count" : ""}.
         </Typography>
-      </Paper>
+      </Box>
     </Box>
   );
 }

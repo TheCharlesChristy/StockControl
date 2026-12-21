@@ -1,10 +1,10 @@
-import { Box, Paper, Stack, ToggleButton, ToggleButtonGroup } from "@mui/material";
+import { Box, Stack, ToggleButton, ToggleButtonGroup } from "@mui/material";
 import { useSearchParams } from "react-router-dom";
 import type { StockRequestStatus } from "@stockcontrol/contracts";
 import { useCallback, useState, type ReactElement } from "react";
 
 import { useApi, useResource } from "../api/ApiContext";
-import { EmptyState, ErrorState, LoadingRows, PageHeader } from "../components/DataStates";
+import { EmptyState, ErrorState, LoadingRows } from "../components/DataStates";
 import { Board, BoardColumn } from "../components/Board";
 import { StockRequestList } from "../components/StockRequestList";
 import { ViewToggle, viewFrom } from "../components/ViewToggle";
@@ -49,17 +49,7 @@ export function RequestsPage(): ReactElement {
 
   return (
     <Box>
-      <PageHeader
-        eyebrow="Stock requests"
-        title="Stock requests from the team"
-        description="Approve what you can provide, or say why not."
-      />
-
-      <Stack
-        direction={{ xs: "column", sm: "row" }}
-        spacing={2}
-        sx={{ mb: 2.5, alignItems: { sm: "center" } }}
-      >
+      <Stack direction="row" useFlexGap flexWrap="wrap" gap={1.25} sx={{ mb: 1.5 }}>
         {view === "list" && (
           <ToggleButtonGroup
             exclusive
@@ -94,7 +84,7 @@ export function RequestsPage(): ReactElement {
       {data !== undefined && data.rows.length === 0 && (
         <EmptyState
           title={status === "Pending" ? "Nothing is waiting" : "No requests match that filter"}
-          description="Engineers raise requests from an item's page. They appear here as soon as they do."
+          description="Engineers raise requests from a part's page. They appear here as soon as they do."
         />
       )}
 
@@ -123,15 +113,9 @@ export function RequestsPage(): ReactElement {
       )}
 
       {data !== undefined && view === "list" && (
-        <Paper
-          variant={data.rows.length > 0 ? "outlined" : "elevation"}
-          elevation={0}
-          data-help-target="requests-list"
-        >
-          <Stack>
-            <StockRequestList requests={data.rows} canReview onChanged={requests.reload} />
-          </Stack>
-        </Paper>
+        <Box data-help-target="requests-list" sx={{ maxWidth: 960 }}>
+          <StockRequestList requests={data.rows} canReview onChanged={requests.reload} />
+        </Box>
       )}
     </Box>
   );

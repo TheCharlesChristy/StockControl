@@ -1,4 +1,4 @@
-import type { PagedResult } from "./inventory";
+import type { PagedResult, StoreHoldingView } from "./inventory";
 
 /**
  * Demand somebody has asked for, before anything is committed. A pending
@@ -40,6 +40,8 @@ export interface StockRequestView {
   readonly batchId: string | null;
   readonly createdAt: string;
   readonly decidedAt: string | null;
+  /** The stores that hold the part, fullest first. Absent on a page saved before it was sent. */
+  readonly stores?: readonly StoreHoldingView[];
 }
 
 export type StockRequestListResponse = PagedResult<StockRequestView>;

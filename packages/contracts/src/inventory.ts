@@ -44,6 +44,14 @@ export interface LocationBalanceView {
   readonly itemId?: string;
 }
 
+/** A shelf or room in a store with some of a part on it: where to walk to. */
+export interface StoreHoldingView {
+  readonly locationId: string;
+  readonly code: string;
+  readonly name: string;
+  readonly quantity: string;
+}
+
 export interface ItemSummaryView {
   readonly id: string;
   readonly reference: string;
@@ -64,6 +72,12 @@ export interface ItemSummaryView {
   readonly available: string;
   readonly belowThreshold: boolean;
   readonly coverPhotoUrl: string | null;
+  /**
+   * The stores that hold it, fullest first. Job sites and vans are left out:
+   * nobody is sent to fetch a part from either. Optional because a phone can
+   * open a page it saved before this was sent.
+   */
+  readonly stores?: readonly StoreHoldingView[];
 }
 
 export interface ItemPhotoView {

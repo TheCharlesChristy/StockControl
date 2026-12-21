@@ -523,11 +523,20 @@ export class ApiClient {
   }
 
   public listItems(
-    query: { readonly search?: string; readonly limit?: number; readonly offset?: number },
+    {
+      runningLow,
+      ...query
+    }: {
+      readonly search?: string;
+      readonly limit?: number;
+      readonly offset?: number;
+      /** Only parts that have fallen below their minimum. */
+      readonly runningLow?: boolean;
+    },
     signal?: AbortSignal,
   ): Promise<ItemListResponse> {
     return this.send("GET", "/items", {
-      query,
+      query: { ...query, ...(runningLow === true ? { runningLow: "true" } : {}) },
       ...(signal === undefined ? {} : { signal }),
     });
   }

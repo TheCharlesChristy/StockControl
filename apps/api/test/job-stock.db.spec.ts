@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 
 import type { NestFastifyApplication } from "@nestjs/platform-fastify";
 import type { InjectOptions } from "fastify";
-import type { BookOutResponse, JobResponse, StockOperationResponse } from "@stockcontrol/contracts";
+import type {
+  BookOutResponse,
+  ItemListResponse,
+  JobResponse,
+  StockOperationResponse,
+  StockRequestListResponse,
+} from "@stockcontrol/contracts";
 import {
   createMigratorDatabase,
   loadMigrationDatabaseRoles,
@@ -580,5 +586,89 @@ describe("undo, put back and finishing a job", () => {
     expect(alerts.body.alerts.find((alert) => alert.kind === "JobReopened")?.body).toContain(
       "Customer called back",
     );
+  });
+
+  /*
+   * A row that says how many but not where sends somebody hunting round the
+   * stockroom, and one that names a job site or a van sends them to the wrong place.
+   */
+  it("says which stores hold a part, fullest first, and never a job site", async () => {
+    const annexId = randomUUID();
+    const emptyId = randomUUID();
+    for (const [id, code] of [
+      [annexId, "UN-ANNEX"],
+      [emptyId, "UN-EMPTY"],
+    ] as const) {
+      await schema()
+        .insertInto("locations")
+        .values({
+          id,
+          code,
+          name: `${code} store`,
+          kind: "Store",
+          job_id: null,
+          is_active: true,
+          map_id: null,
+          geometry: null,
+          derived_parent_id: null,
+        })
+        .execute();
+    }
+
+    const fetchId = randomUUID();
+    await schema()
+      .insertInto("items")
+      .values({
+        id: fetchId,
+        reference: "UN-0003",
+        name: "Undo fetch clip",
+        unit: "ea",
+        barcode: null,
+        part_number: null,
+        low_stock_threshold: "50",
+        is_active: true,
+      })
+      .execute();
+    await post(office, "/stock/receive", { itemId: fetchId, locationId: storeId, quantity: "5" });
+    await post(office, "/stock/receive", { itemId: fetchId, locationId: annexId, quantity: "12" });
+
+    const created = await post<JobResponse>(office, "/jobs", { name: "Fir Rd", customer: "Lee" });
+    const firJob = created.body.job.id;
+    await post(office, `/jobs/${firJob}/reservations`, { itemId: fetchId, quantity: "4" });
+    await post(office, `/jobs/${firJob}/book-out`, {
+      itemId: fetchId,
+      sourceLocationId: storeId,
+      quantity: "2",
+    });
+
+    const holding = [
+      { code: "UN-ANNEX", quantity: "12.000" },
+      { code: "UN-STORE", quantity: "3.000" },
+    ];
+
+    const listed = await send<ItemListResponse>(office, "GET", "/items?search=UN-0003");
+    expect(listed.body.rows[0]?.stores).toMatchObject(holding);
+    expect(listed.body.rows[0]?.stores).toHaveLength(2);
+
+    const detail = await send<JobResponse>(engineer, "GET", `/jobs/${firJob}`);
+    expect(detail.body.job.reservations[0]?.stores).toMatchObject(holding);
+
+    await post(engineer, "/stock-requests", {
+      itemId: fetchId,
+      quantity: "1",
+      jobId: firJob,
+      note: null,
+    });
+    const asked = await send<StockRequestListResponse>(office, "GET", "/stock-requests");
+    expect(asked.body.rows.find((row) => row.itemId === fetchId)?.stores).toMatchObject(holding);
+  });
+
+  it("lists only the parts below their minimum when asked for what is running low", async () => {
+    const everything = await send<ItemListResponse>(office, "GET", "/items");
+    const low = await send<ItemListResponse>(office, "GET", "/items?runningLow=true");
+
+    expect(everything.body.total).toBeGreaterThan(1);
+    expect(low.body.rows.map((row) => row.reference)).toEqual(["UN-0003"]);
+    expect(low.body.total).toBe(1);
   });
 });

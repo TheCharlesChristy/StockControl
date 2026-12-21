@@ -12,7 +12,7 @@ Maintainer's account. While nobody holds the role yet, an Admin can give it to o
 
 ## Find a person
 
-Use **Search the team** to search by name, username, email, or role. The table shows name, username,
+Use the search box at the top to search by name, username, email, or role. The table shows name, username,
 email, role, created date, and whether the account is active. An account with no email address shows
 a dash. Select a person’s name to open [User details](user-details.md).
 

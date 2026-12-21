@@ -1,4 +1,3 @@
-import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded";
 import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded";
 import DownloadRounded from "@mui/icons-material/DownloadRounded";
 import PhotoCameraRounded from "@mui/icons-material/PhotoCameraRounded";
@@ -17,7 +16,6 @@ import {
   FormControlLabel,
   Link,
   MenuItem,
-  Paper,
   Stack,
   Switch,
   Table,
@@ -41,6 +39,7 @@ import {
   ErrorState,
   formatDateTime,
   formatTransactionTime,
+  formatAmount,
   formatQuantity,
   LoadingRows,
   PageHeader,
@@ -51,6 +50,7 @@ import { ItemAvatar } from "../components/ItemAvatar";
 import { ImagePreview } from "../components/ImagePreview";
 import { StockRequestList } from "../components/StockRequestList";
 import { readImageFile } from "../components/photo-files";
+import { BackLink } from "../layout/PageChrome";
 
 function asApiError(caught: unknown): ApiError {
   return caught instanceof ApiError
@@ -134,12 +134,11 @@ function DetailsForm({
   };
 
   return (
-    <Paper variant="outlined" data-help-target="user-details-form">
-      <Typography variant="h3" component="h2" sx={{ px: 2.5, py: 2 }}>
+    <Box data-help-target="user-details-form">
+      <Typography variant="h3" component="h2" sx={{ py: 1 }}>
         Details
       </Typography>
-      <Divider />
-      <Box component="form" onSubmit={handleSave} sx={{ px: 2.5, py: 2.5 }} noValidate>
+      <Box component="form" onSubmit={handleSave} sx={{ py: 1.5 }} noValidate>
         <Stack spacing={2.5} sx={{ maxWidth: 480 }}>
           {error !== undefined && !error.hasFieldErrors && (
             <Alert severity={error.isPermissionDenied ? "warning" : "error"} role="alert">
@@ -271,7 +270,7 @@ function DetailsForm({
       </Box>
 
       {!isSelf && !locked && <PasswordReset user={user} />}
-    </Paper>
+    </Box>
   );
 }
 
@@ -436,9 +435,7 @@ function UserDetailPageContent(): ReactElement {
 
   return (
     <Box>
-      <Button component={RouterLink} to="/team" startIcon={<ArrowBackRounded />} sx={{ mb: 1.5 }}>
-        Back to the team
-      </Button>
+      <BackLink to="/team" label="Team" />
 
       {activity.status === "error" && activity.error !== undefined && (
         <ErrorState error={activity.error} onRetry={activity.reload} />
@@ -448,10 +445,10 @@ function UserDetailPageContent(): ReactElement {
 
       {data !== undefined && (
         <>
+          <BackLink to="/team" label="Team" />
           <PageHeader
-            eyebrow={data.user.role}
             title={data.user.displayName}
-            description={`${data.user.username} · joined ${formatDateTime(data.user.createdAt)}`}
+            detail={`${data.user.role}, ${data.user.username}, joined ${formatDateTime(data.user.createdAt)}`}
             actions={
               <>
                 <Button
@@ -508,12 +505,12 @@ function UserDetailPageContent(): ReactElement {
               }}
             />
 
-            <Paper variant="outlined">
+            <Box>
               <Stack
                 direction="row"
                 alignItems="center"
                 justifyContent="space-between"
-                sx={{ px: 2.5, py: 2 }}
+                sx={{ py: 1 }}
               >
                 <Typography variant="h3" component="h2">
                   Recent activity
@@ -527,9 +524,8 @@ function UserDetailPageContent(): ReactElement {
                   See the full log
                 </Button>
               </Stack>
-              <Divider />
               {data.recentTransactions.length === 0 ? (
-                <Box sx={{ px: 2.5, py: 3 }}>
+                <Box sx={{ py: 2 }}>
                   <Typography color="text.secondary">
                     This person has not moved any stock yet.
                   </Typography>
@@ -572,7 +568,7 @@ function UserDetailPageContent(): ReactElement {
                             </Stack>
                           </TableCell>
                           <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-                            {formatQuantity(transaction.quantity)} {transaction.unit}
+                            {formatAmount(transaction.quantity, transaction.unit)}
                           </TableCell>
                           <TableCell>{transaction.jobNumber ?? "—"}</TableCell>
                         </TableRow>
@@ -581,15 +577,14 @@ function UserDetailPageContent(): ReactElement {
                   </Table>
                 </TableContainer>
               )}
-            </Paper>
+            </Box>
 
-            <Paper variant="outlined" data-help-target="user-activity">
-              <Typography variant="h3" component="h2" sx={{ px: 2.5, py: 2 }}>
+            <Box data-help-target="user-activity">
+              <Typography variant="h3" component="h2" sx={{ py: 1 }}>
                 Open reservations
               </Typography>
-              <Divider />
               {data.openReservations.length === 0 ? (
-                <Box sx={{ px: 2.5, py: 3 }}>
+                <Box sx={{ py: 2 }}>
                   <Typography color="text.secondary">
                     Nothing is reserved and waiting for this person to collect it.
                   </Typography>
@@ -625,7 +620,7 @@ function UserDetailPageContent(): ReactElement {
                             {formatQuantity(reservation.quantityCollected)}
                           </TableCell>
                           <TableCell align="right" sx={{ fontWeight: 700 }}>
-                            {formatQuantity(reservation.quantityOutstanding)} {reservation.unit}
+                            {formatAmount(reservation.quantityOutstanding, reservation.unit)}
                           </TableCell>
                         </TableRow>
                       ))}
@@ -633,15 +628,14 @@ function UserDetailPageContent(): ReactElement {
                   </Table>
                 </TableContainer>
               )}
-            </Paper>
+            </Box>
 
-            <Paper variant="outlined">
-              <Typography variant="h3" component="h2" sx={{ px: 2.5, py: 2 }}>
+            <Box>
+              <Typography variant="h3" component="h2" sx={{ py: 1 }}>
                 Stock requests
               </Typography>
-              <Divider />
               {data.stockRequests.length === 0 ? (
-                <Box sx={{ px: 2.5, py: 3 }}>
+                <Box sx={{ py: 2 }}>
                   <Typography color="text.secondary">
                     This person has not asked for anything.
                   </Typography>
@@ -653,7 +647,7 @@ function UserDetailPageContent(): ReactElement {
                   onChanged={activity.reload}
                 />
               )}
-            </Paper>
+            </Box>
           </Stack>
 
           <Dialog open={confirmingDelete} onClose={() => setConfirmingDelete(false)}>

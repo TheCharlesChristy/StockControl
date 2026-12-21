@@ -1,5 +1,4 @@
 import AddRounded from "@mui/icons-material/AddRounded";
-import SearchRounded from "@mui/icons-material/SearchRounded";
 import {
   Alert,
   Box,
@@ -9,7 +8,6 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  InputAdornment,
   Link,
   Paper,
   Stack,
@@ -32,17 +30,12 @@ import { ApiError } from "../api/ApiClient";
 import { useApi, useResource } from "../api/ApiContext";
 import { useAuth } from "../auth/AuthContext";
 import { useCapability } from "../auth/useCapability";
-import {
-  EmptyState,
-  ErrorState,
-  formatDate,
-  LoadingRows,
-  PageHeader,
-} from "../components/DataStates";
+import { EmptyState, ErrorState, formatDate, LoadingRows } from "../components/DataStates";
 import { Board, BoardColumn } from "../components/Board";
-import { PhoneList, PhoneListItem } from "../components/PhoneList";
+import { ListRow, RowFigure, RowList } from "../components/Rows";
 import { usePhone } from "../components/usePhone";
 import { ViewToggle, viewFrom } from "../components/ViewToggle";
+import { PageActions, PageSearch } from "../layout/PageChrome";
 
 /** "SignOff" is Open jobs an engineer has finished and the office has yet to sign off. */
 type Filter = JobStatus | "All" | "SignOff";
@@ -145,6 +138,8 @@ export function JobsPage(): ReactElement {
   /* An Engineer opens this page to find their own work, so start there. */
   const [mineOnly, setMineOnly] = useState(user?.role === "Engineer");
   const [creating, setCreating] = useState(false);
+  const engineer = user?.role === "Engineer";
+  const shown = engineer && mineOnly && filter === "Open" ? "Mine" : filter;
   const deferredSearch = useDeferredValue(search);
   const assignedTo = mineOnly ? user?.id : undefined;
 
@@ -171,83 +166,97 @@ export function JobsPage(): ReactElement {
 
   return (
     <Box>
-      <PageHeader
-        eyebrow="Jobs"
-        title="Jobs and their stock"
-        description="Open a job to set stock aside, take it to site, or close it."
-        actions={
-          canManageJobs ? (
-            <Button
-              variant="contained"
-              data-help-target="jobs-new"
-              startIcon={<AddRounded />}
-              onClick={() => setCreating(true)}
-            >
-              New job
-            </Button>
-          ) : undefined
-        }
-      />
+      <PageActions>
+        {canManageJobs ? (
+          <Button
+            variant="contained"
+            data-help-target="jobs-new"
+            startIcon={<AddRounded />}
+            onClick={() => setCreating(true)}
+          >
+            New job
+          </Button>
+        ) : undefined}
+      </PageActions>
 
-      <Stack
+      <Box
         data-help-target="jobs-filters"
-        direction={{ xs: "column", md: "row" }}
-        spacing={2}
-        alignItems={{ xs: "stretch", md: "center" }}
-        sx={{ mb: 2.5 }}
+        sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1.25, mb: 2 }}
       >
-        <TextField
+        <PageSearch
           label="Search jobs"
+          placeholder="Job, customer or number"
           value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Number, name or customer"
-          slotProps={{
-            input: {
-              startAdornment: (
-                <InputAdornment position="start">
-                  <SearchRounded fontSize="small" />
-                </InputAdornment>
-              ),
-            },
-          }}
-          sx={{ flex: 1 }}
+          onChange={setSearch}
         />
-
-        {view === "list" && (
+        {view === "list" ? (
           <ToggleButtonGroup
             exclusive
             size="small"
-            value={filter}
-            onChange={(_, next: Filter | null) => {
-              if (next !== null) {
-                setFilter(next);
-              }
+            value={shown}
+            onChange={(_, next: Filter | "Mine" | null) => {
+              if (next === null) return;
+              setFilter(next === "Mine" ? "Open" : next);
+              if (engineer) setMineOnly(next === "Mine");
             }}
-            aria-label="Filter jobs by status"
+            aria-label="Which jobs to show"
           >
-            <ToggleButton value="Open">Open</ToggleButton>
-            {user?.role !== "Engineer" && <ToggleButton value="SignOff">To check</ToggleButton>}
-            <ToggleButton value="Closed">Closed</ToggleButton>
-            <ToggleButton value="All">All</ToggleButton>
+            {engineer
+              ? [
+                  <ToggleButton key="mine" value="Mine">
+                    Mine
+                  </ToggleButton>,
+                  <ToggleButton key="open" value="Open">
+                    All open
+                  </ToggleButton>,
+                  <ToggleButton key="closed" value="Closed">
+                    Closed
+                  </ToggleButton>,
+                ]
+              : [
+                  <ToggleButton key="open" value="Open">
+                    Open
+                  </ToggleButton>,
+                  <ToggleButton key="check" value="SignOff">
+                    To check
+                  </ToggleButton>,
+                  <ToggleButton key="closed" value="Closed">
+                    Closed
+                  </ToggleButton>,
+                  <ToggleButton key="all" value="All">
+                    All
+                  </ToggleButton>,
+                ]}
           </ToggleButtonGroup>
+        ) : (
+          engineer && (
+            <ToggleButtonGroup
+              exclusive
+              size="small"
+              value={mineOnly ? "Mine" : "All"}
+              onChange={(_, next: "Mine" | "All" | null) => {
+                if (next !== null) setMineOnly(next === "Mine");
+              }}
+              aria-label="Whose jobs to show"
+            >
+              <ToggleButton value="Mine">Mine</ToggleButton>
+              <ToggleButton value="All">All jobs</ToggleButton>
+            </ToggleButtonGroup>
+          )
         )}
-
-        <ToggleButton
-          value="mine"
-          size="small"
-          selected={mineOnly}
-          onChange={() => setMineOnly((only) => !only)}
-          aria-label="Show only jobs assigned to me"
-        >
-          Assigned to me
-        </ToggleButton>
-
-        <ViewToggle
-          value={view}
-          label="How to show jobs"
-          onChange={(next) => setParams(next === "list" ? {} : { view: next }, { replace: true })}
-        />
-      </Stack>
+        {!engineer && !phone && (
+          <Button aria-pressed={mineOnly} onClick={() => setMineOnly((only) => !only)}>
+            {mineOnly ? "Show everyone's jobs" : "Show only mine"}
+          </Button>
+        )}
+        <Box sx={{ ml: "auto" }}>
+          <ViewToggle
+            value={view}
+            label="How to show jobs"
+            onChange={(next) => setParams(next === "list" ? {} : { view: next }, { replace: true })}
+          />
+        </Box>
+      </Box>
 
       {jobs.status === "error" && jobs.error !== undefined && (
         <ErrorState error={jobs.error} onRetry={jobs.reload} />
@@ -268,7 +277,7 @@ export function JobsPage(): ReactElement {
           }
           description={
             mineOnly
-              ? "Turn off “Assigned to me” to see every job, or ask an Office user to put you on one."
+              ? "Look under “All open” for everyone else's, or ask the office to put you on one."
               : canManageJobs
                 ? "Create a job, then set aside the stock it needs."
                 : "An Office user creates jobs. Ask them to set one up."
@@ -279,59 +288,44 @@ export function JobsPage(): ReactElement {
       {view === "board" && loaded.length > 0 && <JobsBoard jobs={loaded} />}
 
       {view === "list" && rows.length > 0 && (
-        <Paper variant="outlined" data-help-target="jobs-results">
+        <Box data-help-target="jobs-results">
           {phone ? (
-            <PhoneList label="Jobs">
+            <RowList label="Jobs">
               {rows.map((job) => (
-                <PhoneListItem key={job.id}>
-                  <Link
-                    component={RouterLink}
-                    to={`/jobs/${job.id}`}
-                    underline="none"
-                    color="inherit"
-                    sx={{ display: "block", px: 2, py: 1.5 }}
-                  >
-                    <Stack direction="row" spacing={1} alignItems="center">
-                      <Typography sx={{ fontWeight: 700, color: "primary.main" }}>
-                        {job.number}
-                      </Typography>
-                      <Chip
-                        label={job.status}
-                        size="small"
-                        color={job.status === "Open" ? "primary" : "default"}
-                        variant="outlined"
-                      />
-                    </Stack>
-                    <Typography sx={{ fontWeight: 600, mt: 0.5 }}>{job.name}</Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      {[
-                        job.customer,
-                        ...(job.assignees.length === 0
-                          ? []
-                          : [job.assignees.map((person) => person.displayName).join(", ")]),
-                      ].join(" · ")}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      {job.openReservationCount} set aside · Created {formatDate(job.createdAt)}
-                    </Typography>
-                  </Link>
-                </PhoneListItem>
+                <ListRow
+                  key={job.id}
+                  to={`/jobs/${job.id}`}
+                  title={job.name}
+                  end={
+                    job.finishedAt === null && job.openReservationCount > 0 ? (
+                      <RowFigure value={String(job.openReservationCount)} label="to take" />
+                    ) : undefined
+                  }
+                >
+                  <Typography component="span" variant="body2" color="text.secondary">
+                    {job.customer}
+                  </Typography>
+                  <Typography component="span" variant="body2" color="text.secondary">
+                    {[
+                      job.number,
+                      /* Whose job it is only matters where it could be somebody else's. */
+                      ...(mineOnly ? [] : job.assignees.map((person) => person.displayName)),
+                    ].join(", ")}
+                  </Typography>
+                  <JobState job={job} canCheck={canManageJobs} />
+                </ListRow>
               ))}
-            </PhoneList>
+            </RowList>
           ) : (
             <TableContainer>
               <Table aria-label="Jobs">
                 <TableHead>
                   <TableRow>
-                    <TableCell>Number</TableCell>
-                    <TableCell>Name</TableCell>
+                    <TableCell>Job</TableCell>
                     <TableCell>Customer</TableCell>
-                    <TableCell sx={{ display: { xs: "none", md: "table-cell" } }}>
-                      Assigned to
-                    </TableCell>
-                    <TableCell>Status</TableCell>
-                    <TableCell align="right">Set aside</TableCell>
-                    <TableCell>Created</TableCell>
+                    <TableCell>Who is on it</TableCell>
+                    <TableCell>Started</TableCell>
+                    <TableCell align="right">To take</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -340,7 +334,7 @@ export function JobsPage(): ReactElement {
                       key={job.id}
                       hover
                       onClick={(event) => {
-                        /* The number is a real link, so a click on it must not be followed twice. */
+                        /* The name is a real link, so a click on it must not be followed twice. */
                         if ((event.target as HTMLElement).closest("a") === null) {
                           void navigate(`/jobs/${job.id}`);
                         }
@@ -348,28 +342,35 @@ export function JobsPage(): ReactElement {
                       sx={{ cursor: "pointer" }}
                     >
                       <TableCell>
-                        <Link component={RouterLink} to={`/jobs/${job.id}`} underline="hover">
-                          {job.number}
+                        <Link
+                          component={RouterLink}
+                          to={`/jobs/${job.id}`}
+                          underline="hover"
+                          color="inherit"
+                          sx={{ fontWeight: 700 }}
+                        >
+                          {job.name}
                         </Link>
+                        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                          <Typography variant="body2" color="text.secondary">
+                            {job.number}
+                          </Typography>
+                          <JobState job={job} canCheck={canManageJobs} />
+                        </Box>
                       </TableCell>
-                      <TableCell>{job.name}</TableCell>
                       <TableCell>{job.customer}</TableCell>
-                      <TableCell sx={{ display: { xs: "none", md: "table-cell" } }}>
+                      <TableCell>
                         {job.assignees.length === 0
-                          ? "—"
+                          ? "Nobody yet"
                           : job.assignees.map((person) => person.displayName).join(", ")}
                       </TableCell>
-                      <TableCell>
-                        <Chip
-                          label={job.status}
-                          size="small"
-                          color={job.status === "Open" ? "primary" : "default"}
-                          variant="outlined"
-                        />
-                      </TableCell>
-                      <TableCell align="right">{job.openReservationCount}</TableCell>
                       <TableCell sx={{ whiteSpace: "nowrap" }}>
                         {formatDate(job.createdAt)}
+                      </TableCell>
+                      <TableCell align="right" sx={{ fontWeight: 700 }}>
+                        {job.finishedAt === null && job.openReservationCount > 0
+                          ? job.openReservationCount
+                          : "–"}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -377,7 +378,7 @@ export function JobsPage(): ReactElement {
               </Table>
             </TableContainer>
           )}
-        </Paper>
+        </Box>
       )}
 
       {creating && (
@@ -389,6 +390,30 @@ export function JobsPage(): ReactElement {
         />
       )}
     </Box>
+  );
+}
+
+/** Said only when it is not simply open, because the filter above already says that. */
+function JobState({
+  job,
+  canCheck,
+}: {
+  readonly job: JobSummaryView;
+  readonly canCheck: boolean;
+}): ReactElement | null {
+  if (job.status === "Closed") {
+    return <Chip component="span" size="small" label="Closed" sx={{ alignSelf: "flex-start" }} />;
+  }
+  if (job.finishedAt === null) return null;
+
+  return (
+    <Chip
+      component="span"
+      size="small"
+      color={canCheck ? "warning" : "default"}
+      label={canCheck ? "Waiting to be checked" : "Office is checking"}
+      sx={{ alignSelf: "flex-start" }}
+    />
   );
 }
 
@@ -429,21 +454,22 @@ function JobsColumn({
           variant="outlined"
           component={RouterLink}
           to={`/jobs/${job.id}`}
-          sx={{ display: "block", p: 1.5, color: "text.primary", textDecoration: "none" }}
+          sx={{ display: "block", p: 2, color: "text.primary", textDecoration: "none" }}
         >
-          <Typography sx={{ fontWeight: 800, color: "primary.main" }}>{job.number}</Typography>
-          <Typography sx={{ fontWeight: 600 }}>{job.name}</Typography>
-          <Typography variant="body2" color="text.secondary">
-            {[
-              job.customer,
-              ...(job.assignees.length === 0
-                ? []
-                : [job.assignees.map((person) => person.displayName).join(", ")]),
-            ].join(" · ")}
+          <Typography sx={{ fontSize: "1.0625rem", fontWeight: 700, lineHeight: 1.3 }}>
+            {job.name}
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            {job.openReservationCount} set aside · Created {formatDate(job.createdAt)}
+            {job.customer}
           </Typography>
+          <Typography variant="body2" color="text.secondary">
+            {[job.number, ...job.assignees.map((person) => person.displayName)].join(", ")}
+          </Typography>
+          {job.finishedAt === null && job.openReservationCount > 0 && (
+            <Typography variant="body2" sx={{ mt: 0.5 }}>
+              <strong>{job.openReservationCount}</strong> to take
+            </Typography>
+          )}
         </Paper>
       ))}
       {jobs.length > BOARD_COLUMN_LIMIT && (

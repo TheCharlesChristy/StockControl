@@ -1,14 +1,13 @@
-import AutoAwesomeRounded from "@mui/icons-material/AutoAwesomeRounded";
-import BugReportRounded from "@mui/icons-material/BugReportRounded";
-import LogoutRounded from "@mui/icons-material/LogoutRounded";
-import PrivacyTipRounded from "@mui/icons-material/PrivacyTipRounded";
+import ChatBubbleOutlineRounded from "@mui/icons-material/ChatBubbleOutlineRounded";
+import QrCodeScannerRounded from "@mui/icons-material/QrCodeScannerRounded";
+import UnfoldMoreRounded from "@mui/icons-material/UnfoldMoreRounded";
 import {
   Alert,
   AppBar,
   Avatar,
   Box,
   Button,
-  Chip,
+  ButtonBase,
   Dialog,
   DialogActions,
   DialogContent,
@@ -24,13 +23,12 @@ import {
   MenuItem,
   Snackbar,
   Stack,
-  Toolbar,
   Tooltip,
   Typography,
   useMediaQuery,
 } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
-import { useCallback, useEffect, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactElement } from "react";
 import { Link as RouterLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 
 import { useApi, useResource } from "../api/ApiContext";
@@ -39,10 +37,9 @@ import { AlertsBell } from "../components/AlertsBell";
 import { Brand } from "../components/Brand";
 import { ConsoleErrorNotifications } from "../components/ConsoleErrorNotifications";
 import { GlobalSearch } from "../components/GlobalSearch";
-import { ImagePreview } from "../components/ImagePreview";
 import { PageHelp } from "../components/PageHelp";
 import { ReportIssueDialog } from "../components/ReportIssueDialog";
-import { ScanFab, ScanSheetHost } from "../components/ScanFab";
+import { ScanSheetHost } from "../components/ScanSheetHost";
 import { QUEUE_CHANGED_EVENT } from "../features/stock-capture/queue-events";
 import { isLegalPath } from "../legal/documents";
 import { LegalLinks } from "../legal/LegalLinks";
@@ -50,24 +47,29 @@ import { useOffline } from "../offline/OfflineContext";
 import { OfflinePrompt, OfflineStatusBar } from "../offline/OfflineUi";
 import { LEGAL_PATH } from "../app/paths";
 import { placeRoute, sectionsForUser, type SectionId } from "../navigation";
-import { BOTTOM_BAR_HEIGHT, BottomBar } from "./BottomBar";
+import { colours } from "../theme";
+import { BAR_CLEARANCE, BottomBar } from "./BottomBar";
+import { CountBadge } from "./CountBadge";
 import { HeaderSlotContext } from "./HeaderSlot";
-import { GOODS_IN_PATH, SectionTabs } from "./SectionTabs";
+import { BackLinkButton, PageChromeContext, type BackTarget, type PageChrome } from "./PageChrome";
+import { GOODS_IN_PATH, PageActionsSlot, pageActionsRowSx, SectionTabs } from "./SectionTabs";
 
-const drawerWidth = 272;
-const drawerBackground = "#071B3A";
+const drawerWidth = 216;
+const PHONE_BAR_HEIGHT = 60;
+const DESKTOP_BAR_HEIGHT = 72;
 const QUEUE_COUNT_REFRESH_MS = 30_000;
-const BAR_CLEARANCE = `calc(${String(BOTTOM_BAR_HEIGHT)}px + env(safe-area-inset-bottom))`;
+/** Wide enough for a table, narrow enough that a row is still one line to the eye. */
+const CONTENT_WIDTH = 1360;
 
 /*
- * Pages that are not part of a section but still deserve to be named in the
- * top bar. Without this the bar fell back to the product name, which told a
- * phone user nothing about where they were.
+ * Pages that are not part of a section but have one fixed name. Anything that
+ * is neither here nor a tab is a page about one thing (a part, a job, an
+ * order), and that page says what it is called itself.
  */
 const OTHER_PAGE_TITLES: Readonly<Record<string, string>> = {
   "/profile": "Profile",
-  "/change-password": "Change password",
   "/activity": "Your activity",
+  "/assistant": "Assistant",
 };
 
 /*
@@ -75,26 +77,19 @@ const OTHER_PAGE_TITLES: Readonly<Record<string, string>> = {
  * two cannot drift into looking like different kinds of control.
  */
 const navigationButtonSx = {
-  mb: 0.25,
-  /*
-   * Rows no taller than a thumb needs (44px).
-   */
-  minHeight: 44,
-  color: "rgba(255,255,255,0.72)",
-  "& .MuiListItemIcon-root": {
-    color: "inherit",
-  },
-  "&:hover": {
-    color: "#FFFFFF",
-    bgcolor: "rgba(255,255,255,0.08)",
-  },
-  "&.Mui-selected": {
-    color: "#FFFFFF",
-    bgcolor: "rgba(234, 240, 252, 0.14)",
-    boxShadow: "inset 3px 0 0 #FFFFFF",
-    "&:hover": {
-      bgcolor: "rgba(234, 240, 252, 0.2)",
-    },
+  flex: "none",
+  minHeight: 46,
+  px: 1.5,
+  gap: 1.5,
+  borderRadius: "8px",
+  color: colours.ink,
+  "& .MuiListItemIcon-root": { minWidth: 0, color: "inherit" },
+  "& .MuiListItemText-primary": { fontSize: "1.0625rem", fontWeight: 500 },
+  "&:hover": { bgcolor: colours.line },
+  "&.Mui-selected, &.Mui-selected:hover": {
+    bgcolor: "#FFFFFF",
+    boxShadow: `0 0 0 1.5px ${colours.ink}`,
+    "& .MuiListItemText-primary": { fontWeight: 700 },
   },
 } as const;
 
@@ -117,6 +112,17 @@ export function AppShell(): ReactElement | null {
   const [scanOpen, setScanOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
+  const [actionsSlot, setActionsSlot] = useState<HTMLElement | null>(null);
+  const [searchSlot, setSearchSlot] = useState<HTMLElement | null>(null);
+  const [tabsSlot, setTabsSlot] = useState<HTMLElement | null>(null);
+  const [menuSlot, setMenuSlot] = useState<HTMLElement | null>(null);
+  const [back, setBack] = useState<BackTarget | null>(null);
+  const [searchClaims, setSearchClaims] = useState(0);
+  const claimSearch = useCallback(() => {
+    setSearchClaims((claims) => claims + 1);
+
+    return (): void => setSearchClaims((claims) => claims - 1);
+  }, []);
   const [accountMenuAnchor, setAccountMenuAnchor] = useState<HTMLElement | null>(null);
   const [reportIssueOpen, setReportIssueOpen] = useState(false);
   const [signOutFailed, setSignOutFailed] = useState(false);
@@ -179,6 +185,29 @@ export function AppShell(): ReactElement | null {
     };
   }, [queueVisible, isOffice, reloadQueueSummary, reloadPendingRequests]);
 
+  const firstName = user?.displayName.split(" ")[0] ?? "";
+  /* Undefined on a page about one thing, which has a name of its own. */
+  const pageTitle =
+    placement?.tab === undefined
+      ? OTHER_PAGE_TITLES[location.pathname]
+      : placement.section?.id === "home"
+        ? `Hello ${firstName}`
+        : placement.section?.label;
+  const named = pageTitle !== undefined;
+  const chrome = useMemo<PageChrome>(
+    () => ({
+      named,
+      compact: !desktopNavigation,
+      actionsSlot,
+      searchSlot,
+      menuSlot,
+      tabsSlot,
+      setBack,
+      claimSearch,
+    }),
+    [named, desktopNavigation, actionsSlot, searchSlot, menuSlot, tabsSlot, claimSearch],
+  );
+
   if (user === null) {
     return null;
   }
@@ -225,30 +254,64 @@ export function AppShell(): ReactElement | null {
    */
   const ownsItsOwnScanner = location.pathname === GOODS_IN_PATH;
   const onLegalPage = isLegalPath(location.pathname, LEGAL_PATH);
-  const pageTitle = onLegalPage
-    ? "Privacy and legal"
-    : (placement?.section?.label ??
-      placement?.title ??
-      OTHER_PAGE_TITLES[location.pathname] ??
-      /* An Engineer's item pages have no tab of their own, but they belong to Stock. */
-      (location.pathname.startsWith("/inventory/") ? "Stock" : undefined) ??
-      "StockControl");
+  /*
+   * An Engineer's item pages have no tab of their own, but they belong to
+   * Stock. Known before the page has loaded, so there is a way back even from
+   * a page that never does.
+   */
+  const backTarget: BackTarget =
+    back ??
+    (location.pathname.startsWith("/inventory/") && user.role === "Engineer"
+      ? { to: "/stock", label: "Stock" }
+      : placement?.section !== undefined
+        ? { to: placement.section.landingPath, label: placement.section.label }
+        : { to: "/dashboard", label: "Home" });
+  /* The search on this page has the map beside it, which is the only other tab. */
+  const mapIsBesideSearch = !desktopNavigation && location.pathname === "/stock";
   const showTabs =
+    !mapIsBesideSearch &&
     placement?.section !== undefined &&
     placement.tab !== undefined &&
     placement.section.visibleTabs.length > 1;
   const sectionBadges: Partial<Record<SectionId, number>> = { jobs: pendingRequestCount };
 
+  const avatar = (
+    <Avatar
+      src={user.profilePhotoUrl ?? undefined}
+      alt=""
+      sx={{
+        width: 34,
+        height: 34,
+        color: colours.ink,
+        bgcolor: desktopNavigation ? "#FFFFFF" : colours.wash,
+        boxShadow: `0 0 0 1px ${colours.line}`,
+        fontSize: "0.875rem",
+        fontWeight: 700,
+      }}
+    >
+      {initials(user.displayName)}
+    </Avatar>
+  );
+
   const drawerContent = (
-    <Stack sx={{ height: "100%" }} aria-label="Primary navigation">
-      <Box sx={{ px: 2.5, pt: 2.25, pb: 1.75 }}>
-        <Brand inverse />
+    <Stack sx={{ height: "100%", px: 1.75, pt: 2, pb: 1.5 }} aria-label="Primary navigation">
+      <Box sx={{ mb: 2 }}>
+        <Brand compact />
       </Box>
-      <Divider sx={{ borderColor: "rgba(255,255,255,0.1)" }} />
       <List
         component="nav"
         aria-label="Workspace"
-        sx={{ flex: 1, px: 1.5, py: 1, overflowY: "auto", bgcolor: drawerBackground }}
+        disablePadding
+        sx={{
+          flex: 1,
+          display: "flex",
+          flexDirection: "column",
+          gap: 0.5,
+          /* The outline round the chosen section is drawn outside its box. */
+          p: "2px",
+          m: "-2px",
+          overflowY: "auto",
+        }}
       >
         {sections.map((section) => {
           const Icon = section.icon;
@@ -267,26 +330,17 @@ export function AppShell(): ReactElement | null {
                 selected={currentSection === section.id}
                 sx={navigationButtonSx}
               >
-                <ListItemIcon sx={{ minWidth: 40 }}>
-                  <Icon fontSize="small" />
+                <ListItemIcon>
+                  <Icon />
                 </ListItemIcon>
-                <ListItemText
-                  primary={section.label}
-                  slotProps={{ primary: { fontSize: "0.9rem", fontWeight: 700 } }}
-                />
+                <ListItemText primary={section.label} />
                 {count > 0 && (
-                  <Chip
-                    size="small"
-                    label={String(count)}
-                    aria-label={`${String(count)} waiting for a decision`}
-                    sx={{ bgcolor: "#FFB020", color: "#1A1A1A", fontWeight: 800, height: 22 }}
-                  />
+                  <CountBadge count={count} label={`${String(count)} waiting for a decision`} />
                 )}
               </ListItemButton>
             </Tooltip>
           );
         })}
-        <Divider sx={{ borderColor: "rgba(255,255,255,0.1)", my: 1 }} />
         {/*
           Always in the menu, for every role: the notice is of no use if the
           only way to find it is a small link at the foot of a long page.
@@ -295,76 +349,78 @@ export function AppShell(): ReactElement | null {
           component={RouterLink}
           to={LEGAL_PATH}
           selected={onLegalPage}
-          sx={navigationButtonSx}
-        >
-          <ListItemIcon sx={{ minWidth: 40 }}>
-            <PrivacyTipRounded fontSize="small" />
-          </ListItemIcon>
-          <ListItemText
-            primary="Privacy and legal"
-            slotProps={{ primary: { fontSize: "0.9rem", fontWeight: 700 } }}
-          />
-        </ListItemButton>
-      </List>
-      <Box sx={{ p: 1.5 }}>
-        <Stack
-          direction="row"
-          alignItems="center"
-          spacing={1.25}
           sx={{
-            p: 1.25,
-            borderRadius: 2,
-            bgcolor: "rgba(255,255,255,0.07)",
-            border: "1px solid rgba(255,255,255,0.09)",
+            ...navigationButtonSx,
+            mt: "auto",
+            minHeight: 40,
+            color: colours.mute,
+            "& .MuiListItemText-primary": { fontSize: "0.9375rem" },
           }}
         >
-          <ImagePreview src={user.profilePhotoUrl} alt={`${user.displayName} profile photo`}>
-            <Avatar
-              src={user.profilePhotoUrl ?? undefined}
-              alt={`${user.displayName} profile photo`}
-              sx={{
-                width: 38,
-                height: 38,
-                color: "primary.dark",
-                bgcolor: "primary.light",
-                fontSize: "0.85rem",
-                fontWeight: 800,
-                textDecoration: "none",
-              }}
-            >
-              {initials(user.displayName)}
-            </Avatar>
-          </ImagePreview>
-          {/* Named so the two lines are announced as one fact, not two stray strings. */}
-          <Box role="group" aria-label="Signed in as" sx={{ minWidth: 0, flex: 1 }}>
-            {/* The way to your own profile, which had no link anywhere before. */}
-            <Box
-              component={RouterLink}
-              to="/profile"
-              title="Your profile"
-              sx={{ display: "block", textDecoration: "none" }}
-            >
-              <Typography noWrap sx={{ color: "#FFFFFF", fontSize: "0.84rem", fontWeight: 750 }}>
-                {user.displayName}
-              </Typography>
-              <Typography noWrap variant="caption" sx={{ color: "rgba(255,255,255,0.6)" }}>
-                {user.role}
-              </Typography>
-            </Box>
-          </Box>
-          <Tooltip title="Sign out">
-            <IconButton
-              size="small"
-              onClick={() => handleSignOut()}
-              aria-label="Sign out"
-              sx={{ color: "rgba(255,255,255,0.72)" }}
-            >
-              <LogoutRounded fontSize="small" />
-            </IconButton>
-          </Tooltip>
-        </Stack>
-      </Box>
+          <ListItemText primary="Privacy and legal" />
+        </ListItemButton>
+      </List>
+      <ButtonBase
+        onClick={(event) => setAccountMenuAnchor(event.currentTarget)}
+        aria-label={`Your account. Signed in as ${user.displayName}, ${user.role}`}
+        aria-haspopup="menu"
+        aria-expanded={accountMenuAnchor !== null}
+        sx={{
+          flex: "none",
+          mt: 1,
+          p: 1,
+          gap: 1.25,
+          justifyContent: "flex-start",
+          textAlign: "left",
+          borderRadius: "8px",
+          "&:hover": { bgcolor: colours.line },
+        }}
+      >
+        {avatar}
+        <Box sx={{ minWidth: 0, flex: 1 }}>
+          <Typography noWrap sx={{ fontWeight: 700, lineHeight: 1.25 }}>
+            {user.displayName}
+          </Typography>
+          <Typography noWrap variant="caption" component="p" color="text.secondary">
+            {user.role}
+          </Typography>
+        </Box>
+        <UnfoldMoreRounded fontSize="small" sx={{ color: colours.mute }} />
+      </ButtonBase>
     </Stack>
+  );
+
+  const tabs = showTabs ? (
+    <SectionTabs
+      section={placement.section}
+      activePath={placement.tab.path}
+      badges={{ "/requests": pendingRequestCount }}
+      addStock={
+        placement.section.id === "stock" && queueVisible
+          ? {
+              waiting: waitingCount,
+              /* These two have a main button of their own. */
+              main: !["/vans", "/stocktakes"].includes(placement.tab.path),
+            }
+          : undefined
+      }
+      actionsRef={setActionsSlot}
+    />
+  ) : (
+    <>
+      <Box
+        ref={setTabsSlot}
+        sx={{
+          minWidth: 0,
+          maxWidth: "100%",
+          width: { xs: "100%", md: "auto" },
+          "&:empty": { display: "none" },
+        }}
+      />
+      <Box sx={pageActionsRowSx}>
+        <PageActionsSlot actionsRef={setActionsSlot} />
+      </Box>
+    </>
   );
 
   return (
@@ -396,53 +452,78 @@ export function AppShell(): ReactElement | null {
         position="fixed"
         color="inherit"
         elevation={0}
+        className="no-print"
         sx={{
-          width: { md: `calc(100% - ${drawerWidth}px)` },
-          ml: { md: `${drawerWidth}px` },
-          borderBottom: "1px solid",
-          borderColor: "divider",
-          bgcolor: "rgba(255,255,255,0.92)",
-          backdropFilter: "blur(12px)",
+          width: { md: `calc(100% - ${String(drawerWidth)}px)` },
+          ml: { md: `${String(drawerWidth)}px` },
+          bgcolor: "#FFFFFF",
         }}
       >
-        <Toolbar sx={{ minHeight: { xs: 64, sm: 70 } }}>
-          <Stack direction="row" alignItems="center" spacing={1.5} sx={{ minWidth: 0, flex: 1 }}>
-            <Box sx={{ minWidth: 0, flex: "0 1 auto" }}>
-              <Typography
-                variant="caption"
-                color="text.secondary"
-                sx={{
-                  display: "block",
-                  fontWeight: 750,
-                  letterSpacing: "0.04em",
-                }}
-              >
-                StockControl
-              </Typography>
-              <Typography noWrap component="p" sx={{ fontWeight: 800, lineHeight: 1.25 }}>
-                {pageTitle}
-              </Typography>
+        <Box
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            gap: { xs: 0, md: 1 },
+            height: { xs: PHONE_BAR_HEIGHT, md: DESKTOP_BAR_HEIGHT },
+            maxWidth: { md: CONTENT_WIDTH },
+            boxSizing: "border-box",
+            pl: { xs: 2, sm: 3, md: 4 },
+            pr: { xs: 0.75, sm: 2, md: 4 },
+          }}
+        >
+          {desktopNavigation ? (
+            <Box sx={{ flex: 1, minWidth: 0, maxWidth: 520 }}>
+              <Box ref={setSearchSlot} sx={{ "&:empty": { display: "none" } }} />
+              {searchClaims === 0 && <GlobalSearch />}
             </Box>
-            {/* A page may put its own "which one" control here; see HeaderSlot. */}
-            <Box ref={setTitleSlot} sx={{ minWidth: 0, flex: "0 1 auto", display: "flex" }} />
-          </Stack>
-          <Stack direction="row" spacing={{ xs: 0.25, sm: 1 }} alignItems="center">
-            <GlobalSearch />
-            {isOffice && (
-              <Tooltip title="Ask the Assistant">
-                <IconButton
-                  component={RouterLink}
-                  to="/assistant"
-                  aria-label="Ask the Assistant"
-                  data-track="assistant.open"
-                  sx={{ minWidth: 44, minHeight: 44, color: "primary.main" }}
-                >
-                  <AutoAwesomeRounded fontSize="small" />
-                </IconButton>
-              </Tooltip>
+          ) : (
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              {named ? (
+                <Typography component="h1" variant="h1" noWrap sx={{ fontSize: "1.75rem" }}>
+                  {pageTitle}
+                </Typography>
+              ) : (
+                <Box sx={{ ml: -0.75 }}>
+                  <BackLinkButton {...backTarget} />
+                </Box>
+              )}
+            </Box>
+          )}
+          <Stack
+            direction="row"
+            spacing={{ xs: 0, md: 0.5 }}
+            alignItems="center"
+            sx={{ ml: "auto", flex: "none" }}
+          >
+            {desktopNavigation && !ownsItsOwnScanner && (
+              <Button
+                color="inherit"
+                startIcon={<QrCodeScannerRounded />}
+                aria-label="Scan an item"
+                data-help-target="scan-item"
+                data-track="scan.open"
+                onClick={() => setScanOpen(true)}
+                sx={{ minHeight: 44 }}
+              >
+                Scan
+              </Button>
             )}
+            {desktopNavigation && isOffice && (
+              <Button
+                color="inherit"
+                component={RouterLink}
+                to="/assistant"
+                startIcon={<ChatBubbleOutlineRounded />}
+                aria-label="Ask the Assistant"
+                data-track="assistant.open"
+                sx={{ minHeight: 44 }}
+              >
+                Ask
+              </Button>
+            )}
+            <Box ref={setMenuSlot} sx={{ "&:empty": { display: "none" } }} />
             <AlertsBell />
-            {/* Help and reporting live in the account menu on a phone, where the bar has no room. */}
+            {/* Help lives in the account menu on a phone, where the bar has no room. */}
             <PageHelp
               path={location.pathname}
               role={user.role}
@@ -450,27 +531,7 @@ export function AppShell(): ReactElement | null {
               open={desktopNavigation ? undefined : helpOpen}
               onOpenChange={setHelpOpen}
             />
-            {desktopNavigation && issueReportingEnabled && (
-              <Tooltip title="Report an issue">
-                <IconButton
-                  aria-label="Report an issue"
-                  onClick={() => setReportIssueOpen(true)}
-                  sx={{ minWidth: 44, minHeight: 44, color: "primary.main" }}
-                >
-                  <BugReportRounded fontSize="small" />
-                </IconButton>
-              </Tooltip>
-            )}
-            {desktopNavigation ? (
-              <Chip
-                label={user.role}
-                color={
-                  user.role === "Admin" || user.role === "Maintainer" ? "secondary" : "primary"
-                }
-                variant="outlined"
-                size="small"
-              />
-            ) : (
+            {!desktopNavigation && (
               <IconButton
                 onClick={(event) => setAccountMenuAnchor(event.currentTarget)}
                 aria-label="Your account"
@@ -478,24 +539,11 @@ export function AppShell(): ReactElement | null {
                 aria-expanded={accountMenuAnchor !== null}
                 sx={{ p: 0.5, minWidth: 44, minHeight: 44 }}
               >
-                <Avatar
-                  src={user.profilePhotoUrl ?? undefined}
-                  alt=""
-                  sx={{
-                    width: 32,
-                    height: 32,
-                    color: "primary.dark",
-                    bgcolor: "primary.light",
-                    fontSize: "0.75rem",
-                    fontWeight: 800,
-                  }}
-                >
-                  {initials(user.displayName)}
-                </Avatar>
+                {avatar}
               </IconButton>
             )}
           </Stack>
-        </Toolbar>
+        </Box>
       </AppBar>
 
       <Menu
@@ -529,15 +577,17 @@ export function AppShell(): ReactElement | null {
             My activity
           </MenuItem>
         )}
-        <MenuItem
-          onClick={() => {
-            setAccountMenuAnchor(null);
-            setHelpOpen(true);
-          }}
-          sx={{ minHeight: 48 }}
-        >
-          How to use this page
-        </MenuItem>
+        {!desktopNavigation && (
+          <MenuItem
+            onClick={() => {
+              setAccountMenuAnchor(null);
+              setHelpOpen(true);
+            }}
+            sx={{ minHeight: 48 }}
+          >
+            How to use this page
+          </MenuItem>
+        )}
         {issueReportingEnabled && (
           <MenuItem
             onClick={() => {
@@ -572,9 +622,9 @@ export function AppShell(): ReactElement | null {
             paper: {
               sx: {
                 width: drawerWidth,
-                color: "#FFFFFF",
+                boxSizing: "border-box",
                 borderRight: 0,
-                bgcolor: drawerBackground,
+                bgcolor: colours.wash,
               },
             },
           }}
@@ -598,42 +648,38 @@ export function AppShell(): ReactElement | null {
           height: isLocationWorkspace
             ? { xs: `calc(100dvh - ${BAR_CLEARANCE})`, md: "100dvh" }
             : undefined,
-          ml: { md: `${drawerWidth}px` },
-          pt: { xs: "64px", sm: "70px" },
+          ml: { md: `${String(drawerWidth)}px` },
+          pt: { xs: `${String(PHONE_BAR_HEIGHT)}px`, md: `${String(DESKTOP_BAR_HEIGHT)}px` },
           overflow:
             isMapPage || isAssistantPage
               ? "hidden"
               : isLocationWorkspace
                 ? { xs: "auto", lg: "hidden" }
                 : undefined,
-          backgroundImage:
-            "radial-gradient(circle at 95% 2%, rgba(0,48,157,0.06), transparent 28%)",
         }}
       >
         <Box
           sx={{
             width: "100%",
-            maxWidth: isMapPage || isAssistantPage ? "none" : 1480,
-            mx: "auto",
-            px: isMapPage || isAssistantPage ? 0 : { xs: 2, sm: 3, lg: 4 },
+            maxWidth: isMapPage || isAssistantPage ? "none" : CONTENT_WIDTH,
+            px: isMapPage || isAssistantPage ? 0 : { xs: 2, sm: 3, md: 4 },
             py:
               isMapPage || isAssistantPage
                 ? 0
                 : isLocationWorkspace
                   ? { xs: 1.5, md: 2 }
-                  : { xs: 2.5, md: 4 },
+                  : { xs: 1, md: 1 },
             /*
-             * Room for what floats over the bottom of the page: the bar on a
-             * phone, the scan button on a desktop. Without it the last row of a
-             * long table is the one you scrolled all the way down to read and
-             * cannot.
+             * Room for the bar that floats over the bottom of the page on a
+             * phone. Without it the last row of a long table is the one you
+             * scrolled all the way down to read and cannot.
              */
             pb:
               isMapPage || isAssistantPage
                 ? 0
                 : isLocationWorkspace
                   ? { xs: 1.5, md: 2 }
-                  : { xs: `calc(${BAR_CLEARANCE} + 24px)`, md: 12 },
+                  : { xs: `calc(${BAR_CLEARANCE} + 24px)`, md: 6 },
             height: isLocationWorkspace ? "100%" : undefined,
             display: isLocationWorkspace ? "flex" : undefined,
             flexDirection: isLocationWorkspace ? "column" : undefined,
@@ -641,22 +687,45 @@ export function AppShell(): ReactElement | null {
           }}
         >
           <OfflineStatusBar />
-          {showTabs && (
-            <SectionTabs
-              section={placement.section}
-              activePath={placement.tab.path}
-              badges={{ "/requests": pendingRequestCount }}
-              addStock={
-                placement.section.id === "stock" && queueVisible
-                  ? { waiting: waitingCount }
-                  : undefined
-              }
-              edgeToEdge={isMapPage}
-            />
+          {!named && desktopNavigation && (
+            <Box sx={{ ml: -0.75 }}>
+              <BackLinkButton {...backTarget} />
+            </Box>
           )}
-          <HeaderSlotContext.Provider value={titleSlot}>
-            <Outlet />
-          </HeaderSlotContext.Provider>
+          {named && (
+            <Box
+              className="no-print"
+              sx={{
+                flex: "none",
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                columnGap: 3.5,
+                rowGap: 1,
+                /* The map and the chat run to the edges, so their heading keeps its own margin. */
+                px: isLocationWorkspace ? { xs: 2, sm: 3, md: 4 } : 0,
+                pt: { md: 1 },
+                pb: { xs: 1, md: 1.5 },
+              }}
+            >
+              {desktopNavigation && (
+                <Typography component="h1" variant="h1" noWrap sx={{ flex: "none" }}>
+                  {pageTitle}
+                </Typography>
+              )}
+              {/* A page may put its own "which one" control here; see HeaderSlot. */}
+              <Box
+                ref={setTitleSlot}
+                sx={{ minWidth: 0, display: "flex", "&:empty": { display: "none" } }}
+              />
+              {tabs}
+            </Box>
+          )}
+          <PageChromeContext.Provider value={chrome}>
+            <HeaderSlotContext.Provider value={titleSlot}>
+              <Outlet />
+            </HeaderSlotContext.Provider>
+          </PageChromeContext.Provider>
 
           {/*
             Where a person looks for it. The notice is no use to anybody if
@@ -670,9 +739,7 @@ export function AppShell(): ReactElement | null {
         </Box>
       </Box>
 
-      {desktopNavigation ? (
-        !isLocationWorkspace && !ownsItsOwnScanner && <ScanFab onOpen={() => setScanOpen(true)} />
-      ) : (
+      {!desktopNavigation && (
         <BottomBar
           sections={sections}
           currentSection={currentSection}

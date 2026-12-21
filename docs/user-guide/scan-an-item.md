@@ -6,7 +6,7 @@ handheld scanner that behaves like a keyboard.
 
 ## Use the camera
 
-1. Select **Find an item by scanning** in the bottom-right corner.
+1. Select **Scan**: at the top on a computer, in the middle of the bottom bar on a phone.
 2. Allow camera access if your browser asks.
 3. Point the camera at the item’s QR code or barcode.
 4. Wait for the item page to open.

@@ -31,13 +31,13 @@ import { decimalInputSlotProps, decimalText } from "../../components/decimal-inp
 import {
   FilterSelect,
   matchesSearch,
-  SearchField,
   SortSelect,
   useSort,
   type SortOption,
 } from "../../components/ListControls";
 import { formatPounds } from "../../money";
 import { previewCost } from "./pack-money";
+import { PageSearch } from "../../layout/PageChrome";
 
 /** What a person has chosen for one low part: one supplier, and one or more packs from it. */
 interface Choice {
@@ -237,7 +237,7 @@ export function ReorderTab(): ReactElement {
         alignItems={{ xs: "stretch", md: "center" }}
         useFlexGap
       >
-        <SearchField
+        <PageSearch
           label="Search parts"
           placeholder="Part name, code or reference"
           value={search}
@@ -464,8 +464,7 @@ function ReorderLine({
               {optionCost(recommended)} before VAT
             </Typography>
             <Button
-              size="small"
-              variant="contained"
+              variant="outlined"
               sx={{ mt: 1 }}
               onClick={() => onChoose(choiceOf(recommended))}
             >

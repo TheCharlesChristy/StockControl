@@ -7,7 +7,6 @@ import {
   Dialog,
   DialogContent,
   DialogTitle,
-  Paper,
   Stack,
   Table,
   TableBody,
@@ -177,7 +176,7 @@ export function InvoicesSection({
               type its figures in.
             </Typography>
           ) : (
-            <TableContainer component={Paper} variant="outlined">
+            <TableContainer>
               <Table size="small" aria-label={`Invoices on ${order.reference}`}>
                 <TableHead>
                   <TableRow>

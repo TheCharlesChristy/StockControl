@@ -17,6 +17,7 @@ const fixedRouteTitles: Readonly<Record<string, string>> = {
   "/error": "Error",
   "/profile": "Profile",
   "/stock-capture": "Goods in",
+  "/book-in": "Book in a delivery",
   "/assistant": "Assistant",
   [CHANGE_PASSWORD_PATH]: "Change password",
   [LEGAL_PATH]: "Privacy and legal",
@@ -33,10 +34,10 @@ const fixedRouteTitles: Readonly<Record<string, string>> = {
  * found" for every item, job and person the app actually knows about.
  */
 const detailRouteSections: ReadonlyArray<readonly [prefix: string, title: string]> = [
-  ["/inventory/", "Inventory"],
+  ["/inventory/", "Parts"],
   ["/vans/", "Vans"],
   ["/stocktakes/", "Stock counts"],
-  ["/purchasing/", "Purchasing"],
+  ["/purchasing/", "Buying"],
   ["/reports/", "Reports"],
   ["/jobs/", "Jobs"],
   ["/team/", "Team & access"],

@@ -82,6 +82,6 @@ describe("the app shell", () => {
   it("names the profile page in the top bar rather than falling back to the product name", async () => {
     renderShellAt("/profile");
 
-    expect(await screen.findByText("Profile", { selector: "p" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Profile" })).toBeInTheDocument();
   });
 });

@@ -1,7 +1,7 @@
 import {
+  Box,
   Button,
   Chip,
-  Paper,
   Stack,
   Table,
   TableBody,
@@ -19,17 +19,12 @@ import { Link as RouterLink } from "react-router-dom";
 
 import { useApi, useResource } from "../../api/ApiContext";
 import { EmptyState, ErrorState, formatDate, LoadingRows } from "../../components/DataStates";
-import {
-  SearchField,
-  SortHeader,
-  SortSelect,
-  useSort,
-  type SortOption,
-} from "../../components/ListControls";
+import { SortHeader, SortSelect, useSort, type SortOption } from "../../components/ListControls";
 import { PhoneList, PhoneListItem } from "../../components/PhoneList";
 import { usePhone } from "../../components/usePhone";
 import { formatPounds } from "../../money";
 import { paymentColours, paymentLabels } from "./invoice-format";
+import { PageSearch } from "../../layout/PageChrome";
 
 type Filter = "owed" | "overdue" | "paid" | "all";
 
@@ -85,7 +80,7 @@ export function InvoicesTab(): ReactElement {
         alignItems={{ xs: "stretch", md: "center" }}
         useFlexGap
       >
-        <SearchField
+        <PageSearch
           label="Search invoices"
           placeholder="Invoice, order or supplier"
           value={search}
@@ -141,7 +136,7 @@ export function InvoicesTab(): ReactElement {
       )}
       {shown.length > 0 &&
         (phone ? (
-          <Paper variant="outlined">
+          <Box>
             <PhoneList label="Supplier invoices">
               {shown.map((invoice) => (
                 <PhoneListItem key={invoice.id}>
@@ -174,9 +169,9 @@ export function InvoicesTab(): ReactElement {
                 </PhoneListItem>
               ))}
             </PhoneList>
-          </Paper>
+          </Box>
         ) : (
-          <TableContainer component={Paper} variant="outlined">
+          <TableContainer>
             <Table aria-label="Supplier invoices">
               <TableHead>
                 <TableRow>

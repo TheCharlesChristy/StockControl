@@ -1,11 +1,9 @@
 import AddRounded from "@mui/icons-material/AddRounded";
-import LocalShippingRounded from "@mui/icons-material/LocalShippingRounded";
 import {
   Alert,
   Box,
   Button,
   Chip,
-  Paper,
   Snackbar,
   Stack,
   Table,
@@ -25,30 +23,25 @@ import { Link as RouterLink, useNavigate } from "react-router-dom";
 import { useApi, useResource } from "../api/ApiContext";
 import { useReloadWhenSent } from "../offline/OfflineContext";
 import { useCapability } from "../auth/useCapability";
-import {
-  EmptyState,
-  ErrorState,
-  formatDate,
-  formatQuantity,
-  LoadingRows,
-  PageHeader,
-} from "../components/DataStates";
+import { EmptyState, ErrorState, formatDate, LoadingRows } from "../components/DataStates";
 import {
   matchesSearch,
-  SearchField,
   SortHeader,
   SortSelect,
   useSort,
   type SortOption,
 } from "../components/ListControls";
-import { PhoneList, PhoneListItem } from "../components/PhoneList";
+import { ListRow, RowFigure, RowList } from "../components/Rows";
+import { ShelfLabel } from "../components/ShelfLabel";
 import { usePhone } from "../components/usePhone";
 import { CreateVanDialog } from "./vans/CreateVanDialog";
+import { VanLines } from "./vans/VanLinesTable";
 import { VanRestockDialog } from "./vans/VanRestockDialog";
+import { PageActions, PageSearch, StickyAction } from "../layout/PageChrome";
 
 function drivers(van: VanSummaryView): string {
   return van.drivers.length === 0
-    ? "Unassigned"
+    ? "Nobody yet"
     : van.drivers.map((driver) => driver.displayName).join(", ");
 }
 
@@ -96,7 +89,7 @@ function VanTable({ vans }: { readonly vans: readonly VanSummaryView[] }): React
       useFlexGap
       sx={{ mb: 2 }}
     >
-      <SearchField
+      <PageSearch
         label="Search vans"
         placeholder="Van, code or engineer"
         value={search}
@@ -152,32 +145,32 @@ function VanTable({ vans }: { readonly vans: readonly VanSummaryView[] }): React
     return (
       <>
         {controls}
-        <Paper variant="outlined">
-          <PhoneList label="Vans">
-            {shown.map((van) => (
-              <PhoneListItem key={van.id}>
-                <Box
-                  component={RouterLink}
-                  to={`/vans/${van.id}`}
-                  sx={{ display: "block", p: 1.75, color: "inherit", textDecoration: "none" }}
-                >
-                  <Typography sx={{ fontWeight: 800 }}>{van.name}</Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    {drivers(van)} · {van.partsCount} {van.partsCount === 1 ? "part" : "parts"}
-                  </Typography>
-                  <Stack direction="row" spacing={1} sx={{ mt: 0.75 }}>
-                    {van.belowLevelCount > 0 ? (
-                      <Chip size="small" color="warning" label={`${van.belowLevelCount} short`} />
-                    ) : (
-                      <Chip size="small" variant="outlined" label="At level" />
-                    )}
-                    {!van.isActive && <Chip size="small" label="Retired" />}
-                  </Stack>
-                </Box>
-              </PhoneListItem>
-            ))}
-          </PhoneList>
-        </Paper>
+        <RowList label="Vans">
+          {shown.map((van) => (
+            <ListRow
+              key={van.id}
+              to={`/vans/${van.id}`}
+              title={van.name}
+              end={
+                van.belowLevelCount > 0 ? (
+                  <RowFigure value={String(van.belowLevelCount)} label="short" />
+                ) : undefined
+              }
+            >
+              <Typography component="span" variant="body2" color="text.secondary">
+                {drivers(van)}, {van.partsCount} {van.partsCount === 1 ? "part" : "parts"}
+              </Typography>
+              {!van.isActive && (
+                <Chip
+                  component="span"
+                  size="small"
+                  label="Retired"
+                  sx={{ alignSelf: "flex-start" }}
+                />
+              )}
+            </ListRow>
+          ))}
+        </RowList>
       </>
     );
   }
@@ -185,7 +178,7 @@ function VanTable({ vans }: { readonly vans: readonly VanSummaryView[] }): React
   return (
     <>
       {controls}
-      <TableContainer component={Paper} variant="outlined">
+      <TableContainer>
         <Table aria-label="Vans">
           <TableHead>
             <TableRow>
@@ -211,7 +204,7 @@ function VanTable({ vans }: { readonly vans: readonly VanSummaryView[] }): React
                   <Typography
                     component={RouterLink}
                     to={`/vans/${van.id}`}
-                    sx={{ fontWeight: 800, color: "primary.main", textDecoration: "none" }}
+                    sx={{ fontWeight: 700, color: "text.primary", textDecoration: "none" }}
                   >
                     {van.name}
                   </Typography>
@@ -247,80 +240,55 @@ function MyVan({ van }: { readonly van: VanSummaryView }): ReactElement {
   const [restocking, setRestocking] = useState(false);
   const [sent, setSent] = useState(false);
   const below = detail.data?.lines.filter((line) => line.belowLevel) ?? [];
-  const shown = below.slice(0, 5);
 
   return (
-    <Paper variant="outlined" sx={{ p: { xs: 2, sm: 3 } }}>
-      <Stack direction="row" spacing={1.5} alignItems="center" sx={{ mb: 1.5 }}>
-        <LocalShippingRounded color="primary" />
-        <Box sx={{ flex: 1 }}>
-          <Typography variant="h3" component="h2">
-            {van.name}
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            {van.partsCount} {van.partsCount === 1 ? "part" : "parts"} ·{" "}
-            {van.lastTopUpAt === null
-              ? "never topped up"
-              : `topped up ${formatDate(van.lastTopUpAt)}`}
-          </Typography>
-        </Box>
-        <Button component={RouterLink} to={`/vans/${van.id}`} sx={{ minHeight: 44 }}>
+    <Box component="section" aria-label={van.name} sx={{ maxWidth: 760 }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1.25, flexWrap: "wrap", mb: 1 }}>
+        <ShelfLabel code={van.code} />
+        <Typography component="h2" variant="h3">
+          {van.name}
+        </Typography>
+        <Button component={RouterLink} to={`/vans/${van.id}`} size="small" sx={{ ml: "auto" }}>
           Everything in it
         </Button>
-      </Stack>
+      </Box>
+      <Typography color="text.secondary">
+        {detail.data !== undefined && below.length > 0
+          ? `Short of ${String(below.length)} ${below.length === 1 ? "part" : "parts"}. `
+          : ""}
+        {van.lastTopUpAt === null
+          ? "Never topped up."
+          : `Topped up ${formatDate(van.lastTopUpAt)}.`}
+      </Typography>
 
-      {detail.status === "loading" && <LoadingRows rows={3} label="Loading the van" />}
+      {detail.status === "loading" && detail.data === undefined && (
+        <LoadingRows rows={3} label="Loading the van" />
+      )}
       {detail.status === "error" && detail.error !== undefined && (
         <ErrorState error={detail.error} onRetry={detail.reload} />
       )}
       {detail.data !== undefined && below.length === 0 && (
-        <Alert severity="success">
+        <Alert severity="success" sx={{ mt: 1.5 }}>
           {detail.data.lines.some((line) => line.level !== null)
             ? "Everything is at its usual level."
             : "No usual levels are set for this van yet. Ask the office to set them."}
         </Alert>
       )}
-      {detail.data !== undefined && below.length > 0 && (
+      {below.length > 0 && (
         <>
-          <Typography sx={{ fontWeight: 800, mb: 1 }}>
-            {below.length} below its usual level
-          </Typography>
-          <Stack divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />} sx={{ mb: 2 }}>
-            {shown.map((line) => (
-              <Stack
-                key={line.itemId}
-                direction="row"
-                alignItems="center"
-                spacing={1.5}
-                sx={{ py: 1 }}
-              >
-                <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Typography noWrap sx={{ fontWeight: 700 }}>
-                    {line.itemName}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    has {formatQuantity(line.quantity)} · should hold{" "}
-                    {formatQuantity(line.level ?? "0")}
-                  </Typography>
-                </Box>
-                <Chip size="small" color="warning" label={`+${formatQuantity(line.shortfall)}`} />
-              </Stack>
-            ))}
-            {below.length > shown.length && (
-              <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>
-                {below.length - shown.length} more below level
-              </Typography>
-            )}
-          </Stack>
-          <Button
-            variant="contained"
-            size="large"
-            fullWidth
-            onClick={() => setRestocking(true)}
-            sx={{ minHeight: 52 }}
-          >
-            Ask the office to restock ({below.length} {below.length === 1 ? "line" : "lines"})
-          </Button>
+          <VanLines lines={below} label={`What ${van.name} is short of`} />
+          <StickyAction>
+            <Button
+              variant="contained"
+              size="large"
+              onClick={() => setRestocking(true)}
+              sx={{ minHeight: 52 }}
+            >
+              {below.length === 1
+                ? "Ask for it to be topped up"
+                : `Ask for all ${String(below.length)} to be topped up`}
+            </Button>
+          </StickyAction>
         </>
       )}
 
@@ -341,7 +309,7 @@ function MyVan({ van }: { readonly van: VanSummaryView }): ReactElement {
         onClose={() => setSent(false)}
         message="Sent to the office. They will decide it in Stock requests."
       />
-    </Paper>
+    </Box>
   );
 }
 
@@ -363,16 +331,7 @@ export function VansPage(): ReactElement {
 
   return (
     <Box>
-      <PageHeader
-        eyebrow="Vans"
-        title={canManage ? "Vans and their stock" : "My van"}
-        description={
-          canManage
-            ? "Each van, who drives it, and what it is short of. Top-up requests arrive under Jobs."
-            : "What your van holds against what it should hold, and a button to ask the office for the difference."
-        }
-        actions={canManage ? createButton : undefined}
-      />
+      <PageActions>{canManage ? createButton : undefined}</PageActions>
 
       {vans.status === "loading" && vans.data === undefined && (
         <LoadingRows rows={4} label="Loading vans" />

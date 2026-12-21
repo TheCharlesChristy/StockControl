@@ -29,11 +29,11 @@ import {
   EmptyState,
   ErrorState,
   LoadingRows,
-  PageHeader,
   StatTile,
   StatTileGrid,
 } from "../../components/DataStates";
 import { useWindowDays, WindowPicker } from "./WindowPicker";
+import { PageActions } from "../../layout/PageChrome";
 
 const audienceLabels: Readonly<Record<UsageStatisticsAudience, string>> = {
   all: "Everyone",
@@ -204,17 +204,15 @@ export function UsageStatisticsTab(): ReactElement {
 
   return (
     <Box>
-      <PageHeader
-        eyebrow="Maintainer"
-        title="Usage statistics"
-        description="Where the app is hard to use, from anonymous counts of screens, buttons and task times. It never shows who did what."
-        actions={
-          <Stack direction="row" spacing={1.5}>
-            <AudiencePicker value={audience} />
-            <WindowPicker value={days} />
-          </Stack>
-        }
-      />
+      <PageActions>
+        <Stack direction="row" spacing={1.5}>
+          <AudiencePicker value={audience} />
+          <WindowPicker value={days} />
+        </Stack>
+      </PageActions>
+      <Typography color="text.secondary" sx={{ mb: 2.5, maxWidth: 720 }}>
+        Anonymous counts of screens, buttons and task times. It never shows who did what.
+      </Typography>
       {report.status === "error" && report.error !== undefined && (
         <ErrorState error={report.error} onRetry={report.reload} />
       )}

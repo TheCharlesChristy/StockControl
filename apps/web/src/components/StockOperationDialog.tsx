@@ -15,7 +15,7 @@ import { useState, type FormEvent, type ReactElement } from "react";
 
 import { ApiError } from "../api/ApiClient";
 import { useApi } from "../api/ApiContext";
-import { formatQuantity } from "./DataStates";
+import { formatAmount } from "./DataStates";
 import { ItemAvatar } from "./ItemAvatar";
 import { decimalInputSlotProps, decimalText } from "./decimal-input";
 
@@ -115,7 +115,7 @@ export function StockOperationDialog({
         }))
       : holding.map((balance) => ({
           id: balance.locationId,
-          label: `${balance.locationCode} (${formatQuantity(balance.quantity)} ${item.unit})`,
+          label: `${balance.locationCode} (${formatAmount(balance.quantity, item.unit)})`,
           path: pathById.get(balance.locationId) ?? "",
         }));
 
@@ -210,7 +210,7 @@ export function StockOperationDialog({
                   ? "Choose the store where this stock arrived."
                   : currentAtLocation === undefined
                     ? "Choose where to take the stock from."
-                    : `${formatQuantity(currentAtLocation)} ${item.unit} is held here.`)
+                    : `${formatAmount(currentAtLocation, item.unit)} is held here.`)
               }
             >
               {sourceOptions.length === 0 && (
@@ -272,11 +272,11 @@ export function StockOperationDialog({
                   ? `Enter the total you counted — it replaces the figure on record, it is not added to it.${
                       currentAtLocation === undefined
                         ? ""
-                        : ` Currently recorded: ${formatQuantity(currentAtLocation)} ${item.unit}.`
+                        : ` Currently recorded: ${formatAmount(currentAtLocation, item.unit)}.`
                     }`
                   : currentAtLocation === undefined
                     ? `Quantity in ${item.unit}`
-                    : `${formatQuantity(currentAtLocation)} ${item.unit} is in this store.`)
+                    : `${formatAmount(currentAtLocation, item.unit)} is in this store.`)
               }
             />
 
@@ -288,7 +288,7 @@ export function StockOperationDialog({
                     item.balances.find((balance) => balance.locationId === selectedLocationId)
                       ?.locationName
                   }
-                  : recorded {formatQuantity(currentAtLocation)} {item.unit} → counted {quantity}{" "}
+                  : recorded {formatAmount(currentAtLocation, item.unit)} → counted {quantity}{" "}
                   {item.unit}
                 </Typography>
               )}

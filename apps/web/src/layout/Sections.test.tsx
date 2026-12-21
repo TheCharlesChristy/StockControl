@@ -36,8 +36,8 @@ describe("the tabs along the top of a section", () => {
       within(tabs)
         .getAllByRole("tab")
         .map((tab) => tab.textContent),
-    ).toEqual(["Items", "Map", "Vans", "Counts"]);
-    expect(within(tabs).getByRole("tab", { name: "Items" })).toHaveAttribute(
+    ).toEqual(["Parts", "Map", "Vans", "Counts"]);
+    expect(within(tabs).getByRole("tab", { name: "Parts" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
@@ -110,10 +110,10 @@ describe("an Engineer's Stock", () => {
     setDesktopViewport(true);
     renderAt("/stock", { role: "Engineer" });
 
-    expect(await screen.findByRole("heading", { name: "Find stock" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Stock" })).toBeVisible();
     expect(screen.getByRole("tab", { name: "Find" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("tab", { name: "Map" })).toBeVisible();
-    expect(screen.queryByRole("tab", { name: "Items" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Parts" })).not.toBeInTheDocument();
   });
 
   it("leaves Home to their jobs and what is committed to them", async () => {
@@ -129,7 +129,8 @@ describe("an Engineer's Stock", () => {
     setDesktopViewport(true);
     renderAt("/stock", { role: "Office" });
 
-    expect(await screen.findByRole("heading", { name: "What you have, and where" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Stock" })).toBeVisible();
+    expect(screen.getByRole("tab", { name: "Parts" })).toHaveAttribute("aria-selected", "true");
   });
 });
 

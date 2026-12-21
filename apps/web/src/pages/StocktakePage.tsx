@@ -1,4 +1,3 @@
-import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded";
 import {
   Alert,
   Box,
@@ -14,7 +13,7 @@ import {
 } from "@mui/material";
 import type { StocktakeDetailView, StocktakeLineView } from "@stockcontrol/contracts";
 import { useCallback, useMemo, useState, type ReactElement } from "react";
-import { Link as RouterLink, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 
 import { useApi, useResource } from "../api/ApiContext";
 import { asApiError } from "../api/as-api-error";
@@ -29,6 +28,7 @@ import {
 import { CountingView } from "./stocktake/CountingView";
 import { ReviewView } from "./stocktake/ReviewView";
 import { statusColours, statusLabels } from "./stocktake/stocktake-format";
+import { BackLink } from "../layout/PageChrome";
 
 /** What a counter sees once they have finished: their own figures, and that is all. */
 function FinishedForCounter({
@@ -136,20 +136,11 @@ export function StocktakePage(): ReactElement {
   const canCancel = canManage && (counting || base.status === "InReview");
 
   return (
-    /* Room under the last control for the scan button that floats over every page. */
-    <Box sx={{ pb: 10 }}>
-      <Button
-        component={RouterLink}
-        to="/stocktakes"
-        startIcon={<ArrowBackRounded />}
-        sx={{ mb: 1, minHeight: 44 }}
-      >
-        All counts
-      </Button>
+    <Box>
+      <BackLink to="/stocktakes" label="Counts" />
       <PageHeader
-        eyebrow={base.reference}
         title={`Count: ${base.locationName}`}
-        description={`Started ${formatDate(base.startedAt)} by ${base.startedByName}.`}
+        detail={`${base.reference}, started ${formatDate(base.startedAt)} by ${base.startedByName}`}
         actions={<Chip color={statusColours[base.status]} label={statusLabels[base.status]} />}
       />
 

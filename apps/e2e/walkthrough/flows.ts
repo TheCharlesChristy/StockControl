@@ -78,14 +78,26 @@ async function showMenu(tour: Tour): Promise<void> {
   }
 }
 
-async function signOut(tour: Tour): Promise<void> {
+/** On a wide screen a part opens from the panel beside the list; on a phone, from its name. */
+async function openFirstPart(tour: Tour): Promise<void> {
   if (tour.phone) {
-    await tour.page.getByRole("button", { name: "Your account" }).click();
-    await tour.pause(600);
-    await tour.page.getByRole("menuitem", { name: "Sign out" }).click();
-  } else {
-    await tour.page.getByRole("button", { name: "Sign out" }).click();
+    await tour.page.locator('main a[href^="/inventory/"]').first().click();
+    return;
   }
+  await tour.page
+    .getByRole("table", { name: "Inventory" })
+    .locator("tbody tr")
+    .first()
+    .getByRole("button")
+    .click();
+  await tour.pause(800);
+  await tour.page.getByRole("link", { name: /^Open / }).click();
+}
+
+async function signOut(tour: Tour): Promise<void> {
+  await tour.page.getByRole("button", { name: /^Your account/ }).click();
+  await tour.pause(600);
+  await tour.page.getByRole("menuitem", { name: "Sign out" }).click();
   await tour.page.waitForURL(/sign-in/);
 }
 
@@ -133,7 +145,7 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
   /* ---- Inventory */
   await tour.step("Inventory list and search", async () => {
     await tour.go("/inventory");
-    await expect(page.getByRole("heading", { name: "What you have, and where" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Stock" })).toBeVisible();
     await tour.pause(800);
     await page.getByLabel("Search inventory").pressSequentially("cable", { delay: 120 });
     await tour.pause(1500);
@@ -141,25 +153,25 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
     await tour.pause(800);
   });
   await tour.step("Open an item's page", async () => {
-    await page.getByRole("link", { name: /ITM-/ }).first().click();
+    await openFirstPart(tour);
     await page.waitForURL(/\/inventory\/[0-9a-f-]+$/);
     await tour.pause(1000);
     await tour.scrollThrough();
   });
   await tour.step("Create a new item", async () => {
     await tour.go("/inventory");
-    await page.getByRole("button", { name: "New item" }).click();
+    await page.getByRole("button", { name: "New part" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(itemName);
     await dialog.getByRole("textbox", { name: "Unit", exact: true }).fill("each");
     await tour.pause(800);
-    await dialog.getByRole("button", { name: "Create item" }).click();
+    await dialog.getByRole("button", { name: "Create part" }).click();
     await expect(dialog).toBeHidden();
   });
   await tour.step("Find and open the new item", async () => {
     await page.getByLabel("Search inventory").fill(itemName);
     await tour.pause(1200);
-    await page.getByRole("link", { name: /ITM-/ }).first().click();
+    await openFirstPart(tour);
     await page.waitForURL(/\/inventory\/[0-9a-f-]+$/);
   });
   await tour.step("Add 40 to a store", async () => {
@@ -317,7 +329,7 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
   });
   await tour.step("Vans", () => visit(tour, "/vans", /Vans/));
   await tour.step("Open a van (creating one if there is none)", async () => {
-    const van = page.getByRole("main").getByRole("link", { name: /VAN-/ }).first();
+    const van = page.locator('main a[href^="/vans/"]').first();
     if ((await van.count()) > 0) {
       await van.click();
     } else {
@@ -352,7 +364,7 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
         /* That store already has a count open, so carry on with it. */
         await tour.caption("That store is already being counted, so open that count");
         await dialog.getByRole("button", { name: "Cancel" }).click();
-        await page.getByRole("main").getByRole("link", { name: /^ST-/ }).first().click();
+        await page.locator('main a[href^="/stocktakes/"]').first().click();
         await page.waitForURL(/\/stocktakes\/[0-9a-f-]+$/);
       }
       await tour.pause(1200);
@@ -645,7 +657,7 @@ export async function engineerTour(tour: Tour): Promise<void> {
   });
   await tour.step("Open a part and look at asking for stock", async () => {
     await tour.go("/stock");
-    await page.getByRole("link", { name: /ITM-/ }).first().click();
+    await openFirstPart(tour);
     await page.waitForURL(/\/inventory\/[0-9a-f-]+$/);
     await tour.pause(1000);
     await page.getByRole("button", { name: "Request stock" }).click();

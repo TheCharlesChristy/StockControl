@@ -6,10 +6,10 @@ import PersonRounded from "@mui/icons-material/PersonRounded";
 import {
   Alert,
   Box,
+  ButtonBase,
   CircularProgress,
   Dialog,
   DialogContent,
-  IconButton,
   InputAdornment,
   List,
   ListItemButton,
@@ -17,7 +17,6 @@ import {
   ListItemText,
   ListSubheader,
   TextField,
-  Tooltip,
   Typography,
   useMediaQuery,
 } from "@mui/material";
@@ -28,6 +27,8 @@ import { useNavigate } from "react-router-dom";
 import { useApi, useResource } from "../api/ApiContext";
 import { useCapability } from "../auth/useCapability";
 import { useDebouncedValue } from "../hooks/use-debounced-value";
+import { isTypingTarget, searchBoxSx } from "../layout/PageChrome";
+import { colours } from "../theme";
 import { usage } from "../usage/tracker";
 
 const SEARCH_DEBOUNCE_MS = 250;
@@ -46,15 +47,6 @@ interface SearchGroups {
   readonly jobs: readonly SearchHit[];
   readonly places: readonly SearchHit[];
   readonly people: readonly SearchHit[];
-}
-
-/**
- * Whether the keystroke belongs to somebody typing. Without this the "/"
- * shortcut would steal a slash from every text box on the page.
- */
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  return target.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName);
 }
 
 /**
@@ -196,15 +188,33 @@ export function GlobalSearch(): ReactElement {
 
   return (
     <>
-      <Tooltip title="Search (press /)">
-        <IconButton
-          aria-label="Search"
-          onClick={() => setOpen(true)}
-          sx={{ minWidth: 44, minHeight: 44 }}
+      <ButtonBase
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+        sx={{
+          width: "100%",
+          height: { xs: 52, md: 46 },
+          px: 1.75,
+          gap: 1.25,
+          justifyContent: "flex-start",
+          borderRadius: "10px",
+          border: `1.5px solid ${colours.edge}`,
+          bgcolor: colours.wash,
+          color: colours.mute,
+          fontFamily: "inherit",
+          fontSize: "1.0625rem",
+          cursor: "text",
+          "&:hover": { borderColor: "primary.main" },
+        }}
+      >
+        <SearchRounded />
+        <Box
+          component="span"
+          sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}
         >
-          <SearchRounded />
-        </IconButton>
-      </Tooltip>
+          Find a part, job or place
+        </Box>
+      </ButtonBase>
       <Dialog
         open={open}
         onClose={close}
@@ -220,6 +230,7 @@ export function GlobalSearch(): ReactElement {
             fullWidth
             value={text}
             onChange={(event) => setText(event.target.value)}
+            sx={searchBoxSx}
             placeholder="Find a part, job, place or person"
             slotProps={{
               htmlInput: { "aria-label": "Search for a part, job, place or person" },

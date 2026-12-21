@@ -1,5 +1,4 @@
 import ExpandMoreRounded from "@mui/icons-material/ExpandMoreRounded";
-import SearchRounded from "@mui/icons-material/SearchRounded";
 import {
   Accordion,
   AccordionDetails,
@@ -7,40 +6,35 @@ import {
   Box,
   Button,
   Chip,
-  Divider,
-  InputAdornment,
-  Link,
-  List,
-  ListItem,
-  ListItemText,
-  Paper,
   Stack,
-  TextField,
   Typography,
 } from "@mui/material";
 import type {
   DashboardReservationView,
   EngineerDashboardResponse,
+  EngineerJobView,
   OfficeDashboardResponse,
 } from "@stockcontrol/contracts";
-import { useCallback, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
-import { Link as RouterLink, useNavigate } from "react-router-dom";
+import { useCallback, useState, type ReactElement, type ReactNode } from "react";
+import { Link as RouterLink } from "react-router-dom";
 
 import { useApi, useResource } from "../api/ApiContext";
 import { useAuth } from "../auth/AuthContext";
 import { useCapability } from "../auth/useCapability";
 import {
   ErrorState,
+  formatAmount,
   formatTransactionTime,
-  formatQuantity,
   LoadingRows,
-  PageHeader,
   transactionKindLabels,
 } from "../components/DataStates";
-import { ItemAvatar } from "../components/ItemAvatar";
+import { GlobalSearch } from "../components/GlobalSearch";
+import { ListRow, RowFigure, RowList, SectionHeading } from "../components/Rows";
 import { SetupChecklist } from "../components/SetupChecklist";
+import { StoreLabels } from "../components/ShelfLabel";
 import { StockRequestList } from "../components/StockRequestList";
-import { touchLinkSx } from "../components/touch";
+import { usePageChrome } from "../layout/PageChrome";
+import { colours } from "../theme";
 
 /** Lists on Home stop at five rows; the full list is one tap away. */
 const HOME_ROWS = 5;
@@ -52,82 +46,76 @@ function daysAgo(iso: string): string {
   return days <= 0 ? "today" : days === 1 ? "yesterday" : `${String(days)} days ago`;
 }
 
-interface PanelProps {
+function Section({
+  title,
+  action,
+  helpTarget,
+  children,
+}: {
   readonly title: string;
-  readonly icon?: ReactNode;
   readonly action?: ReactNode;
-  readonly dataHelpTarget?: string;
+  readonly helpTarget?: string;
   readonly children: ReactNode;
+}): ReactElement {
+  return (
+    <Box component="section" aria-label={title} data-help-target={helpTarget}>
+      <SectionHeading title={title} action={action} />
+      {children}
+    </Box>
+  );
 }
 
-function Panel({ title, icon, action, dataHelpTarget, children }: PanelProps): ReactElement {
+function SeeAll({ to, label }: { readonly to: string; readonly label: string }): ReactElement {
   return (
-    <Paper variant="outlined" data-help-target={dataHelpTarget}>
-      <Stack
-        direction="row"
-        spacing={1}
-        alignItems="center"
-        justifyContent="space-between"
-        sx={{ px: 2.5, py: 2 }}
-      >
-        <Stack direction="row" spacing={1} alignItems="center">
-          {icon}
-          <Typography variant="h3" component="h2">
-            {title}
-          </Typography>
-        </Stack>
-        {action}
-      </Stack>
-      <Divider />
-      {children}
-    </Paper>
+    <Button component={RouterLink} to={to} size="small">
+      {label}
+    </Button>
   );
 }
 
 function Empty({ children }: { readonly children: ReactNode }): ReactElement {
   return (
-    <Box sx={{ px: 2.5, py: 3 }}>
-      <Typography color="text.secondary">{children}</Typography>
-    </Box>
+    <Typography color="text.secondary" sx={{ py: 1 }}>
+      {children}
+    </Typography>
   );
 }
 
+function plural(count: number, one: string, many: string): string {
+  return `${String(count)} ${count === 1 ? one : many}`;
+}
+
 function ReservationList({
+  label,
   reservations,
   showOwner,
 }: {
+  readonly label: string;
   readonly reservations: readonly DashboardReservationView[];
   readonly showOwner: boolean;
 }): ReactElement {
   return (
-    <List disablePadding>
+    <RowList label={label}>
       {reservations.map((reservation) => (
-        <ListItem key={reservation.id} divider>
-          <ListItemText
-            primary={
-              <Stack direction="row" spacing={1} alignItems="center">
-                <ItemAvatar
-                  name={reservation.itemName}
-                  photoUrl={reservation.itemPhotoUrl}
-                  size={32}
-                />
-                <Link
-                  component={RouterLink}
-                  to={`/jobs/${reservation.jobId}`}
-                  underline="hover"
-                  sx={touchLinkSx}
-                >
-                  {reservation.itemReference} — {reservation.itemName}
-                </Link>
-              </Stack>
-            }
-            secondary={`${formatQuantity(reservation.quantityOutstanding)} ${reservation.unit} still to take for ${reservation.jobNumber} ${reservation.jobName}${
-              showOwner ? ` · ${reservation.createdByName}` : ""
-            }`}
-          />
-        </ListItem>
+        <ListRow
+          key={reservation.id}
+          to={`/jobs/${reservation.jobId}`}
+          title={reservation.itemName}
+          end={
+            <RowFigure
+              value={formatAmount(reservation.quantityOutstanding, reservation.unit)}
+              label="to take"
+            />
+          }
+        >
+          <Typography component="span" variant="body2" color="text.secondary">
+            {reservation.jobName}
+            {showOwner && `, ${reservation.createdByName}`}
+          </Typography>
+          <StoreLabels stores={reservation.stores} show={2} />
+        </ListRow>
       ))}
-    </List>
+    </RowList>
   );
 }
 
@@ -137,38 +125,38 @@ function ReservationList({
  */
 function NeedsLine({
   text,
+  detail,
   action,
   to,
 }: {
   readonly text: string;
+  readonly detail?: string;
   readonly action: string;
   readonly to: string;
 }): ReactElement {
   return (
-    <ListItem
-      divider
-      secondaryAction={
+    <ListRow
+      title={text}
+      end={
         <Button
           component={RouterLink}
           to={to}
-          variant="contained"
+          variant="outlined"
           size="small"
-          disableElevation
           data-track="home.needs-line"
-          sx={{ minHeight: 44 }}
+          sx={{ flex: "none", minHeight: 44 }}
         >
           {action}
         </Button>
       }
-      sx={{ pr: 16 }}
     >
-      <ListItemText primary={text} />
-    </ListItem>
+      {detail !== undefined && (
+        <Typography component="span" variant="body2" color="text.secondary">
+          {detail}
+        </Typography>
+      )}
+    </ListRow>
   );
-}
-
-function plural(count: number, one: string, many: string): string {
-  return `${String(count)} ${count === 1 ? one : many}`;
 }
 
 /** A section that starts folded, so the page opens on what needs doing. */
@@ -183,93 +171,94 @@ function Folded({
     <Accordion
       disableGutters
       elevation={0}
-      variant="outlined"
+      square
       slotProps={{ transition: { unmountOnExit: true } }}
-      sx={{ "&::before": { display: "none" } }}
+      sx={{
+        borderTop: `1px solid ${colours.line}`,
+        "&::before": { display: "none" },
+      }}
     >
-      <AccordionSummary expandIcon={<ExpandMoreRounded />} sx={{ minHeight: 56, px: 2.5 }}>
-        <Typography variant="h3" component="h2">
+      <AccordionSummary expandIcon={<ExpandMoreRounded />} sx={{ minHeight: 56, px: 0 }}>
+        <Typography variant="h4" component="h2">
           {title}
         </Typography>
       </AccordionSummary>
-      <AccordionDetails sx={{ p: 0 }}>
-        <Divider />
-        {children}
-      </AccordionDetails>
+      <AccordionDetails sx={{ p: 0, pb: 2 }}>{children}</AccordionDetails>
     </Accordion>
   );
 }
 
-/**
- * What is on a job's site and what is still to take. Folded by default: the
- * card already says how many of each, and the list is for when they are about
- * to go and get it.
- */
-function JobStockDetails({
-  jobNumber,
-  onSite,
-  reserved,
-}: {
-  readonly jobNumber: string;
-  readonly onSite: EngineerDashboardResponse["myJobs"][number]["jobSiteStock"];
-  readonly reserved: readonly DashboardReservationView[];
-}): ReactElement {
-  const [open, setOpen] = useState(false);
+/** What is left to do on a job: fetch things for it, or wait for the office. */
+function JobRow({ job }: { readonly job: EngineerJobView }): ReactElement {
+  const finished = job.finishedAt !== null;
 
   return (
-    <Box sx={{ mt: 0.5 }}>
-      <Button
-        size="small"
-        aria-expanded={open}
-        onClick={() => setOpen((current) => !current)}
-        sx={{ minHeight: 44, ml: -1 }}
-      >
-        {open ? `Hide stock for ${jobNumber}` : `Show stock for ${jobNumber}`}
-      </Button>
-      {open && (
-        <Box>
-          {onSite.length > 0 && (
-            <Stack
-              direction="row"
-              spacing={1}
-              sx={{ flexWrap: "wrap", rowGap: 1 }}
-              aria-label={`Stock at ${jobNumber}`}
-            >
-              {onSite.map((balance) => (
-                <Chip
-                  key={`${jobNumber}-${balance.locationName}`}
-                  size="small"
-                  variant="outlined"
-                  label={`${balance.locationName} · ${formatQuantity(balance.quantity)}${
-                    balance.unit === undefined ? "" : ` ${balance.unit}`
-                  }`}
-                />
-              ))}
-            </Stack>
-          )}
-          {reserved.length > 0 && (
-            <Box sx={{ mt: 1.5 }}>
-              <Typography variant="caption" sx={{ fontWeight: 700 }}>
-                Waiting to be taken to site
-              </Typography>
-              {reserved.map((reservation) => (
-                <Typography key={reservation.id} variant="body2" color="text.secondary">
-                  {reservation.itemReference} — {reservation.itemName}:{" "}
-                  {formatQuantity(reservation.quantityOutstanding)} {reservation.unit}
-                </Typography>
-              ))}
-            </Box>
-          )}
-        </Box>
+    <ListRow
+      to={`/jobs/${job.id}`}
+      title={job.name}
+      end={
+        finished ? undefined : job.openReservationCount > 0 ? (
+          <RowFigure value={String(job.openReservationCount)} label="to take" />
+        ) : job.jobSiteStock.length > 0 ? (
+          <RowFigure value={String(job.jobSiteStock.length)} label="on site" />
+        ) : undefined
+      }
+    >
+      <Typography component="span" variant="body2" color="text.secondary">
+        {job.customer}, {job.number}
+      </Typography>
+      {finished && (
+        <Chip
+          component="span"
+          size="small"
+          label="Office is checking"
+          sx={{ alignSelf: "flex-start" }}
+        />
       )}
-    </Box>
+    </ListRow>
+  );
+}
+
+/** The van, with the one thing about it that needs doing: asking for what it is short of. */
+function YourVan(): ReactElement | null {
+  const api = useApi();
+  const load = useCallback((signal: AbortSignal) => api.listVans(signal), [api]);
+  const vans = useResource(load, { rememberAs: "vans" });
+
+  /* Not a reason to interrupt Home: My van says what went wrong if they open it. */
+  if (vans.data === undefined || vans.data.length === 0) return null;
+
+  return (
+    <Section title={vans.data.length === 1 ? "Your van" : "Your vans"}>
+      <RowList label="Your van">
+        {vans.data.map((van) => (
+          <ListRow
+            key={van.id}
+            to="/vans"
+            title={van.name}
+            end={
+              van.belowLevelCount > 0 ? (
+                <RowFigure
+                  value={String(van.belowLevelCount)}
+                  label={van.belowLevelCount === 1 ? "part short" : "parts short"}
+                />
+              ) : undefined
+            }
+          >
+            <Typography component="span" variant="body2" color="text.secondary">
+              {van.belowLevelCount > 0 ? "Ask the office to top it up" : "Nothing is short"}
+            </Typography>
+          </ListRow>
+        ))}
+      </RowList>
+    </Section>
   );
 }
 
 /**
- * An Engineer's Home is two things: a way to look a part up, and their jobs.
- * The catalogue itself lives under Stock, and stock committed to them is shown
- * on the job it belongs to, so nothing here needs scrolling past.
+ * An Engineer's Home is a way to look a part up, and their jobs. The catalogue
+ * itself lives under Stock and what is on a job lives on the job, so nothing
+ * here needs scrolling past.
  */
 function EngineerDashboard({
   data,
@@ -278,164 +267,74 @@ function EngineerDashboard({
   readonly data: EngineerDashboardResponse;
   readonly onChanged: () => void;
 }): ReactElement {
-  const navigate = useNavigate();
-  const [query, setQuery] = useState("");
   const [showRequests, setShowRequests] = useState(false);
   const jobIds = new Set(data.myJobs.map((job) => job.id));
   /* Commitments on a job the person is not assigned to still need to be seen somewhere. */
   const elsewhere = data.myReservations.filter((reservation) => !jobIds.has(reservation.jobId));
-  const waitingRequests = data.myRequests.filter((request) => request.status === "Pending").length;
-  const approvedRequests = data.myRequests.filter(
-    (request) => request.status === "Approved",
-  ).length;
-
-  const search = (event: FormEvent): void => {
-    event.preventDefault();
-    const term = query.trim();
-
-    void navigate(term === "" ? "/stock" : `/stock?search=${encodeURIComponent(term)}`);
-  };
+  const waiting = data.myRequests.filter((request) => request.status === "Pending");
+  const shownRequests = showRequests ? data.myRequests : waiting.slice(0, HOME_ROWS);
 
   return (
-    <Stack spacing={3}>
-      <Box component="form" role="search" onSubmit={search} data-help-target="dashboard-find">
-        <TextField
-          fullWidth
-          label="Find a part, code or barcode"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          slotProps={{
-            input: {
-              startAdornment: (
-                <InputAdornment position="start">
-                  <SearchRounded fontSize="small" />
-                </InputAdornment>
-              ),
-            },
-          }}
-        />
-      </Box>
-
-      <Box data-help-target="dashboard-engineer-jobs">
-        <Panel
-          title="Your jobs"
-          action={
-            <Button component={RouterLink} to="/jobs" size="small">
-              All jobs
-            </Button>
-          }
-        >
-          {data.myJobs.length === 0 ? (
-            <Empty>You are not assigned to any open jobs. An Office user can put you on one.</Empty>
-          ) : (
-            <List disablePadding>
-              {data.myJobs.map((job) => {
-                const reserved = data.myReservations.filter(
-                  (reservation) => reservation.jobId === job.id,
-                );
-
-                return (
-                  <ListItem key={job.id} divider sx={{ display: "block", py: 2 }}>
-                    <Link
-                      component={RouterLink}
-                      to={`/jobs/${job.id}`}
-                      underline="hover"
-                      sx={touchLinkSx}
-                    >
-                      <Typography component="span" sx={{ fontWeight: 700 }}>
-                        {job.number} — {job.name}
-                      </Typography>
-                    </Link>
-                    <Typography variant="body2" color="text.secondary">
-                      {job.customer} ·{" "}
-                      {reserved.length === 0
-                        ? "nothing set aside for you"
-                        : `${String(reserved.length)} set aside for you`}{" "}
-                      ·{" "}
-                      {job.jobSiteStock.length === 0
-                        ? "nothing on site"
-                        : `${String(job.jobSiteStock.length)} on site`}
-                    </Typography>
-                    {job.finishedAt !== null && (
-                      <Chip
-                        size="small"
-                        color="success"
-                        variant="outlined"
-                        label="Finished, waiting to be checked"
-                        sx={{ mt: 1 }}
-                      />
-                    )}
-                    {(job.jobSiteStock.length > 0 || reserved.length > 0) && (
-                      <JobStockDetails
-                        jobNumber={job.number}
-                        onSite={job.jobSiteStock}
-                        reserved={reserved}
-                      />
-                    )}
-                  </ListItem>
-                );
-              })}
-            </List>
-          )}
-        </Panel>
-      </Box>
+    <Stack spacing={3} sx={{ maxWidth: 760 }}>
+      <Section
+        title="Your jobs"
+        helpTarget="dashboard-engineer-jobs"
+        action={<SeeAll to="/jobs" label="All jobs" />}
+      >
+        {data.myJobs.length === 0 ? (
+          <Empty>You are not on any open jobs. An Office user can put you on one.</Empty>
+        ) : (
+          <RowList label="Your jobs">
+            {data.myJobs.map((job) => (
+              <JobRow key={job.id} job={job} />
+            ))}
+          </RowList>
+        )}
+      </Section>
 
       {elsewhere.length > 0 && (
-        <Panel title="Also set aside for you">
-          <ReservationList reservations={elsewhere} showOwner={false} />
-        </Panel>
+        <Section title="Also set aside for you">
+          <ReservationList
+            label="Also set aside for you"
+            reservations={elsewhere}
+            showOwner={false}
+          />
+        </Section>
       )}
 
-      <Box data-help-target="dashboard-engineer-requests">
-        <Paper variant="outlined">
-          <Stack
-            direction="row"
-            spacing={1}
-            alignItems="center"
-            justifyContent="space-between"
-            sx={{ px: 2.5, py: 1.5 }}
-          >
-            <Box>
-              <Typography variant="h3" component="h2">
-                Your requests
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                {data.myRequests.length === 0
-                  ? "You have not asked for anything. Open an item and press Request stock to raise one."
-                  : `${String(waitingRequests)} waiting · ${String(approvedRequests)} approved`}
-              </Typography>
-            </Box>
-            {data.myRequests.length > 0 && (
+      <YourVan />
+
+      {data.myRequests.length > 0 && (
+        <Section
+          title="You asked for"
+          helpTarget="dashboard-engineer-requests"
+          action={
+            data.myRequests.length > shownRequests.length || showRequests ? (
               <Button
                 size="small"
                 aria-expanded={showRequests}
                 onClick={() => setShowRequests((open) => !open)}
-                sx={{ minHeight: 44 }}
               >
-                {showRequests ? "Hide" : "View"}
+                {showRequests ? "Show less" : "See answered ones"}
               </Button>
-            )}
-          </Stack>
-          {showRequests && (
-            <>
-              <Divider />
-              <StockRequestList
-                requests={data.myRequests}
-                canReview={false}
-                onChanged={onChanged}
-              />
-            </>
+            ) : undefined
+          }
+        >
+          {shownRequests.length === 0 ? (
+            <Empty>Nothing is waiting for an answer.</Empty>
+          ) : (
+            <StockRequestList requests={shownRequests} canReview={false} onChanged={onChanged} />
           )}
-        </Paper>
-      </Box>
+        </Section>
+      )}
     </Stack>
   );
 }
 
 /**
- * Office and Admin see what is waiting on them: one "Needs you" list with a
- * button on each line, and the requests they can approve in place. Looking
- * back (what is waiting to be taken to site, what just happened) is folded away.
+ * Office and Admin see what is waiting on them: requests they can approve in
+ * place, then a line with a button for everything else. Looking back (what is
+ * waiting to be taken to site, what just happened) is folded away.
  */
 function OfficeDashboard({
   data,
@@ -454,198 +353,175 @@ function OfficeDashboard({
   const canReview = useCapability("reviewStockRequests");
   const canPurchase = useCapability("managePurchasing");
   const { counts } = data;
-  const allClear =
-    data.pendingRequests.length === 0 &&
-    counts.lowStock === 0 &&
-    counts.jobsAwaitingSignOff === 0 &&
-    data.closedJobsWithStock.length === 0 &&
-    (counts.ordersOnTheWay === 0 || !canPurchase);
+  const otherNeeds =
+    counts.lowStock > 0 ||
+    counts.jobsAwaitingSignOff > 0 ||
+    data.closedJobsWithStock.length > 0 ||
+    (counts.ordersOnTheWay > 0 && canPurchase);
+  const allClear = data.pendingRequests.length === 0 && !otherNeeds;
 
   return (
     <Stack spacing={3}>
       <SetupChecklist setup={data.setup} />
 
-      {!allClear && (
-        <Panel title="Needs you" dataHelpTarget="dashboard-stats">
-          <List disablePadding sx={{ "& .MuiListItem-divider:last-of-type": { borderBottom: 0 } }}>
-            {counts.jobsAwaitingSignOff > 0 && (
-              <NeedsLine
-                text={`${plural(counts.jobsAwaitingSignOff, "job", "jobs")} finished, ready to check`}
-                action="Check"
-                to="/jobs?filter=signoff"
-              />
-            )}
-            {counts.lowStock > 0 && (
-              <NeedsLine
-                text={`${plural(counts.lowStock, "item", "items")} running low`}
-                action={canPurchase ? "Order them" : "See them"}
-                to={canPurchase ? "/purchasing?tab=reorder" : "/inventory"}
-              />
-            )}
-            {data.closedJobsWithStock.slice(0, HOME_ROWS).map((job) => (
-              <NeedsLine
-                key={job.jobId}
-                text={`${job.number} ${job.name} is closed with ${plural(job.itemCount, "item", "items")} still on site${job.closedAt === null ? "" : ` (closed ${daysAgo(job.closedAt)})`}`}
-                action="Return it"
-                to={`/jobs/${job.jobId}`}
-              />
-            ))}
-            {counts.ordersOnTheWay > 0 && canPurchase && (
-              <NeedsLine
-                text={`${plural(counts.ordersOnTheWay, "order", "orders")} waiting for delivery`}
-                action="Confirm delivery"
-                to="/purchasing"
-              />
-            )}
-          </List>
-        </Panel>
-      )}
-      {allClear && <Typography color="text.secondary">Nothing is waiting on you.</Typography>}
-
-      {data.pendingRequests.length > 0 && (
-        <Panel
-          title={plural(counts.pendingRequests, "request to approve", "requests to approve")}
-          dataHelpTarget="dashboard-requests"
-          action={
-            <Button component={RouterLink} to="/requests" size="small">
-              {counts.pendingRequests > HOME_ROWS
-                ? `See all ${String(counts.pendingRequests)}`
-                : "See all"}
-            </Button>
-          }
-        >
-          <StockRequestList
-            requests={data.pendingRequests.slice(0, HOME_ROWS)}
-            canReview={canReview}
-            onChanged={onChanged}
-          />
-        </Panel>
-      )}
-
-      <Panel
-        title="Jobs coming up"
-        dataHelpTarget="dashboard-jobs"
-        action={
-          <Button component={RouterLink} to="/jobs" size="small">
-            See all
-          </Button>
-        }
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1.55fr) minmax(0, 1fr)" },
+          columnGap: 7,
+          rowGap: 3.5,
+          alignItems: "start",
+        }}
       >
-        {data.upcomingJobs.length === 0 ? (
-          <Empty>No jobs are open.</Empty>
-        ) : (
-          <List disablePadding>
-            {data.upcomingJobs.slice(0, HOME_ROWS).map((job) => (
-              <ListItem key={job.id} divider>
-                <ListItemText
-                  primary={
-                    <Link
-                      component={RouterLink}
-                      to={`/jobs/${job.id}`}
-                      underline="hover"
-                      sx={touchLinkSx}
-                    >
-                      {job.number} — {job.name}
-                    </Link>
-                  }
-                  secondary={
-                    job.assignees.length === 0
-                      ? `${job.customer} · nobody assigned`
-                      : `${job.customer} · ${job.assignees.map((person) => person.displayName).join(", ")}`
+        <Stack spacing={3.5}>
+          {allClear && <Empty>Nothing is waiting on you.</Empty>}
+
+          {data.pendingRequests.length > 0 && (
+            <Section
+              title={plural(counts.pendingRequests, "request to approve", "requests to approve")}
+              helpTarget="dashboard-requests"
+              action={
+                <SeeAll
+                  to="/requests"
+                  label={
+                    counts.pendingRequests > HOME_ROWS
+                      ? `See all ${String(counts.pendingRequests)}`
+                      : "See all"
                   }
                 />
-                <Chip
-                  label={`${job.openReservationCount} set aside`}
-                  size="small"
-                  variant="outlined"
-                />
-              </ListItem>
-            ))}
-          </List>
-        )}
-      </Panel>
+              }
+            >
+              <StockRequestList
+                requests={data.pendingRequests.slice(0, HOME_ROWS)}
+                canReview={canReview}
+                onChanged={onChanged}
+              />
+            </Section>
+          )}
+
+          {otherNeeds && (
+            <Section
+              title={data.pendingRequests.length > 0 ? "Also needs you" : "Needs you"}
+              helpTarget="dashboard-stats"
+            >
+              <RowList label="Needs you">
+                {counts.jobsAwaitingSignOff > 0 && (
+                  <NeedsLine
+                    text={`${plural(counts.jobsAwaitingSignOff, "job", "jobs")} finished, ready to check`}
+                    action="Check"
+                    to="/jobs?filter=signoff"
+                  />
+                )}
+                {counts.lowStock > 0 && (
+                  <NeedsLine
+                    text={`${plural(counts.lowStock, "part", "parts")} running low`}
+                    action={canPurchase ? "Order them" : "See them"}
+                    to={canPurchase ? "/purchasing?tab=reorder" : "/inventory"}
+                  />
+                )}
+                {data.closedJobsWithStock.slice(0, HOME_ROWS).map((job) => (
+                  <NeedsLine
+                    key={job.jobId}
+                    text={`${plural(job.itemCount, "part", "parts")} left on site`}
+                    detail={`${job.name}, ${job.number}${job.closedAt === null ? "" : `, closed ${daysAgo(job.closedAt)}`}`}
+                    action="Return it"
+                    to={`/jobs/${job.jobId}`}
+                  />
+                ))}
+                {counts.ordersOnTheWay > 0 && canPurchase && (
+                  <NeedsLine
+                    text={`${plural(counts.ordersOnTheWay, "order", "orders")} waiting for delivery`}
+                    action="Confirm delivery"
+                    to="/purchasing"
+                  />
+                )}
+              </RowList>
+            </Section>
+          )}
+        </Stack>
+
+        <Section
+          title="Open jobs"
+          helpTarget="dashboard-jobs"
+          action={<SeeAll to="/jobs" label="See all" />}
+        >
+          {data.upcomingJobs.length === 0 ? (
+            <Empty>No jobs are open.</Empty>
+          ) : (
+            <RowList label="Open jobs">
+              {data.upcomingJobs.slice(0, HOME_ROWS).map((job) => (
+                <ListRow
+                  key={job.id}
+                  to={`/jobs/${job.id}`}
+                  title={job.name}
+                  end={
+                    job.finishedAt === null && job.openReservationCount > 0 ? (
+                      <RowFigure value={String(job.openReservationCount)} label="to take" />
+                    ) : undefined
+                  }
+                >
+                  <Typography component="span" variant="body2" color="text.secondary">
+                    {job.customer},{" "}
+                    {job.assignees.length === 0
+                      ? "nobody on it yet"
+                      : job.assignees.map((person) => person.displayName).join(" and ")}
+                  </Typography>
+                </ListRow>
+              ))}
+            </RowList>
+          )}
+        </Section>
+      </Box>
 
       <Box data-help-target="dashboard-more">
-        <Typography variant="overline" color="text.secondary" component="h2" sx={{ mb: 0.5 }}>
-          Also worth a look
-        </Typography>
-        <Stack spacing={1}>
-          <Folded title="Stock waiting to be taken to site">
-            <Box sx={{ px: 2.5, py: 1 }}>
-              <Button size="small" onClick={() => setMineOnly((only) => !only)}>
-                {mineOnly ? "Show everyone" : "Show mine"}
-              </Button>
-            </Box>
-            {reservations.length === 0 ? (
-              <Empty>
-                {mineOnly
-                  ? "You have no stock set aside for you that is still waiting."
-                  : "Nothing is set aside and waiting to be taken."}
-              </Empty>
-            ) : (
-              <ReservationList reservations={reservations} showOwner={!mineOnly} />
-            )}
-          </Folded>
+        <Folded title="Stock waiting to be taken to site">
+          <Button size="small" onClick={() => setMineOnly((only) => !only)} sx={{ ml: -1.25 }}>
+            {mineOnly ? "Show everyone" : "Show mine"}
+          </Button>
+          {reservations.length === 0 ? (
+            <Empty>
+              {mineOnly
+                ? "You have no stock set aside for you that is still waiting."
+                : "Nothing is set aside and waiting to be taken."}
+            </Empty>
+          ) : (
+            <ReservationList
+              label="Stock waiting to be taken to site"
+              reservations={reservations}
+              showOwner={!mineOnly}
+            />
+          )}
+        </Folded>
 
-          <Folded title="Recent activity">
-            {data.recentTransactions.length === 0 ? (
-              <Empty>
-                Nothing has happened yet. Receive some stock and it will appear here, with who did
-                it and when.
-              </Empty>
-            ) : (
-              <List disablePadding>
+        <Folded title="Recent activity">
+          {data.recentTransactions.length === 0 ? (
+            <Empty>
+              Nothing has happened yet. Add some stock and it will appear here, with who did it and
+              when.
+            </Empty>
+          ) : (
+            <>
+              <RowList label="Recent activity">
                 {data.recentTransactions.slice(0, HOME_ROWS).map((transaction) => (
-                  <ListItem key={transaction.id} divider>
-                    <ListItemText
-                      disableTypography
-                      primary={
-                        <Stack
-                          direction="row"
-                          spacing={1}
-                          alignItems="center"
-                          sx={{ flexWrap: "wrap" }}
-                        >
-                          <Chip
-                            label={transactionKindLabels[transaction.kind]}
-                            size="small"
-                            variant="outlined"
-                          />
-                          <ItemAvatar
-                            name={transaction.itemName}
-                            photoUrl={transaction.itemPhotoUrl}
-                            size={28}
-                          />
-                          <Link
-                            sx={touchLinkSx}
-                            component={RouterLink}
-                            to={`/inventory/${transaction.itemId}`}
-                            underline="hover"
-                          >
-                            {transaction.itemReference}
-                          </Link>
-                          <Typography component="span" sx={{ fontWeight: 700 }}>
-                            {formatQuantity(transaction.quantity)} {transaction.unit}
-                          </Typography>
-                        </Stack>
-                      }
-                      secondary={
-                        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
-                          {transaction.actorName} · {formatTransactionTime(transaction)}
-                        </Typography>
-                      }
-                    />
-                  </ListItem>
+                  <ListRow
+                    key={transaction.id}
+                    to={`/inventory/${transaction.itemId}`}
+                    title={transaction.itemName}
+                    end={<RowFigure value={formatAmount(transaction.quantity, transaction.unit)} />}
+                  >
+                    <Typography component="span" variant="body2" color="text.secondary">
+                      {transactionKindLabels[transaction.kind]} by {transaction.actorName},{" "}
+                      {formatTransactionTime(transaction)}
+                    </Typography>
+                  </ListRow>
                 ))}
-                <ListItem>
-                  <Button component={RouterLink} to="/activity" size="small">
-                    See the full log
-                  </Button>
-                </ListItem>
-              </List>
-            )}
-          </Folded>
-        </Stack>
+              </RowList>
+              <Button component={RouterLink} to="/activity" size="small" sx={{ ml: -1.25 }}>
+                See the full log
+              </Button>
+            </>
+          )}
+        </Folded>
       </Box>
     </Stack>
   );
@@ -656,26 +532,22 @@ export function DashboardPage(): ReactElement | null {
   const { user } = useAuth();
   const load = useCallback((signal: AbortSignal) => api.dashboard(signal), [api]);
   const dashboard = useResource(load, { rememberAs: "dashboard" });
+  const chrome = usePageChrome();
 
   if (user === null) {
     return null;
   }
 
   const { data } = dashboard;
-  const firstName = user.displayName.split(" ")[0] ?? user.displayName;
-  const isEngineer = user.role === "Engineer";
 
   return (
     <Box>
-      <PageHeader
-        eyebrow={`Signed in as ${user.role}`}
-        title={`Good to see you, ${firstName}`}
-        description={
-          isEngineer
-            ? "Look a part up, or pick up one of your jobs."
-            : "What is waiting on you today."
-        }
-      />
+      {/* On a desktop the search is already in the bar above. */}
+      {chrome?.compact === true && (
+        <Box data-help-target="dashboard-find" sx={{ mb: 2 }}>
+          <GlobalSearch />
+        </Box>
+      )}
 
       {dashboard.status === "error" && dashboard.error !== undefined && (
         <ErrorState error={dashboard.error} onRetry={dashboard.reload} />

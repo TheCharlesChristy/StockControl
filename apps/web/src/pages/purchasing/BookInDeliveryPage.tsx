@@ -1,4 +1,3 @@
-import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded";
 import CheckCircleRounded from "@mui/icons-material/CheckCircleRounded";
 import {
   Alert,
@@ -6,7 +5,6 @@ import {
   Box,
   Button,
   Chip,
-  IconButton,
   Paper,
   Stack,
   TextField,
@@ -87,14 +85,8 @@ export function BookInDeliveryPage(): ReactElement {
   return (
     <Box>
       <PageHeader
-        eyebrow="Buying"
         title="Book in a delivery"
-        description="Tap the order that has arrived, then say how much of each part came."
-        leading={
-          <IconButton component={RouterLink} to="/purchasing" aria-label="Back to Buying">
-            <ArrowBackRounded />
-          </IconButton>
-        }
+        detail="Tap the order that has arrived, then say how much of each part came."
       />
 
       {problem !== null && (

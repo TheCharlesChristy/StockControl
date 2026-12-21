@@ -51,7 +51,7 @@ test("engineer: offline mode end to end", async ({ browser }, testInfo) => {
 
     await sweep.step("Signal lost before offline mode is on: asks first", "/jobs", async () => {
       await page.goto("/jobs");
-      await expect(page.getByRole("heading", { name: "Jobs and their stock" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Jobs" })).toBeVisible();
       await goOffline(page, true);
       await expect(page.getByRole("dialog", { name: "You have lost signal" })).toBeVisible();
     });
@@ -113,6 +113,18 @@ test("engineer: offline mode end to end", async ({ browser }, testInfo) => {
 
     const before = await onSite(page, title);
 
+    /* The job page names the part; its code, which the scan sheet needs, is on the part's own page. */
+    await collectable.first().getByRole("link").first().click();
+    const code =
+      /ITM-\d+/.exec(
+        await page
+          .getByText(/ITM-\d+/)
+          .first()
+          .innerText(),
+      )?.[0] ?? title;
+    await page.goto(jobPath);
+    await expect(stockList).toBeVisible();
+
     await sweep.step("No signal: the job opens from what the phone saved", jobPath, async () => {
       await goOffline(page, true);
       await page.reload();
@@ -123,8 +135,8 @@ test("engineer: offline mode end to end", async ({ browser }, testInfo) => {
     });
 
     for (const [label, target, heading] of [
-      ["No signal: Home", "/dashboard", /Good to see you/],
-      ["No signal: Jobs", "/jobs", "Jobs and their stock"],
+      ["No signal: Home", "/dashboard", /^Hello/],
+      ["No signal: Jobs", "/jobs", "Jobs"],
       ["No signal: Vans", "/vans", /Van/],
       ["No signal: Stock list", "/stock", /./],
     ] as const) {
@@ -154,7 +166,6 @@ test("engineer: offline mode end to end", async ({ browser }, testInfo) => {
     await sweep.step("No signal: book out 1 is saved, not sent", jobPath, async () => {
       await page.goto(jobPath);
       await page.getByRole("button", { name: "Scan an item" }).click();
-      const code = /ITM-\d+/.exec(title)?.[0] ?? title;
       await page.getByLabel("Item code or barcode").fill(code);
       await page.getByRole("button", { name: "Find item" }).click();
       await page.getByRole("button", { name: jobName, exact: true }).click();

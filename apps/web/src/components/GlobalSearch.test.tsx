@@ -73,7 +73,7 @@ describe("the header search", () => {
     const user = userEvent.setup();
     renderSearch("Office");
 
-    await user.click(await screen.findByRole("button", { name: "Search" }));
+    await user.click(await screen.findByRole("button", { name: "Find a part, job or place" }));
     await user.type(screen.getByRole("textbox"), "aisle");
 
     expect(await screen.findByText("Places")).toBeVisible();
@@ -86,7 +86,7 @@ describe("the header search", () => {
     const user = userEvent.setup();
     renderSearch("Engineer");
 
-    await user.click(await screen.findByRole("button", { name: "Search" }));
+    await user.click(await screen.findByRole("button", { name: "Find a part, job or place" }));
     await user.type(screen.getByRole("textbox"), "bolt");
     await user.click(await screen.findByRole("button", { name: /zinc-plated hex bolt/ }));
 
@@ -121,7 +121,7 @@ describe("the header search", () => {
     const recorded: RecordedRequest[] = [];
     renderSearch("Office", recorded);
 
-    await user.click(await screen.findByRole("button", { name: "Search" }));
+    await user.click(await screen.findByRole("button", { name: "Find a part, job or place" }));
     await user.type(screen.getByRole("textbox"), "a");
 
     expect(screen.getByText(/at least two letters/i)).toBeVisible();
@@ -135,7 +135,7 @@ describe("the header search", () => {
       "/jobs": { jobs: [] },
     });
 
-    await user.click(await screen.findByRole("button", { name: "Search" }));
+    await user.click(await screen.findByRole("button", { name: "Find a part, job or place" }));
     await user.type(screen.getByRole("textbox"), "zzzz");
 
     expect(await screen.findByText(/Nothing found/)).toBeVisible();
@@ -149,7 +149,7 @@ describe("the header search", () => {
     const user = userEvent.setup();
     const office: RecordedRequest[] = [];
     renderSearch("Office", office);
-    await user.click(await screen.findByRole("button", { name: "Search" }));
+    await user.click(await screen.findByRole("button", { name: "Find a part, job or place" }));
     await user.type(screen.getByRole("textbox"), "admin");
     await screen.findByText("Parts");
     expect(screen.queryByText("People")).toBeNull();
@@ -160,7 +160,7 @@ describe("the header search", () => {
     const user = userEvent.setup();
     renderSearch("Admin");
 
-    await user.click(await screen.findByRole("button", { name: "Search" }));
+    await user.click(await screen.findByRole("button", { name: "Find a part, job or place" }));
     await user.type(screen.getByRole("textbox"), "admin");
     await user.click(await screen.findByRole("button", { name: /Admin User/ }));
 

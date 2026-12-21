@@ -1,9 +1,10 @@
 import AddRounded from "@mui/icons-material/AddRounded";
 import { Box, Button, Tab, Tabs } from "@mui/material";
-import { useState, type ReactElement } from "react";
+import { useState, type ReactElement, type Ref } from "react";
 import { Link as RouterLink, useLocation } from "react-router-dom";
 
 import type { VisibleSection } from "../navigation";
+import { CountBadge } from "./CountBadge";
 
 export const GOODS_IN_PATH = "/stock-capture";
 
@@ -16,9 +17,41 @@ interface SectionTabsProps {
    * The one main action of the Stock section. It is a button beside the tabs,
    * not a tab, because it starts a piece of work rather than showing a list.
    */
-  readonly addStock?: { readonly waiting: number } | undefined;
-  /** The map runs edge to edge, so its strip pads and rules itself off. */
-  readonly edgeToEdge?: boolean;
+  readonly addStock?: { readonly waiting: number; readonly main: boolean } | undefined;
+  /** Where the page on show puts its own buttons, just before Add stock. */
+  readonly actionsRef: Ref<HTMLElement>;
+}
+
+/** The row the buttons sit in. It takes no room on a page that has none. */
+export const pageActionsRowSx = {
+  display: "flex",
+  flexWrap: "wrap",
+  gap: 1.25,
+  width: { xs: "100%", md: "auto" },
+  ml: { md: "auto" },
+  mb: { xs: 0.75, md: 0 },
+  "& > .MuiButton-root, & > div > .MuiButton-root": { flex: { xs: "1 1 auto", md: "none" } },
+  "&:not(:has(a, button))": { display: "none" },
+} as const;
+
+/** Where a page's own buttons land in that row. */
+export function PageActionsSlot({
+  actionsRef,
+}: {
+  readonly actionsRef: Ref<HTMLElement>;
+}): ReactElement {
+  return (
+    <Box
+      ref={actionsRef}
+      sx={{
+        /* On a phone they join the section's own button in one row of equals. */
+        display: { xs: "contents", md: "flex" },
+        flexWrap: "wrap",
+        gap: 1.25,
+        "&:empty": { display: "none" },
+      }}
+    />
+  );
 }
 
 /**
@@ -34,7 +67,7 @@ export function SectionTabs({
   activePath,
   badges = {},
   addStock,
-  edgeToEdge = false,
+  actionsRef,
 }: SectionTabsProps): ReactElement {
   const location = useLocation();
   const [remembered, setRemembered] = useState<Readonly<Record<string, string>>>({});
@@ -49,27 +82,21 @@ export function SectionTabs({
   }
 
   return (
-    <Box
-      className="no-print"
-      sx={{
-        display: "flex",
-        alignItems: "center",
-        gap: 1,
-        mb: edgeToEdge ? 0 : 2,
-        px: edgeToEdge ? { xs: 1, sm: 2 } : 0,
-        flex: "none",
-        borderBottom: 1,
-        borderColor: "divider",
-        ...(edgeToEdge ? { bgcolor: "background.paper" } : {}),
-      }}
-    >
+    <>
       <Tabs
         value={activePath}
         aria-label={`${section.label} pages`}
         variant="scrollable"
         scrollButtons="auto"
         allowScrollButtonsMobile
-        sx={{ flex: 1, minWidth: 0 }}
+        sx={{
+          minWidth: 0,
+          maxWidth: "100%",
+          /* On a phone the strip is the full width, so it needs its own line to sit on. */
+          width: { xs: "100%", md: "auto" },
+          borderBottom: { xs: 1, md: 0 },
+          borderColor: { xs: "divider", md: "divider" },
+        }}
       >
         {section.visibleTabs.map((tab) => {
           const count = badges[tab.path] ?? 0;
@@ -80,21 +107,7 @@ export function SectionTabs({
                 sx={{ display: "inline-flex", alignItems: "center", gap: 0.75 }}
               >
                 {tab.label}
-                <Box
-                  component="span"
-                  aria-hidden="true"
-                  sx={{
-                    px: 0.75,
-                    borderRadius: 99,
-                    bgcolor: "#FFB020",
-                    color: "#1A1A1A",
-                    fontSize: "0.72rem",
-                    fontWeight: 800,
-                    lineHeight: 1.6,
-                  }}
-                >
-                  {count}
-                </Box>
+                <CountBadge count={count} />
               </Box>
             ) : (
               tab.label
@@ -113,48 +126,30 @@ export function SectionTabs({
           );
         })}
       </Tabs>
-      {addStock !== undefined && (
-        <Button
-          component={RouterLink}
-          to={GOODS_IN_PATH}
-          variant="contained"
-          size="small"
-          aria-label={
-            addStock.waiting > 0
-              ? `Add stock, ${String(addStock.waiting)} waiting for you`
-              : "Add stock"
-          }
-          startIcon={<AddRounded />}
-          sx={{
-            flex: "none",
-            minHeight: 40,
-            minWidth: 40,
-            px: { xs: 1, sm: 1.75 },
-            "& .MuiButton-startIcon": { mr: { xs: 0, sm: 0.5 }, ml: { xs: 0, sm: -0.5 } },
-          }}
-        >
-          <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
+      <Box sx={pageActionsRowSx}>
+        <PageActionsSlot actionsRef={actionsRef} />
+        {addStock !== undefined && (
+          <Button
+            component={RouterLink}
+            to={GOODS_IN_PATH}
+            variant={addStock.main ? "contained" : "outlined"}
+            aria-label={
+              addStock.waiting > 0
+                ? `Add stock, ${String(addStock.waiting)} waiting for you`
+                : "Add stock"
+            }
+            startIcon={<AddRounded />}
+            sx={{ minHeight: { xs: 44, md: 48 } }}
+          >
             Add stock
-          </Box>
-          {addStock.waiting > 0 && (
-            <Box
-              component="span"
-              aria-hidden="true"
-              sx={{
-                ml: 0.75,
-                px: 0.75,
-                borderRadius: 99,
-                bgcolor: "#FFB020",
-                color: "#1A1A1A",
-                fontSize: "0.72rem",
-                fontWeight: 800,
-              }}
-            >
-              {addStock.waiting}
-            </Box>
-          )}
-        </Button>
-      )}
-    </Box>
+            {addStock.waiting > 0 && (
+              <Box component="span" sx={{ ml: 1, display: "inline-flex" }}>
+                <CountBadge count={addStock.waiting} />
+              </Box>
+            )}
+          </Button>
+        )}
+      </Box>
+    </>
   );
 }

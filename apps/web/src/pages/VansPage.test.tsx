@@ -181,20 +181,22 @@ describe("finding a van", () => {
   /* An engineer only ever sees their own van, so the office's controls must not appear for them. */
   it("keeps the search and sort controls off an engineer's own van", async () => {
     renderVans("Engineer", { "/vans": { vans: [summary] }, "/vans/van-1": { van: detail } });
-    await screen.findByRole("heading", { name: "My van" });
+    await screen.findByRole("heading", { name: "Van 1" });
 
     expect(screen.queryByLabelText("Search vans")).toBeNull();
   });
 });
 
 describe("the vans page for an engineer", () => {
-  it("shows what the van is short of, with the gap to its usual level", async () => {
+  it("shows what the van is short of, against its usual level", async () => {
     renderVans("Engineer", served);
 
-    expect(await screen.findByRole("heading", { name: "My van" })).toBeVisible();
     expect(await screen.findByText("22mm isolating valve")).toBeVisible();
-    expect(screen.getByText("+6")).toBeVisible();
-    expect(screen.getByText("+3")).toBeVisible();
+    const short = screen.getByRole("list", { name: "What Van 1 is short of" });
+    expect(within(short).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(short).getByRole("link", { name: /22mm isolating valve/u })).toHaveTextContent(
+      "2 of 8",
+    );
     expect(screen.queryByText("PTFE tape")).toBeNull();
     expect(screen.queryByRole("button", { name: "New van" })).toBeNull();
   });
@@ -204,7 +206,7 @@ describe("the vans page for an engineer", () => {
     renderVans("Engineer", { ...served, "/stock-requests/basket": { requests: [] } }, recorded);
 
     await userEvent.click(
-      await screen.findByRole("button", { name: /Ask the office to restock \(2 lines\)/u }),
+      await screen.findByRole("button", { name: "Ask for all 2 to be topped up" }),
     );
     const dialog = await screen.findByRole("dialog");
     const valve = within(dialog).getByRole("textbox", { name: "Quantity of 22mm isolating valve" });
@@ -233,7 +235,7 @@ describe("the vans page for an engineer", () => {
     renderVans("Engineer", { ...served, "/stock-requests/basket": { requests: [] } }, recorded);
 
     await userEvent.click(
-      await screen.findByRole("button", { name: /Ask the office to restock \(2 lines\)/u }),
+      await screen.findByRole("button", { name: "Ask for all 2 to be topped up" }),
     );
     const dialog = await screen.findByRole("dialog");
     const valve = within(dialog).getByRole("textbox", { name: "Quantity of 22mm isolating valve" });
@@ -266,9 +268,11 @@ describe("a van's own page", () => {
     renderVans("Engineer", served);
     await userEvent.click(await screen.findByRole("link", { name: "Everything in it" }));
 
-    const table = await screen.findByRole("table", { name: "Parts in this van" });
-    expect(within(table).getByText("PTFE tape")).toBeVisible();
-    expect(within(table).getByText("Needs 6")).toBeVisible();
+    const parts = await screen.findByRole("list", { name: "Parts in this van" });
+    expect(within(parts).getByText("PTFE tape")).toBeVisible();
+    expect(within(parts).getByRole("link", { name: /22mm isolating valve/u })).toHaveTextContent(
+      "2 of 8",
+    );
     expect(screen.queryByRole("button", { name: "Usual levels" })).toBeNull();
   });
 

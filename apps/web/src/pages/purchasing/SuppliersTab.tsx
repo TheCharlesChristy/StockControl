@@ -3,7 +3,6 @@ import {
   Box,
   Button,
   Chip,
-  Paper,
   Stack,
   Table,
   TableBody,
@@ -23,7 +22,6 @@ import { useApi, useResource } from "../../api/ApiContext";
 import { EmptyState, ErrorState, LoadingRows } from "../../components/DataStates";
 import {
   matchesSearch,
-  SearchField,
   SortHeader,
   SortSelect,
   useSort,
@@ -32,6 +30,7 @@ import {
 import { PhoneList, PhoneListItem } from "../../components/PhoneList";
 import { usePhone } from "../../components/usePhone";
 import { SupplierDialog } from "./SupplierDialog";
+import { PageActions, PageSearch } from "../../layout/PageChrome";
 
 type Filter = "active" | "archived" | "all";
 
@@ -76,14 +75,14 @@ export function SuppliersTab(): ReactElement {
     <Stack spacing={2}>
       {list.length > 0 && (
         <>
-          <Box>{add}</Box>
+          <PageActions>{add}</PageActions>
           <Stack
             direction={{ xs: "column", md: "row" }}
             spacing={2}
             alignItems={{ xs: "stretch", md: "center" }}
             useFlexGap
           >
-            <SearchField
+            <PageSearch
               label="Search suppliers"
               placeholder="Name, contact, phone or email"
               value={search}
@@ -140,14 +139,14 @@ export function SuppliersTab(): ReactElement {
       )}
       {shown.length > 0 &&
         (phone ? (
-          <Paper variant="outlined">
+          <Box>
             <PhoneList label="Suppliers">
               {shown.map((supplier) => (
                 <PhoneListItem key={supplier.id}>
                   <Box
                     component={RouterLink}
                     to={`/purchasing/suppliers/${supplier.id}`}
-                    sx={{ display: "block", p: 1.75, color: "inherit", textDecoration: "none" }}
+                    sx={{ display: "block", py: 1.5, color: "inherit", textDecoration: "none" }}
                   >
                     <Typography sx={{ fontWeight: 800 }}>{supplier.name}</Typography>
                     <Typography variant="body2" color="text.secondary">
@@ -160,9 +159,9 @@ export function SuppliersTab(): ReactElement {
                 </PhoneListItem>
               ))}
             </PhoneList>
-          </Paper>
+          </Box>
         ) : (
-          <TableContainer component={Paper} variant="outlined">
+          <TableContainer>
             <Table aria-label="Suppliers">
               <TableHead>
                 <TableRow>

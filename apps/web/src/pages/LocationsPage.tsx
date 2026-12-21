@@ -91,15 +91,6 @@ interface PendingFocus {
 /** Height of the edit tool bar and the gap under it. */
 const EDIT_TOOLBAR_INSET = 72;
 
-const visuallyHiddenSx = {
-  position: "absolute",
-  width: "1px",
-  height: "1px",
-  overflow: "hidden",
-  clip: "rect(0 0 0 0)",
-  whiteSpace: "nowrap",
-} as const;
-
 /**
  * The locations screen: a map filling the page, as on a mapping app. Search
  * finds a place or an item and flies there, tapping a place opens what it holds,
@@ -732,10 +723,6 @@ function LocationsScreen({ onRetry }: { readonly onRetry: () => void }): ReactEl
         bgcolor: "#F8FAFC",
       }}
     >
-      <Typography variant="h1" sx={visuallyHiddenSx}>
-        Locations: {mapName}
-      </Typography>
-
       {draft !== null && !loadingMap && !noMaps && (
         <MapStage
           ref={stageRef}
@@ -904,7 +891,8 @@ function LocationsScreen({ onRetry }: { readonly onRetry: () => void }): ReactEl
             )}
           </Stack>
 
-          {isDesktop && (
+          {/* The drawing tools need this corner on a smaller laptop. */}
+          {isDesktop && !editing && (
             <Paper
               elevation={2}
               sx={{

@@ -20,7 +20,7 @@ import { useCallback, useEffect, useState, type ReactElement } from "react";
 import { ApiError, isQueued } from "../../api/ApiClient";
 import { useApi, useResource } from "../../api/ApiContext";
 import { useAuth } from "../../auth/AuthContext";
-import { formatQuantity } from "../../components/DataStates";
+import { formatAmount, formatQuantity } from "../../components/DataStates";
 import { ItemAvatar } from "../../components/ItemAvatar";
 import { StockLevelChip } from "../../components/StockLevelChip";
 import { decimalInputSlotProps } from "../../components/decimal-input";
@@ -337,8 +337,8 @@ export function BookOutPanel({
           {booked.jobName === null ? "taken" : `taken to ${booked.jobName}`}
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          {source?.locationName ?? "The store"} now holds {formatQuantity(booked.stillHeld)}{" "}
-          {item.unit}
+          {source?.locationName ?? "The store"} now holds{" "}
+          {formatAmount(booked.stillHeld, item.unit)}
         </Typography>
         {error !== null && (
           <Alert severity="error" role="alert" sx={{ width: "100%" }}>
@@ -370,7 +370,7 @@ export function BookOutPanel({
             {item.reference}
             {source === undefined
               ? ""
-              : ` · ${formatQuantity(source.quantity)} ${item.unit} in ${source.locationName}`}
+              : ` · ${formatAmount(source.quantity, item.unit)} in ${source.locationName}`}
           </Typography>
         </Stack>
         <StockLevelChip item={item} />
@@ -483,8 +483,7 @@ export function BookOutPanel({
               {stores.map((store) => (
                 <MenuItem key={store.locationId} value={store.locationId}>
                   {store.locationName}
-                  {store.kind === "Van" ? " (van)" : ""} ({formatQuantity(store.quantity)}{" "}
-                  {item.unit})
+                  {store.kind === "Van" ? " (van)" : ""} ({formatAmount(store.quantity, item.unit)})
                 </MenuItem>
               ))}
             </TextField>
@@ -503,7 +502,7 @@ export function BookOutPanel({
               : selected === null
                 ? "Choose a job"
                 : selected === NO_JOB
-                  ? `Take ${formatQuantity(quantity)} ${item.unit}`
+                  ? `Take ${formatAmount(quantity, item.unit)}`
                   : `Take ${formatQuantity(quantity)} to ${selectedJob?.name ?? "the job"}`}
           </Button>
         </>

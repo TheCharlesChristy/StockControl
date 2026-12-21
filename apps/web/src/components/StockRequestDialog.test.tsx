@@ -137,7 +137,7 @@ describe("asking for several parts at once", () => {
 });
 
 describe("the low-stock chip", () => {
-  it("says how many are left, and says none when there are none", () => {
+  it("says a part is low, and says none when there are none", () => {
     render(
       <>
         <StockLevelChip item={{ belowThreshold: true, available: "2.000" }} />
@@ -145,7 +145,7 @@ describe("the low-stock chip", () => {
       </>,
     );
 
-    expect(screen.getByText("Only 2 left")).toBeInTheDocument();
+    expect(screen.getByText("Low")).toBeInTheDocument();
     expect(screen.getByText("None left")).toBeInTheDocument();
   });
 
@@ -217,7 +217,7 @@ describe("the review queue", () => {
       </ApiProvider>,
     );
 
-    expect(await screen.findByText(/top-up for Van 1/u)).toBeInTheDocument();
+    expect(await screen.findByText(/to top up Van 1/u)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Approve" }));
     const dialog = await screen.findByRole("dialog");
 

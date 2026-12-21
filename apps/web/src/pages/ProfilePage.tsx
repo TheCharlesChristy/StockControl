@@ -9,7 +9,7 @@ import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded";
 import DownloadRounded from "@mui/icons-material/DownloadRounded";
 import LockResetRounded from "@mui/icons-material/LockResetRounded";
 import PhotoCameraRounded from "@mui/icons-material/PhotoCameraRounded";
-import { Alert, Avatar, Box, Button, Divider, Paper, Stack, Typography } from "@mui/material";
+import { Alert, Avatar, Box, Button, Divider, Stack, Typography } from "@mui/material";
 import { useState, type ChangeEvent, type ReactElement } from "react";
 import { Link as RouterLink } from "react-router-dom";
 
@@ -19,7 +19,6 @@ import { ApiError } from "../api/ApiClient";
 import { useApi } from "../api/ApiContext";
 import { useAuth } from "../auth/AuthContext";
 import { CHANGE_PASSWORD_PATH } from "../auth/RouteGuards";
-import { PageHeader } from "../components/DataStates";
 import { ImagePreview } from "../components/ImagePreview";
 import { useScrollToHash } from "../legal/useScrollToHash";
 import { YourRights } from "../legal/YourRights";
@@ -128,21 +127,17 @@ export function ProfilePage(): ReactElement {
 
   return (
     <Box>
-      <PageHeader
-        eyebrow="Your account"
-        title="Profile"
-        description="Keep the picture your team sees next to your name up to date."
-      />
-      <Paper variant="outlined" sx={{ p: { xs: 2.5, sm: 4 }, maxWidth: 640 }}>
+      <Box sx={{ maxWidth: 640 }}>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={3} alignItems={{ sm: "center" }}>
           <ImagePreview src={user.profilePhotoUrl} alt={`${user.displayName} profile photo`}>
             <Avatar
               src={user.profilePhotoUrl ?? undefined}
               alt={`${user.displayName} profile photo`}
               sx={{
-                width: 112,
-                height: 112,
+                width: 88,
+                height: 88,
                 fontSize: "2rem",
+                fontWeight: 700,
                 bgcolor: "primary.light",
                 color: "primary.dark",
               }}
@@ -162,7 +157,7 @@ export function ProfilePage(): ReactElement {
             <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
               <Button
                 component="label"
-                variant="contained"
+                variant="outlined"
                 data-help-target="profile-photo"
                 startIcon={<PhotoCameraRounded />}
                 disabled={busy}
@@ -253,7 +248,7 @@ export function ProfilePage(): ReactElement {
         <ProfileSection id="your-rights" title="Your rights">
           <YourRights username={user.username} hideHeading />
         </ProfileSection>
-      </Paper>
+      </Box>
     </Box>
   );
 }

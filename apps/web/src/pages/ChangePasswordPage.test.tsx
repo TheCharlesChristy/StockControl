@@ -58,7 +58,7 @@ const renderPage = (
       <MemoryRouter initialEntries={["/change-password"]}>
         <Routes>
           <Route path="/change-password" element={<ChangePasswordPage />} />
-          <Route path="/profile" element={<p>Profile</p>} />
+          <Route path="/profile" element={<p>The profile page</p>} />
         </Routes>
       </MemoryRouter>
     </StockControlProviders>,
@@ -82,7 +82,7 @@ describe("changing your own password", () => {
     );
     await userEvent.click(screen.getByRole("button", { name: /Change password/u }));
 
-    await screen.findByText("Profile");
+    await screen.findByText("The profile page");
     expect(requests).toContainEqual({
       method: "POST",
       path: "/auth/password",
@@ -162,7 +162,7 @@ describe("changing your own password", () => {
     await waitFor(() => {
       expect(screen.getByText("That password was not recognised.")).toBeInTheDocument();
     });
-    expect(screen.queryByText("Profile")).not.toBeInTheDocument();
+    expect(screen.queryByText("The profile page")).not.toBeInTheDocument();
   });
 
   /*

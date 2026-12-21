@@ -1,5 +1,9 @@
+import ViewListOutlined from "@mui/icons-material/ViewListOutlined";
+import ViewWeekOutlined from "@mui/icons-material/ViewWeekOutlined";
 import { ToggleButton, ToggleButtonGroup } from "@mui/material";
 import type { ReactElement } from "react";
+
+import { usePhone } from "./usePhone";
 
 export type ListView = "list" | "board";
 
@@ -16,6 +20,8 @@ export function ViewToggle({
   readonly onChange: (next: ListView) => void;
   readonly label: string;
 }): ReactElement {
+  const phone = usePhone();
+
   return (
     <ToggleButtonGroup
       exclusive
@@ -26,8 +32,23 @@ export function ViewToggle({
       }}
       aria-label={label}
     >
-      <ToggleButton value="list">List</ToggleButton>
-      <ToggleButton value="board">Board</ToggleButton>
+      {phone
+        ? [
+            <ToggleButton key="list" value="list" aria-label="List" sx={{ px: 1 }}>
+              <ViewListOutlined />
+            </ToggleButton>,
+            <ToggleButton key="board" value="board" aria-label="Board" sx={{ px: 1 }}>
+              <ViewWeekOutlined />
+            </ToggleButton>,
+          ]
+        : [
+            <ToggleButton key="list" value="list">
+              List
+            </ToggleButton>,
+            <ToggleButton key="board" value="board">
+              Board
+            </ToggleButton>,
+          ]}
     </ToggleButtonGroup>
   );
 }

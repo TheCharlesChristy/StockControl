@@ -47,12 +47,12 @@ const yours: Visit[] = [
 ];
 
 const office: Visit[] = [
-  { label: "Overview", path: "/dashboard", title: "Overview", heading: /Good to see you/ },
+  { label: "Home", path: "/dashboard", title: "Home", heading: /^Hello/ },
   {
-    label: "Inventory",
+    label: "Parts",
     path: "/inventory",
-    title: "Inventory",
-    heading: "What you have, and where",
+    title: "Parts",
+    heading: "Stock",
     open: { label: "An item's page", link: /^\/inventory\/[0-9a-f-]{36}$/ },
   },
   { label: "Import items", path: "/inventory/import", heading: "Import your parts list" },
@@ -68,19 +68,19 @@ const office: Visit[] = [
     title: "Goods in",
     mayBeSwitchedOff: true,
   },
-  { label: "Assistant", path: "/assistant", title: "Assistant", heading: "Assistant" },
+  { label: "Assistant", path: "/assistant", title: "Assistant" },
   {
     label: "Jobs",
     path: "/jobs",
     title: "Jobs",
-    heading: "Jobs and their stock",
+    heading: "Jobs",
     open: { label: "A job's page", link: /^\/jobs\/[0-9a-f-]{36}$/ },
   },
   {
     label: "Stock requests",
     path: "/requests",
     title: "Stock requests",
-    heading: "Stock requests from the team",
+    heading: "Jobs",
   },
   {
     label: "Locations map",
@@ -91,34 +91,34 @@ const office: Visit[] = [
     label: "Vans",
     path: "/vans",
     title: "Vans",
-    heading: "Vans and their stock",
+    heading: "Stock",
     open: { label: "A van's page", link: /^\/vans\/[0-9a-f-]{36}$/ },
   },
   {
     label: "Stock counts",
     path: "/stocktakes",
     title: "Stock counts",
-    heading: "Count a store or a van",
+    heading: "Stock",
     open: { label: "A stock count", link: /^\/stocktakes\/[0-9a-f-]{36}$/ },
   },
   {
     label: "Purchasing: orders",
     path: "/purchasing?tab=orders",
-    title: "Purchasing",
+    title: "Buying",
     heading: "Buying",
     open: { label: "An order", link: /^\/purchasing\/orders\/[0-9a-f-]{36}$/ },
   },
   {
     label: "Purchasing: invoices",
     path: "/purchasing?tab=invoices",
-    title: "Purchasing",
+    title: "Buying",
     open: { label: "An invoice", link: /^\/purchasing\/invoices\/[0-9a-f-]{36}$/ },
   },
-  { label: "Purchasing: reorder", path: "/purchasing?tab=reorder", title: "Purchasing" },
+  { label: "Purchasing: reorder", path: "/purchasing?tab=reorder", title: "Buying" },
   {
     label: "Purchasing: suppliers",
     path: "/purchasing?tab=suppliers",
-    title: "Purchasing",
+    title: "Buying",
     open: { label: "A supplier", link: /^\/purchasing\/suppliers\/[0-9a-f-]{36}$/ },
   },
   {
@@ -144,21 +144,21 @@ const admin: Visit[] = [
     label: "Team and access",
     path: "/team",
     title: "Team & access",
-    heading: "Who can do what",
+    heading: "Admin",
     open: { label: "A person's page", link: /^\/team\/[0-9a-f-]{36}$/ },
   },
-  { label: "Costs", path: "/billing", title: "Costs", heading: "Costs" },
+  { label: "Costs", path: "/billing", title: "Costs", heading: "Admin" },
   ...yours,
 ];
 
 const engineer: Visit[] = [
-  { label: "Home", path: "/dashboard", title: "Overview", heading: /Good to see you/ },
+  { label: "Home", path: "/dashboard", title: "Home", heading: /^Hello/ },
   { label: "Stock list", path: "/stock", title: "Find stock" },
   {
     label: "Jobs",
     path: "/jobs",
     title: "Jobs",
-    heading: "Jobs and their stock",
+    heading: "Jobs",
     open: { label: "A job's page", link: /^\/jobs\/[0-9a-f-]{36}$/ },
   },
   {
@@ -169,7 +169,7 @@ const engineer: Visit[] = [
   },
   { label: "Stock counts", path: "/stocktakes", title: "Stock counts" },
   { label: "Locations map", path: "/locations", title: "Locations" },
-  { label: "Own activity", path: "/activity", title: "Activity", heading: "Your activity" },
+  { label: "Own activity", path: "/activity", title: "Activity" },
   { label: "Offline mode setting", path: "/profile#offline", title: "Profile" },
   ...yours.slice(1),
   ...["/inventory", "/requests", "/purchasing", "/reports", "/team", "/billing"].map(

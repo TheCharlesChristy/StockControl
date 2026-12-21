@@ -19,7 +19,9 @@ import { Link as RouterLink } from "react-router-dom";
 import type { SectionId, VisibleSection } from "../navigation";
 
 /** Tall enough for a thumb; the page and the map leave this much room beneath them. */
-export const BOTTOM_BAR_HEIGHT = 64;
+export const BOTTOM_BAR_HEIGHT = 68;
+/** The room the bar takes, with the strip a phone keeps for its own home bar. */
+export const BAR_CLEARANCE = `calc(${String(BOTTOM_BAR_HEIGHT)}px + env(safe-area-inset-bottom))`;
 
 const slotSx = {
   flex: 1,
@@ -29,12 +31,13 @@ const slotSx = {
   flexDirection: "column",
   alignItems: "center",
   justifyContent: "center",
-  gap: 0.25,
+  gap: 0.375,
   color: "text.secondary",
-  fontSize: "0.72rem",
-  fontWeight: 700,
+  fontSize: "0.875rem",
+  lineHeight: 1.2,
+  fontWeight: 500,
   "&.Mui-focusVisible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: -4 },
-  '&[aria-current="page"]': { color: "primary.main" },
+  '&[aria-current="page"]': { color: "primary.main", fontWeight: 700 },
 } as const;
 
 /** Far enough to be a decision rather than a wobble of the thumb. */
@@ -175,31 +178,33 @@ export function BottomBar({
         <Box sx={{ display: "flex", alignItems: "stretch" }}>
           {leftIds.map(renderSection)}
 
-          <Box sx={{ flex: 1, minWidth: 0, display: "flex", justifyContent: "center" }}>
-            <ButtonBase
-              aria-label="Scan an item"
-              aria-disabled={scanDisabled}
-              data-help-target="scan-item"
-              data-track="scan.open"
-              onClick={() => {
-                if (!scanDisabled) onScan();
-              }}
+          <ButtonBase
+            aria-label="Scan an item"
+            aria-disabled={scanDisabled}
+            data-help-target="scan-item"
+            data-track="scan.open"
+            onClick={() => {
+              if (!scanDisabled) onScan();
+            }}
+            sx={{ ...slotSx, color: "text.primary", fontWeight: 700 }}
+          >
+            <Box
+              component="span"
               sx={{
-                width: 56,
-                height: 56,
-                mt: -2.5,
-                borderRadius: "50%",
+                width: 52,
+                height: 32,
+                borderRadius: "8px",
                 color: "#FFFFFF",
-                bgcolor: scanDisabled ? "action.disabled" : "primary.main",
-                border: "4px solid",
-                borderColor: "background.paper",
-                boxShadow: scanDisabled ? "none" : "0 3px 10px rgba(0,0,0,0.25)",
-                "&.Mui-focusVisible": { outline: "3px solid", outlineColor: "primary.main" },
+                bgcolor: scanDisabled ? "action.disabled" : "text.primary",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
               }}
             >
               <QrCodeScannerRounded />
-            </ButtonBase>
-          </Box>
+            </Box>
+            Scan
+          </ButtonBase>
 
           {rightIds.map(renderSection)}
 
