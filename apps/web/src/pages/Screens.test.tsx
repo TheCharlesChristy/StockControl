@@ -107,22 +107,34 @@ describe("dashboard", () => {
     expect(
       await screen.findByRole("heading", { name: /Good to see you, Sam/u }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "1 Requests to decide" })).toHaveAttribute(
-      "href",
-      "/requests",
-    );
-    expect(screen.getByRole("link", { name: "1 Items low on stock" })).toHaveAttribute(
+    expect(screen.getByRole("heading", { name: "1 request to approve" })).toBeVisible();
+    expect(screen.getByText("1 item running low")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Order them" })).toHaveAttribute(
       "href",
       "/purchasing?tab=reorder",
     );
-    expect(screen.getByRole("link", { name: "0 Jobs to check" })).toHaveAttribute(
+    /* A line for something with nothing in it would be a zero that looks like an alarm. */
+    expect(screen.queryByText(/ready to check/u)).toBeNull();
+    expect(screen.queryByText(/waiting for delivery/u)).toBeNull();
+  });
+
+  it("lists jobs to check and deliveries to book in, each with its own button", async () => {
+    renderScreen(<DashboardPage />, {
+      api: createFakeApiClient({
+        "/dashboard": {
+          ...officeDashboard,
+          counts: { ...officeDashboard.counts, jobsAwaitingSignOff: 2, ordersOnTheWay: 3 },
+        },
+      }),
+    });
+
+    expect(await screen.findByText("2 jobs finished, ready to check")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Check" })).toHaveAttribute(
       "href",
       "/jobs?filter=signoff",
     );
-    expect(screen.getByRole("link", { name: "0 Orders waiting for delivery" })).toHaveAttribute(
-      "href",
-      "/purchasing?tab=orders",
-    );
+    expect(screen.getByText("3 orders waiting for delivery")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Book in" })).toHaveAttribute("href", "/book-in");
   });
 
   /*
@@ -143,30 +155,22 @@ describe("dashboard", () => {
 
     expect(await screen.findByText("Nothing is waiting on you.")).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Low on stock" })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Stock requests" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: /to approve/u })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Needs you" })).toBeNull();
   });
 
-  it("shows five low-stock rows and counts the rest, so the list never becomes a wall", async () => {
-    const many = Array.from({ length: 8 }, (_, index) => ({
-      ...testItem,
-      id: `item-low-${String(index)}`,
-      reference: `ITM-01${String(index)}0`,
-      belowThreshold: true,
-    }));
-
+  it("counts low stock as one line instead of listing every item", async () => {
     renderScreen(<DashboardPage />, {
       api: createFakeApiClient({
         "/dashboard": {
           ...officeDashboard,
-          lowStock: many,
           counts: { ...officeDashboard.counts, lowStock: 12 },
         },
       }),
     });
 
-    expect(await screen.findByRole("heading", { name: "Low on stock" })).toBeVisible();
-    expect(screen.getAllByText(/ITM-01\d0/u)).toHaveLength(5);
-    expect(screen.getByRole("link", { name: "Reorder these, and 7 more" })).toHaveAttribute(
+    expect(await screen.findByText("12 items running low")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Order them" })).toHaveAttribute(
       "href",
       "/purchasing?tab=reorder",
     );
@@ -178,11 +182,11 @@ describe("dashboard", () => {
 
     await screen.findByRole("heading", { name: /Good to see you/u });
 
-    expect(screen.queryByText(/30 ea remaining to collect for J-1001/u)).toBeNull();
+    expect(screen.queryByText(/30 ea still to take for J-1001/u)).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "Stock waiting to be taken to site" }));
 
-    expect(await screen.findByText(/30 ea remaining to collect for J-1001/u)).toBeVisible();
+    expect(await screen.findByText(/30 ea still to take for J-1001/u)).toBeVisible();
   });
 
   it("surfaces low stock, the request queue and open reservations for Office", async () => {
@@ -190,9 +194,9 @@ describe("dashboard", () => {
 
     await screen.findByRole("heading", { name: /Good to see you/u });
 
-    expect(screen.getByRole("heading", { name: "Low on stock" })).toBeInTheDocument();
-    expect(screen.getByText(/ITM-0099/u)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Stock requests" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Needs you" })).toBeInTheDocument();
+    expect(screen.getByText("1 item running low")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "1 request to approve" })).toBeInTheDocument();
     expect(screen.getByText(/REQ-0001/u)).toBeInTheDocument();
   });
 
@@ -214,9 +218,9 @@ describe("dashboard", () => {
       }),
     });
 
-    expect(await screen.findByRole("heading", { name: "Stock left on closed jobs" })).toBeVisible();
-    expect(screen.getByText(/J-0900 Old kitchen refit/u)).toBeVisible();
-    expect(screen.getByText(/3 items still at the site/u)).toBeVisible();
+    expect(
+      await screen.findByText(/J-0900 Old kitchen refit is closed with 3 items/u),
+    ).toBeVisible();
     expect(screen.getByRole("link", { name: "Return it" })).toHaveAttribute("href", "/jobs/job-9");
   });
 
@@ -225,7 +229,7 @@ describe("dashboard", () => {
 
     await screen.findByRole("heading", { name: /Good to see you/u });
 
-    expect(screen.queryByRole("heading", { name: "Stock left on closed jobs" })).toBeNull();
+    expect(screen.queryByText(/is closed with/u)).toBeNull();
   });
 
   /*
@@ -254,7 +258,7 @@ describe("dashboard", () => {
     expect(screen.getByRole("heading", { name: "Your requests" })).toBeInTheDocument();
     expect(screen.getByText("1 waiting · 0 approved")).toBeInTheDocument();
 
-    expect(screen.queryByRole("heading", { name: "Low on stock" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/running low/u)).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Recent activity" })).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Items in catalogue" })).not.toBeInTheDocument();
   });
