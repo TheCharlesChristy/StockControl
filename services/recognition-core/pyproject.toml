@@ -30,11 +30,11 @@ dependencies = [
 [dependency-groups]
 dev = [
     "httpx==0.29.0",
-    "mypy==2.4.1",
-    "pip-licenses==6.0.0",
+    "mypy==2.5.0",
+    "pip-licenses==6.0.2",
     "pytest==9.2.0",
     "pytest-asyncio==1.5.0",
-    "ruff==0.17.7",
+    "ruff==0.17.8",
 ]
 
 [tool.ruff]
