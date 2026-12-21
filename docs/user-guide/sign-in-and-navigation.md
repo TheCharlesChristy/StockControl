@@ -35,8 +35,8 @@ catalogue, the map, vans and counts.
 The sections are role-specific:
 
 - **Engineer:** Home, Stock (Find and Map), Jobs, and My van (the van and its counts).
-- **Office:** Home, Stock (Items, Map, Vans, and Counts), Jobs (Jobs and Requests), Buying (see
-  [Buying](buying.md); the **Book in a delivery** button is on Stock and on Buying), and Reports
+- **Office:** Home, Stock (Items, Map, Vans, and Counts), Jobs (Jobs and Stock requests), Buying (see
+  [Buying](buying.md); **New order** and **Confirm delivery** are on Buying), and Reports
   (Reports, History, and ChatGPT where switched on).
 - **Admin:** The Office sections plus Admin (Team, Sign-ins and alerts, Who did what, Team use, and Costs).
 - **Maintainer:** Everything an Admin has, plus **Usage statistics** (anonymous counts of how the app is used, with a list of what to fix first).

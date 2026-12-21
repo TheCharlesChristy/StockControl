@@ -130,7 +130,7 @@ describe("booking in a delivery", () => {
     );
 
     await userEvent.click(await screen.findByRole("button", { name: /PO-0003/u }));
-    const dialog = await screen.findByRole("dialog", { name: "Book in a delivery for PO-0003" });
+    const dialog = await screen.findByRole("dialog", { name: "Confirm delivery for PO-0003" });
     await within(dialog).findByRole("combobox", { name: "Put it into" });
     await userEvent.click(within(dialog).getByRole("button", { name: "Add to stock" }));
 
@@ -157,7 +157,7 @@ describe("booking in a delivery", () => {
     );
 
     expect(
-      await screen.findByRole("dialog", { name: "Book in a delivery for PO-0004" }),
+      await screen.findByRole("dialog", { name: "Confirm delivery for PO-0004" }),
     ).toBeVisible();
   });
 

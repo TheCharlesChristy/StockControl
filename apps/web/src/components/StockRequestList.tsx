@@ -57,6 +57,8 @@ interface StockRequestListProps {
   /** Whether to offer Approve and Reject. The server checks this again. */
   readonly canReview: boolean;
   readonly onChanged?: () => void;
+  /** Lay each row out top to bottom, for a narrow column on a board. */
+  readonly stacked?: boolean;
 }
 
 interface DecisionDialogState {
@@ -68,6 +70,7 @@ export function StockRequestList({
   requests,
   canReview,
   onChanged,
+  stacked = false,
 }: StockRequestListProps): ReactElement {
   const api = useApi();
   const { user } = useAuth();
@@ -202,10 +205,10 @@ export function StockRequestList({
       sx={{ display: "block", py: inGroup ? 1.25 : 2, ...(inGroup ? { px: 0 } : {}) }}
     >
       <Stack
-        direction={{ xs: "column", sm: "row" }}
+        direction={stacked ? "column" : { xs: "column", sm: "row" }}
         spacing={1}
         justifyContent="space-between"
-        alignItems={{ xs: "flex-start", sm: "center" }}
+        alignItems={stacked ? "flex-start" : { xs: "flex-start", sm: "center" }}
       >
         <Box>
           <Stack direction="row" spacing={1} alignItems="center" sx={{ flexWrap: "wrap" }}>

@@ -34,7 +34,7 @@ not receive, transfer, adjust, or edit catalogue records.
 4. Select **Add stock**.
 
 Adding increases what is in stores and free to take. It can only target an active Store location.
-For a whole delivery, use **Book in a delivery** instead.
+For a whole delivery, use **Confirm delivery** on its order instead.
 
 ### Take stock out — all roles
 

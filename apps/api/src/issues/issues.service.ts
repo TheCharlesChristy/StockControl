@@ -30,53 +30,6 @@ export interface CreateIssueInput {
   readonly reporter: Pick<CurrentUser, "id" | "displayName" | "role">;
 }
 
-const REPORTS_PER_WINDOW = 5;
-const REPORT_WINDOW_MILLISECONDS = 60 * 60 * 1_000;
-const MAX_TRACKED_REPORTERS = 1_000;
-
-/**
- * A bounded per-reporter throttle. This endpoint spends the installation's
- * GitHub credential and writes to a repository the whole world can read, so an
- * account that is merely signed in must not be able to file without limit —
- * whether that is somebody leaning on the button or somebody who has taken a
- * session. The key is the user id from the session, which the caller cannot
- * choose.
- */
-class ReportThrottle {
-  private readonly windows = new Map<string, { count: number; readonly expiresAt: number }>();
-
-  public constructor(private readonly now: () => number = Date.now) {}
-
-  public allow(userId: string): boolean {
-    const now = this.now();
-
-    for (const [key, window] of this.windows) {
-      if (window.expiresAt <= now) {
-        this.windows.delete(key);
-      }
-    }
-
-    const current = this.windows.get(userId);
-
-    if (current === undefined) {
-      if (this.windows.size >= MAX_TRACKED_REPORTERS) {
-        const oldest = this.windows.keys().next().value;
-        if (oldest !== undefined) this.windows.delete(oldest);
-      }
-
-      this.windows.set(userId, { count: 1, expiresAt: now + REPORT_WINDOW_MILLISECONDS });
-      return true;
-    }
-
-    if (current.count >= REPORTS_PER_WINDOW) {
-      return false;
-    }
-
-    current.count += 1;
-    return true;
-  }
-}
-
 function configurationFrom(environment: NodeJS.ProcessEnv): GitHubConfiguration | undefined {
   const token = environment.GITHUB_TOKEN?.trim();
   const repository = environment.GITHUB_REPOSITORY?.trim() || DEFAULT_REPOSITORY;
@@ -153,7 +106,6 @@ export class IssuesService {
   public constructor(
     private readonly environment: NodeJS.ProcessEnv = process.env,
     private readonly fetchImplementation: FetchImplementation = globalThis.fetch.bind(globalThis),
-    private readonly throttle: ReportThrottle = new ReportThrottle(),
     private readonly logger: ReporterLog | undefined = undefined,
   ) {}
 
@@ -194,21 +146,6 @@ export class IssuesService {
     if (configuration === undefined) {
       throw externalServiceFailure(
         "Issue reporting is not configured. Contact an administrator to enable it.",
-      );
-    }
-
-    /*
-     * Checked after validation so a malformed attempt does not consume the
-     * reporter's allowance, and before the request so a throttled one never
-     * reaches GitHub.
-     */
-    if (!this.throttle.allow(input.reporter.id)) {
-      throw new ApplicationFailureException(
-        validationFailed({
-          description: [
-            `You can report up to ${String(REPORTS_PER_WINDOW)} issues an hour. Add detail to an existing report instead.`,
-          ],
-        }),
       );
     }
 

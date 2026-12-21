@@ -134,7 +134,10 @@ describe("dashboard", () => {
       "/jobs?filter=signoff",
     );
     expect(screen.getByText("3 orders waiting for delivery")).toBeVisible();
-    expect(screen.getByRole("link", { name: "Book in" })).toHaveAttribute("href", "/book-in");
+    expect(screen.getByRole("link", { name: "Confirm delivery" })).toHaveAttribute(
+      "href",
+      "/purchasing",
+    );
   });
 
   /*

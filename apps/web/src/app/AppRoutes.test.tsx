@@ -467,9 +467,9 @@ describe("StockControl application routes", () => {
       </StockControlProviders>,
     );
 
-    const addStock = await screen.findByRole("link", { name: /^book in a delivery/iu });
+    const addStock = await screen.findByRole("link", { name: /^add stock/iu });
     await waitFor(() => {
-      expect(addStock).toHaveAccessibleName("Book in a delivery, 3 waiting for you");
+      expect(addStock).toHaveAccessibleName("Add stock, 3 waiting for you");
     });
 
     /* The queue page says so when its contents move, so the number beside it

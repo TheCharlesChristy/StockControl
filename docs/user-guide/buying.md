@@ -29,18 +29,22 @@ hold the full lists.
 Select **I have sent this order** on the order page once the supplier has it. Orders that are not
 sent yet still count as on order when StockControl works out what to reorder.
 
-## Book in a delivery
+## Start an order
 
-Use **Book in a delivery** (on Stock, on Buying, and on each order) whenever something arrives.
+Select **New order** at the top of Buying, choose the supplier it is for, then pick the parts and
+how many packs of each. It stays a draft until you have sent it from your own email. The Reorder
+tab does the same thing for everything that is running low at once.
 
-1. The page lists the orders waiting for delivery. Select the one that arrived.
-2. Enter how many of each line came, and choose where it goes.
-3. Select **Add to stock**. The stock is added at once, and the order becomes **Some still to come**
+## Confirm a delivery
+
+Whenever something arrives, select **Confirm delivery** on its card in the Buying overview (or on
+the order itself).
+
+1. A box opens for that order. Enter how many of each line came, and choose where it goes.
+2. Select **Add to stock**. The stock is added at once, and the order becomes **Some still to come**
    or **All delivered** by itself.
 
-If it was not on any of those orders, select **It is not on any of these** at the bottom. With
-assisted stock capture on, **Photograph or add by hand** opens [Goods in](add-stock.md). With it
-off, you search for the part and add it to its own page.
+If it was not on any order, use **Add stock** on the Stock pages to open [Goods in](add-stock.md).
 
 ## Invoices
 

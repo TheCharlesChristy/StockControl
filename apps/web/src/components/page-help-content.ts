@@ -117,13 +117,13 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
       [
         guidedStep(
           "Read Needs you",
-          "Each line is one thing waiting on you with one button that deals with it: Check a finished job, Order items running low, Return stock left on a closed job, or Book in a delivery.",
+          "Each line is one thing waiting on you with one button that deals with it: Check a finished job, Order items running low, Return stock left on a closed job, or Confirm a delivery.",
           '[data-help-target="dashboard-stats"]',
           "What is waiting on you",
         ),
         guidedStep(
           "Review a request",
-          "Approve the quantity you can provide, or reject with a reason. The Requests tab under Jobs has the full list.",
+          "Approve the quantity you can provide, or reject with a reason. The Stock requests tab under Jobs has the full list.",
           '[data-help-target="dashboard-requests"]',
           "Requests to approve",
         ),
@@ -443,6 +443,10 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
       "Turn what is running low into orders, send them from your own email, and receive deliveries into stock.",
       [
         guidedStep(
+          "Raise an order",
+          "Press New order, say which supplier it is for, then pick the parts and how many packs. It stays a draft until you have sent it.",
+        ),
+        guidedStep(
           "Start from what is low",
           "The Reorder tab lists every part below its minimum, grouped by who sells it. The quantity fills the gap, less anything already on order, rounded up to whole packs. Untick a part to leave it off, then create the draft orders.",
         ),
@@ -452,7 +456,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         ),
         guidedStep(
           "Book in what arrives",
-          "Press Book in a delivery (top of Buying or Stock), pick the order that arrived and enter what actually came and what you paid each. Stock goes into the store you choose and the price becomes the part's last-paid cost.",
+          "On the Overview, press Confirm delivery on the order that arrived, then enter what actually came and what you paid each. Stock goes into the store you choose and the price becomes the part's last-paid cost.",
         ),
         guidedStep(
           "Tell it who sells what",

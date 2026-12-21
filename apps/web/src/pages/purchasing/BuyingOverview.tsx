@@ -1,12 +1,19 @@
-import { Box, Button, Chip, Paper, Stack, Typography } from "@mui/material";
-import type { InvoiceSummaryView, PurchaseOrderSummaryView } from "@stockcontrol/contracts";
-import { useCallback, type ReactElement, type ReactNode } from "react";
+import { Alert, Box, Button, Chip, Paper, Stack, Typography } from "@mui/material";
+import type {
+  InvoiceSummaryView,
+  PurchaseOrderDetailView,
+  PurchaseOrderSummaryView,
+} from "@stockcontrol/contracts";
+import { useCallback, useState, type ReactElement } from "react";
 import { Link as RouterLink } from "react-router-dom";
 
 import { useApi, useResource } from "../../api/ApiContext";
+import { asApiError } from "../../api/as-api-error";
+import { Board, BoardColumn } from "../../components/Board";
 import { ErrorState, formatDate, LoadingRows } from "../../components/DataStates";
 import { formatPounds } from "../../money";
 import { orderStatusColours, orderStatusLabels } from "./order-format";
+import { ReceiveOrderDialog } from "./ReceiveOrderDialog";
 
 /**
  * Where every order is, in the four places it can be waiting, so nobody has to
@@ -23,6 +30,20 @@ export function BuyingOverview(): ReactElement {
   const loadInvoices = useCallback((signal: AbortSignal) => api.listInvoices({}, signal), [api]);
   const orders = useResource(loadOrders);
   const invoices = useResource(loadInvoices);
+  const [opening, setOpening] = useState<string | null>(null);
+  const [receiving, setReceiving] = useState<PurchaseOrderDetailView | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+
+  /* A delivery is confirmed in a box over the board, so nobody leaves it to do so. */
+  const confirmDelivery = (order: PurchaseOrderSummaryView): void => {
+    setOpening(order.id);
+    setProblem(null);
+    void api
+      .getPurchaseOrder(order.id)
+      .then(setReceiving)
+      .catch((caught: unknown) => setProblem(asApiError(caught).message))
+      .finally(() => setOpening(null));
+  };
 
   if (orders.error !== undefined && orders.data === undefined) {
     return <ErrorState error={orders.error} onRetry={orders.reload} />;
@@ -52,99 +73,83 @@ export function BuyingOverview(): ReactElement {
     );
 
   return (
-    <Box
-      sx={{
-        display: "grid",
-        gap: 2,
-        gridTemplateColumns: {
-          xs: "minmax(0, 1fr)",
-          md: "repeat(2, minmax(0, 1fr))",
-          xl: "repeat(4, minmax(0, 1fr))",
-        },
-        alignItems: "start",
-      }}
-    >
-      <Column title="To send" count={toSend.length} empty="No orders are waiting to be sent.">
-        {toSend.map((order) => (
-          <OrderCard
-            key={order.id}
-            order={order}
-            note="Not sent yet"
-            action={{ label: "Send or print", to: `/purchasing/orders/${order.id}` }}
-          />
-        ))}
-      </Column>
-      <Column
-        title="Waiting for delivery"
-        count={waiting.length}
-        empty="Nothing is waiting for a delivery."
-      >
-        {waiting.map((order) => (
-          <OrderCard
-            key={order.id}
-            order={order}
-            note={
-              order.status === "PartReceived"
-                ? "Some has arrived, some is still to come"
-                : order.expectedOn === null
-                  ? "Ordered"
-                  : `Ordered · due ${formatDate(order.expectedOn)}`
-            }
-            action={{ label: "Book in a delivery", to: `/book-in?order=${order.id}` }}
-          />
-        ))}
-      </Column>
-      <Column
-        title="Needs an invoice"
-        count={needsInvoice.length}
-        empty="Every delivered order has an invoice."
-      >
-        {needsInvoice.map((order) => (
-          <OrderCard
-            key={order.id}
-            order={order}
-            note="All delivered · no invoice yet"
-            action={{ label: "Add the invoice", to: `/purchasing/orders/${order.id}` }}
-          />
-        ))}
-      </Column>
-      <Column title="To check and pay" count={toPay.length} empty="No invoice is waiting.">
-        {toPay.map((invoice) => (
-          <InvoiceCard key={invoice.id} invoice={invoice} />
-        ))}
-      </Column>
-    </Box>
-  );
-}
-
-function Column({
-  title,
-  count,
-  empty,
-  children,
-}: {
-  readonly title: string;
-  readonly count: number;
-  readonly empty: string;
-  readonly children: ReactNode;
-}): ReactElement {
-  return (
-    <Paper
-      variant="outlined"
-      component="section"
-      aria-label={title}
-      sx={{ p: 2, bgcolor: "background.default" }}
-    >
-      <Stack spacing={1.5}>
-        <Stack direction="row" sx={{ alignItems: "center", justifyContent: "space-between" }}>
-          <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 800 }}>
-            {title}
-          </Typography>
-          <Chip size="small" label={count} color={count > 0 ? "primary" : "default"} />
-        </Stack>
-        {count === 0 ? <Typography color="text.secondary">{empty}</Typography> : children}
-      </Stack>
-    </Paper>
+    <Stack spacing={2}>
+      {problem !== null && (
+        <Alert severity="error" role="alert" onClose={() => setProblem(null)}>
+          {problem}
+        </Alert>
+      )}
+      <Board columns={4}>
+        <BoardColumn
+          title="To send"
+          count={toSend.length}
+          empty="No orders are waiting to be sent."
+        >
+          {toSend.map((order) => (
+            <OrderCard
+              key={order.id}
+              order={order}
+              note="Not sent yet"
+              action={{ label: "Send or print", to: `/purchasing/orders/${order.id}` }}
+            />
+          ))}
+        </BoardColumn>
+        <BoardColumn
+          title="Waiting for delivery"
+          count={waiting.length}
+          empty="Nothing is waiting for a delivery."
+        >
+          {waiting.map((order) => (
+            <OrderCard
+              key={order.id}
+              order={order}
+              note={
+                order.status === "PartReceived"
+                  ? "Some has arrived, some is still to come"
+                  : order.expectedOn === null
+                    ? "Ordered"
+                    : `Ordered · due ${formatDate(order.expectedOn)}`
+              }
+              action={{
+                label: "Confirm delivery",
+                onClick: () => confirmDelivery(order),
+                busy: opening !== null,
+              }}
+            />
+          ))}
+        </BoardColumn>
+        <BoardColumn
+          title="Needs an invoice"
+          count={needsInvoice.length}
+          empty="Every delivered order has an invoice."
+        >
+          {needsInvoice.map((order) => (
+            <OrderCard
+              key={order.id}
+              order={order}
+              note="All delivered · no invoice yet"
+              action={{ label: "Add the invoice", to: `/purchasing/orders/${order.id}` }}
+            />
+          ))}
+        </BoardColumn>
+        <BoardColumn title="To check and pay" count={toPay.length} empty="No invoice is waiting.">
+          {toPay.map((invoice) => (
+            <InvoiceCard key={invoice.id} invoice={invoice} />
+          ))}
+        </BoardColumn>
+      </Board>
+      {receiving !== null && (
+        <ReceiveOrderDialog
+          order={receiving}
+          onClose={() => setReceiving(null)}
+          onReceived={() => {
+            setReceiving(null);
+            orders.reload();
+            invoices.reload();
+          }}
+        />
+      )}
+    </Stack>
   );
 }
 
@@ -155,7 +160,9 @@ function OrderCard({
 }: {
   readonly order: PurchaseOrderSummaryView;
   readonly note: string;
-  readonly action: { readonly label: string; readonly to: string };
+  readonly action:
+    | { readonly label: string; readonly to: string }
+    | { readonly label: string; readonly onClick: () => void; readonly busy: boolean };
 }): ReactElement {
   return (
     <Paper variant="outlined" sx={{ p: 1.5 }}>
@@ -174,15 +181,27 @@ function OrderCard({
           </Typography>
         </Box>
         <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-          <Button
-            size="small"
-            variant="contained"
-            component={RouterLink}
-            to={action.to}
-            aria-label={`${action.label}, ${order.reference}`}
-          >
-            {action.label}
-          </Button>
+          {"to" in action ? (
+            <Button
+              size="small"
+              variant="contained"
+              component={RouterLink}
+              to={action.to}
+              aria-label={`${action.label}, ${order.reference}`}
+            >
+              {action.label}
+            </Button>
+          ) : (
+            <Button
+              size="small"
+              variant="contained"
+              onClick={action.onClick}
+              disabled={action.busy}
+              aria-label={`${action.label}, ${order.reference}`}
+            >
+              {action.label}
+            </Button>
+          )}
           <Chip
             size="small"
             color={orderStatusColours[order.status]}

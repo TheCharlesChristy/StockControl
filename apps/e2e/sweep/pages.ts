@@ -80,7 +80,7 @@ const office: Visit[] = [
     label: "Stock requests",
     path: "/requests",
     title: "Stock requests",
-    heading: "Requests from the team",
+    heading: "Stock requests from the team",
   },
   {
     label: "Locations map",

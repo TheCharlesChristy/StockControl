@@ -49,7 +49,7 @@ describe("the tabs inside a section", () => {
 
   it("keeps Requests for Office and Admin", () => {
     expect(tabs("Engineer", "jobs")).toEqual(["Jobs"]);
-    expect(tabs("Office", "jobs")).toEqual(["Jobs", "Requests"]);
+    expect(tabs("Office", "jobs")).toEqual(["Jobs", "Stock requests"]);
   });
 
   // /vans is Vans for Office and My van for an Engineer; the role decides.

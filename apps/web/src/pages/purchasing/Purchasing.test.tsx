@@ -403,7 +403,7 @@ describe("an order", () => {
       recorded,
     );
 
-    await userEvent.click(await screen.findByRole("button", { name: "Book in a delivery" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Confirm delivery" }));
     const dialog = await screen.findByRole("dialog");
     await within(dialog).findByRole("combobox", { name: "Put it into" });
 
@@ -446,7 +446,7 @@ describe("an order", () => {
     });
 
     await screen.findByRole("heading", { name: "PO-0023" });
-    expect(screen.queryByRole("button", { name: "Book in a delivery" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Confirm delivery" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancel order" })).not.toBeInTheDocument();
   });
 

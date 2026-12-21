@@ -91,7 +91,6 @@ describe("IssuesService", () => {
     const service = new IssuesService(
       { GITHUB_TOKEN: "github-token", GITHUB_REPOSITORY: "example/repo" },
       acceptingGitHub() as never,
-      undefined,
       { log },
     );
 
@@ -212,10 +211,10 @@ describe("IssuesService", () => {
   });
 
   /*
-   * This endpoint spends the installation's GitHub credential and writes to a
-   * repository anyone can read, and it is open to every signed-in role.
+   * Charles asked for the old five-an-hour limit to be removed (issue 378): a
+   * person reporting several real problems while testing was being refused.
    */
-  it("stops one reporter filing without limit", async () => {
+  it("lets one reporter file as many reports as they have problems", async () => {
     const fetchImplementation = acceptingGitHub();
     const service = configuredService(fetchImplementation);
     const report = {
@@ -225,58 +224,13 @@ describe("IssuesService", () => {
       reporter,
     };
 
-    for (let attempt = 0; attempt < 5; attempt += 1) {
+    for (let attempt = 0; attempt < 9; attempt += 1) {
       await expect(service.create(report)).resolves.toMatchObject({
         issueUrl: "https://github.com/example/repo/issues/42",
       });
     }
 
-    await expect(service.create(report)).rejects.toMatchObject({
-      failure: { code: "request.validation_failed" },
-    });
-    expect(fetchImplementation).toHaveBeenCalledTimes(5);
-  });
-
-  it("throttles each reporter separately", async () => {
-    const fetchImplementation = acceptingGitHub();
-    const service = configuredService(fetchImplementation);
-    const report = {
-      title: "A problem",
-      description: "Something needs attention.",
-      page: "/dashboard",
-      reporter,
-    };
-
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      await service.create(report);
-    }
-
-    await expect(
-      service.create({
-        ...report,
-        reporter: { ...reporter, id: "22222222-2222-4222-8222-222222222222" },
-      }),
-    ).resolves.toMatchObject({ issueUrl: "https://github.com/example/repo/issues/42" });
-  });
-
-  it("does not spend the allowance on a report that failed validation", async () => {
-    const fetchImplementation = acceptingGitHub();
-    const service = configuredService(fetchImplementation);
-
-    for (let attempt = 0; attempt < 8; attempt += 1) {
-      await expect(
-        service.create({ title: "", description: "", page: "/dashboard", reporter }),
-      ).rejects.toBeInstanceOf(ApplicationFailureException);
-    }
-
-    await expect(
-      service.create({
-        title: "A real problem",
-        description: "Something needs attention.",
-        page: "/dashboard",
-        reporter,
-      }),
-    ).resolves.toMatchObject({ issueUrl: "https://github.com/example/repo/issues/42" });
+    expect(fetchImplementation).toHaveBeenCalledTimes(9);
   });
 
   it("returns field validation errors before contacting GitHub", async () => {
