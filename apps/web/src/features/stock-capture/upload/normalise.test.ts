@@ -171,7 +171,7 @@ describe("uploadToGrant", () => {
           mediaType: "image/webp",
         },
         image,
-        fetchImplementation as unknown as typeof fetch,
+        fetchImplementation,
         () => Promise.resolve(),
       ),
     ).rejects.toThrow("was not accepted");
@@ -189,7 +189,7 @@ describe("uploadToGrant", () => {
           mediaType: "image/webp",
         },
         image,
-        fetchImplementation as unknown as typeof fetch,
+        fetchImplementation,
         () => Promise.resolve(),
       ),
     ).rejects.toThrow("could not store that photograph");
