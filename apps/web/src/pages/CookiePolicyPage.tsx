@@ -5,7 +5,7 @@ import { Link as RouterLink } from "react-router-dom";
 import { PRIVACY_PATH, SUBPROCESSORS_PATH } from "../app/paths";
 import { Body, LegalPage, Rows, Section } from "../legal/LegalPage";
 
-export const COOKIE_POLICY_REVIEWED = "18 December 2026";
+export const COOKIE_POLICY_REVIEWED = "21 December 2026";
 
 /**
  * Everything StockControl stores in a browser, and why none of it needs a
@@ -26,13 +26,15 @@ export function CookiePolicyPage(): ReactElement {
         "One cookie, set when you sign in, keeps you signed in. It holds a random value and nothing else.",
         "If you use assisted stock capture, two reference numbers are also kept in your browser so a reload does not lose your place.",
         "If an engineer switches on offline mode, their phone also keeps the app, their jobs and the stock they use, and anything they book while out of signal, until it is sent. It is off unless they turn it on.",
-        "There is no tracking, advertising or analytics, which is why there is no banner asking you to accept anything.",
+        "There is no tracking, advertising or outside analytics, and nothing is stored on your device to count how the app is used, which is why there is no banner asking you to accept anything.",
       ]}
     >
       <Body>
         Cookies, and similar things like local storage, are small pieces of information a website
         keeps in your browser. StockControl keeps only what it needs to work. It does not use any
-        cookie or storage for tracking, advertising or analytics.
+        cookie or storage for tracking, advertising or analytics. The anonymous counts of which
+        screens and buttons are used are held in memory while a page is open, sent to this
+        installation only, and never written to your browser.
       </Body>
 
       <Section title="What StockControl stores">
@@ -74,10 +76,10 @@ export function CookiePolicyPage(): ReactElement {
 
       <Section title="What StockControl does not do">
         <Body>
-          No analytics, no advertising, no social media buttons, no embedded videos or maps from
-          other sites, no fonts or scripts loaded from anyone else&apos;s servers, and no tracking
-          of you across other sites. Your browser talks only to this site. Photographs you upload
-          pass through it to the storage service described under{" "}
+          No outside analytics, no advertising, no social media buttons, no embedded videos or maps
+          from other sites, no fonts or scripts loaded from anyone else&apos;s servers, and no
+          tracking of you across other sites. Your browser talks only to this site. Photographs you
+          upload pass through it to the storage service described under{" "}
           <Link component={RouterLink} to={SUBPROCESSORS_PATH}>
             who else handles your information
           </Link>

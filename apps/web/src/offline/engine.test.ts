@@ -201,7 +201,10 @@ describe("saving what an engineer did without signal", () => {
       fetch: () =>
         Promise.resolve(
           json(
-            { detail: "Cannot reserve 2 of EL-1: 1 available.", code: "stock.insufficient" },
+            {
+              detail: "Only 1 of EL-1 are free to take. You asked for 2.",
+              code: "stock.insufficient",
+            },
             422,
           ),
         ),
@@ -213,7 +216,9 @@ describe("saving what an engineer did without signal", () => {
     await connection.restore();
     await vi.waitFor(() => expect(engine.getSnapshot().queue[0]?.status).toBe("needs-attention"));
 
-    expect(engine.getSnapshot().queue[0]?.problem).toBe("Cannot reserve 2 of EL-1: 1 available.");
+    expect(engine.getSnapshot().queue[0]?.problem).toBe(
+      "Only 1 of EL-1 are free to take. You asked for 2.",
+    );
     expect(engine.getSnapshot().sentCount).toBe(0);
   });
 

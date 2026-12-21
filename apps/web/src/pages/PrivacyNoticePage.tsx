@@ -6,7 +6,7 @@ import { COOKIES_PATH, SUBPROCESSORS_PATH } from "../app/paths";
 import { contactOrFallback, controllerOrFallback, readInstallation } from "../legal/installation";
 import { Body, ControllerDetails, LegalPage, Rows, Section } from "../legal/LegalPage";
 
-export const PRIVACY_NOTICE_REVIEWED = "4 December 2026";
+export const PRIVACY_NOTICE_REVIEWED = "21 December 2026";
 
 /**
  * What StockControl records about the people who use it, in the words they
@@ -67,7 +67,11 @@ export function PrivacyNoticePage(): ReactElement {
             ],
             [
               "Changes you make in the app",
-              "Every change made in StockControl is recorded with who made it, when, and the same short browser description: for example that an account was turned off, or a job was closed. It does not record which pages you looked at, how long you spent anywhere, or what you typed into a form. Your Admin can see it, and it is kept for 12 months. It is used to answer “who changed that”, not to measure how hard anybody is working.",
+              "Every change made in StockControl is recorded with who made it, when, and the same short browser description: for example that an account was turned off, or a job was closed. This record does not say which pages you looked at, how long you spent anywhere, or what you typed into a form. Your Admin can see it, and it is kept for 12 months. It is used to answer “who changed that”, not to measure how hard anybody is working.",
+            ],
+            [
+              "How the app is used, with no name on it",
+              "To find the places where the app is awkward, StockControl counts which screens and buttons are used, how long everyday jobs such as taking stock to site take, whether they are finished or given up, and which errors appear. A count is stored with only your role (Engineer or Office), whether the device was a phone or a computer, the hour, and a random code that exists only while the page is open. It holds no name, account, network address, search words, item or job. Anything counted by fewer than ten counts is not shown. Only the person who maintains the software sees the totals, kept for 400 days, and they are used only to improve the app, never to look at an individual. Because the counts hold nothing that points to you, they cannot be looked up or taken out afterwards. You can stop your device counting at any time in your profile under Help improve the app.",
             ],
             [
               "Your connection",
@@ -130,6 +134,7 @@ export function PrivacyNoticePage(): ReactElement {
             ],
             ["Your Assistant chats", "Ninety days, or sooner if you delete them."],
             ["Assistant activity and map changes", "Twelve months, then deleted automatically."],
+            ["Anonymous counts of how the app is used", "400 days, then deleted automatically."],
             [
               "Photographs taken to identify stock",
               "Deleted within thirty days at the latest, and usually as soon as the session finishes.",
@@ -189,8 +194,10 @@ export function PrivacyNoticePage(): ReactElement {
           StockControl sets one cookie, and only once you sign in. It is what keeps you signed in,
           it holds nothing but a random value, and it is deleted when you sign out. If you use
           assisted stock capture it also keeps two reference numbers in your browser so a reload
-          does not lose your place. There is no tracking, no advertising and no analytics here,
-          which is why there is no banner asking you to accept anything. The{" "}
+          does not lose your place. There is no tracking, no advertising and no outside analytics
+          here. The only counting is the anonymous count of how the app is used, described above,
+          which is held in memory while a page is open and stores nothing on your device. That is
+          why there is no banner asking you to accept anything. The{" "}
           <Link component={RouterLink} to={COOKIES_PATH}>
             cookie policy
           </Link>{" "}

@@ -43,12 +43,15 @@ import { SessionService } from "./auth/session-service";
 import { SignInRateLimiter } from "./auth/sign-in-rate-limiter";
 import { ActivityLogController } from "./activity-log/activity-log.controller";
 import { ActivityLogService } from "./activity-log/activity-log.service";
+import { UsageStatisticsController } from "./usage-statistics/usage-statistics.controller";
+import { UsageStatisticsService } from "./usage-statistics/usage-statistics.service";
 import { ActivityRecorder } from "./activity-log/activity-recorder";
 import { AuditInterceptor } from "./activity-log/audit.interceptor";
 import { AiUsageReader } from "./billing/ai-usage-reader";
 import { loadBillingConfiguration } from "./billing/billing-configuration";
 import { BillingController } from "./billing/billing.controller";
 import { BillingService } from "./billing/billing.service";
+import { RailwayDayStore, RailwayViewCache } from "./billing/railway-cache-store";
 import { DashboardController } from "./dashboard/dashboard.controller";
 import { DashboardService } from "./dashboard/dashboard.service";
 import { DatabaseLifecycle } from "./database/database-lifecycle";
@@ -185,6 +188,11 @@ const providers: Provider[] = [
     inject: [SYSTEM_TOKENS.database],
   },
   {
+    provide: API_TOKENS.usageStatisticsService,
+    useFactory: (database: Database) => new UsageStatisticsService(database),
+    inject: [SYSTEM_TOKENS.database],
+  },
+  {
     /* Global, so a route added tomorrow is recorded without anybody remembering to. */
     provide: APP_INTERCEPTOR,
     useFactory: (recorder: ActivityRecorder) => new AuditInterceptor(recorder),
@@ -301,12 +309,17 @@ const providers: Provider[] = [
   },
   {
     provide: API_TOKENS.billingService,
-    useFactory: (database: Database, logger: StructuredLogger) =>
-      BillingService.forConfiguration(
+    useFactory: (database: Database, logger: StructuredLogger) => {
+      const billing = BillingService.forConfiguration(
         loadBillingConfiguration(),
         new AiUsageReader(database),
         logger,
-      ),
+        { days: new RailwayDayStore(database), view: new RailwayViewCache(database) },
+      );
+      // Not awaited: start-up must not wait on another company's server.
+      void billing.warm();
+      return billing;
+    },
     inject: [SYSTEM_TOKENS.database, SYSTEM_TOKENS.logger],
   },
   {
@@ -547,6 +560,7 @@ const mcpProviders: Provider[] = mcpEnabled
     DashboardController,
     BillingController,
     ActivityLogController,
+    UsageStatisticsController,
     InventoryController,
     ItemImportController,
     JobsController,

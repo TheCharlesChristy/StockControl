@@ -5,6 +5,7 @@ import type {
   McpToolCallOutcome,
   UserRole,
 } from "@stockcontrol/contracts";
+import { isAdminRole } from "@stockcontrol/contracts";
 import type { StockControlDatabase } from "@stockcontrol/platform-database";
 import { sql, type Kysely } from "kysely";
 
@@ -23,7 +24,7 @@ export class McpActivityService {
     viewer: { readonly id: string; readonly role: UserRole },
     query: McpActivityQuery,
   ): Promise<McpActivityListResponse> {
-    const canSeeAll = viewer.role === "Office" || viewer.role === "Admin";
+    const canSeeAll = viewer.role === "Office" || isAdminRole(viewer.role);
     const terminalEvent = sql<string>`(
       select event_type
       from stockcontrol.mcp_tool_call_events latest_event
@@ -184,7 +185,7 @@ export class McpActivityService {
     readonly id: string;
     readonly role: UserRole;
   }): Promise<McpConnectionListResponse> {
-    if (viewer.role !== "Admin") {
+    if (!isAdminRole(viewer.role)) {
       return { connections: await this.oauth.connectionsForUser(viewer.id) };
     }
     return { connections: await this.oauth.allConnections() };

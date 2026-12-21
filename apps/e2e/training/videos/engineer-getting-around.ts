@@ -43,10 +43,10 @@ export const engineerGettingAround = defineVideo({
       await page.waitForURL(/\/stock$/);
     });
     await rec.say(
-      "Ready to use means what is in the stores, minus what is already promised to jobs.",
+      "Free to take means what is in the stores, minus what is already set aside for jobs.",
       async () => {
         await rec.scroll(-380);
-        await rec.spotlight(page.getByText(/Ready to use means/), 2600);
+        await rec.spotlight(page.getByText(/Free to take is what/).last(), 2600);
       },
     );
     await rec.say(

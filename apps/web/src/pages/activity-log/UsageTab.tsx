@@ -161,8 +161,8 @@ export function UsageTab(): ReactElement {
     <Box>
       <PageHeader
         eyebrow="Admin"
-        title="Usage"
-        description="How the app is used by the whole team. By design there is no per-person ranking, no most-active list and no time-on-screen measure."
+        title="Team use"
+        description="How much the team uses the app, as a whole. It never ranks people or measures time on screen."
         actions={<WindowPicker value={days} />}
       />
       {usage.status === "error" && usage.error !== undefined && (

@@ -8,6 +8,8 @@ import WorkOutlineRounded from "@mui/icons-material/WorkOutlineRounded";
 import type { SvgIconProps } from "@mui/material/SvgIcon";
 import type { ComponentType } from "react";
 
+import { isAdminRole } from "@stockcontrol/contracts";
+
 import type { SessionFeatures, UserRole } from "./auth/auth-types";
 
 interface RoleHolder {
@@ -68,7 +70,8 @@ interface RelatedRoute {
 const noFeatures: SessionFeatures = { stockCapture: false };
 
 const everyone: readonly UserRole[] = [];
-const office: readonly UserRole[] = ["Office", "Admin"];
+const office: readonly UserRole[] = ["Office", "Admin", "Maintainer"];
+const admins: readonly UserRole[] = ["Admin", "Maintainer"];
 
 /**
  * Each role gets the sections it works in and nothing else. An Engineer's
@@ -103,14 +106,14 @@ export const navigationSections: readonly NavigationSection[] = [
         path: "/stock",
         label: "Find",
         title: "Find stock",
-        description: "Search what is ready to use.",
+        description: "Search what is free to take.",
         roles: ["Engineer"],
       },
       {
         path: "/inventory",
         label: "Items",
         title: "Inventory",
-        description: "Find stock and see what is ready to use in each store.",
+        description: "Find stock and see what is free to take in each store.",
         roles: office,
       },
       {
@@ -139,14 +142,14 @@ export const navigationSections: readonly NavigationSection[] = [
   {
     id: "jobs",
     label: "Jobs",
-    description: "Reserve stock for jobs and collect it to site.",
+    description: "Set stock aside for jobs and take it to site.",
     icon: WorkOutlineRounded,
     tabs: [
       {
         path: "/jobs",
         label: "Jobs",
         title: "Jobs",
-        description: "Reserve stock for jobs and collect it to site.",
+        description: "Set stock aside for jobs and take it to site.",
         roles: everyone,
       },
       {
@@ -237,31 +240,31 @@ export const navigationSections: readonly NavigationSection[] = [
         path: "/team",
         label: "Team",
         title: "Team & access",
-        description: "Create users, set their role and review what they have done.",
-        roles: ["Admin"],
+        description: "Add people, set their role and reset their password.",
+        roles: admins,
       },
       {
         path: "/activity/security",
-        label: "Security",
+        label: "Sign-ins and alerts",
         title: "Activity",
-        description: "Sign-ins and security events.",
-        roles: ["Admin"],
+        description: "Who has signed in, and anything worth a second look.",
+        roles: admins,
         remembersFilters: true,
       },
       {
         path: "/activity/audit",
-        label: "Audit trail",
+        label: "Who did what",
         title: "Activity",
-        description: "Who changed what, in the system itself.",
-        roles: ["Admin"],
+        description: "Who changed what in the app.",
+        roles: admins,
         remembersFilters: true,
       },
       {
         path: "/activity/usage",
-        label: "Usage",
+        label: "Team use",
         title: "Activity",
-        description: "Who has been using the system, and how much.",
-        roles: ["Admin"],
+        description: "How much the team uses the app.",
+        roles: admins,
         remembersFilters: true,
       },
       {
@@ -269,7 +272,15 @@ export const navigationSections: readonly NavigationSection[] = [
         label: "Costs",
         title: "Costs",
         description: "See what hosting and AI cost and where it is heading.",
-        roles: ["Admin"],
+        roles: admins,
+      },
+      {
+        path: "/activity/usage-statistics",
+        label: "Usage statistics",
+        title: "Usage statistics",
+        description: "Where the app is hard to use, and what to change first.",
+        roles: ["Maintainer"],
+        remembersFilters: true,
       },
     ],
   },
@@ -404,14 +415,19 @@ export function canSeeChatGptActivity(
   user: RoleHolder,
   features: SessionFeatures = noFeatures,
 ): boolean {
-  return features.mcpActivity === true && (user.role === "Office" || user.role === "Admin");
+  return features.mcpActivity === true && (user.role === "Office" || isAdminRole(user.role));
 }
 
 /**
- * The Security, Audit trail and Usage tabs show how named colleagues sign in
+ * The Sign-ins and alerts, Who did what and Team use tabs show how named colleagues sign in
  * and what they change, so they are for Admins only. The server enforces it;
  * this only keeps a tab out of sight for somebody who would be refused.
  */
 export function canSeeActivityLog(user: RoleHolder): boolean {
-  return user.role === "Admin";
+  return isAdminRole(user.role);
+}
+
+/** Only the Maintainer, who looks after the app, sees how it is used. An Admin does not. */
+export function canSeeUsageStatistics(user: RoleHolder): boolean {
+  return user.role === "Maintainer";
 }

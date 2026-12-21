@@ -20,14 +20,14 @@ export const adminReportsActivityAndCosts = defineVideo({
       await page.waitForURL(/\/reports$/);
     });
     await rec.say(
-      "Each report answers one question. Stock value, what each job has used, how much of each part you use, what is low, and every movement.",
+      "Each report answers one question: what the stock is worth, what each job has used, what gets used, what is running low, and every stock change.",
       async () => {
         await rec.scroll(250);
         await rec.scroll(-250);
       },
     );
-    await rec.say("Open the stock value report.", async () => {
-      await rec.tap(page.getByRole("link", { name: /Stock value/ }).first());
+    await rec.say("Open the report on what the stock is worth.", async () => {
+      await rec.tap(page.getByRole("link", { name: /What the stock is worth/ }).first());
       await page.waitForTimeout(1200);
     });
     await rec.say(
@@ -63,24 +63,27 @@ export const adminReportsActivityAndCosts = defineVideo({
       },
     );
     await rec.say(
-      "The records of who signed in and what they changed are under Admin. The Security tab shows sign-ins, failed attempts, and changes to people's access.",
+      "The records of who signed in and what they changed are under Admin. The Sign-ins and alerts tab shows sign-ins, failed attempts, and changes to people's access.",
       async () => {
         await rec.tap(page.getByRole("link", { name: "Admin", exact: true }));
-        await rec.tap(page.getByRole("tab", { name: "Security" }));
+        await rec.tap(page.getByRole("tab", { name: "Sign-ins and alerts" }));
         await page.waitForTimeout(1500);
       },
     );
     await rec.say(
-      "The Audit trail shows changes to the records themselves, such as items and jobs.",
+      "The Who did what tab shows changes to the records themselves, such as items and jobs.",
       async () => {
-        await rec.tap(page.getByRole("tab", { name: "Audit trail" }));
+        await rec.tap(page.getByRole("tab", { name: "Who did what" }));
         await page.waitForTimeout(1500);
       },
     );
-    await rec.say("And Usage shows how much each person has been using StockControl.", async () => {
-      await rec.tap(page.getByRole("tab", { name: "Usage" }));
-      await page.waitForTimeout(1500);
-    });
+    await rec.say(
+      "And Team use shows how much the team as a whole has been using StockControl.",
+      async () => {
+        await rec.tap(page.getByRole("tab", { name: "Team use" }));
+        await page.waitForTimeout(1500);
+      },
+    );
     await rec.say("Finally, Costs, the last tab under Admin.", async () => {
       await rec.tap(page.getByRole("tab", { name: "Costs" }));
       await page.waitForURL(/\/billing/);

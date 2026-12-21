@@ -25,6 +25,7 @@ export const capabilities = [
   "managePurchasing",
   "viewReports",
   "viewActivityLog",
+  "viewUsageStatistics",
 ] as const;
 
 export type Capability = (typeof capabilities)[number];
@@ -75,10 +76,19 @@ const admin: readonly Capability[] = [
   "viewActivityLog",
 ];
 
+/**
+ * `viewUsageStatistics` is held by the Maintainer alone, not by Admin. The
+ * figures are about the product rather than the stockroom: they exist so the
+ * person who looks after the app can see where it is hard to use. An Admin
+ * runs the business and has no need of them.
+ */
+const maintainer: readonly Capability[] = [...admin, "viewUsageStatistics"];
+
 export const ROLE_CAPABILITIES: Readonly<Record<UserRole, readonly Capability[]>> = Object.freeze({
   Engineer: Object.freeze(engineer),
   Office: Object.freeze(office),
   Admin: Object.freeze(admin),
+  Maintainer: Object.freeze(maintainer),
 });
 
 export function roleHasCapability(role: UserRole, capability: Capability): boolean {

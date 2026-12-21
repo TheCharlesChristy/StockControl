@@ -408,9 +408,10 @@ function ItemDetailPageContent(): ReactElement {
                   <Button
                     variant="contained"
                     data-help-target="item-receive"
+                    data-track="items.add-stock"
                     onClick={() => setOperation("receive")}
                   >
-                    Receive
+                    Add stock
                   </Button>
                 )}
                 {canIssue && (
@@ -440,7 +441,7 @@ function ItemDetailPageContent(): ReactElement {
                     aria-haspopup="menu"
                     aria-expanded={moreActionsAnchor !== null}
                   >
-                    More actions
+                    More
                   </Button>
                   <Menu
                     anchorEl={moreActionsAnchor}
@@ -465,27 +466,29 @@ function ItemDetailPageContent(): ReactElement {
                           setReserving(true);
                         }}
                       >
-                        Reserve for a job
+                        Set aside for a job
                       </MenuItem>
                     )}
                     {canManageStock && [
                       <MenuItem
                         key="transfer"
+                        data-track="item.move"
                         onClick={() => {
                           closeMoreActions();
                           setOperation("transfer");
                         }}
                       >
-                        Transfer between stores
+                        Move to another store
                       </MenuItem>,
                       <MenuItem
                         key="adjust"
+                        data-track="item.fix-count"
                         onClick={() => {
                           closeMoreActions();
                           setOperation("adjust");
                         }}
                       >
-                        Correct a counted quantity
+                        Fix the count
                       </MenuItem>,
                     ]}
                     {canManageCatalogue && [
@@ -521,16 +524,16 @@ function ItemDetailPageContent(): ReactElement {
 
           {reservedUrl !== null && (
             <Alert severity="success" sx={{ mt: 2 }} onClose={() => setReservedUrl(null)}>
-              Stock reserved.{" "}
+              Stock set aside.{" "}
               <Button component={RouterLink} to={reservedUrl}>
-                View reservation
+                See the job
               </Button>
             </Alert>
           )}
           {!data.isActive && (
             <Alert severity="info" sx={{ mb: 2.5 }} className="no-print">
-              This item is archived. Its history is kept, but it cannot be received, taken out or
-              reserved until it is restored.
+              This item is archived. Its history is kept, but it cannot be added, taken out or set
+              aside until it is restored.
             </Alert>
           )}
 
@@ -543,7 +546,7 @@ function ItemDetailPageContent(): ReactElement {
           <Stack spacing={3}>
             <ItemPhotoGallery item={data} canManage={canManageCatalogue} onChanged={item.reload} />
             {/*
-             * One figure leads, because "Ready to use" is the number a person
+             * One figure leads, because "Free to take" is the number a person
              * came for; the rest are context for it and read as a line. Every
              * one carries the unit, so "677" is never ambiguous.
              */}
@@ -560,7 +563,7 @@ function ItemDetailPageContent(): ReactElement {
                 variant="caption"
                 sx={{ fontWeight: 750, color: data.belowThreshold ? "#92400E" : "#002477" }}
               >
-                Ready to use
+                Free to take
               </Typography>
               <Typography
                 variant="h2"
@@ -571,8 +574,8 @@ function ItemDetailPageContent(): ReactElement {
               </Typography>
               <Typography variant="body2" color="text.secondary">
                 {data.lowStockThreshold === null
-                  ? "Free to take from stores"
-                  : `Free to take · minimum ${formatQuantity(data.lowStockThreshold)}`}
+                  ? "In stores and not set aside for a job"
+                  : `In stores, not set aside · minimum ${formatQuantity(data.lowStockThreshold)}`}
               </Typography>
               <Stack
                 direction="row"
@@ -583,22 +586,16 @@ function ItemDetailPageContent(): ReactElement {
                 sx={{ mt: 1.5 }}
               >
                 <Typography component="span" variant="body2">
-                  {formatQuantity(data.onHand)} {data.unit} in total
+                  {formatQuantity(data.reserved)} {data.unit} set aside for jobs
                 </Typography>
                 <Typography component="span" variant="body2">
-                  {formatQuantity(data.inStores)} {data.unit} in stores
-                </Typography>
-                <Typography component="span" variant="body2">
-                  {formatQuantity(data.atJobSites)} {data.unit} at job sites
+                  {formatQuantity(data.atJobSites)} {data.unit} out on job sites
                 </Typography>
                 {Number(data.inVans) > 0 && (
                   <Typography component="span" variant="body2">
                     {formatQuantity(data.inVans)} {data.unit} in vans
                   </Typography>
                 )}
-                <Typography component="span" variant="body2">
-                  {formatQuantity(data.reserved)} {data.unit} committed to jobs
-                </Typography>
               </Stack>
             </Paper>
 
@@ -652,14 +649,14 @@ function ItemDetailPageContent(): ReactElement {
                               <Button
                                 variant="outlined"
                                 fullWidth
-                                aria-label={`Correct count at ${balance.locationCode}`}
+                                aria-label={`Fix the count at ${balance.locationCode}`}
                                 onClick={() => {
                                   setOperationLocation(balance.locationId);
                                   setOperation("adjust");
                                 }}
                                 sx={{ mt: 1 }}
                               >
-                                Correct count
+                                Fix the count
                               </Button>
                             )}
                         </Box>
@@ -707,7 +704,7 @@ function ItemDetailPageContent(): ReactElement {
                                       setOperation("adjust");
                                     }}
                                   >
-                                    Correct count
+                                    Fix the count
                                   </Button>
                                 )}
                               </TableCell>

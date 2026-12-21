@@ -22,19 +22,33 @@ The page asks for its two halves separately (`GET /api/v1/billing/ai` and
 `GET /api/v1/billing/railway`), so the AI figures, which come from our own
 database, appear straight away instead of waiting for Railway.
 
-Railway's side is read in three round trips (the project, then the billing
-period, with the daily usage and the estimate alongside it) and the whole read
-is given 25 seconds, which is inside the 60 seconds the web server in front of
-the API will wait. After a slow or failed read the page says so, in that
-section only, and offers Try again.
+Railway only lets a client read two days of usage at a time, one request after
+another, so a month read from nothing is about twenty round trips (around twenty
+seconds). To keep that off the page:
 
-Results are kept in the API process. For ten minutes they are returned as they
-are. After that the last figures are returned at once, marked as updating, while
-a new read happens behind them; only the first visit after the API restarts has
-to wait. Refresh waits for a new read and is honoured at most once a minute, so
-the page cannot be used to hammer Railway's rate limit (1,000 requests an hour
-on Hobby, 10,000 on Pro; one read is eight requests). A read that fails is not
-retried by every visit: the next attempt waits at least a minute.
+- Every finished day, and the last complete page, are saved in the
+  `railway_usage_cache` table (migration 0033). After a restart a read asks
+  Railway for today and yesterday only: the project, the billing period, the
+  estimate and one day request, about five round trips.
+- The API starts a read when it boots, so the first visit after a deploy finds
+  figures. If the saved page is under ten minutes old it does not even do that.
+- A visit never waits more than eight seconds. A saved page older than that is
+  shown at once, marked as updating; with nothing saved (only the very first
+  time, or after the table is emptied) the page says it is still loading and
+  asks again every few seconds while the read carries on, for up to ninety
+  seconds. Each day is saved as it arrives, so a read that runs out of time
+  still moves the next one forward.
+- A saved page more than seven days old is ignored. If the table cannot be read
+  or written (before the migration has run, say) the page works as it did
+  before: slower, never broken.
+
+Results are also kept in the API process. For ten minutes they are returned as
+they are. After that the last figures are returned at once, marked as updating,
+while a new read happens behind them. Refresh waits up to eight seconds for a new
+read and is honoured at most once a minute, so the page cannot be used to hammer
+Railway's rate limit (1,000 requests an hour on Hobby, 10,000 on Pro). A read
+that fails is not retried by every visit: the next attempt waits at least a
+minute.
 
 Each successful read writes a `billing.railway_loaded` log line with its
 `durationMs`, which is the real figure for how long Railway takes.

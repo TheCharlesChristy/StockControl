@@ -186,7 +186,7 @@ describe("issue", () => {
     expectRefusal(decision, "InsufficientStock");
     expect(decision.ok).toBe(false);
     if (!decision.ok) {
-      expect(decision.error.message).toBe("Cannot issue 40 from STORE-A1: 12 on hand.");
+      expect(decision.error.message).toBe("Only 12 in STORE-A1. You asked for 40.");
     }
   });
 
@@ -401,7 +401,9 @@ describe("reserve", () => {
 
     expectRefusal(decision, "InsufficientAvailability");
     if (!decision.ok) {
-      expect(decision.error.message).toBe("Cannot reserve 71 of ITM-0001: 70 available.");
+      expect(decision.error.message).toBe(
+        "Only 70 of ITM-0001 are free to take. You asked for 71.",
+      );
     }
   });
 
@@ -530,7 +532,7 @@ describe("collect", () => {
 
     expectRefusal(decision, "CollectionExceedsOutstanding");
     if (!decision.ok) {
-      expect(decision.error.message).toBe("Cannot collect 9: 8 outstanding on this reservation.");
+      expect(decision.error.message).toBe("Only 8 still to take for this job. You asked for 9.");
     }
   });
 

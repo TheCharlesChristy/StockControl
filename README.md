@@ -67,7 +67,7 @@ The application is shaped around the role signed in, not switched on and off by 
   actions by the server, not by the browser.
 - **Office** — adds the catalogue (Stock > Items), the stock-request queue (Jobs > Requests), Buying, and the whole audit log (Reports > History). Their Overview is
   what needs deciding: low stock, requests waiting, jobs coming up and reserved stock.
-- **Admin** — the same as Office, plus the Admin section (Team, Security, Audit trail, Usage and Costs). In Team: search the team, open a person to edit their
+- **Admin** — the same as Office, plus the Admin section (Team, Sign-ins and alerts, Who did what, Team use and Costs). In Team: search the team, open a person to edit their
   email, name and role, review what they have been doing, and disable or delete the account.
 
 Every role gets the scan button in the bottom-right corner. It opens the camera to read an item's

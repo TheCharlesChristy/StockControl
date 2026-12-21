@@ -1,6 +1,5 @@
-import { Box, MenuItem, Paper, Stack, TextField } from "@mui/material";
+import { Box, Paper, Stack, ToggleButton, ToggleButtonGroup } from "@mui/material";
 import type { StockRequestStatus } from "@stockcontrol/contracts";
-import { stockRequestStatuses } from "@stockcontrol/contracts";
 import { useCallback, useState, type ReactElement } from "react";
 
 import { useApi, useResource } from "../api/ApiContext";
@@ -9,18 +8,17 @@ import { StockRequestList } from "../components/StockRequestList";
 
 type StatusFilter = StockRequestStatus | "All";
 
-const STATUS_FILTERS: readonly StatusFilter[] = [
-  "Pending",
-  ...stockRequestStatuses.slice(1),
-  "All",
-];
+/*
+ * "Withdrawn" is left out of the buttons because nobody goes looking for it;
+ * it is still there under All.
+ */
+const STATUS_FILTERS = ["Pending", "Approved", "Rejected", "All"] as const;
 
-const statusLabels: Readonly<Record<StatusFilter, string>> = {
+const statusLabels: Readonly<Record<(typeof STATUS_FILTERS)[number], string>> = {
   Pending: "Waiting",
   Approved: "Approved",
   Rejected: "Rejected",
-  Cancelled: "Withdrawn",
-  All: "All requests",
+  All: "All",
 };
 
 /**
@@ -47,23 +45,26 @@ export function RequestsPage(): ReactElement {
       <PageHeader
         eyebrow="Stock requests"
         title="Requests from the team"
-        description="Approve the amount you can provide, or reject it with a reason. Requests for a named job become commitments when approved."
+        description="Approve what you can provide, or say why not."
       />
 
-      <TextField
-        select
-        label="Status"
+      <ToggleButtonGroup
+        exclusive
+        size="small"
+        aria-label="Show requests that are"
         data-help-target="requests-status"
         value={status}
-        onChange={(event) => setStatus(event.target.value as StatusFilter)}
-        sx={{ mb: 2.5, minWidth: 200 }}
+        onChange={(_event, next: StatusFilter | null) => {
+          if (next !== null) setStatus(next);
+        }}
+        sx={{ mb: 2.5 }}
       >
         {STATUS_FILTERS.map((option) => (
-          <MenuItem key={option} value={option}>
+          <ToggleButton key={option} value={option}>
             {statusLabels[option]}
-          </MenuItem>
+          </ToggleButton>
         ))}
-      </TextField>
+      </ToggleButtonGroup>
 
       {requests.status === "error" && requests.error !== undefined && (
         <ErrorState error={requests.error} onRetry={requests.reload} />

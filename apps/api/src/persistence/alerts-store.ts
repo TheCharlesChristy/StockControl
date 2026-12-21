@@ -90,7 +90,7 @@ export async function officeUserIds(database: Executor): Promise<readonly string
     .withSchema(SCHEMA)
     .selectFrom("users")
     .select("id")
-    .where("role", "in", ["Office", "Admin"])
+    .where("role", "in", ["Office", "Admin", "Maintainer"])
     .where("is_active", "=", true)
     .execute();
 

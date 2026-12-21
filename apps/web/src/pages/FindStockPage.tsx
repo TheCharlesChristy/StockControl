@@ -31,10 +31,14 @@ export function FindStockPage(): ReactElement | null {
       <PageHeader
         eyebrow="Stock"
         title="Find stock"
-        description="Search by name, code, barcode or part number. Ready to use is what is in stores and not already committed to a job."
+        description="Search by name, code, barcode or part number. Free to take is what is in stores and not set aside for a job."
       />
       <Box data-help-target="find-stock-table">
-        <InventoryTable showReservedForYou initialSearch={params.get("search") ?? ""} />
+        <InventoryTable
+          showReservedForYou
+          initialSearch={params.get("search") ?? ""}
+          searchControl="find.search"
+        />
       </Box>
     </Box>
   );

@@ -20,10 +20,11 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import type { ItemSummaryView } from "@stockcontrol/contracts";
+import type { ItemSummaryView, UsageSearch } from "@stockcontrol/contracts";
 import {
   useCallback,
   useDeferredValue,
+  useEffect,
   useImperativeHandle,
   useState,
   type ReactElement,
@@ -32,6 +33,7 @@ import {
 import { Link as RouterLink } from "react-router-dom";
 
 import { useApi, useResource } from "../api/ApiContext";
+import { usage } from "../usage/tracker";
 import { downloadCsv, fetchAllRows, toCsv } from "../csv";
 import {
   balanceKindLabel,
@@ -63,6 +65,8 @@ interface InventoryTableProps {
   /** What the search box starts with, so a search made on Home carries over. */
   readonly initialSearch?: string;
   readonly handleRef?: Ref<InventoryTableHandle>;
+  /** Which search box this is, for the anonymous count of searches that found nothing. */
+  readonly searchControl?: UsageSearch;
 }
 
 interface ItemRowProps {
@@ -135,7 +139,7 @@ function ItemCard({
               {item.reference}
               {showReservedForYou &&
                 Number(item.reservedForYou) > 0 &&
-                ` · ${formatQuantity(item.reservedForYou)} committed for you`}
+                ` · ${formatQuantity(item.reservedForYou)} set aside for you`}
             </Typography>
             {(item.belowThreshold || !item.isActive) && (
               <Stack direction="row" spacing={0.75} sx={{ mt: 0.5 }}>
@@ -153,7 +157,7 @@ function ItemCard({
               </Typography>
             </Typography>
             <Typography variant="caption" color="text.secondary">
-              ready to use
+              free to take
             </Typography>
           </Box>
         </Link>
@@ -250,9 +254,6 @@ function ItemRow({ item, showReservedForYou, columnCount }: ItemRowProps): React
         <TableCell align="right" sx={{ display: { xs: "none", sm: "table-cell" } }}>
           {formatQuantity(item.onHand)}
         </TableCell>
-        <TableCell align="right" sx={{ display: { xs: "none", sm: "table-cell" } }}>
-          {formatQuantity(item.reserved)}
-        </TableCell>
         {showReservedForYou && (
           <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
             {formatQuantity(item.reservedForYou)}
@@ -327,6 +328,7 @@ export function InventoryTable({
   showReservedForYou = false,
   initialSearch = "",
   handleRef,
+  searchControl = "items.search",
 }: InventoryTableProps): ReactElement {
   const api = useApi();
   const phone = usePhone();
@@ -346,6 +348,16 @@ export function InventoryTable({
     rememberAs: `inventory:${deferredSearch}:${String(page)}`,
   });
 
+  /*
+   * Only whether a search found anything is counted, never what was typed.
+   * Page one only, so turning pages is not a second search.
+   */
+  const answered = items.status === "ready" ? items.data : undefined;
+  useEffect(() => {
+    if (answered === undefined || page !== 1 || deferredSearch.trim().length < 2) return;
+    usage.searched(searchControl, answered.rows.length > 0);
+  }, [answered, deferredSearch, page, searchControl]);
+
   const exportCsv = useCallback(async (): Promise<void> => {
     const rows = await fetchAllRows((limit, offset) =>
       api.listItems({ search: deferredSearch, limit, offset }),
@@ -358,11 +370,11 @@ export function InventoryTable({
           "Item code",
           "Name",
           "Unit",
-          "On hand",
+          "In stock",
           "In stores",
-          "At job sites",
-          "Reserved",
-          "Available",
+          "On job sites",
+          "Set aside",
+          "Free to take",
         ],
         rows.map((item) => [
           item.reference,
@@ -385,8 +397,8 @@ export function InventoryTable({
 
   const data = items.data;
   const pageCount = data === undefined ? 1 : Math.max(1, Math.ceil(data.total / PAGE_SIZE));
-  /* Expander, ID, name, on hand, reserved, available, unit — plus the optional column. */
-  const columnCount = showReservedForYou ? 8 : 7;
+  /* Expander, ID, name, in stock, free to take, unit — plus the optional column. */
+  const columnCount = showReservedForYou ? 7 : 6;
 
   return (
     <Box>
@@ -413,7 +425,7 @@ export function InventoryTable({
       />
 
       <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
-        Ready to use means stock in stores minus stock already committed to jobs.
+        Free to take is what is in stores and not set aside for a job.
       </Typography>
 
       {items.status === "error" && items.error !== undefined && (
@@ -458,17 +470,14 @@ export function InventoryTable({
                     <TableCell sx={{ whiteSpace: "nowrap" }}>Item code</TableCell>
                     <TableCell>Name</TableCell>
                     <TableCell align="right" sx={{ display: { xs: "none", sm: "table-cell" } }}>
-                      Total in stock
-                    </TableCell>
-                    <TableCell align="right" sx={{ display: { xs: "none", sm: "table-cell" } }}>
-                      Committed to jobs
+                      In stock
                     </TableCell>
                     {showReservedForYou && (
                       <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-                        Committed for you
+                        Set aside for you
                       </TableCell>
                     )}
-                    <TableCell align="right">Ready to use</TableCell>
+                    <TableCell align="right">Free to take</TableCell>
                     <TableCell sx={{ display: { xs: "none", sm: "table-cell" } }}>Unit</TableCell>
                   </TableRow>
                 </TableHead>

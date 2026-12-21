@@ -76,7 +76,8 @@ Worth knowing, because it changes what the business has to do by hand:
   erase its own audit trail. `--dry-run` shows what a change would destroy
   before it destroys it.
 - **There is no consent banner, and none is needed.** One strictly necessary
-  session cookie and one local storage key, no analytics, no advertising, no
+  session cookie and one local storage key, no outside analytics (the anonymous
+  usage counts stay in memory), no advertising, no
   third-party fonts or scripts. The `/cookies` page lists both, and a test
   fails if the web client stores anything else. The [privacy
   notice](./privacy-notice.md#cookies) explains why.

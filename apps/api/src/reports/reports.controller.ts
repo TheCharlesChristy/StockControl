@@ -12,37 +12,37 @@ import type { ReportsService } from "./reports.service";
 export const REPORT_SUMMARIES: readonly ReportSummary[] = [
   {
     id: "stock-value",
-    title: "Stock value",
+    title: "What the stock is worth",
     description: "What is on the shelves and in vans, by location.",
     usesDates: false,
   },
   {
     id: "job-materials",
-    title: "Job materials",
+    title: "Materials used on each job",
     description: "Cost and quantities by job, by month.",
     usesDates: true,
   },
   {
     id: "usage",
-    title: "Usage by item",
+    title: "What gets used",
     description: "What is used, with a level you could set.",
     usesDates: true,
   },
   {
     id: "low-stock",
-    title: "Low stock",
+    title: "Running low",
     description: "Everything below its minimum, by supplier.",
     usesDates: false,
   },
   {
     id: "movements",
-    title: "Movements",
+    title: "Every stock change",
     description: "Every ledger entry for any dates.",
     usesDates: true,
   },
   {
     id: "closed-job-stock",
-    title: "Stock on closed jobs",
+    title: "Stock left on closed jobs",
     description: "Stock still sitting at the site of a finished job.",
     usesDates: false,
   },

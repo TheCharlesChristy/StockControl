@@ -1,6 +1,6 @@
 # StockControl user guide
 
-StockControl records what stock exists, where it is, what is committed to a job, and who changed
+StockControl records what stock exists, where it is, what is set aside for a job, and who changed
 it. This guide is for people using the web app day to day. It describes the controls currently
 available to each role.
 
@@ -15,7 +15,7 @@ available to each role.
 Start with [Overview](overview.md), then read [Item details](item-details.md), [Jobs](jobs.md),
 [Job details](job-details.md), [Stock requests](stock-requests.md), [Scanning items](scan-an-item.md),
 and [Working offline](working-offline.md).
-Engineers can view stock, issue it, reserve and collect it for jobs, and ask Office users for stock.
+Engineers can view stock, take it out, set it aside and take it to jobs, and ask Office users for stock.
 Their activity views show their own actions.
 
 ### Office
@@ -58,15 +58,14 @@ use the account and password supplied by your StockControl administrator.
 
 ## Stock figures in plain language
 
-- **Total in stock** is the item quantity across every location.
-- **In stores** is stock currently held in store locations.
-- **At job sites** is stock already collected to job-site locations.
-- **Committed to jobs** is stock promised to open job reservations but not yet fully collected.
-- **Committed for you** is the part of the reserved quantity associated with your own activity.
-- **Ready to use** is store stock minus open reservations. Stock at a job site is never counted as
-  ready to use.
+- **In stock** is the item quantity across every location.
+- **Free to take** is stock in stores that is not set aside for a job. Stock on a job site is never
+  counted as free to take.
+- **Set aside** is stock held for an open job but not yet taken to it.
+- **Out on job sites** is stock already taken to job-site locations.
+- **Set aside for you** is the part of the set-aside quantity that is yours.
 
-Stock quantities cannot go below zero. A reservation or issue that is too large is refused without
+Stock quantities cannot go below zero. Setting aside or taking out too much is refused without
 writing a partial change. Transactions cannot be edited or deleted; correct a mistake with a new
 adjustment and a reason.
 
@@ -75,10 +74,10 @@ adjustment and a reason.
 | Capability                                        | Engineer | Office | Admin |
 | ------------------------------------------------- | :------: | :----: | :---: |
 | View stock, jobs, and transactions                |   Yes    |  Yes   |  Yes  |
-| Take stock out, reserve stock, and collect stock  |   Yes    |  Yes   |  Yes  |
-| Receive, transfer, and adjust stock               |    No    |  Yes   |  Yes  |
+| Take stock out, set it aside, and take it to site |   Yes    |  Yes   |  Yes  |
+| Add, move, and fix the count of stock             |    No    |  Yes   |  Yes  |
 | Create and edit catalogue items                   |    No    |  Yes   |  Yes  |
-| Create, assign, release, and close jobs           |    No    |  Yes   |  Yes  |
+| Create, assign, free up stock, and close jobs     |    No    |  Yes   |  Yes  |
 | Review stock requests and see everyone’s activity |    No    |  Yes   |  Yes  |
 | View locations and maps                           |   Yes    |  Yes   |  Yes  |
 | Edit maps and locations                           |    No    |   No   |  Yes  |

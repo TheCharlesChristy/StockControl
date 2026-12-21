@@ -169,7 +169,7 @@ export class ReportsService {
 
     return report(
       "stock-value",
-      "Stock value",
+      "What the stock is worth",
       "What is on the shelves and in vans right now, at each part's usual cost, or its last-paid cost when no usual cost is set.",
       null,
       [
@@ -237,7 +237,7 @@ export class ReportsService {
 
     return report(
       "job-materials",
-      "Job materials",
+      "Materials used on each job",
       "What each job used, by month, at the cost each part had when it was used. Materials only: no labour and no margin.",
       range,
       [
@@ -284,7 +284,7 @@ export class ReportsService {
 
     return report(
       "usage",
-      "Usage by item",
+      "What gets used",
       "What was used in the period, how that works out per week, and a level you could set.",
       range,
       [
@@ -331,7 +331,7 @@ export class ReportsService {
 
     return report(
       "low-stock",
-      "Low stock",
+      "Running low",
       "Every part below its minimum, with the cheapest way to buy it.",
       null,
       [
@@ -402,7 +402,7 @@ export class ReportsService {
 
     return report(
       "movements",
-      "Movements",
+      "Every stock change",
       "Every entry in the stock ledger for the dates chosen, in UTC, newest first.",
       range,
       [
@@ -476,7 +476,7 @@ export class ReportsService {
 
     return report(
       "closed-job-stock",
-      "Stock on closed jobs",
+      "Stock left on closed jobs",
       "Closing a job leaves its stock where it is. This is everything still at the site of a closed job, oldest first, so none of it is forgotten.",
       null,
       [

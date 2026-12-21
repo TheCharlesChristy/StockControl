@@ -85,7 +85,7 @@ export function ReserveDialog({
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle>
-        {job === undefined ? "Reserve stock for a job" : `Reserve stock for job ${job.number}`}
+        {job === undefined ? "Set aside stock for a job" : `Set aside stock for job ${job.number}`}
       </DialogTitle>
       <form onSubmit={handleSubmit} noValidate>
         <DialogContent dividers>
@@ -129,7 +129,7 @@ export function ReserveDialog({
                         </Typography>{" "}
                         {option.name}
                         <Typography variant="body2" color="text.secondary">
-                          {formatQuantity(option.available)} {option.unit} available
+                          {formatQuantity(option.available)} {option.unit} free to take
                         </Typography>
                       </Box>
                     </Stack>
@@ -152,7 +152,7 @@ export function ReserveDialog({
                 error?.fieldError("quantity") ??
                 (selected === null
                   ? "This commits stock to the job without moving it yet."
-                  : `${formatQuantity(selected.available)} ${selected.unit} available`)
+                  : `${formatQuantity(selected.available)} ${selected.unit} free to take`)
               }
             />
           </Stack>
@@ -171,7 +171,7 @@ export function ReserveDialog({
               quantity.trim().length === 0
             }
           >
-            {submitting ? "Reserving…" : "Reserve for job"}
+            {submitting ? "Setting aside…" : "Set aside for job"}
           </Button>
         </DialogActions>
       </form>

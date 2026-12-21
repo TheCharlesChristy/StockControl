@@ -1,4 +1,6 @@
-import type { UserRole } from "@stockcontrol/contracts";
+import { isAdminRole, type UserRole } from "@stockcontrol/contracts";
+
+const isAdmin = (role: UserRole | undefined): boolean => role !== undefined && isAdminRole(role);
 
 export interface PageHelpStep {
   readonly title: string;
@@ -85,7 +87,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
     if (role === "Engineer") {
       return content(
         "Your Home",
-        "Look a part up, or pick up one of your jobs. The stock reserved for you is listed on the job it belongs to.",
+        "Look a part up, or pick up one of your jobs. The stock set aside for you is listed on the job it belongs to.",
         [
           guidedStep(
             "Find a part",
@@ -95,7 +97,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
           ),
           guidedStep(
             "Open one of your jobs",
-            "Select a job number under Your jobs. Its detail page lets you collect reserved stock to the job site and put back what you did not use.",
+            "Select a job number under Your jobs. Its detail page lets you take the stock set aside for you to the job site and bring back what you did not use.",
             '[data-help-target="dashboard-engineer-jobs"]',
             "Your jobs",
           ),
@@ -111,11 +113,11 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
 
     return content(
       "Home",
-      "Home shows what is waiting on you. A tile with nothing in it goes quiet.",
+      "Home shows what is waiting on you. A line only appears when there is something to do.",
       [
         guidedStep(
-          "Read the tiles",
-          "Each tile counts something waiting on you, and selecting it opens that page: requests to decide, items below their minimum, finished jobs to sign off, and orders waiting for delivery.",
+          "Read Needs you",
+          "Each line is one thing waiting on you with one button that deals with it: Check a finished job, Order items running low, Return stock left on a closed job, or Book in a delivery.",
           '[data-help-target="dashboard-stats"]',
           "What is waiting on you",
         ),
@@ -123,17 +125,17 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
           "Review a request",
           "Approve the quantity you can provide, or reject with a reason. The Requests tab under Jobs has the full list.",
           '[data-help-target="dashboard-requests"]',
-          "Stock requests panel",
+          "Requests to approve",
         ),
         guidedStep(
           "Open the work record",
-          "Select a job number in Jobs coming up to reserve stock, assign people, or check what has already reached the site.",
+          "Select a job number in Jobs coming up to set stock aside, assign people, or check what has already reached the site.",
           '[data-help-target="dashboard-jobs"]',
           "Jobs coming up",
         ),
         guidedStep(
           "Look back when you need to",
-          "Also worth a look holds stock waiting to be collected and the latest movements. Select a heading to open it.",
+          "Also worth a look holds stock waiting to be taken to site and the latest movements. Select a heading to open it.",
           '[data-help-target="dashboard-more"]',
           "Also worth a look",
         ),
@@ -154,13 +156,13 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         ),
         guidedStep(
           "Expand a row to see locations",
-          "Use the arrow at the start of a row. The location breakdown loads only when you open it. Ready to use means store stock minus open commitments.",
+          "Use the arrow at the start of a row. The location breakdown loads only when you open it. Free to take means store stock minus what is set aside for jobs.",
           '[data-help-target="inventory-results"]',
           "Inventory results",
         ),
         guidedStep(
           "Open, create, or export",
-          "Select an item code to open its detail page. Office and Admin users can use New item to add a catalogue record or Export CSV to download the current search.",
+          "Select an item code to open its detail page. Office and Admin users can use New item to add a catalogue record, or More to download the current search or import items.",
           '[data-help-target="inventory-actions"]',
           "Inventory actions",
         ),
@@ -169,10 +171,10 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
   }
 
   if (path === "/stock") {
-    return content("Find stock", "Look up a part and see how much is ready to use.", [
+    return content("Find stock", "Look up a part and see how much is free to take.", [
       guidedStep(
         "Search for a part",
-        "Type a name, code, barcode or part number. Ready to use is what is in stores and not already committed to a job.",
+        "Type a name, code, barcode or part number. Free to take is what is in stores and not already set aside for a job.",
         '[data-help-target="find-stock-table"]',
         "Stock search",
       ),
@@ -207,23 +209,23 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
       [
         guidedStep(
           "Read before moving stock",
-          "Ready to use is the number at the top, with the other totals in a line beneath it. Check it and the Stock by location table before choosing an operation. Reserved stock is committed to jobs.",
+          "Free to take is the number at the top, with what is set aside for jobs and out on job sites in a line beneath it. Check it and the Where it is table before choosing an operation.",
           '[data-help-target="item-stock-balances"]',
           "Stock summary and locations",
         ),
         guidedStep(
           "Choose the operation that matches the movement",
           role === "Engineer"
-            ? "Use Take from store when you are taking stock for your work, or Request stock when you need the Office team to provide more. Reserve and collect belong on a job page."
-            : "Use Receive for incoming stock, Take from store for an issue, and More actions for showing the item on the map, reserving it for a job, a store transfer, counted correction, item edit, or archive.",
+            ? "Use Take from store when you are taking stock for your work, or Request stock when you need the Office team to provide more. Setting stock aside and taking it to site belong on a job page."
+            : "Use Add stock for incoming stock, Take from store when stock leaves, and More for setting it aside for a job, moving it to another store, fixing the count, showing it on the map, editing, or archiving.",
           role === "Engineer"
             ? '[data-help-target="item-take"]'
             : '[data-help-target="item-receive"]',
-          role === "Engineer" ? "Take from store / Request stock" : "Receive stock",
+          role === "Engineer" ? "Take from store / Request stock" : "Add stock",
         ),
         guidedStep(
           "Trace and identify the item",
-          "Show on map is under More actions. Open Label, QR code and barcode to see the code for this item and print its label. See the full log opens the transaction history.",
+          "Show on map is under More. Open Label, QR code and barcode to see the code for this item and print its label. See the full log opens the transaction history.",
           '[data-help-target="item-scan"]',
           "Scan and print label panel",
         ),
@@ -241,7 +243,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
       ),
       guidedStep(
         "Open the job record",
-        "Select a job number in the table. The detail page shows assignees, commitments, stock at site, and activity.",
+        "Select a job number in the table. The detail page shows assignees, stock set aside, stock at site, and activity.",
         '[data-help-target="jobs-results"]',
         "Jobs table",
       ),
@@ -259,7 +261,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
   if (path.startsWith("/jobs/")) {
     return content(
       "Job details",
-      "Follow the job from assignment to reservation, collection, and close.",
+      "Follow the job from assignment to setting stock aside, taking it to site, and close.",
       [
         guidedStep(
           "Check status and assignees",
@@ -270,14 +272,14 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
           "Job status and summary",
         ),
         guidedStep(
-          "Reserve stock for the job",
-          "Select Reserve for this job, choose an item, enter the quantity, and submit. Reservation commits available store stock but does not move it yet.",
+          "Set stock aside for the job",
+          "Select Set aside stock, choose an item, enter the quantity, and submit. This holds free stock for the job but does not move it yet.",
           '[data-help-target="job-reserve"]',
-          "Reserve for this job",
+          "Set aside stock",
         ),
         guidedStep(
-          "Collect or release each commitment",
-          "On the Stock tab, each item shows what is reserved, on site and left to collect. Select Collect to site to move stock from a store to the job site. Collection can be partial and repeated; Release remaining makes the uncollected quantity available again.",
+          "Take stock to site, or free it up",
+          "On the Stock tab, each item shows what is set aside, what is on site and what is still to take. Select Take to site to move stock from a store to the job site. You can take it in parts. Under the three dots, Bring back to the store returns what you did not use and Don't need the rest frees the stock that was set aside.",
           '[data-help-target="job-reservations"]',
           "Stock list",
         ),
@@ -286,7 +288,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
           : [
               guidedStep(
                 "Close the job when work is complete",
-                "Select Close job and confirm. Any uncollected commitment is released; stock already at the job site stays there and remains visible in the job record.",
+                "Select Close job (or Check and close once an engineer has finished it) and confirm. Anything still set aside is freed up; stock already at the job site stays there and remains visible in the job record.",
                 '[data-help-target="job-close"]',
                 "Close job",
               ),
@@ -307,7 +309,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
           ),
           guidedStep(
             "Ask an authorised user to review it",
-            "Office and Admin users can approve an amount, reserve it for a named job, or reject it with a reason. Contact them if the request is still waiting.",
+            "Office and Admin users can approve an amount, set it aside for a named job, or reject it with a reason. Contact them if the request is still waiting.",
           ),
         ],
       );
@@ -325,7 +327,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         ),
         guidedStep(
           "Approve only what you can provide",
-          "On a waiting request, select Approve, check or amend Quantity to approve, add an optional note, and confirm. A named job becomes a reservation.",
+          "On a waiting request, select Approve, check or amend Quantity to approve, add an optional note, and confirm. A named job has the stock set aside for it.",
           '[data-help-target="requests-list"]',
           "Request list and decisions",
         ),
@@ -334,6 +336,23 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
           "Select Reject when the request cannot be fulfilled. Enter a reason so the requester knows what decision was made and why.",
           '[data-help-target="requests-list"]',
           "Request list and decisions",
+        ),
+      ],
+    );
+  }
+
+  if (path === "/activity/usage-statistics") {
+    return content(
+      "Usage statistics",
+      "See where the app is hard to use, from anonymous counts of screens, buttons and task times.",
+      [
+        guidedStep(
+          "Start with Fix these first",
+          "Each line says what was seen and what to change. Copy as a brief gives you the same words to paste to whoever builds the change.",
+        ),
+        guidedStep(
+          "Check the tasks table",
+          "It shows how often an everyday job is started, finished and left, and how long it takes on a phone and on a computer. Figures built on fewer than ten events are hidden.",
         ),
       ],
     );
@@ -388,7 +407,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
   if (path === "/locations") {
     return content(
       "Locations",
-      role === "Admin"
+      isAdmin(role)
         ? "Find where things are on the map, and change the layout when the stockroom changes."
         : "Find where things are on the map.",
       [
@@ -404,7 +423,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
           '[data-help-target="locations-map"]',
           "Map",
         ),
-        ...(role === "Admin"
+        ...(isAdmin(role)
           ? [
               guidedStep(
                 "Change the map",
@@ -450,7 +469,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
       [
         guidedStep(
           "Choose the dates",
-          "Job materials, Usage and Movements take a start and end date. They start with the last 90 days.",
+          "Materials used on each job, What gets used and Every stock change take a start and end date. They start with the last 90 days.",
         ),
         guidedStep(
           "A part with no cost is flagged",
@@ -515,7 +534,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
   }
 
   if (path === "/team") {
-    if (role !== "Admin") {
+    if (!isAdmin(role)) {
       return content("Team & access", "Account access is managed by Admin users.", [
         guidedStep(
           "Ask an Admin to make an access change",
@@ -539,10 +558,10 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
           "Team search",
         ),
         guidedStep(
-          "Create a user when they need access",
-          "Select New user, enter Username, Name, Role, and Initial password, then select Create user. A work email is optional. Give the initial password to the person securely.",
+          "Add a person when they need access",
+          "Select Add person, enter Username, Name, Role, and Initial password, then select Add person again. A work email is optional. Give the initial password to the person securely.",
           '[data-help-target="team-new-user"]',
-          "New user",
+          "Add person",
         ),
         guidedStep(
           "Change access deliberately",
@@ -561,15 +580,15 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
       [
         guidedStep(
           "Update account details",
-          role === "Admin"
+          isAdmin(role)
             ? "Edit Username, Work email, Name, Role, or Account is active, then select Save changes. Emptying the email removes it. You cannot change your own role or disable yourself."
             : "This page is Admin-only. Ask an Admin to update account details or review a colleague’s activity.",
-          role === "Admin" ? '[data-help-target="user-details-form"]' : undefined,
-          role === "Admin" ? "Details form" : undefined,
+          isAdmin(role) ? '[data-help-target="user-details-form"]' : undefined,
+          isAdmin(role) ? "Details form" : undefined,
         ),
         guidedStep(
           "Review the person’s work",
-          "Recent activity shows stock movements. Open reservations shows committed, collected, and outstanding quantities. Stock requests shows their demand.",
+          "Recent activity shows stock movements. Open reservations shows set aside, taken to site, and still-to-take quantities. Stock requests shows their demand.",
           '[data-help-target="user-activity"]',
           "Activity and reservations",
         ),

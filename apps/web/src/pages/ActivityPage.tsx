@@ -2,17 +2,18 @@ import type { ReactElement } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 
 import { useAuth } from "../auth/AuthContext";
-import { canSeeActivityLog, canSeeChatGptActivity } from "../navigation";
+import { canSeeActivityLog, canSeeChatGptActivity, canSeeUsageStatistics } from "../navigation";
 
 export const ACTIVITY_PATH = "/activity";
 export const CHATGPT_ACTIVITY_PATH = "/activity/chatgpt";
 export const SECURITY_ACTIVITY_PATH = "/activity/security";
 export const AUDIT_ACTIVITY_PATH = "/activity/audit";
 export const USAGE_ACTIVITY_PATH = "/activity/usage";
+export const USAGE_STATISTICS_PATH = "/activity/usage-statistics";
 
 /**
  * The shared frame of the activity pages. Their tabs (History and ChatGPT
- * under Reports, Security, Audit trail and Usage under Admin) are drawn by the
+ * under Reports, Sign-ins and alerts, Who did what and Team use under Admin) are drawn by the
  * section strip above every page, so this only has to hold the page itself.
  */
 export function ActivityPage(): ReactElement {
@@ -30,7 +31,7 @@ export function ChatGptActivityOnly({
   return canSeeChatGptActivity(user, features) ? children : <Navigate to={ACTIVITY_PATH} replace />;
 }
 
-/** The Security, Audit trail and Usage tabs for somebody who may not have them land on the movements. */
+/** The Sign-ins and alerts, Who did what and Team use tabs for somebody who may not have them land on the movements. */
 export function ActivityLogOnly({
   children,
 }: {
@@ -45,4 +46,15 @@ export function ActivityLogOnly({
 export function RedirectKeepingQuery({ to }: { readonly to: string }): ReactElement {
   const { search, hash } = useLocation();
   return <Navigate to={`${to}${search}${hash}`} replace />;
+}
+
+/** The Usage statistics tab is the Maintainer's alone; anybody else lands on the movements. */
+export function UsageStatisticsOnly({
+  children,
+}: {
+  readonly children: ReactElement;
+}): ReactElement | null {
+  const { user } = useAuth();
+  if (user === null) return null;
+  return canSeeUsageStatistics(user) ? children : <Navigate to={ACTIVITY_PATH} replace />;
 }

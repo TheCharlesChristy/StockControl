@@ -81,7 +81,7 @@ function renderVans(
 const served = { "/vans": { vans: [summary] }, "/vans/van-1": { van: detail } };
 
 describe("the vans page for the office", () => {
-  it("lists each van with who drives it and how many parts are below level", async () => {
+  it("lists each van with who drives it and how many parts are short", async () => {
     renderVans("Office", served);
 
     const table = await screen.findByRole("table", { name: "Vans" });
@@ -157,24 +157,24 @@ describe("finding a van", () => {
     expect(screen.getByText("No vans matched that search")).toBeVisible();
   });
 
-  it("shows only vans that need topping up", async () => {
+  it("shows only vans that are short of stock", async () => {
     renderVans("Office", { "/vans": { vans } });
     await screen.findByText("Van 2");
 
     await userEvent.click(
-      screen.getByRole("button", { name: "Show only vans that need topping up" }),
+      screen.getByRole("button", { name: "Show only vans that are short of stock" }),
     );
     expect(names()).toEqual(["Van 1"]);
   });
 
-  it("sorts by last top-up, newest first, then flips", async () => {
+  it("sorts by last topped up, newest first, then flips", async () => {
     renderVans("Office", { "/vans": { vans } });
     await screen.findByText("Van 2");
     expect(names()).toEqual(["Van 1", "Van 2"]);
 
-    await userEvent.click(screen.getByRole("button", { name: "Last top-up" }));
+    await userEvent.click(screen.getByRole("button", { name: "Last topped up" }));
     expect(names()).toEqual(["Van 2", "Van 1"]);
-    await userEvent.click(screen.getByRole("button", { name: "Last top-up" }));
+    await userEvent.click(screen.getByRole("button", { name: "Last topped up" }));
     expect(names()).toEqual(["Van 1", "Van 2"]);
   });
 

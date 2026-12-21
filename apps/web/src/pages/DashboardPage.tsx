@@ -1,6 +1,5 @@
 import ExpandMoreRounded from "@mui/icons-material/ExpandMoreRounded";
 import SearchRounded from "@mui/icons-material/SearchRounded";
-import WarningAmberRounded from "@mui/icons-material/WarningAmberRounded";
 import {
   Accordion,
   AccordionDetails,
@@ -8,7 +7,6 @@ import {
   Box,
   Button,
   Chip,
-  CardActionArea,
   Divider,
   InputAdornment,
   Link,
@@ -41,7 +39,6 @@ import {
 } from "../components/DataStates";
 import { ItemAvatar } from "../components/ItemAvatar";
 import { SetupChecklist } from "../components/SetupChecklist";
-import { StockLevelChip } from "../components/StockLevelChip";
 import { StockRequestList } from "../components/StockRequestList";
 import { touchLinkSx } from "../components/touch";
 
@@ -124,7 +121,7 @@ function ReservationList({
                 </Link>
               </Stack>
             }
-            secondary={`${formatQuantity(reservation.quantityOutstanding)} ${reservation.unit} remaining to collect for ${reservation.jobNumber} ${reservation.jobName}${
+            secondary={`${formatQuantity(reservation.quantityOutstanding)} ${reservation.unit} still to take for ${reservation.jobNumber} ${reservation.jobName}${
               showOwner ? ` · ${reservation.createdByName}` : ""
             }`}
           />
@@ -135,54 +132,43 @@ function ReservationList({
 }
 
 /**
- * One thing waiting on the person, as a button that opens the page already
- * showing it. With nothing in it the tile goes quiet rather than shouting a
- * zero, so what is left lit is what needs doing.
+ * One thing waiting on the person: what it is, and the one button that deals
+ * with it. Only things that need doing get a line, so a line is never a zero.
  */
-function NeedsTile({
-  count,
-  label,
+function NeedsLine({
+  text,
+  action,
   to,
-  urgent = false,
 }: {
-  readonly count: number;
-  readonly label: string;
+  readonly text: string;
+  readonly action: string;
   readonly to: string;
-  readonly urgent?: boolean;
 }): ReactElement {
-  const waiting = count > 0;
-  const lit = waiting && urgent;
-
   return (
-    <Paper
-      variant="outlined"
-      sx={{
-        bgcolor: lit ? "#FEF3C7" : waiting ? "#EAF0FC" : "#F7F8FA",
-        borderColor: lit ? "#F5C16C" : "divider",
-      }}
+    <ListItem
+      divider
+      secondaryAction={
+        <Button
+          component={RouterLink}
+          to={to}
+          variant="contained"
+          size="small"
+          disableElevation
+          data-track="home.needs-line"
+          sx={{ minHeight: 44 }}
+        >
+          {action}
+        </Button>
+      }
+      sx={{ pr: 16 }}
     >
-      <CardActionArea
-        component={RouterLink}
-        to={to}
-        sx={{ p: { xs: 1.5, sm: 2 }, minHeight: 76 }}
-        aria-label={`${String(count)} ${label}`}
-      >
-        <Typography
-          variant="h3"
-          component="p"
-          sx={{ color: lit ? "#92400E" : waiting ? "#002477" : "text.disabled" }}
-        >
-          {count}
-        </Typography>
-        <Typography
-          variant="body2"
-          sx={{ fontWeight: 700, color: waiting ? "text.primary" : "text.secondary" }}
-        >
-          {label}
-        </Typography>
-      </CardActionArea>
-    </Paper>
+      <ListItemText primary={text} />
+    </ListItem>
   );
+}
+
+function plural(count: number, one: string, many: string): string {
+  return `${String(count)} ${count === 1 ? one : many}`;
 }
 
 /** A section that starts folded, so the page opens on what needs doing. */
@@ -215,7 +201,7 @@ function Folded({
 }
 
 /**
- * What is on a job's site and what is still to collect. Folded by default: the
+ * What is on a job's site and what is still to take. Folded by default: the
  * card already says how many of each, and the list is for when they are about
  * to go and get it.
  */
@@ -264,7 +250,7 @@ function JobStockDetails({
           {reserved.length > 0 && (
             <Box sx={{ mt: 1.5 }}>
               <Typography variant="caption" sx={{ fontWeight: 700 }}>
-                Waiting to be collected
+                Waiting to be taken to site
               </Typography>
               {reserved.map((reservation) => (
                 <Typography key={reservation.id} variant="body2" color="text.secondary">
@@ -363,8 +349,8 @@ function EngineerDashboard({
                     <Typography variant="body2" color="text.secondary">
                       {job.customer} ·{" "}
                       {reserved.length === 0
-                        ? "nothing reserved for you"
-                        : `${String(reserved.length)} reserved for you`}{" "}
+                        ? "nothing set aside for you"
+                        : `${String(reserved.length)} set aside for you`}{" "}
                       ·{" "}
                       {job.jobSiteStock.length === 0
                         ? "nothing on site"
@@ -375,7 +361,7 @@ function EngineerDashboard({
                         size="small"
                         color="success"
                         variant="outlined"
-                        label="Finished, waiting for the office"
+                        label="Finished, waiting to be checked"
                         sx={{ mt: 1 }}
                       />
                     )}
@@ -395,7 +381,7 @@ function EngineerDashboard({
       </Box>
 
       {elsewhere.length > 0 && (
-        <Panel title="Also committed to you">
+        <Panel title="Also set aside for you">
           <ReservationList reservations={elsewhere} showOwner={false} />
         </Panel>
       )}
@@ -447,9 +433,9 @@ function EngineerDashboard({
 }
 
 /**
- * Office and Admin see what is waiting on them: four tiles that each open the
- * thing they count, then only the lists that have something in them. Looking
- * back (what is waiting to be collected, what just happened) is folded away.
+ * Office and Admin see what is waiting on them: one "Needs you" list with a
+ * button on each line, and the requests they can approve in place. Looking
+ * back (what is waiting to be taken to site, what just happened) is folded away.
  */
 function OfficeDashboard({
   data,
@@ -469,60 +455,56 @@ function OfficeDashboard({
   const canPurchase = useCapability("managePurchasing");
   const { counts } = data;
   const allClear =
-    counts.pendingRequests === 0 &&
+    data.pendingRequests.length === 0 &&
     counts.lowStock === 0 &&
     counts.jobsAwaitingSignOff === 0 &&
-    counts.ordersOnTheWay === 0;
+    data.closedJobsWithStock.length === 0 &&
+    (counts.ordersOnTheWay === 0 || !canPurchase);
 
   return (
     <Stack spacing={3}>
       <SetupChecklist setup={data.setup} />
 
-      <Box data-help-target="dashboard-stats">
-        <Box
-          sx={{
-            display: "grid",
-            gridTemplateColumns: {
-              xs: "repeat(2, minmax(0, 1fr))",
-              md: "repeat(4, minmax(0, 1fr))",
-            },
-            gap: { xs: 1.25, sm: 2 },
-          }}
-        >
-          <NeedsTile
-            count={counts.pendingRequests}
-            label="Requests to decide"
-            to="/requests"
-            urgent
-          />
-          <NeedsTile
-            count={counts.lowStock}
-            label="Items low on stock"
-            to={canPurchase ? "/purchasing?tab=reorder" : "/inventory"}
-            urgent
-          />
-          <NeedsTile
-            count={counts.jobsAwaitingSignOff}
-            label="Jobs to sign off"
-            to="/jobs?filter=signoff"
-            urgent
-          />
-          <NeedsTile
-            count={counts.ordersOnTheWay}
-            label="Orders waiting for delivery"
-            to="/purchasing?tab=orders"
-          />
-        </Box>
-        {allClear && (
-          <Typography color="text.secondary" sx={{ mt: 1.5 }}>
-            Nothing is waiting on you.
-          </Typography>
-        )}
-      </Box>
+      {!allClear && (
+        <Panel title="Needs you" dataHelpTarget="dashboard-stats">
+          <List disablePadding sx={{ "& .MuiListItem-divider:last-of-type": { borderBottom: 0 } }}>
+            {counts.jobsAwaitingSignOff > 0 && (
+              <NeedsLine
+                text={`${plural(counts.jobsAwaitingSignOff, "job", "jobs")} finished, ready to check`}
+                action="Check"
+                to="/jobs?filter=signoff"
+              />
+            )}
+            {counts.lowStock > 0 && (
+              <NeedsLine
+                text={`${plural(counts.lowStock, "item", "items")} running low`}
+                action={canPurchase ? "Order them" : "See them"}
+                to={canPurchase ? "/purchasing?tab=reorder" : "/inventory"}
+              />
+            )}
+            {data.closedJobsWithStock.slice(0, HOME_ROWS).map((job) => (
+              <NeedsLine
+                key={job.jobId}
+                text={`${job.number} ${job.name} is closed with ${plural(job.itemCount, "item", "items")} still on site${job.closedAt === null ? "" : ` (closed ${daysAgo(job.closedAt)})`}`}
+                action="Return it"
+                to={`/jobs/${job.jobId}`}
+              />
+            ))}
+            {counts.ordersOnTheWay > 0 && canPurchase && (
+              <NeedsLine
+                text={`${plural(counts.ordersOnTheWay, "order", "orders")} waiting for delivery`}
+                action="Book in"
+                to="/book-in"
+              />
+            )}
+          </List>
+        </Panel>
+      )}
+      {allClear && <Typography color="text.secondary">Nothing is waiting on you.</Typography>}
 
       {data.pendingRequests.length > 0 && (
         <Panel
-          title="Stock requests"
+          title={plural(counts.pendingRequests, "request to approve", "requests to approve")}
           dataHelpTarget="dashboard-requests"
           action={
             <Button component={RouterLink} to="/requests" size="small">
@@ -537,83 +519,6 @@ function OfficeDashboard({
             canReview={canReview}
             onChanged={onChanged}
           />
-        </Panel>
-      )}
-
-      {data.lowStock.length > 0 && (
-        <Panel
-          title="Low on stock"
-          icon={<WarningAmberRounded fontSize="small" color="warning" />}
-          action={
-            canPurchase ? (
-              <Button component={RouterLink} to="/purchasing?tab=reorder" size="small">
-                {counts.lowStock > HOME_ROWS
-                  ? `Reorder these, and ${String(counts.lowStock - HOME_ROWS)} more`
-                  : "Turn into orders"}
-              </Button>
-            ) : undefined
-          }
-        >
-          <List disablePadding>
-            {data.lowStock.slice(0, HOME_ROWS).map((item) => (
-              <ListItem key={item.id} divider>
-                <ListItemText
-                  primary={
-                    <Stack direction="row" spacing={1} alignItems="center">
-                      <ItemAvatar name={item.name} photoUrl={item.coverPhotoUrl} size={32} />
-                      <Link
-                        component={RouterLink}
-                        to={`/inventory/${item.id}`}
-                        underline="hover"
-                        sx={touchLinkSx}
-                      >
-                        {item.reference} — {item.name}
-                      </Link>
-                    </Stack>
-                  }
-                  secondary={`${formatQuantity(item.available)} ${item.unit} ready to use, minimum ${formatQuantity(item.lowStockThreshold ?? "0")}`}
-                />
-                {/*
-                 * A state, not an instruction. "Reorder" reads as a button that
-                 * places an order, and nothing here does that — this is the same
-                 * condition the inventory table flags, so it wears the same chip.
-                 */}
-                <StockLevelChip item={item} />
-              </ListItem>
-            ))}
-          </List>
-        </Panel>
-      )}
-
-      {data.closedJobsWithStock.length > 0 && (
-        <Panel
-          title="Stock left on closed jobs"
-          icon={<WarningAmberRounded fontSize="small" color="warning" />}
-          dataHelpTarget="closed-job-stock"
-        >
-          <List disablePadding>
-            {data.closedJobsWithStock.slice(0, HOME_ROWS).map((job) => (
-              <ListItem
-                key={job.jobId}
-                divider
-                secondaryAction={
-                  <Button
-                    component={RouterLink}
-                    to={`/jobs/${job.jobId}`}
-                    size="small"
-                    sx={{ minHeight: 44 }}
-                  >
-                    Return it
-                  </Button>
-                }
-              >
-                <ListItemText
-                  primary={`${job.number} ${job.name}`}
-                  secondary={`${job.closedAt === null ? "Closed" : `Closed ${daysAgo(job.closedAt)}`} · ${String(job.itemCount)} ${job.itemCount === 1 ? "item" : "items"} still at the site`}
-                />
-              </ListItem>
-            ))}
-          </List>
         </Panel>
       )}
 
@@ -650,7 +555,7 @@ function OfficeDashboard({
                   }
                 />
                 <Chip
-                  label={`${job.openReservationCount} committed`}
+                  label={`${job.openReservationCount} set aside`}
                   size="small"
                   variant="outlined"
                 />
@@ -665,7 +570,7 @@ function OfficeDashboard({
           Also worth a look
         </Typography>
         <Stack spacing={1}>
-          <Folded title="Stock waiting to be collected">
+          <Folded title="Stock waiting to be taken to site">
             <Box sx={{ px: 2.5, py: 1 }}>
               <Button size="small" onClick={() => setMineOnly((only) => !only)}>
                 {mineOnly ? "Show everyone" : "Show mine"}
@@ -674,8 +579,8 @@ function OfficeDashboard({
             {reservations.length === 0 ? (
               <Empty>
                 {mineOnly
-                  ? "You have no stock committed to you that is still waiting."
-                  : "Nothing is committed and waiting to be collected."}
+                  ? "You have no stock set aside for you that is still waiting."
+                  : "Nothing is set aside and waiting to be taken."}
               </Empty>
             ) : (
               <ReservationList reservations={reservations} showOwner={!mineOnly} />

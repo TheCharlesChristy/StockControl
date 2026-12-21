@@ -15,6 +15,7 @@ import type {
   McpActivityListResponse,
   McpConnectionListResponse,
 } from "@stockcontrol/contracts";
+import { isAdminRole } from "@stockcontrol/contracts";
 
 import { API_TOKENS } from "../../api.tokens";
 import { requireCapability } from "../../auth/request-context";
@@ -126,7 +127,7 @@ export class McpActivityController {
     const outcome = await this.oauth.revokeGrant(
       requireUuidParameter(grantId, "grant"),
       user.id,
-      user.role === "Admin",
+      isAdminRole(user.role),
     );
     if (outcome === "not-found") throw new NotFoundException("Connection not found.");
     return { revoked: outcome === "revoked" };

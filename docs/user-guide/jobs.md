@@ -12,8 +12,8 @@ managed from [Job details](job-details.md).
 - Use the **Show only jobs assigned to me** control to focus on your own assignments.
 - Select a job number to open its detail page.
 
-The table shows the number, name, customer, status, open commitments, assigned people, and created
-date. Open commitments are reservations that still have an outstanding quantity.
+The table shows the number, name, customer, status, how many lines are set aside, assigned people, and created
+date. "Set aside" counts the lines that still have stock to take.
 
 ## Create a job — Office and Admin
 
@@ -28,7 +28,7 @@ people working on it from the job detail page so it appears on their Overview.
 ## What Engineers should do
 
 Use the assigned-to-me filter to find current work, then open the job. Use [Job details](job-details.md)
-to reserve stock and collect it to the site. If a job is missing from your list, ask an Office or
+to set stock aside and take it to site. If a job is missing from your list, ask an Office or
 Admin user to assign you.
 
 Related: [Overview](overview.md), [Job details](job-details.md), [Item details](item-details.md).

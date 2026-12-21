@@ -39,8 +39,8 @@ export const adminTeamAndAccess = defineVideo<TeamScene>({
         await rec.spotlight(page.getByRole("table", { name: "Users" }), 3000);
       },
     );
-    await rec.say("To add somebody, press New user.", async () => {
-      await rec.tap(page.getByRole("button", { name: "New user" }));
+    await rec.say("To add somebody, press Add person.", async () => {
+      await rec.tap(page.getByRole("button", { name: "Add person" }));
     });
     await rec.say(
       "Choose a username. This is what they sign in with. Add their name, and an email if they have one.",

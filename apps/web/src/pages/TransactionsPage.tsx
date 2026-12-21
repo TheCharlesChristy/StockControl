@@ -359,7 +359,7 @@ export function TransactionsPage(): ReactElement {
         description={
           seesEveryone
             ? "Nothing here can be edited or deleted. A mistake is put right with a new adjustment, so the original stays visible alongside the correction."
-            : "Everything you have received, taken from store, collected to site or committed to a job. Nothing here can be edited or deleted."
+            : "Everything you have added, taken from a store, moved, or taken to site. Nothing here can be edited or deleted."
         }
         actions={
           <Button

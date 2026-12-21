@@ -123,7 +123,7 @@ export const officeRequestsAndSignOff = defineVideo<RequestsScene>({
       await page.waitForTimeout(1200);
     });
     await rec.say(
-      "A job an engineer has finished says Waiting for the office. Open it.",
+      "A job an engineer has finished says Waiting to be checked. Open it.",
       async () => {
         await rec.tap(page.getByRole("link", { name: new RegExp(job.number) }).first());
         await page.waitForURL(/\/jobs\/[0-9a-f-]+$/);
@@ -137,17 +137,17 @@ export const officeRequestsAndSignOff = defineVideo<RequestsScene>({
       },
     );
     await rec.say(
-      "If it looks right, press Sign off and close. The job is closed and the costs are fixed. If it looks wrong, use Send back, and say what needs checking.",
+      "If it looks right, press Check and close. The job is closed and the costs are fixed. If it looks wrong, use Send back, and say what needs checking.",
       async () => {
-        await rec.spotlight(page.getByRole("button", { name: "Sign off and close" }).first(), 3500);
+        await rec.spotlight(page.getByRole("button", { name: "Check and close" }).first(), 3500);
       },
     );
-    await rec.say("Press Sign off and close.", async () => {
-      await rec.tap(page.getByRole("button", { name: "Sign off and close" }).first());
+    await rec.say("Press Check and close.", async () => {
+      await rec.tap(page.getByRole("button", { name: "Check and close" }).first());
       const dialog = page.getByRole("dialog");
       if (await dialog.isVisible().catch(() => false)) {
         await page.waitForTimeout(1200);
-        await rec.tap(dialog.getByRole("button", { name: /Sign off|Close|Confirm/ }).last());
+        await rec.tap(dialog.getByRole("button", { name: /Check|Close|Confirm/ }).last());
         await dialog.waitFor({ state: "hidden" });
       }
     });

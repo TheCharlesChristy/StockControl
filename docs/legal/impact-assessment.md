@@ -56,7 +56,7 @@ What is deliberately **not** done, and should stay that way:
 
 ### The sign-in and change record
 
-Added with the Security, Audit trail and Usage tabs. It records who tried to
+Added with the Sign-ins and alerts, Who did what and Team use tabs. It records who tried to
 sign in (time, outcome, network address, a short browser label) and who made
 each change. It is monitoring of staff, so it is held to the same test as the
 ledger:
@@ -73,6 +73,34 @@ ledger:
 - **Who sees it.** Admins only. The business owner (the controller) decides who
   holds an Admin account, including any person who maintains the software for
   them, and that access belongs in the processor agreement.
+
+### Anonymous usage counts
+
+Added with the Usage statistics tab. It counts which screens and buttons are
+used, how long a few everyday jobs take and whether they are finished or given
+up, and which kinds of error appear, so the app can be improved from evidence
+rather than guesses. See [usage-statistics.md](./usage-statistics.md).
+
+- **Necessary.** Screenshots and a walk-through only show what somebody thought
+  to look at. Where people give up, or take three times as long on a phone, is
+  visible only in counts.
+- **Proportionate.** A row holds the role (Engineer or Office), phone or
+  computer, the hour, and a random code that lives in memory only while the
+  page is open. No user id, no network address, no free text, no item or job.
+  Nothing is stored in the browser. Groups under ten are hidden. Because no row
+  can be tied to a person, this is statistics about the app and not monitoring
+  of staff, which is why it is a separate decision from the ledger.
+- **Transparent.** The privacy notice and cookie policy describe it; a one-line
+  notice appears on first use; the profile has a switch that stops that device
+  counting, and nobody can see who has switched it off.
+- **Who sees it.** The Maintainer role only. The business owner (the controller)
+  decides who holds it. The use is written into the processor agreement.
+- **Law.** The count is read from the device, so PECR regulation 6 applies. It
+  relies on the statistical-purposes exception added by the Data (Use and
+  Access) Act 2025 (sole purpose of statistics to improve the service, not
+  shared, clear information, a simple free way to object). For a customer in
+  the EU the ePrivacy rules have no such exception, so the customer should ask
+  first. Solicitor review of the wording is still outstanding.
 
 ## The balancing test
 

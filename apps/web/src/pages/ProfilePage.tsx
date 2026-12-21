@@ -1,6 +1,8 @@
 import { AlertSettings } from "./profile/AlertSettings";
 import { ProfileSection } from "./profile/ProfileSection";
 import { OwnSignIns } from "./profile/OwnSignIns";
+import { UsageSwitch } from "./profile/UsageSwitch";
+import { useUsagePreference } from "../usage/UsageProvider";
 import { useOffline } from "../offline/OfflineContext";
 import { OfflineSettings } from "../offline/OfflineUi";
 import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded";
@@ -37,6 +39,7 @@ export function ProfilePage(): ReactElement {
   const api = useApi();
   const { user, refresh } = useAuth();
   const offline = useOffline();
+  const usagePreference = useUsagePreference();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | undefined>(undefined);
   const [error, setError] = useState<string | undefined>(undefined);
@@ -217,6 +220,11 @@ export function ProfilePage(): ReactElement {
         {offline.available && (
           <ProfileSection id="offline" title="Working offline">
             <OfflineSettings />
+          </ProfileSection>
+        )}
+        {usagePreference?.preference.available === true && (
+          <ProfileSection id="usage" title="Help improve the app">
+            <UsageSwitch />
           </ProfileSection>
         )}
         <ProfileSection id="sign-ins" title="Your recent sign-ins">

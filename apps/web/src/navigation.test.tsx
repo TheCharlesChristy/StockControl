@@ -8,14 +8,12 @@ import {
   type SectionId,
 } from "./navigation";
 
-const labels = (role: "Engineer" | "Office" | "Admin"): readonly string[] =>
+type Role = "Engineer" | "Office" | "Admin" | "Maintainer";
+
+const labels = (role: Role): readonly string[] =>
   sectionsForUser({ role }).map((section) => section.label);
 
-const tabs = (
-  role: "Engineer" | "Office" | "Admin",
-  id: SectionId,
-  features = { stockCapture: false },
-): readonly string[] =>
+const tabs = (role: Role, id: SectionId, features = { stockCapture: false }): readonly string[] =>
   (sectionsForUser({ role }, features).find((section) => section.id === id)?.visibleTabs ?? []).map(
     (tab) => tab.label,
   );
@@ -28,6 +26,10 @@ const tabs = (
 describe("the sections each role gets", () => {
   it("gives an Admin six sections after Home, and nothing more", () => {
     expect(labels("Admin")).toEqual(["Home", "Stock", "Jobs", "Buying", "Reports", "Admin"]);
+  });
+
+  it("gives a Maintainer the same sections as an Admin", () => {
+    expect(labels("Maintainer")).toEqual(labels("Admin"));
   });
 
   it("gives Office the same without Admin", () => {
@@ -66,8 +68,23 @@ describe("the tabs inside a section", () => {
   });
 
   it("keeps the logs and Costs for Admin", () => {
-    expect(tabs("Admin", "admin")).toEqual(["Team", "Security", "Audit trail", "Usage", "Costs"]);
+    expect(tabs("Admin", "admin")).toEqual([
+      "Team",
+      "Sign-ins and alerts",
+      "Who did what",
+      "Team use",
+      "Costs",
+    ]);
     expect(tabs("Office", "admin")).toEqual([]);
+  });
+
+  /*
+   * Usage statistics are about the product, not the stockroom, so the one extra
+   * tab a Maintainer has is the one an Admin must not see.
+   */
+  it("gives a Maintainer every Admin tab and Usage statistics, and an Admin only the former", () => {
+    expect(tabs("Maintainer", "admin")).toEqual([...tabs("Admin", "admin"), "Usage statistics"]);
+    expect(tabs("Admin", "admin")).not.toContain("Usage statistics");
   });
 });
 
@@ -111,6 +128,20 @@ describe("who may open an address", () => {
       expect(canAccessRoute({ role: "Office" }, route(path))).toBe(false);
       expect(canAccessRoute({ role: "Engineer" }, route(path))).toBe(false);
     }
+  });
+
+  it("lets a Maintainer open every Admin page", () => {
+    for (const path of ["/team", "/billing", "/activity/audit"]) {
+      expect(canAccessRoute({ role: "Maintainer" }, route(path))).toBe(true);
+    }
+  });
+
+  it("keeps the Usage statistics for the Maintainer alone", () => {
+    const page = route("/activity/usage-statistics");
+
+    expect(canAccessRoute({ role: "Maintainer" }, page)).toBe(true);
+    expect(canAccessRoute({ role: "Admin" }, page)).toBe(false);
+    expect(canAccessRoute({ role: "Office" }, page)).toBe(false);
   });
 
   it("keeps the Assistant from an Engineer", () => {

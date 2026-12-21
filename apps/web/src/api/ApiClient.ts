@@ -74,6 +74,11 @@ import type {
   StockCaptureBatchView,
   StockCaptureQueueSummary,
   ActivityLogWindow,
+  UsageEventBatch,
+  UsagePreference,
+  UsageStatisticsAudience,
+  UsageStatisticsResponse,
+  UsageStatisticsWindow,
   AuditEventListResponse,
   AuditEventQuery,
   OwnSignInsResponse,
@@ -239,6 +244,18 @@ const signalExpiry = (status: number, path: string): void => {
 };
 
 /**
+ * Raised for every refused request so the anonymous usage counter can note
+ * that a screen showed a failure. It carries the status and nothing else, and
+ * never fires for the counter's own requests, which would count themselves.
+ */
+export const API_FAILURE_EVENT = "stockcontrol:api-failure";
+
+const signalFailure = (status: number, path: string): void => {
+  if (path.startsWith("/usage-statistics") || typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(API_FAILURE_EVENT, { detail: { status } }));
+};
+
+/**
  * What a command held back for want of signal looks like to the screen that
  * sent it: not a result, because nothing has happened to the stock yet.
  */
@@ -298,7 +315,14 @@ export class ApiClient {
     private readonly baseUrl = "/api/v1",
   ) {
     this.fetchImplementation = (input, init) => {
-      if ((init?.method ?? "GET") !== "GET") {
+      /*
+       * Counting how the app is used changes nothing a person is looking at,
+       * and counting it as a write would throw away the remembered lists on
+       * every batch, which is exactly the slowness those lists exist to avoid.
+       */
+      const address =
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if ((init?.method ?? "GET") !== "GET" && !address.includes("/usage-statistics/")) {
         this.writes += 1;
       }
 
@@ -322,6 +346,8 @@ export class ApiClient {
       readonly body?: unknown;
       readonly query?: Query;
       readonly signal?: AbortSignal;
+      /** Lets a request outlive the page, for the last batch of counts as a tab closes. */
+      readonly keepalive?: boolean;
     } = {},
   ): Promise<Result> {
     const url = `${this.baseUrl}${path}${toQueryString(options.query)}`;
@@ -338,6 +364,7 @@ export class ApiClient {
         },
         ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
         ...(options.signal === undefined ? {} : { signal: options.signal }),
+        ...(options.keepalive === true ? { keepalive: true } : {}),
       });
     } catch (caught) {
       /* Only a failure to reach the server, not the screen giving up on a request it no longer needs. */
@@ -373,6 +400,7 @@ export class ApiClient {
 
     if (!response.ok) {
       signalExpiry(response.status, path);
+      signalFailure(response.status, path);
       throw readable
         ? toApiError(response.status, parsed)
         : new ApiError(
@@ -712,7 +740,7 @@ export class ApiClient {
       readonly sourceLocationId: string;
       readonly quantity: string;
     },
-    summary = "Book out stock",
+    summary = "Take stock",
   ): Promise<BookOutResponse | QueuedResult> {
     return this.sendOrQueue<BookOutResponse>("book-out", `/jobs/${jobId}/book-out`, body, summary);
   }
@@ -758,7 +786,7 @@ export class ApiClient {
   public async finishJob(
     jobId: string,
     body: FinishJobRequest,
-    summary = "Finish a job",
+    summary = "Finish the job",
   ): Promise<JobDetailView | QueuedResult> {
     const result = await this.sendOrQueue<{ job: JobDetailView }>(
       "finish",
@@ -774,7 +802,7 @@ export class ApiClient {
   public collect(
     reservationId: string,
     body: { readonly sourceLocationId: string; readonly quantity: string },
-    summary = "Collect stock to site",
+    summary = "Take stock to site",
   ): Promise<StockOperationResponse | QueuedResult> {
     return this.sendOrQueue<StockOperationResponse>(
       "collect",
@@ -1423,6 +1451,34 @@ export class ApiClient {
   public getActivityUsage(days: ActivityLogWindow, signal?: AbortSignal): Promise<UsageResponse> {
     return this.send("GET", "/activity-log/usage", {
       query: { days },
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
+
+  public getUsagePreference(signal?: AbortSignal): Promise<UsagePreference> {
+    return this.send("GET", "/usage-statistics/preference", {
+      ...(signal === undefined ? {} : { signal }),
+    });
+  }
+
+  public setUsagePreference(change: {
+    readonly enabled?: boolean;
+    readonly noticeSeen?: true;
+  }): Promise<UsagePreference> {
+    return this.send("PUT", "/usage-statistics/preference", { body: change });
+  }
+
+  public recordUsage(batch: UsageEventBatch, keepalive = false): Promise<{ recorded: number }> {
+    return this.send("POST", "/usage-statistics/events", { body: batch, keepalive });
+  }
+
+  public getUsageStatistics(
+    days: UsageStatisticsWindow,
+    audience: UsageStatisticsAudience,
+    signal?: AbortSignal,
+  ): Promise<UsageStatisticsResponse> {
+    return this.send("GET", "/usage-statistics/report", {
+      query: { days, audience },
       ...(signal === undefined ? {} : { signal }),
     });
   }

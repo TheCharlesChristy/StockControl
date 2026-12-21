@@ -5,20 +5,18 @@ inspect one item, perform direct stock operations, request stock, print a label,
 
 ## Understand the page
 
-**Ready to use** is the large number at the top: store stock minus open reservations. Beneath it, one
-line gives the other quantities:
+**Free to take** is the large number at the top: stock in stores that is not set aside for a job.
+Beneath it, one line gives the rest:
 
-- **in total**: all locations.
-- **in stores**: stock in store locations before reservations.
-- **at job sites**: stock already collected to jobs.
-- **in vans**: stock with engineers, which cannot be reserved (shown only when there is some).
-- **committed to jobs**: stock committed to open reservations.
+- **set aside for jobs**: stock held for open jobs but not yet taken.
+- **out on job sites**: stock already taken to jobs.
+- **in vans**: stock with engineers, which cannot be set aside (shown only when there is some).
 
-The main buttons are the ones people use most: **Receive** (Office and Admin), **Take from store**
-and **Request stock**. **More actions** holds **Show on map**, **Reserve for a job**, and for Office
-and Admin the store transfer, counted correction, edit and archive.
+The main buttons are the ones people use most: **Add stock** (Office and Admin), **Take from store**
+and **Request stock**. **More** holds **Set aside for a job**, **Show on map**, and for Office and
+Admin **Move to another store**, **Fix the count**, edit and archive.
 
-The **Stock by location** table shows the exact quantity and whether the location is a Store or Job
+The **Where it is** table shows the exact quantity and whether the location is a Store or Job
 site. Photos (**Show photos**), **Cost** and **Label, QR code and barcode** are closed until you open
 them; **Print label** is inside the last one. The history shows the latest five movements, with a
 link to the full log.
@@ -28,14 +26,15 @@ link to the full log.
 Office and Admin users have the full stock controls. Engineers can use **Take from store**, but do
 not receive, transfer, adjust, or edit catalogue records.
 
-### Receive stock — Office and Admin
+### Add stock — Office and Admin
 
-1. Select **Receive**.
+1. Select **Add stock**.
 2. Choose a store in **Location**.
 3. Enter **Quantity**.
-4. Select **Receive**.
+4. Select **Add stock**.
 
-Receiving increases both Total in stock and In stores. It can only target an active Store location.
+Adding increases what is in stores and free to take. It can only target an active Store location.
+For a whole delivery, use **Book in a delivery** instead.
 
 ### Take stock out — all roles
 
@@ -47,18 +46,18 @@ Receiving increases both Total in stock and In stores. It can only target an act
 The available amount at the selected location is shown in the dialog. StockControl refuses an issue
 that would take the location below zero, and no partial change is made.
 
-### Transfer between stores — Office and Admin
+### Move to another store — Office and Admin
 
-1. Open **More actions** and select **Transfer between stores**.
+1. Open **More** and select **Move to another store**.
 2. Choose **From location** and **To location**.
 3. Enter **Quantity**.
-4. Select **Transfer**.
+4. Select **Move stock**.
 
 The total remains unchanged; the quantity moves from one store to another.
 
-### Correct a counted quantity — Office and Admin
+### Fix the count — Office and Admin
 
-1. Open **More actions** and select **Correct a counted quantity**.
+1. Open **More** and select **Fix the count**.
 2. Choose **Location**.
 3. Enter the complete new count in **Total counted**. This replaces the recorded quantity; it is
    not added to it.
@@ -81,7 +80,7 @@ creating a reservation.
 
 ## Catalogue and photos — Office and Admin
 
-Open **More actions** and select **Edit item details** to change the name, unit, barcode,
+Open **More** and select **Edit item details** to change the name, unit, barcode,
 manufacturer part number, or low-stock minimum. The item reference and its history do not change.
 
 The item photo section allows up to ten photos. Select **Add photos**, choose PNG or JPEG files,
@@ -89,7 +88,7 @@ then use the photo controls to set a **Primary photo** or remove a photo. The pr
 where the item is referenced elsewhere in the app.
 
 Select **Archive item** to take an item out of normal use while keeping its history. Archived items
-cannot be received, taken from a store, or reserved and are labelled as Archived in lists.
+cannot be added to, taken from a store, or set aside and are labelled as Archived in lists.
 
 ## Labels and history
 

@@ -191,11 +191,11 @@ describe("the Security tab", () => {
   });
 });
 
-describe("the Audit trail tab", () => {
+describe("the Who did what tab", () => {
   it("lists who did what and offers the areas that have anything", async () => {
     renderAt("/activity/audit");
 
-    const table = await screen.findByRole("table", { name: "Audit trail" });
+    const table = await screen.findByRole("table", { name: "Who did what" });
     expect(within(table).getByText("Changed a role (Sam Okoye)")).toBeInTheDocument();
     expect(within(table).getByText("Charles Christy")).toBeInTheDocument();
   });
@@ -208,7 +208,7 @@ describe("the Usage tab", () => {
     expect(await screen.findByText("72%")).toBeInTheDocument();
     expect(screen.getByText("No data yet")).toBeInTheDocument();
     expect(screen.getByText("purchase orders")).toBeInTheDocument();
-    expect(screen.getByText(/no per-person ranking/u)).toBeInTheDocument();
+    expect(screen.getByText(/never ranks people/u)).toBeInTheDocument();
   });
 });
 

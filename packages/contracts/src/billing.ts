@@ -107,8 +107,19 @@ export interface RailwayBillingUnavailable {
   readonly reason: string;
 }
 
+/**
+ * Nothing saved to show yet and the first read is still going, which only
+ * happens before the very first one has finished. The page waits and asks again.
+ */
+export interface RailwayBillingLoading {
+  readonly state: "loading";
+}
+
 export type RailwayBillingView =
-  RailwayBillingReady | RailwayBillingNotConfigured | RailwayBillingUnavailable;
+  | RailwayBillingReady
+  | RailwayBillingNotConfigured
+  | RailwayBillingUnavailable
+  | RailwayBillingLoading;
 
 export interface AiFeatureCost {
   readonly feature: string;

@@ -7,6 +7,7 @@ import {
   type AiUsageSource,
   type RailwayUsageSource,
 } from "../../src/billing/billing.service";
+import type { RailwayViewStore, StoredRailwayView } from "../../src/billing/railway-cache-store";
 import { RailwayRequestError, type RailwayRawData } from "../../src/billing/railway-client";
 
 const configuration: BillingConfiguration = {
@@ -458,5 +459,145 @@ describe("the hosting half of the costs page", () => {
 
     expect(first.railway.state).toBe("unavailable");
     expect(second.railway.state).toBe("ready");
+  });
+});
+
+describe("the hosting half after a restart", () => {
+  const ai: AiUsageSource = { rows: () => Promise.resolve([]) };
+
+  const readyFrom = async (): Promise<StoredRailwayView> => {
+    const first = await service({ load: () => Promise.resolve(usageRaw()) }, ai).railway(false);
+    if (first.railway.state !== "ready") throw new Error("expected figures");
+    return { view: first.railway, at: Date.parse("2026-12-03T09:00:00.000Z") };
+  };
+
+  const memoryStore = (kept: StoredRailwayView | null): RailwayViewStore & { saved: unknown[] } => {
+    const saved: unknown[] = [];
+    return {
+      saved,
+      load: () => Promise.resolve(kept),
+      save: (stored) => {
+        saved.push(stored);
+        return Promise.resolve();
+      },
+    };
+  };
+
+  const withStore = (
+    railway: RailwayUsageSource,
+    store: RailwayViewStore | null,
+    waitMs = 8_000,
+  ): BillingService =>
+    new BillingService(configuration, railway, ai, noLogging, clock(), 90_000, store, waitMs);
+
+  // The reported slowness: a visit after every deploy waited for the whole trip.
+  it("shows the page saved before the restart at once, and reads new figures behind it", async () => {
+    const stored = await readyFrom();
+    const load = vi.fn<RailwayUsageSource["load"]>(() => never());
+
+    const response = await withStore({ load }, memoryStore(stored)).railway(false);
+
+    expect(response.railway.state).toBe("ready");
+    expect(response.refreshing).toBe(true);
+    expect(response.generatedAt).toBe("2026-12-03T09:00:00.000Z");
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves each good read for the next restart", async () => {
+    const store = memoryStore(null);
+
+    await withStore({ load: () => Promise.resolve(usageRaw()) }, store).railway(false);
+
+    await vi.waitFor(() => {
+      expect(store.saved).toHaveLength(1);
+    });
+  });
+
+  it("starts reading when the API starts, so the first visit finds figures", async () => {
+    const load = vi.fn<RailwayUsageSource["load"]>(() => Promise.resolve(usageRaw()));
+    const billing = withStore({ load }, memoryStore(null));
+
+    await billing.warm();
+    await vi.waitFor(() => {
+      expect(load).toHaveBeenCalledTimes(1);
+    });
+    const visit = await billing.railway(false);
+
+    expect(visit.railway.state).toBe("ready");
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not read again at start-up when the saved page is still fresh", async () => {
+    const load = vi.fn<RailwayUsageSource["load"]>(() => never());
+    const fresh: StoredRailwayView = {
+      ...(await readyFrom()),
+      at: Date.parse("2026-12-04T11:58:00.000Z"),
+    };
+
+    await withStore({ load }, memoryStore(fresh)).warm();
+
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("ignores a saved page too old to be worth showing", async () => {
+    const old: StoredRailwayView = {
+      ...(await readyFrom()),
+      at: Date.parse("2026-11-01T00:00:00.000Z"),
+    };
+    const load = vi.fn<RailwayUsageSource["load"]>(() => Promise.resolve(usageRaw()));
+
+    const response = await withStore({ load }, memoryStore(old)).railway(false);
+
+    expect(response.generatedAt).not.toBe("2026-11-01T00:00:00.000Z");
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it("carries on, without the saved page, when the database cannot be read or written", async () => {
+    const broken: RailwayViewStore = {
+      load: () => Promise.reject(new Error("postgres://user:secret@host/db")),
+      save: () => Promise.reject(new Error("postgres://user:secret@host/db")),
+    };
+    const warn = vi.fn();
+    const response = await new BillingService(
+      configuration,
+      { load: () => Promise.resolve(usageRaw()) },
+      ai,
+      { warn, log: vi.fn() },
+      clock(),
+      90_000,
+      broken,
+    ).railway(false);
+
+    expect(response.railway.state).toBe("ready");
+    await vi.waitFor(() => {
+      expect(warn).toHaveBeenCalledTimes(2);
+    });
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("secret");
+  });
+
+  // A first-ever read can take a minute. The visit says so after a few
+  // seconds instead of holding the request until the web server gives up.
+  it("says it is still loading, and keeps reading, when nothing is saved and Railway is slow", async () => {
+    let release: (raw: RailwayRawData) => void = () => undefined;
+    const load = vi.fn<RailwayUsageSource["load"]>(
+      () =>
+        new Promise<RailwayRawData>((resolve) => {
+          release = resolve;
+        }),
+    );
+    const billing = withStore({ load }, memoryStore(null), 20);
+
+    const first = await billing.railway(false);
+    const second = await billing.railway(false);
+
+    expect(first.railway).toEqual({ state: "loading" });
+    expect(first.refreshing).toBe(true);
+    expect(second.railway).toEqual({ state: "loading" });
+    expect(load).toHaveBeenCalledTimes(1);
+
+    release(usageRaw());
+    await vi.waitFor(async () => {
+      expect((await billing.railway(false)).railway.state).toBe("ready");
+    });
   });
 });

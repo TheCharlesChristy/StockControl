@@ -41,11 +41,14 @@ import {
   ActivityLogOnly,
   ActivityPage,
   ChatGptActivityOnly,
+  UsageStatisticsOnly,
   RedirectKeepingQuery,
 } from "../pages/ActivityPage";
 import { AuditTab } from "../pages/activity-log/AuditTab";
 import { SecurityTab } from "../pages/activity-log/SecurityTab";
+import { UsageStatisticsTab } from "../pages/activity-log/UsageStatisticsTab";
 import { UsageTab } from "../pages/activity-log/UsageTab";
+import { UsageProvider } from "../usage/UsageProvider";
 import { McpActivityPage } from "../pages/McpActivityPage";
 import { UserDetailPage } from "../pages/UserDetailPage";
 import { UsersPage } from "../pages/UsersPage";
@@ -186,7 +189,13 @@ export function AppRoutes(): ReactElement {
         </Route>
 
         <Route element={<RequireAuthentication />}>
-          <Route element={<AppShell />}>
+          <Route
+            element={
+              <UsageProvider>
+                <AppShell />
+              </UsageProvider>
+            }
+          >
             <Route index element={<Navigate to="/dashboard" replace />} />
             <Route path="/dashboard" element={<DashboardPage />} />
             {/*
@@ -333,6 +342,14 @@ export function AppRoutes(): ReactElement {
                   <ActivityLogOnly>
                     <UsageTab />
                   </ActivityLogOnly>
+                }
+              />
+              <Route
+                path="usage-statistics"
+                element={
+                  <UsageStatisticsOnly>
+                    <UsageStatisticsTab />
+                  </UsageStatisticsOnly>
                 }
               />
             </Route>

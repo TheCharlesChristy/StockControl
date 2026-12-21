@@ -90,7 +90,8 @@ describe("remembering what a list showed last time", () => {
       pending[0]?.resolve("first");
       await Promise.resolve();
     });
-    expect(screen.getByText("showing first")).toBeInTheDocument();
+    // One microtask is not always enough for React to flush the state this resolve causes.
+    expect(await screen.findByText("showing first")).toBeInTheDocument();
 
     await toggle();
     await toggle();
@@ -101,7 +102,8 @@ describe("remembering what a list showed last time", () => {
       pending[1]?.resolve("second");
       await Promise.resolve();
     });
-    expect(screen.getByText("showing second")).toBeInTheDocument();
+    // One microtask is not always enough for React to flush the state this resolve causes.
+    expect(await screen.findByText("showing second")).toBeInTheDocument();
   });
 
   // Failure mode to avoid: booking stock out and then seeing the old number
@@ -153,7 +155,8 @@ describe("remembering what a list showed last time", () => {
       pending[0]?.resolve("office data");
       await Promise.resolve();
     });
-    expect(screen.getByText("showing office data")).toBeInTheDocument();
+    // One microtask is not always enough for React to flush the state this resolve causes.
+    expect(await screen.findByText("showing office data")).toBeInTheDocument();
 
     rerender(view(engineer));
 

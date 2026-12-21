@@ -36,6 +36,7 @@ import { useCallback, useEffect, useState, type FormEvent, type ReactElement } f
 import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
 
 import { ApiError } from "../api/ApiClient";
+import { useUsageTask } from "../usage/useUsageTask";
 import { useApi, useResource } from "../api/ApiContext";
 import { useReloadWhenSent } from "../offline/OfflineContext";
 import { useAuth } from "../auth/AuthContext";
@@ -78,6 +79,7 @@ function CollectDialog({
   const [quantity, setQuantity] = useState(formatQuantity(reservation.quantityOutstanding));
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<ApiError | undefined>(undefined);
+  const taskDone = useUsageTask("take-to-site");
 
   const loadItem = useCallback(
     (signal: AbortSignal) => api.getItem(reservation.itemId, signal),
@@ -99,9 +101,10 @@ function CollectDialog({
       .collect(
         reservation.id,
         { sourceLocationId: selectedSourceLocationId, quantity },
-        `Collect ${formatQuantity(quantity)} × ${reservation.itemName} to site`,
+        `Take ${formatQuantity(quantity)} × ${reservation.itemName} to site`,
       )
       .then(() => {
+        taskDone();
         onDone();
         onClose();
       })
@@ -111,7 +114,7 @@ function CollectDialog({
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>Collect stock to site</DialogTitle>
+      <DialogTitle>Take stock to site</DialogTitle>
       <form onSubmit={handleSubmit} noValidate>
         <DialogContent dividers>
           <Stack spacing={2.5}>
@@ -191,7 +194,7 @@ function CollectDialog({
               error={error?.fieldError("quantity") !== undefined}
               helperText={
                 error?.fieldError("quantity") ??
-                "Take all of it or enter a smaller amount. The rest stays committed to the job."
+                "Take all of it or enter a smaller amount. The rest stays set aside for the job."
               }
             />
           </Stack>
@@ -205,7 +208,7 @@ function CollectDialog({
             variant="contained"
             disabled={submitting || selectedSourceLocationId === "" || quantity.trim().length === 0}
           >
-            {submitting ? "Collecting…" : "Collect to site"}
+            {submitting ? "Taking…" : "Take to site"}
           </Button>
         </DialogActions>
       </form>
@@ -244,13 +247,13 @@ function ReleaseDialog({
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>Release remaining stock</DialogTitle>
+      <DialogTitle>Don't need the rest</DialogTitle>
       <form onSubmit={handleSubmit} noValidate>
         <DialogContent dividers>
           <Stack spacing={2.5}>
             <Typography variant="body2" color="text.secondary">
-              Gives back the {formatQuantity(reservation.quantityOutstanding)} {reservation.unit}{" "}
-              still in stores. Anything already collected stays at the job site.
+              Frees up the {formatQuantity(reservation.quantityOutstanding)} {reservation.unit}{" "}
+              still in stores so others can take it. Anything already taken to site stays there.
             </Typography>
             {error !== undefined && !error.hasFieldErrors && (
               <Alert severity={error.isPermissionDenied ? "warning" : "error"} role="alert">
@@ -281,7 +284,7 @@ function ReleaseDialog({
             color="warning"
             disabled={submitting || reason.trim().length === 0}
           >
-            {submitting ? "Releasing…" : "Release remaining"}
+            {submitting ? "Saving…" : "Free it up"}
           </Button>
         </DialogActions>
       </form>
@@ -541,12 +544,22 @@ function JobDetailPageContent(): ReactElement {
                     data-help-target="job-reserve"
                     onClick={() => setReserving(true)}
                   >
-                    Reserve for this job
+                    Set aside stock
                   </Button>
                 )}
-                {canFinish && (
-                  <Button variant="outlined" onClick={() => setFinishing(true)}>
-                    Finish job
+                {/*
+                 * One way to end a job per person. An engineer says they have
+                 * finished; Office closes it. Office only sees the "count what
+                 * was used" step when there is stock on site to count, because
+                 * with nothing out there it has nothing to ask.
+                 */}
+                {canFinish && (!canManageJobs || data.jobSiteStock.length > 0) && (
+                  <Button
+                    variant="outlined"
+                    data-track="job.finish"
+                    onClick={() => setFinishing(true)}
+                  >
+                    {canManageJobs ? "Count what was used" : "I've finished this job"}
                   </Button>
                 )}
                 {data.status === "Open" && canManageJobs && (
@@ -557,11 +570,7 @@ function JobDetailPageContent(): ReactElement {
                     onClick={() => setConfirmingClose(true)}
                     disabled={closing}
                   >
-                    {closing
-                      ? "Closing…"
-                      : data.finish === null
-                        ? "Close job"
-                        : "Sign off and close"}
+                    {closing ? "Closing…" : data.finish === null ? "Close job" : "Check and close"}
                   </Button>
                 )}
                 {data.status === "Closed" && canManageJobs && (
@@ -594,7 +603,7 @@ function JobDetailPageContent(): ReactElement {
                         disabled={closing}
                         sx={{ whiteSpace: "nowrap" }}
                       >
-                        Sign off and close
+                        Check and close
                       </Button>
                       <Button
                         color="inherit"
@@ -609,7 +618,7 @@ function JobDetailPageContent(): ReactElement {
                   ) : undefined
                 }
               >
-                <strong>Finished, waiting for sign-off.</strong> {data.finish.finishedByName}{" "}
+                <strong>Finished, waiting to be checked.</strong> {data.finish.finishedByName}{" "}
                 finished this job on {formatDateTime(data.finish.finishedAt)}.
                 {data.finish.lines.length > 0 && (
                   <>
@@ -617,7 +626,7 @@ function JobDetailPageContent(): ReactElement {
                     {data.finish.lines
                       .map(
                         (line) =>
-                          `${line.itemName}: ${formatQuantity(line.quantityUsed)} used, ${formatQuantity(line.quantityPutBack)} put back, ${formatQuantity(line.quantityLeft)} left`,
+                          `${line.itemName}: ${formatQuantity(line.quantityUsed)} used, ${formatQuantity(line.quantityPutBack)} brought back, ${formatQuantity(line.quantityLeft)} left`,
                       )
                       .join(" · ")}
                   </>
@@ -631,7 +640,7 @@ function JobDetailPageContent(): ReactElement {
                 {formatDateTime(data.finish.finishedAt)}
                 {data.finish.signedOff === null
                   ? "."
-                  : `, and ${data.finish.signedOff.actorName} signed it off on ${formatDateTime(data.finish.signedOff.at)}.`}
+                  : `, and ${data.finish.signedOff.actorName} checked and closed it on ${formatDateTime(data.finish.signedOff.at)}.`}
               </Alert>
             )}
 
@@ -647,15 +656,14 @@ function JobDetailPageContent(): ReactElement {
               <Chip
                 label={
                   data.status === "Open" && data.finish !== null
-                    ? "Waiting for sign-off"
+                    ? "Waiting to be checked"
                     : data.status
                 }
                 color={data.status === "Open" ? "primary" : "default"}
               />
               <Typography variant="body2" color="text.secondary">
-                {openReservations.length} open commitment
-                {openReservations.length === 1 ? "" : "s"} · {data.jobSiteStock.length} item
-                {data.jobSiteStock.length === 1 ? "" : "s"} at site
+                {openReservations.length} line{openReservations.length === 1 ? "" : "s"} set aside ·{" "}
+                {data.jobSiteStock.length} on site
                 {data.closedAt === null ? "" : ` · closed ${formatDate(data.closedAt)}`}
               </Typography>
             </Stack>
@@ -720,7 +728,7 @@ function JobDetailPageContent(): ReactElement {
                       onClick={() => setShowEarlier((open) => !open)}
                       sx={{ minHeight: 44 }}
                     >
-                      {showEarlier ? "Hide" : "Show"} earlier commitments ({earlier.length})
+                      {showEarlier ? "Hide" : "Show"} earlier lines ({earlier.length})
                     </Button>
                     {showEarlier && (
                       <Stack component="ul" spacing={1} sx={{ m: 0, pl: 2.5 }}>
@@ -917,7 +925,7 @@ function JobDetailPageContent(): ReactElement {
           {reopening && (
             <JobReasonDialog
               title={`Reopen ${data.number}`}
-              intro="The job goes back to Open. Stock already used or put back stays as recorded, and commitments released when it closed are not brought back."
+              intro="The job goes back to Open. Stock already used or brought back stays as recorded, and stock that was freed up when it closed is not set aside again."
               confirmLabel="Reopen job"
               busyLabel="Reopening…"
               send={(reason) => api.reopenJob(jobId, reason)}
@@ -955,19 +963,19 @@ function JobDetailPageContent(): ReactElement {
             maxWidth="xs"
           >
             <DialogTitle>
-              {data.finish === null ? "Close" : "Sign off and close"} {data.number}?
+              {data.finish === null ? "Close" : "Check and close"} {data.number}?
             </DialogTitle>
             <DialogContent>
               <DialogContentText>
                 {openReservations.length === 0
-                  ? "Nothing is still reserved against this job."
-                  : `This releases ${String(openReservations.length)} open commitment${
+                  ? "Nothing is still set aside for this job."
+                  : `This frees up the ${String(openReservations.length)} line${
                       openReservations.length === 1 ? "" : "s"
-                    } and gives that stock back to stores.`}
+                    } still set aside and gives that stock back to stores.`}
                 {data.jobSiteStock.length > 0 &&
                   ` The ${String(data.jobSiteStock.length)} item${
                     data.jobSiteStock.length === 1 ? "" : "s"
-                  } already collected stay at the job site.`}
+                  } already taken to site stay there.`}
               </DialogContentText>
             </DialogContent>
             <DialogActions>
@@ -975,7 +983,7 @@ function JobDetailPageContent(): ReactElement {
                 Cancel
               </Button>
               <Button variant="contained" color="warning" onClick={handleClose} disabled={closing}>
-                {closing ? "Closing…" : data.finish === null ? "Close job" : "Sign off and close"}
+                {closing ? "Closing…" : data.finish === null ? "Close job" : "Check and close"}
               </Button>
             </DialogActions>
           </Dialog>
@@ -986,7 +994,11 @@ function JobDetailPageContent(): ReactElement {
 }
 
 function jobEventLabel(kind: JobEventKind): string {
-  return kind === "SignedOff" ? "Signed off" : kind === "SentBack" ? "Sent back" : "Reopened";
+  return kind === "SignedOff"
+    ? "Checked and closed"
+    : kind === "SentBack"
+      ? "Sent back"
+      : "Reopened";
 }
 
 function formatDate(iso: string): string {

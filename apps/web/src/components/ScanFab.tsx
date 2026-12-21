@@ -62,6 +62,7 @@ export function ScanFab({ onOpen }: { readonly onOpen: () => void }): ReactEleme
         color="primary"
         aria-label="Scan an item"
         data-help-target="scan-item"
+        data-track="scan.open"
         className="no-print"
         onClick={onOpen}
         sx={{

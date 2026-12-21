@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor, within, type RenderResult } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AuthenticatedSession, UserRole } from "@stockcontrol/contracts";
 import { MemoryRouter, Route, Routes, useLocation, useNavigate } from "react-router-dom";
@@ -74,7 +74,7 @@ function renderScreen(
     readonly api?: ApiClient;
     readonly session?: AuthenticatedSession;
   } = {},
-): void {
+): RenderResult {
   const {
     role = "Office",
     path = "/",
@@ -83,7 +83,7 @@ function renderScreen(
     session = sessionFor(role),
   } = options;
 
-  render(
+  return render(
     <StockControlProviders authClient={new StubAuthClient(session)} apiClient={api}>
       <MemoryRouter initialEntries={[route]}>
         <Routes>
@@ -107,22 +107,34 @@ describe("dashboard", () => {
     expect(
       await screen.findByRole("heading", { name: /Good to see you, Sam/u }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "1 Requests to decide" })).toHaveAttribute(
-      "href",
-      "/requests",
-    );
-    expect(screen.getByRole("link", { name: "1 Items low on stock" })).toHaveAttribute(
+    expect(screen.getByRole("heading", { name: "1 request to approve" })).toBeVisible();
+    expect(screen.getByText("1 item running low")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Order them" })).toHaveAttribute(
       "href",
       "/purchasing?tab=reorder",
     );
-    expect(screen.getByRole("link", { name: "0 Jobs to sign off" })).toHaveAttribute(
+    /* A line for something with nothing in it would be a zero that looks like an alarm. */
+    expect(screen.queryByText(/ready to check/u)).toBeNull();
+    expect(screen.queryByText(/waiting for delivery/u)).toBeNull();
+  });
+
+  it("lists jobs to check and deliveries to book in, each with its own button", async () => {
+    renderScreen(<DashboardPage />, {
+      api: createFakeApiClient({
+        "/dashboard": {
+          ...officeDashboard,
+          counts: { ...officeDashboard.counts, jobsAwaitingSignOff: 2, ordersOnTheWay: 3 },
+        },
+      }),
+    });
+
+    expect(await screen.findByText("2 jobs finished, ready to check")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Check" })).toHaveAttribute(
       "href",
       "/jobs?filter=signoff",
     );
-    expect(screen.getByRole("link", { name: "0 Orders waiting for delivery" })).toHaveAttribute(
-      "href",
-      "/purchasing?tab=orders",
-    );
+    expect(screen.getByText("3 orders waiting for delivery")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Book in" })).toHaveAttribute("href", "/book-in");
   });
 
   /*
@@ -143,30 +155,22 @@ describe("dashboard", () => {
 
     expect(await screen.findByText("Nothing is waiting on you.")).toBeVisible();
     expect(screen.queryByRole("heading", { name: "Low on stock" })).toBeNull();
-    expect(screen.queryByRole("heading", { name: "Stock requests" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: /to approve/u })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Needs you" })).toBeNull();
   });
 
-  it("shows five low-stock rows and counts the rest, so the list never becomes a wall", async () => {
-    const many = Array.from({ length: 8 }, (_, index) => ({
-      ...testItem,
-      id: `item-low-${String(index)}`,
-      reference: `ITM-01${String(index)}0`,
-      belowThreshold: true,
-    }));
-
+  it("counts low stock as one line instead of listing every item", async () => {
     renderScreen(<DashboardPage />, {
       api: createFakeApiClient({
         "/dashboard": {
           ...officeDashboard,
-          lowStock: many,
           counts: { ...officeDashboard.counts, lowStock: 12 },
         },
       }),
     });
 
-    expect(await screen.findByRole("heading", { name: "Low on stock" })).toBeVisible();
-    expect(screen.getAllByText(/ITM-01\d0/u)).toHaveLength(5);
-    expect(screen.getByRole("link", { name: "Reorder these, and 7 more" })).toHaveAttribute(
+    expect(await screen.findByText("12 items running low")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Order them" })).toHaveAttribute(
       "href",
       "/purchasing?tab=reorder",
     );
@@ -178,11 +182,11 @@ describe("dashboard", () => {
 
     await screen.findByRole("heading", { name: /Good to see you/u });
 
-    expect(screen.queryByText(/30 ea remaining to collect for J-1001/u)).toBeNull();
+    expect(screen.queryByText(/30 ea still to take for J-1001/u)).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "Stock waiting to be collected" }));
+    await user.click(screen.getByRole("button", { name: "Stock waiting to be taken to site" }));
 
-    expect(await screen.findByText(/30 ea remaining to collect for J-1001/u)).toBeVisible();
+    expect(await screen.findByText(/30 ea still to take for J-1001/u)).toBeVisible();
   });
 
   it("surfaces low stock, the request queue and open reservations for Office", async () => {
@@ -190,9 +194,9 @@ describe("dashboard", () => {
 
     await screen.findByRole("heading", { name: /Good to see you/u });
 
-    expect(screen.getByRole("heading", { name: "Low on stock" })).toBeInTheDocument();
-    expect(screen.getByText(/ITM-0099/u)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Stock requests" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Needs you" })).toBeInTheDocument();
+    expect(screen.getByText("1 item running low")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "1 request to approve" })).toBeInTheDocument();
     expect(screen.getByText(/REQ-0001/u)).toBeInTheDocument();
   });
 
@@ -214,9 +218,9 @@ describe("dashboard", () => {
       }),
     });
 
-    expect(await screen.findByRole("heading", { name: "Stock left on closed jobs" })).toBeVisible();
-    expect(screen.getByText(/J-0900 Old kitchen refit/u)).toBeVisible();
-    expect(screen.getByText(/3 items still at the site/u)).toBeVisible();
+    expect(
+      await screen.findByText(/J-0900 Old kitchen refit is closed with 3 items/u),
+    ).toBeVisible();
     expect(screen.getByRole("link", { name: "Return it" })).toHaveAttribute("href", "/jobs/job-9");
   });
 
@@ -225,7 +229,7 @@ describe("dashboard", () => {
 
     await screen.findByRole("heading", { name: /Good to see you/u });
 
-    expect(screen.queryByRole("heading", { name: "Stock left on closed jobs" })).toBeNull();
+    expect(screen.queryByText(/is closed with/u)).toBeNull();
   });
 
   /*
@@ -246,7 +250,7 @@ describe("dashboard", () => {
     expect(screen.queryByRole("table", { name: "Inventory" })).not.toBeInTheDocument();
     /* What is reserved for them is on the job it belongs to, not in a list of its own. */
     expect(screen.queryByRole("heading", { name: "Stock committed for you" })).toBeNull();
-    expect(screen.getByText(/1 reserved for you/u)).toBeInTheDocument();
+    expect(screen.getByText(/1 set aside for you/u)).toBeInTheDocument();
     /* The list itself is folded until they want it. */
     expect(screen.queryByText(/30 ea/u)).toBeNull();
     await userEvent.setup().click(screen.getByRole("button", { name: /Show stock for J-1001/u }));
@@ -254,7 +258,7 @@ describe("dashboard", () => {
     expect(screen.getByRole("heading", { name: "Your requests" })).toBeInTheDocument();
     expect(screen.getByText("1 waiting · 0 approved")).toBeInTheDocument();
 
-    expect(screen.queryByRole("heading", { name: "Low on stock" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/running low/u)).not.toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Recent activity" })).not.toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Items in catalogue" })).not.toBeInTheDocument();
   });
@@ -290,7 +294,7 @@ describe("dashboard", () => {
     const table = await screen.findByRole("table", { name: "Inventory" });
 
     expect(
-      within(table).getByRole("columnheader", { name: "Committed for you" }),
+      within(table).getByRole("columnheader", { name: "Set aside for you" }),
     ).toBeInTheDocument();
     const row = within(table).getByText("M6 × 30 mm zinc-plated hex bolt").closest("tr");
     expect(within(row as HTMLElement).getByText("30")).toBeInTheDocument();
@@ -313,7 +317,7 @@ describe("jobs waiting for sign-off", () => {
 
     expect(await screen.findByText(/J-1002/u)).toBeInTheDocument();
     expect(screen.queryByText(/J-1001/u)).toBeNull();
-    expect(screen.getByRole("button", { name: "To sign off" })).toHaveAttribute(
+    expect(screen.getByRole("button", { name: "To check" })).toHaveAttribute(
       "aria-pressed",
       "true",
     );
@@ -324,12 +328,12 @@ describe("jobs waiting for sign-off", () => {
 
     await screen.findByRole("button", { name: "Open" });
 
-    expect(screen.queryByRole("button", { name: "To sign off" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "To check" })).toBeNull();
   });
 });
 
 describe("inventory", () => {
-  it("lists items with on hand, reserved and available", async () => {
+  it("lists items with what is in stock and what is free to take", async () => {
     renderScreen(<InventoryPage />);
 
     const table = await screen.findByRole("table", { name: "Inventory" });
@@ -337,7 +341,6 @@ describe("inventory", () => {
 
     expect(row).not.toBeNull();
     expect(within(row as HTMLElement).getByText("420")).toBeInTheDocument();
-    expect(within(row as HTMLElement).getByText("50")).toBeInTheDocument();
     expect(within(row as HTMLElement).getByText("350")).toBeInTheDocument();
   });
 
@@ -376,12 +379,11 @@ describe("item detail", () => {
 
     await screen.findByRole("heading", { name: testItemDetail.name });
 
-    expect(screen.getByText("Ready to use")).toBeInTheDocument();
+    expect(screen.getByText("Free to take")).toBeInTheDocument();
     /* The headline is the number a person came for; the rest read as one line of context. */
     expect(screen.getByText("350 ea", { selector: "p" })).toBeInTheDocument();
-    expect(screen.getByText("420 ea in total")).toBeInTheDocument();
-    expect(screen.getByText("400 ea in stores")).toBeInTheDocument();
-    expect(screen.getByText("20 ea at job sites")).toBeInTheDocument();
+    expect(screen.getByText("50 ea set aside for jobs")).toBeInTheDocument();
+    expect(screen.getByText("20 ea out on job sites")).toBeInTheDocument();
   });
 
   it("puts the next action first and tucks the rarer ones under More actions", async () => {
@@ -390,14 +392,14 @@ describe("item detail", () => {
 
     await screen.findByRole("heading", { name: testItemDetail.name });
 
-    expect(screen.getByRole("button", { name: "Receive" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add stock" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Show on map" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Reserve for a job" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Set aside for a job" })).toBeNull();
 
-    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(screen.getByRole("button", { name: "More" }));
 
     expect(await screen.findByRole("menuitem", { name: "Show on map" })).toBeVisible();
-    expect(screen.getByRole("menuitem", { name: "Reserve for a job" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: "Set aside for a job" })).toBeVisible();
   });
 
   it("keeps the label, photos and cost out of the way until they are opened", async () => {
@@ -458,7 +460,7 @@ describe("item detail", () => {
     await userEvent.click(screen.getByRole("button", { name: "Scan next" }));
 
     expect(screen.queryByRole("heading", { name: testItemDetail.name })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Receive stock/u })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Add stock/u })).not.toBeInTheDocument();
 
     release(next);
     expect(await screen.findByRole("heading", { name: "Second item" })).toBeInTheDocument();
@@ -493,7 +495,7 @@ describe("item detail", () => {
       path: "/inventory/:itemId",
       route: `/inventory/${testItemDetail.id}?receive=1`,
     });
-    expect(await screen.findByRole("dialog", { name: "Receive stock" })).toBeInTheDocument();
+    expect(await screen.findByRole("dialog", { name: "Add stock" })).toBeInTheDocument();
   });
 
   // Failure mode: a phone set to a comma-decimal language typed "1,5", which the
@@ -503,7 +505,7 @@ describe("item detail", () => {
       path: "/inventory/:itemId",
       route: `/inventory/${testItemDetail.id}?receive=1`,
     });
-    const dialog = await screen.findByRole("dialog", { name: "Receive stock" });
+    const dialog = await screen.findByRole("dialog", { name: "Add stock" });
 
     await userEvent.type(within(dialog).getByLabelText(/Quantity/u), "1,5");
 
@@ -515,9 +517,9 @@ describe("item detail", () => {
       path: "/inventory/:itemId",
       route: `/inventory/${testItemDetail.id}`,
     });
-    const row = await screen.findByRole("row", { name: /Main store.*Correct count/u });
-    await userEvent.click(within(row).getByRole("button", { name: "Correct count" }));
-    const dialog = await screen.findByRole("dialog", { name: "Correct the counted quantity" });
+    const row = await screen.findByRole("row", { name: /Main store.*Fix the count/u });
+    await userEvent.click(within(row).getByRole("button", { name: "Fix the count" }));
+    const dialog = await screen.findByRole("dialog", { name: "Fix the count" });
     expect(within(dialog).getByRole("combobox", { name: /Location/u })).toHaveTextContent(
       "MAIN-A1",
     );
@@ -537,7 +539,7 @@ describe("item detail", () => {
     });
 
     await screen.findByRole("heading", { name: testItemDetail.name });
-    await userEvent.click(screen.getByRole("button", { name: "More actions" }));
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
     await userEvent.click(await screen.findByRole("menuitem", { name: "Show on map" }));
 
     const dialog = await screen.findByRole("dialog", { name: /Where is ITM-0001/u });
@@ -555,7 +557,7 @@ describe("item detail", () => {
 
     expect(screen.getByRole("button", { name: "Take from store" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Request stock" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Receive" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add stock" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Adjust" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
   });
@@ -583,7 +585,7 @@ describe("item detail", () => {
 
     expect(screen.getByRole("heading", { name: "Recent transactions" })).toBeInTheDocument();
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "More actions" }));
+    await user.click(screen.getByRole("button", { name: "More" }));
     expect(screen.getByRole("menuitem", { name: "Edit item details" })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: "Archive item" })).toBeInTheDocument();
   });
@@ -593,8 +595,8 @@ describe("item detail", () => {
     renderScreen(<ItemDetailPage />, options);
 
     await screen.findByRole("heading", { name: testItemDetail.name });
-    await user.click(screen.getByRole("button", { name: "More actions" }));
-    await user.click(screen.getByRole("menuitem", { name: "Correct a counted quantity" }));
+    await user.click(screen.getByRole("button", { name: "More" }));
+    await user.click(screen.getByRole("menuitem", { name: "Fix the count" }));
 
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByLabelText(/Reason/u)).toBeRequired();
@@ -611,9 +613,9 @@ describe("job detail", () => {
     const list = await screen.findByRole("list", { name: "Job stock" });
     const row = within(list).getByText("ITM-0001").closest("li") as HTMLElement;
 
-    expect(within(row).getByText(/Reserved 50 ea/u)).toBeInTheDocument();
+    expect(within(row).getByText(/Set aside 50 ea/u)).toBeInTheDocument();
     expect(within(row).getByText(/On site/u)).toBeInTheDocument();
-    expect(within(row).getByText(/30 ea left/u)).toBeInTheDocument();
+    expect(within(row).getByText(/30 ea still to take/u)).toBeInTheDocument();
   });
 
   it("puts the stock list first and keeps costs, people and activity one tap away", async () => {
@@ -670,7 +672,7 @@ describe("job detail", () => {
 
     await user.click(await screen.findByRole("button", { name: "Return to a store" }));
 
-    expect(await screen.findByRole("dialog", { name: /Transfer/u })).toBeVisible();
+    expect(await screen.findByRole("dialog", { name: /Move to another store/u })).toBeVisible();
   });
 
   it("does not offer the return to an Engineer, or on a job that is still open", async () => {
@@ -685,19 +687,24 @@ describe("job detail", () => {
 
     await user.click(await screen.findByRole("button", { name: "Close job" }));
 
-    expect(await screen.findByText(/already collected stay at the job site/u)).toBeInTheDocument();
+    expect(await screen.findByText(/already taken to site stay there/u)).toBeInTheDocument();
   });
 
   it("lets Office release a reservation but not an Engineer", async () => {
-    renderScreen(<JobDetailPage />, { ...options, role: "Office" });
-    expect(await screen.findByRole("button", { name: "Release remaining" })).toBeInTheDocument();
+    const user = userEvent.setup();
+    const office = renderScreen(<JobDetailPage />, { ...options, role: "Office" });
+    const more = await screen.findByRole("button", { name: /^More for / });
     expect(screen.getByRole("button", { name: "Close job" })).toBeInTheDocument();
+    await user.click(more);
+    expect(await screen.findByRole("menuitem", { name: "Don't need the rest" })).toBeVisible();
+    office.unmount();
 
     renderScreen(<JobDetailPage />, { ...options, role: "Engineer" });
     await waitFor(() => {
-      expect(screen.getAllByRole("button", { name: "Collect to site" })).toHaveLength(2);
+      expect(screen.getAllByRole("button", { name: "Take to site" })).toHaveLength(1);
     });
-    expect(screen.getAllByRole("button", { name: "Release remaining" })).toHaveLength(1);
+    await user.click(screen.getByRole("button", { name: /^More for / }));
+    expect(screen.queryByRole("menuitem", { name: "Don't need the rest" })).toBeNull();
   });
 
   it("defaults a collection to the outstanding quantity", async () => {
@@ -705,7 +712,7 @@ describe("job detail", () => {
     renderScreen(<JobDetailPage />, options);
 
     await screen.findByRole("heading", { name: testJob.name });
-    await user.click(screen.getByRole("button", { name: "Collect to site" }));
+    await user.click(screen.getByRole("button", { name: "Take to site" }));
 
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByLabelText(/Quantity/u)).toHaveValue("30");
@@ -722,7 +729,7 @@ describe("job detail", () => {
     renderScreen(<JobDetailPage />, { ...options, api });
 
     await screen.findByRole("heading", { name: testJob.name });
-    await user.click(screen.getByRole("button", { name: "Collect to site" }));
+    await user.click(screen.getByRole("button", { name: "Take to site" }));
 
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText(/could not be loaded/iu)).toBeInTheDocument();
@@ -740,7 +747,7 @@ describe("job detail", () => {
     renderScreen(<JobDetailPage />, options);
 
     await screen.findByRole("heading", { name: testJob.name });
-    await user.click(screen.getByRole("button", { name: "Collect to site" }));
+    await user.click(screen.getByRole("button", { name: "Take to site" }));
 
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByLabelText(/Quantity/u)).toHaveAttribute("inputmode", "decimal");
@@ -766,7 +773,10 @@ describe("exporting a list", () => {
     await screen.findAllByRole("heading", { name: "What you have, and where" });
     vi.spyOn(api, "listItems").mockRejectedValue(new Error("offline"));
 
-    await userEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    await userEvent.click(screen.getByRole("button", { name: "More" }));
+    await userEvent.click(
+      await screen.findByRole("menuitem", { name: /Download as a spreadsheet/u }),
+    );
 
     expect(await screen.findByText(/export could not be made/iu)).toBeInTheDocument();
   });
@@ -811,7 +821,7 @@ describe("transactions", () => {
     const table = await screen.findByRole("table", { name: "Transaction log" });
 
     expect(within(table).getByText("Olivia Desk")).toBeInTheDocument();
-    expect(within(table).getByText("Receive")).toBeInTheDocument();
+    expect(within(table).getByText("Stock added")).toBeInTheDocument();
     expect(within(table).getByText("MAIN-A1")).toBeInTheDocument();
   });
 
@@ -887,7 +897,7 @@ describe("stock requests", () => {
       within(screen.getByRole("dialog")).getByRole("button", { name: "Approve" }),
     );
     expect(await screen.findByText("Nothing is waiting")).toBeInTheDocument();
-    expect(await screen.findByRole("link", { name: "View reservation" })).toHaveAttribute(
+    expect(await screen.findByRole("link", { name: "See the job" })).toHaveAttribute(
       "href",
       `/jobs/${testJob.id}?reservation=new-reservation`,
     );
@@ -899,7 +909,7 @@ describe("stock requests", () => {
       path: "/jobs/:jobId",
       route: `/jobs/${testJob.id}?reservation=${id}`,
     });
-    const collect = await screen.findByRole("button", { name: "Collect to site" });
+    const collect = await screen.findByRole("button", { name: "Take to site" });
     const row = collect.closest("li");
     expect(row).toHaveAttribute("id", `reservation-${id}`);
     // Focus moves in an effect after the row renders, so a loaded CI runner
@@ -1155,7 +1165,7 @@ describe("on a phone", () => {
     expect(screen.queryByRole("table", { name: "Inventory" })).not.toBeInTheDocument();
     const card = within(list).getByText("M6 × 30 mm zinc-plated hex bolt").closest("li");
     expect(within(card as HTMLElement).getByText("350")).toBeInTheDocument();
-    expect(within(card as HTMLElement).getByText("ready to use")).toBeInTheDocument();
+    expect(within(card as HTMLElement).getByText("free to take")).toBeInTheDocument();
     expect(within(card as HTMLElement).getByRole("link")).toHaveAttribute(
       "href",
       expect.stringMatching(/^\/inventory\//u),
@@ -1168,7 +1178,7 @@ describe("on a phone", () => {
     const list = await screen.findByRole("list", { name: "Inventory" });
     const card = within(list).getByText("M6 × 30 mm zinc-plated hex bolt").closest("li");
 
-    expect(within(card as HTMLElement).getByText(/30 committed for you/u)).toBeInTheDocument();
+    expect(within(card as HTMLElement).getByText(/30 set aside for you/u)).toBeInTheDocument();
   });
 
   it("opens a card to show where the stock is", async () => {
@@ -1190,7 +1200,7 @@ describe("on a phone", () => {
     const list = await screen.findByRole("list", { name: "Transaction log" });
     const [line] = within(list).getAllByRole("listitem");
 
-    expect(within(line as HTMLElement).getByText("Receive")).toBeInTheDocument();
+    expect(within(line as HTMLElement).getByText("Stock added")).toBeInTheDocument();
     expect(within(line as HTMLElement).getByText(/Olivia Desk/u)).toBeInTheDocument();
     expect(within(line as HTMLElement).queryByText("MAIN-A1")).not.toBeInTheDocument();
 
@@ -1206,7 +1216,9 @@ describe("on a phone", () => {
     const toggle = screen.getByRole("button", { name: "Filters (1)" });
 
     expect(toggle).toHaveAttribute("aria-expanded", "false");
-    expect(screen.getByText("Receive", { selector: ".MuiChip-labelMedium" })).toBeInTheDocument();
+    expect(
+      screen.getByText("Stock added", { selector: ".MuiChip-labelMedium" }),
+    ).toBeInTheDocument();
 
     await user.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
@@ -1215,7 +1227,7 @@ describe("on a phone", () => {
 
   it("folds a long page description to two lines until asked for the rest", async () => {
     const user = userEvent.setup();
-    renderScreen(<InventoryPage />);
+    renderScreen(<TransactionsPage />);
 
     const more = await screen.findByRole("button", { name: "More" });
     expect(more).toHaveAttribute("aria-expanded", "false");
@@ -1230,9 +1242,9 @@ describe("on a phone", () => {
       route: `/inventory/${testItemDetail.id}`,
     });
 
-    expect(await screen.findByText("Ready to use")).toBeVisible();
+    expect(await screen.findByText("Free to take")).toBeVisible();
     expect(screen.getByText("350 ea", { selector: "p" })).toBeVisible();
-    expect(screen.getByText("420 ea in total")).toBeVisible();
+    expect(screen.getByText("50 ea set aside for jobs")).toBeVisible();
   });
 
   it("lists jobs as cards that open the job", async () => {
@@ -1265,6 +1277,6 @@ describe("on a phone", () => {
 
     expect(screen.queryByRole("table", { name: "Stock by location" })).not.toBeInTheDocument();
     expect(within(list).getByText("MAIN-A1")).toBeInTheDocument();
-    expect(within(list).getByRole("button", { name: /Correct count at MAIN-A1/u })).toBeVisible();
+    expect(within(list).getByRole("button", { name: /Fix the count at MAIN-A1/u })).toBeVisible();
   });
 });
