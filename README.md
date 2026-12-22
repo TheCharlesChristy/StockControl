@@ -108,8 +108,8 @@ Roughly fifteen minutes, following the same path the automated journey takes.
 4. **Commit it to a job.** Open a job, choose **Set aside stock**, and set aside 15 of the item you
    just added. Back on the item, **free to take** has dropped to 25 with 15 more set aside for jobs —
    nothing has moved yet.
-5. **Hand part of it over.** Choose **Take to site** for 6 of the 15. The line now reads 15
-   set aside, 6 on site and 9 to take, and it stays open. On the item, 6 have moved to the job site,
+5. **Hand part of it over.** Tick the part, change the number to 6 and press **Take 1 part to
+   site**. The line now reads 15 set aside, 6 on site and 9 to take, and it stays open. On the item, 6 have moved to the job site,
    34 remain in stores, and **free to take** is still 25.
 6. **Try to break it.** Reserve 999999 of anything, or issue more than a location holds. Both are
    refused with the figure that is actually there, and nothing partial is written.

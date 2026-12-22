@@ -57,6 +57,7 @@ import { StockLevelChip } from "../components/StockLevelChip";
 import { BackLink, PageMenuSlot, StickyAction } from "../layout/PageChrome";
 import { Movements } from "./item/Movements";
 import { ItemLocationDialog } from "./ItemLocationDialog";
+import { ShelfPlan } from "./item/ShelfPlan";
 
 /**
  * A section most visits do not need. It stays in the page, closed, so the
@@ -298,6 +299,13 @@ function ItemDetailPageContent(): ReactElement {
   const item = useResource(loadItem);
   useReloadWhenSent(item.reload);
   const locations = useResource(loadLocations);
+  const loadMaps = useCallback(
+    async (signal: AbortSignal) =>
+      Promise.all((await api.listMaps(signal)).map((summary) => api.getMap(summary.id, signal))),
+    [api],
+  );
+  /* The same drawing for every part, so going from one to the next need not wait for it again. */
+  const maps = useResource(loadMaps, { rememberAs: "part-page-maps" });
 
   const data = item.data;
   const locationList: readonly LocationView[] = locations.data?.locations ?? [];
@@ -457,16 +465,6 @@ function ItemDetailPageContent(): ReactElement {
                 {action.label}
               </MenuItem>
             ))}
-            <MenuItem
-              key="map"
-              data-help-target="item-location"
-              onClick={() => {
-                closeMoreActions();
-                setLocationMapOpen(true);
-              }}
-            >
-              Show on map
-            </MenuItem>
             {canReserve && data.isActive && (
               <MenuItem
                 key="reserve"
@@ -605,13 +603,31 @@ function ItemDetailPageContent(): ReactElement {
 
               <Box data-help-target="item-stock-balances">
                 <SectionHeading title="Where it is" />
+                {/*
+                 * Without the maps the list below still says where to go, so a
+                 * failed load leaves the plan out rather than showing an error.
+                 */}
+                {maps.status !== "error" &&
+                  data.balances.some(
+                    (balance) => balance.kind === "Store" && Number(balance.quantity) > 0,
+                  ) && (
+                    <ShelfPlan
+                      item={data}
+                      maps={maps.data}
+                      onOpen={() => setLocationMapOpen(true)}
+                    />
+                  )}
                 {data.balances.length === 0 ? (
                   <Typography color="text.secondary" sx={{ py: 1.5 }}>
                     There is none anywhere yet.
                   </Typography>
                 ) : (
                   <RowList label="Stock by location">
-                    {data.balances.map((balance) => (
+                    {[
+                      /* The store first: that is where somebody looking for one can go. */
+                      ...data.balances.filter((balance) => balance.kind !== "JobSite"),
+                      ...data.balances.filter((balance) => balance.kind === "JobSite"),
+                    ].map((balance) => (
                       <ListRow
                         key={balance.locationId}
                         title={<ShelfLabel code={balance.locationCode} size="large" />}
@@ -815,12 +831,13 @@ function ItemDetailPageContent(): ReactElement {
             />
           )}
 
-          <ItemLocationDialog
-            open={locationMapOpen}
-            item={data}
-            api={api}
-            onClose={() => setLocationMapOpen(false)}
-          />
+          {locationMapOpen && maps.data !== undefined && (
+            <ItemLocationDialog
+              item={data}
+              maps={maps.data}
+              onClose={() => setLocationMapOpen(false)}
+            />
+          )}
 
           {requesting && (
             <StockRequestDialog

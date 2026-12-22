@@ -13,14 +13,16 @@ Beneath it, one line gives the rest:
 - **in vans**: stock with engineers, which cannot be set aside (shown only when there is some).
 
 The main buttons are the ones people use most: **Add stock** (Office and Admin), **Take from store**
-and **Request stock**. **More** holds **Set aside for a job**, **Show on map**, and for Office and
-Admin **Move to another store**, **Fix the count**, **Edit its details** and **Archive this part**.
+and **Request stock**. **More** holds **Set aside for a job**, and for Office and Admin
+**Move to another store**, **Fix the count**, **Edit its details** and **Archive this part**.
 
 **Where it is** has one line for each place that holds the part. The blue label is the
 location's code, the same one that is on the shelf. Office and Admin can press **Fix the count** on
-the line that is wrong. Photos (**Show photos**), **Cost** and **Label, QR code and barcode** are closed until you open
-them; **Print label** is inside the last one. **Last movements** shows the latest five, with where
-each one came **From** and went **To**, and a link to the full log.
+the line that is wrong. Above the lines, a small plan shows the shelf in blue. Press it to see the
+whole map. There is no plan for a part whose store has not been drawn on a map. Photos (**Show photos**),
+**Cost** and **Label, QR code and barcode** are closed until you open them; **Print label** is inside
+the last one. **Last movements** shows the latest five, with where each one came **From** and went
+**To**, and a link to the full log.
 
 ## Direct stock operations
 

@@ -385,13 +385,11 @@ describe("item detail", () => {
     await screen.findByRole("heading", { name: testItemDetail.name });
 
     expect(screen.getByRole("button", { name: "Add stock" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Show on map" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Set aside for a job" })).toBeNull();
 
     await user.click(screen.getByRole("button", { name: "More" }));
 
-    expect(await screen.findByRole("menuitem", { name: "Show on map" })).toBeVisible();
-    expect(screen.getByRole("menuitem", { name: "Set aside for a job" })).toBeVisible();
+    expect(await screen.findByRole("menuitem", { name: "Set aside for a job" })).toBeVisible();
   });
 
   it("keeps the label, photos and cost out of the way until they are opened", async () => {
@@ -539,10 +537,11 @@ describe("item detail", () => {
     });
 
     await screen.findByRole("heading", { name: testItemDetail.name });
-    await userEvent.click(screen.getByRole("button", { name: "More" }));
-    await userEvent.click(await screen.findByRole("menuitem", { name: "Show on map" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: /^Open the map of Main warehouse/u }),
+    );
 
-    const dialog = await screen.findByRole("dialog", { name: /Where is ITM-0001/u });
+    const dialog = await screen.findByRole("dialog", { name: `Where is ${testItemDetail.name}?` });
     expect(
       within(dialog).getByRole("img", { name: /showing where the item is/u }),
     ).toBeInTheDocument();
@@ -620,23 +619,24 @@ describe("item detail", () => {
 describe("job detail", () => {
   const options = { path: "/jobs/:jobId", route: `/jobs/${testJob.id}` } as const;
 
-  it("shows reserved, on site and still to collect together for each item", async () => {
+  it("shows set aside, on site and still to take together for each part", async () => {
     renderScreen(<JobDetailPage />, options);
 
-    const list = await screen.findByRole("list", { name: "Job stock" });
-    const row = within(list).getByText(testItemDetail.name).closest("li") as HTMLElement;
+    const table = await screen.findByRole("table", { name: "Still to take" });
+    const row = within(table).getByRole("row", { name: new RegExp(testItemDetail.name, "u") });
 
-    expect(within(row).getByText(/Set aside 50/u)).toBeInTheDocument();
-    expect(within(row).getByText(/On site/u)).toBeInTheDocument();
-    expect(within(row).getByText("30")).toBeInTheDocument();
-    expect(within(row).getByText("to take")).toBeInTheDocument();
+    expect(
+      within(row)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent),
+    ).toEqual([testItemDetail.name, "MAIN-A1+1", "50", "20", "30", ""]);
   });
 
   it("puts the stock list first and keeps costs, people and activity one tap away", async () => {
     const user = userEvent.setup();
     renderScreen(<JobDetailPage />, options);
 
-    await screen.findByRole("list", { name: "Job stock" });
+    await screen.findByRole("table", { name: "Still to take" });
 
     expect(screen.getByRole("tab", { name: "Stock" })).toHaveAttribute("aria-selected", "true");
     /* Nothing from the other tabs is on the page until it is asked for. */
@@ -646,7 +646,7 @@ describe("job detail", () => {
     await user.click(screen.getByRole("tab", { name: "Activity" }));
 
     expect(await screen.findByRole("table", { name: "Job activity" })).toBeVisible();
-    expect(screen.queryByRole("list", { name: "Job stock" })).toBeNull();
+    expect(screen.queryByRole("table", { name: "Still to take" })).toBeNull();
   });
 
   it("opens on the tab named in the address, and ignores a tab the person cannot see", async () => {
@@ -684,7 +684,7 @@ describe("job detail", () => {
       }),
     });
 
-    await user.click(await screen.findByRole("button", { name: "Return to a store" }));
+    await user.click(await screen.findByRole("button", { name: /^Return to a store/u }));
 
     expect(await screen.findByRole("dialog", { name: /Move to another store/u })).toBeVisible();
   });
@@ -692,7 +692,7 @@ describe("job detail", () => {
   it("does not offer the return to an Engineer, or on a job that is still open", async () => {
     renderScreen(<JobDetailPage />, { ...options, role: "Engineer" });
     await screen.findByRole("heading", { name: testJob.name });
-    expect(screen.queryByRole("button", { name: "Return to a store" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Return to a store/u })).toBeNull();
   });
 
   it("says closing leaves job-site stock where it is, at the moment of closing", async () => {
@@ -714,10 +714,8 @@ describe("job detail", () => {
     office.unmount();
 
     renderScreen(<JobDetailPage />, { ...options, role: "Engineer" });
-    await waitFor(() => {
-      expect(screen.getAllByRole("button", { name: "Take to site" })).toHaveLength(1);
-    });
-    await user.click(screen.getByRole("button", { name: /^More for / }));
+    await user.click(await screen.findByRole("button", { name: /^More for / }));
+    expect(await screen.findByRole("menuitem", { name: "Take from another store" })).toBeVisible();
     expect(screen.queryByRole("menuitem", { name: "Don't need the rest" })).toBeNull();
   });
 
@@ -726,7 +724,8 @@ describe("job detail", () => {
     renderScreen(<JobDetailPage />, options);
 
     await screen.findByRole("heading", { name: testJob.name });
-    await user.click(screen.getByRole("button", { name: "Take to site" }));
+    await user.click(screen.getByRole("button", { name: /^More for / }));
+    await user.click(await screen.findByRole("menuitem", { name: "Take from another store" }));
 
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByLabelText(/Quantity/u)).toHaveValue("30");
@@ -743,7 +742,8 @@ describe("job detail", () => {
     renderScreen(<JobDetailPage />, { ...options, api });
 
     await screen.findByRole("heading", { name: testJob.name });
-    await user.click(screen.getByRole("button", { name: "Take to site" }));
+    await user.click(screen.getByRole("button", { name: /^More for / }));
+    await user.click(await screen.findByRole("menuitem", { name: "Take from another store" }));
 
     const dialog = await screen.findByRole("dialog");
     expect(await within(dialog).findByText(/could not be loaded/iu)).toBeInTheDocument();
@@ -761,7 +761,8 @@ describe("job detail", () => {
     renderScreen(<JobDetailPage />, options);
 
     await screen.findByRole("heading", { name: testJob.name });
-    await user.click(screen.getByRole("button", { name: "Take to site" }));
+    await user.click(screen.getByRole("button", { name: /^More for / }));
+    await user.click(await screen.findByRole("menuitem", { name: "Take from another store" }));
 
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByLabelText(/Quantity/u)).toHaveAttribute("inputmode", "decimal");
@@ -921,8 +922,7 @@ describe("stock requests", () => {
       path: "/jobs/:jobId",
       route: `/jobs/${testJob.id}?reservation=${id}`,
     });
-    const collect = await screen.findByRole("button", { name: "Take to site" });
-    const row = collect.closest("li");
+    const row = (await screen.findByRole("button", { name: /^More for / })).closest("tr");
     expect(row).toHaveAttribute("id", `reservation-${id}`);
     // Focus moves in an effect after the row renders, so a loaded CI runner
     // can reach this line first; it failed there once with the focus still pending.

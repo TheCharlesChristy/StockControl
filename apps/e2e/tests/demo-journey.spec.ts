@@ -220,10 +220,10 @@ test("the demo journey: create, receive, reserve, collect, and account for it", 
   await expect(reserveDialog).toBeHidden();
 
   const reservationRow = page
-    .getByRole("list", { name: "Job stock" })
-    .getByRole("listitem")
+    .getByRole("table", { name: "Still to take" })
+    .getByRole("row")
     .filter({ hasText: name });
-  await expect(reservationRow).toContainText(/Set aside 15/);
+  await expect(reservationRow.getByRole("cell").nth(2)).toHaveText("15");
 
   await page.goto(itemUrl);
   await expectStat(page, "Set aside for jobs", "15");
@@ -231,18 +231,15 @@ test("the demo journey: create, receive, reserve, collect, and account for it", 
 
   /* Collect 6 of the 15: the remaining 9 stays reserved. */
   await page.goto(jobUrl);
-  await reservationRow.getByRole("button", { name: "Take to site" }).click();
-
-  const collectDialog = page.getByRole("dialog");
-  await chooseOption(page, collectDialog, "Take from store");
-  await collectDialog.getByLabel("Quantity").fill("6");
-  await collectDialog.getByRole("button", { name: "Take to site", exact: true }).click();
-  await expect(collectDialog).toBeHidden();
+  await reservationRow.getByRole("checkbox", { name }).check();
+  await reservationRow.getByRole("textbox", { name: `How many ${name}` }).fill("6");
+  await page.getByRole("button", { name: "Take 1 part to site" }).click();
+  await expect(page.getByText("1 part taken to site.")).toBeVisible();
 
   /* Set aside, on site and still to take sit on the same line. */
-  await expect(reservationRow).toContainText(/Set aside 15/);
-  await expect(reservationRow).toContainText(/On site 6/);
-  await expect(reservationRow).toContainText(/9\s*to take/);
+  await expect(reservationRow.getByRole("cell").nth(2)).toHaveText("15");
+  await expect(reservationRow.getByRole("cell").nth(3)).toHaveText("6");
+  await expect(reservationRow.getByRole("cell").nth(4)).toHaveText("9");
 
   /*
    * Collecting moved stock to the job site without changing the total, and

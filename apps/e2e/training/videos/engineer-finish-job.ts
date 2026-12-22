@@ -48,7 +48,8 @@ export const engineerFinishJob = defineVideo<FinishScene>({
       );
       await page.waitForURL(/\/jobs\/[0-9a-f-]+$/);
     });
-    await rec.say("Press I've finished this job, near the top.", async () => {
+    await rec.say("Open On site, and press I've finished this job at the bottom.", async () => {
+      await rec.tap(page.getByRole("tab", { name: /^On site/ }));
       await rec.tap(page.getByRole("button", { name: "I've finished this job" }));
     });
     await rec.say(
