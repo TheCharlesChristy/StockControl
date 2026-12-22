@@ -47,19 +47,15 @@ export const engineerPutBack = defineVideo<PutBackScene>({
       await page.waitForURL(/\/jobs\/[0-9a-f-]+$/);
     });
     await rec.say(
-      "This is the stock list for the job. Each line shows what has been set aside, and what is on site now: everything taken to the job and not yet used up.",
+      "This is what is on site now: everything taken to the job and not yet used up.",
       async () => {
-        await rec.scroll(900);
-        await rec.spotlight(page.getByRole("list", { name: "Job stock" }), 2600);
+        await rec.tap(page.getByRole("tab", { name: /^On site/ }));
+        await rec.spotlight(page.getByRole("list", { name: "On site" }), 2600);
       },
     );
-    await rec.say(
-      "Find the part you have left over. Press the three dots on its line, then Bring back to the store.",
-      async () => {
-        await rec.tap(page.getByRole("button", { name: /^More for / }).first());
-        await rec.tap(page.getByRole("menuitem", { name: "Bring back to the store" }));
-      },
-    );
+    await rec.say("Find the part you have left over, and press Bring back beside it.", async () => {
+      await rec.tap(page.getByRole("button", { name: /^Bring back / }).first());
+    });
     await rec.say(
       "Type how many are going back. It starts with all of them, so change it if only some are.",
       async () => {
@@ -84,7 +80,7 @@ export const engineerPutBack = defineVideo<PutBackScene>({
     await rec.say(
       "The job now shows four left at the site, and the six are back in stock for the next person.",
       async () => {
-        await rec.spotlight(page.getByRole("list", { name: "Job stock" }), 2600);
+        await rec.spotlight(page.getByRole("list", { name: "On site" }), 2600);
       },
     );
   },

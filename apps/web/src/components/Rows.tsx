@@ -144,6 +144,7 @@ export function SectionHeading({
         justifyContent: "space-between",
         gap: 2,
         minHeight: 44,
+        mb: 0.75,
       }}
     >
       <Typography variant="h3" component="h2">

@@ -315,7 +315,8 @@ describe("putting back and finishing with no signal", () => {
     const recorded: RecordedRequest[] = [];
     renderJob("Engineer", openJob, recorded, {}, (api) => api.attachOffline(hooks));
 
-    await userEvent.click((await screen.findAllByRole("button", { name: "Take to site" }))[0]!);
+    await userEvent.click(await screen.findByRole("button", { name: /^More for / }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Take from another store" }));
     const dialog = await screen.findByRole("dialog");
     const submit = within(dialog).getByRole("button", { name: "Take to site" });
     await waitFor(() => expect(submit).toBeEnabled());

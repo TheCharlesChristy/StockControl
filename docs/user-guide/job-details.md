@@ -7,13 +7,13 @@ jobs. An engineer says when they have finished; Office checks it and closes the 
 ## Read the page
 
 A line under the title says whether the job is Open, Closed or waiting to be checked, how many
-lines are set aside, and how many items are on site. Below it, four tabs keep the page short:
+lines are set aside, and how many items are on site. Below it, tabs keep the page short:
 
-- **Stock** (the first tab) has one line for each part on the job. Each line shows where the part is,
-  what is set aside, what is on site, and how much is still **to take**. One button sits on the
-  line: **Take to site**. The three dots beside it hold **Bring back to the store** and (Office and
-  Admin) **Don't need the rest**. A closed job shows **Return to a store** for leftovers instead.
-  Freed and finished lines are under **Show earlier lines**.
+- **Stock** (the first tab) lists what is **Still to take**: each part, the shelf it is on, what is
+  set aside, what is on site and how much is left to take. Under it, **All taken** lists what is on
+  site with nothing left to take. On a phone these are two tabs, **To take** and **On site**, each
+  with its number of parts. A closed job shows **Return to a store** for leftovers instead. Freed and
+  finished lines are under **Show earlier lines**.
 - **Cost** (Office and Admin only) shows what the materials used on the job cost.
 - **People** shows the assignees, the people whose Home includes the job.
 - **Activity** shows the job's history (finished, checked and closed, sent back, reopened) and its recent
@@ -41,19 +41,26 @@ writes nothing.
 
 ## Take stock to site — all roles
 
-1. On the **Stock** tab, find an item with stock still to take.
-2. Select **Take to site**.
-3. Choose a store in **Take from store**.
-4. Enter **Quantity**; the dialog defaults to the amount still to take.
-5. Select **Take to site**.
+Use the list as you walk round the store.
 
-You can take it in parts. It moves the quantity from the chosen store to the job site. The line stays
-open until nothing is left to take.
+1. Tick each part as you pick it up. The blue label is the shelf it is on.
+2. If you are taking fewer, change the number beside it. It starts at everything still to take, or at
+   what the store has when that is less.
+3. Press **Take parts to site** once for everything you ticked. The button says how many parts.
+
+What you leave stays on the list for next time. If one part is refused, it keeps its tick and says
+why, and the others still go. With no signal, a part you have taken says **waiting to send** and is
+not offered again.
+
+StockControl takes a part from the store holding the most of it. If you took it from a different one,
+open the three dots and select **Take from another store** instead, then choose the store and the
+**Quantity**. **See this part** in the same menu opens the part's own page.
 
 ## Bring stock back — all roles
 
-On a line with stock on site, open the three dots and select **Bring back to the store**. Choose how
-many and where it goes, then select **Bring back**.
+Press **Bring back** beside a part on site. For a part that still has some to take, it is also under
+the three dots as **Bring back to the store**. Choose how many and where it goes, then select
+**Bring back**.
 
 ## Free up stock you do not need — Office and Admin
 
@@ -65,7 +72,8 @@ The part not yet taken is freed and becomes free to take again. Stock already on
 
 ## Finish and close a job
 
-An engineer assigned to the job (or Office) presses **I've finished this job**, says how many of each
+An engineer assigned to the job (or Office) presses **I've finished this job** (on a phone it is under
+**On site**), says how many of each
 part were used and how many are coming back, checks it, and presses **Finish job**. Office then sees
 a green notice with **Check and close** and **Send back**.
 

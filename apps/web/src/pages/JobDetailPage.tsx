@@ -1,3 +1,4 @@
+import AddRounded from "@mui/icons-material/AddRounded";
 import {
   Alert,
   Box,
@@ -20,6 +21,8 @@ import {
   Tabs,
   TextField,
   Typography,
+  useMediaQuery,
+  useTheme,
 } from "@mui/material";
 import type {
   ItemDetailView,
@@ -29,13 +32,20 @@ import type {
   LocationView,
   ReservationView,
 } from "@stockcontrol/contracts";
-import { useCallback, useEffect, useState, type FormEvent, type ReactElement } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+  type ReactElement,
+} from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 
 import { ApiError } from "../api/ApiClient";
 import { useUsageTask } from "../usage/useUsageTask";
 import { useApi, useResource } from "../api/ApiContext";
-import { useReloadWhenSent } from "../offline/OfflineContext";
+import { useOffline, useReloadWhenSent } from "../offline/OfflineContext";
 import { useAuth } from "../auth/AuthContext";
 import { useCapability } from "../auth/useCapability";
 import {
@@ -54,10 +64,12 @@ import { StockOperationDialog } from "../components/StockOperationDialog";
 import { ItemAvatar } from "../components/ItemAvatar";
 import { JobCosting } from "./jobs/JobCosting";
 import { FinishJobDialog, JobReasonDialog, PutBackDialog } from "./jobs/JobStockDialogs";
-import { JobStockList } from "./jobs/JobStockList";
+import { buildJobStockRows, isToTake, waitingToSend } from "./jobs/job-stock";
+import { canPickAny, OnSite, TakeButton, ToTake, type JobStockActions } from "./jobs/JobStock";
+import { useStockPicking } from "./jobs/useStockPicking";
 import { decimalInputSlotProps, decimalText } from "../components/decimal-input";
 import { SectionHeading } from "../components/Rows";
-import { BackLink } from "../layout/PageChrome";
+import { BackLink, StickyAction } from "../layout/PageChrome";
 
 function asApiError(caught: unknown): ApiError {
   return caught instanceof ApiError
@@ -399,7 +411,8 @@ function AssigneesPanel({
   );
 }
 
-type JobTab = "stock" | "cost" | "people" | "activity";
+/** "stock" is both lists together, where there is room; a phone has a tab for each. */
+type JobTab = "stock" | "take" | "site" | "cost" | "people" | "activity";
 
 /** The latest few movements are enough on the job itself; the rest is one press away. */
 const ACTIVITY_ROWS = 5;
@@ -469,6 +482,17 @@ function JobDetailPageContent(): ReactElement {
     (reservation) => reservation.id === reservationId,
   );
   const focusId = focusedReservation?.id;
+  const { queue } = useOffline();
+  const waiting = useMemo(() => waitingToSend(queue), [queue]);
+  const rows = useMemo(
+    () => (data === undefined ? [] : buildJobStockRows(data, waiting)),
+    [data, waiting],
+  );
+  const toTake = data?.status === "Open" ? rows.filter(isToTake) : [];
+  const onSite = rows.filter((row) => row.onSite > 0);
+  const picking = useStockPicking(rows, waiting, job.reload);
+  const theme = useTheme();
+  const wide = useMediaQuery(theme.breakpoints.up("md"));
 
   useEffect(() => {
     if (focusId === undefined) return;
@@ -505,12 +529,60 @@ function JobDetailPageContent(): ReactElement {
     (reservation) => reservation.status === "Open",
   );
   const earlier = (data?.reservations ?? []).filter((reservation) => reservation.status !== "Open");
+  /*
+   * On a phone the list that has something in it opens first, so a job that has
+   * all been taken does not greet anybody with an empty page.
+   */
+  const stockTab: JobTab = wide
+    ? "stock"
+    : requestedTab === "take" || requestedTab === "site"
+      ? requestedTab
+      : toTake.length === 0 && onSite.length > 0
+        ? "site"
+        : "take";
   const tab: JobTab =
     requestedTab === "people" || requestedTab === "activity"
       ? requestedTab
       : requestedTab === "cost" && data?.costing !== null && data?.costing !== undefined
         ? "cost"
-        : "stock";
+        : stockTab;
+
+  const setAsideButton = data?.status === "Open" && canReserve && (
+    <Button
+      variant={wide ? "contained" : "outlined"}
+      startIcon={<AddRounded />}
+      data-help-target="job-reserve"
+      onClick={() => setReserving(true)}
+      sx={wide ? {} : { mt: 1.5, width: "100%" }}
+    >
+      Set aside stock
+    </Button>
+  );
+  const finishButton = canFinish && (!canManageJobs || onSite.length > 0) && (
+    <Button
+      variant={wide || canManageJobs ? "outlined" : "contained"}
+      data-track="job.finish"
+      onClick={() => setFinishing(true)}
+    >
+      {canManageJobs ? "Count what was used" : "I've finished this job"}
+    </Button>
+  );
+  const allTaken = onSite.filter((row) => !toTake.includes(row));
+  const stockActions = (shown: JobDetailView): JobStockActions => ({
+    job: shown,
+    canCollect,
+    canRelease,
+    canManageStock,
+    onCollect: setCollecting,
+    onRelease: setReleasing,
+    onPutBack: setPuttingBack,
+    onReturn: startReturn,
+  });
+  /*
+   * An engineer's phone holds one main button at a time: taking stock while
+   * there is some to take, and finishing beside what is on site.
+   */
+  const finishUnderList = !wide && !canManageJobs;
 
   return (
     <Box>
@@ -547,30 +619,14 @@ function JobDetailPageContent(): ReactElement {
             }
             actions={
               <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
-                {data.status === "Open" && canReserve && (
-                  <Button
-                    variant="contained"
-                    data-help-target="job-reserve"
-                    onClick={() => setReserving(true)}
-                  >
-                    Set aside stock
-                  </Button>
-                )}
+                {wide && setAsideButton}
                 {/*
                  * One way to end a job per person. An engineer says they have
                  * finished; Office closes it. Office only sees the "count what
                  * was used" step when there is stock on site to count, because
                  * with nothing out there it has nothing to ask.
                  */}
-                {canFinish && (!canManageJobs || data.jobSiteStock.length > 0) && (
-                  <Button
-                    variant="outlined"
-                    data-track="job.finish"
-                    onClick={() => setFinishing(true)}
-                  >
-                    {canManageJobs ? "Count what was used" : "I've finished this job"}
-                  </Button>
-                )}
+                {!finishUnderList && finishButton}
                 {data.status === "Open" && canManageJobs && (
                   <Button
                     variant="outlined"
@@ -673,27 +729,49 @@ function JobDetailPageContent(): ReactElement {
               scrollButtons={false}
               aria-label="Job sections"
             >
-              <Tab value="stock" label="Stock" />
+              {wide ? (
+                <Tab value="stock" label="Stock" />
+              ) : (
+                [
+                  <Tab key="take" value="take" label={`To take ${String(toTake.length)}`} />,
+                  <Tab key="site" value="site" label={`On site ${String(onSite.length)}`} />,
+                ]
+              )}
               {data.costing !== null && <Tab value="cost" label="Cost" />}
               <Tab value="people" label="People" />
               <Tab value="activity" label="Activity" />
             </Tabs>
 
-            {tab === "stock" && (
-              <Stack spacing={2}>
-                <Box>
-                  <JobStockList
-                    job={data}
+            {tab === stockTab && (
+              <Stack spacing={2} data-help-target="job-reservations">
+                {picking.taken !== undefined && (
+                  <Alert severity="success" role="status" onClose={picking.dismissTaken}>
+                    {picking.taken}
+                  </Alert>
+                )}
+                {tab === "stock" && rows.length === 0 && (
+                  <Typography color="text.secondary" sx={{ py: 1 }}>
+                    Nothing is set aside for this job, and nothing is on its site.
+                  </Typography>
+                )}
+                {(tab === "take" || (tab === "stock" && toTake.length > 0)) && (
+                  <ToTake
+                    {...stockActions(data)}
+                    rows={toTake}
+                    picking={picking}
                     focusId={focusId}
-                    canCollect={canCollect}
-                    canRelease={canRelease}
-                    canManageStock={canManageStock}
-                    onCollect={setCollecting}
-                    onRelease={setReleasing}
-                    onPutBack={setPuttingBack}
-                    onReturn={startReturn}
+                    wide={wide}
+                    after={wide ? undefined : setAsideButton}
                   />
-                </Box>
+                )}
+                {tab === "site" && <OnSite {...stockActions(data)} rows={onSite} />}
+                {tab === "stock" && allTaken.length > 0 && (
+                  <OnSite
+                    {...stockActions(data)}
+                    rows={allTaken}
+                    title={data.status === "Open" ? "All taken" : "On site"}
+                  />
+                )}
 
                 {returnError !== null && (
                   <Alert severity="error" role="alert" onClose={() => setReturnError(null)}>
@@ -725,6 +803,18 @@ function JobDetailPageContent(): ReactElement {
                     )}
                   </Box>
                 )}
+
+                {/* Last, so the room it leaves for itself comes after everything else. */}
+                {tab === "take" && canPickAny(toTake, canCollect) && (
+                  <StickyAction>
+                    <TakeButton rows={toTake} picking={picking} canCollect={canCollect} />
+                  </StickyAction>
+                )}
+                {finishUnderList &&
+                  finishButton !== false &&
+                  (tab === "site" || toTake.length === 0) && (
+                    <StickyAction>{finishButton}</StickyAction>
+                  )}
               </Stack>
             )}
 

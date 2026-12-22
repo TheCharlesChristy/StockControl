@@ -213,7 +213,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
           "Choose the operation that matches the movement",
           role === "Engineer"
             ? "Use Take from store when you are taking stock for your work, or Request stock when you need the Office team to provide more. Setting stock aside and taking it to site belong on a job page."
-            : "Use Add stock for incoming stock, Take from store when stock leaves, and More for setting it aside for a job, moving it to another store, fixing the count, showing it on the map, editing, or archiving.",
+            : "Use Add stock for incoming stock, Take from store when stock leaves, and More for setting it aside for a job, moving it to another store, fixing the count, editing, or archiving.",
           role === "Engineer"
             ? '[data-help-target="item-take"]'
             : '[data-help-target="item-receive"]',
@@ -221,7 +221,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         ),
         guidedStep(
           "Trace and identify the item",
-          "Show on map is under More. Open Label, QR code and barcode to see the code for this item and print its label. See the full log opens the transaction history.",
+          "Under Where it is, the plan shows the shelf in blue; press it for the whole map. Open Label, QR code and barcode to see the code for this item and print its label. See the full log opens the transaction history.",
           '[data-help-target="item-scan"]',
           "Scan and print label panel",
         ),
@@ -275,7 +275,10 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         ),
         guidedStep(
           "Take stock to site, or free it up",
-          "On the Stock tab, each item shows what is set aside, what is on site and what is still to take. Select Take to site to move stock from a store to the job site. You can take it in parts. Under the three dots, Bring back to the store returns what you did not use and Don't need the rest frees the stock that was set aside.",
+          "Tick each part as you pick it up; the outlined label says which shelf it is on. Change the number if you are taking fewer, then press Take parts to site once for all of them. What is already there is under On site, where Bring back returns what you did not use. Under the three dots, Take from another store is for a part held in more than one place" +
+            (role === "Engineer"
+              ? "."
+              : ", and Don't need the rest frees the stock that was set aside."),
           '[data-help-target="job-reservations"]',
           "Stock list",
         ),

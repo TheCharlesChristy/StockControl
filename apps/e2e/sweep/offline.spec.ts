@@ -19,11 +19,17 @@ const NO_SIGNAL = /No signal\./;
 
 /** How much of a part the job page says is on site, so a booking can be seen to land. */
 async function onSite(page: Page, title: string): Promise<number> {
-  const row = page.getByRole("list", { name: "Job stock" }).getByRole("listitem").filter({
+  await page.getByRole("tab", { name: /^On site/ }).click();
+  /* Counting does not wait, and counting too early reads as none on site. */
+  const list = page.getByRole("list", { name: "On site" });
+  await expect(list.or(page.getByText("Nothing is on site for this job."))).toBeVisible();
+  const row = list.getByRole("listitem").filter({
     hasText: title,
   });
-  const text = await row.first().innerText();
-  return Number(/On site ([\d.]+)/u.exec(text)?.[1] ?? "0");
+  if ((await row.count()) === 0) return 0;
+  const figure = /^([\d,.]+)(?: \S+)?$/mu.exec(await row.first().innerText());
+
+  return Number((figure?.[1] ?? "0").replaceAll(",", ""));
 }
 
 async function goOffline(page: Page, offline: boolean): Promise<void> {
@@ -82,16 +88,14 @@ test("engineer: offline mode end to end", async ({ browser }, testInfo) => {
     const jobPaths = (
       await jobLinks.evaluateAll((links) => links.map((link) => link.getAttribute("href") ?? ""))
     ).filter((href) => /^\/jobs\/[0-9a-f-]{36}$/.test(href));
-    const stockList = page.getByRole("list", { name: "Job stock" });
-    const collectable = stockList
-      .getByRole("listitem")
-      .filter({ has: page.getByRole("button", { name: "Take to site" }) });
+    const stockList = page.getByRole("list", { name: "Still to take" });
+    const collectable = stockList.getByRole("listitem").filter({ has: page.getByRole("checkbox") });
 
     let jobPath: string | undefined;
     for (const candidate of [...new Set(jobPaths)]) {
       await page.goto(candidate);
       await stockList.waitFor({ timeout: 8_000 }).catch(() => undefined);
-      const finished = await page.getByText(/Finished, waiting for sign-off/).count();
+      const finished = await page.getByText(/Finished, waiting to be checked/).count();
       if (finished === 0 && (await collectable.count()) > 0) {
         jobPath = candidate;
         break;
@@ -108,13 +112,18 @@ test("engineer: offline mode end to end", async ({ browser }, testInfo) => {
 
     /* Give the saving a moment to catch up with the page just opened. */
     await page.waitForTimeout(2_000);
-    const title = (await collectable.first().getByRole("link").first().innerText()).trim();
+    const title = (await collectable.first().locator("label").innerText()).trim();
     const jobName = (await page.getByRole("heading", { level: 1 }).first().innerText()).trim();
 
     const before = await onSite(page, title);
 
     /* The job page names the part; its code, which the scan sheet needs, is on the part's own page. */
-    await collectable.first().getByRole("link").first().click();
+    await page.goto(jobPath);
+    await collectable
+      .first()
+      .getByRole("button", { name: /^More for / })
+      .click();
+    await page.getByRole("menuitem", { name: "See this part" }).click();
     const code =
       /ITM-\d+/.exec(
         await page
@@ -131,7 +140,7 @@ test("engineer: offline mode end to end", async ({ browser }, testInfo) => {
       await expect(page.getByRole("status").filter({ hasText: NO_SIGNAL })).toContainText(
         "Bookings are saved on this phone",
       );
-      await expect(page.getByRole("list", { name: "Job stock" })).toBeVisible();
+      await expect(page.getByRole("list", { name: "Still to take" })).toBeVisible();
     });
 
     for (const [label, target, heading] of [
@@ -149,14 +158,12 @@ test("engineer: offline mode end to end", async ({ browser }, testInfo) => {
 
     await sweep.step("No signal: collect 1 to site is saved, not sent", jobPath, async () => {
       await page.goto(jobPath);
-      await collectable.first().getByRole("button", { name: "Take to site" }).click();
-      const dialog = page.getByRole("dialog");
-      /* The stores come from what the phone saved; wait until one is chosen. */
-      await expect(dialog.getByRole("combobox", { name: /Take from store/ })).not.toBeEmpty();
-      await dialog.getByLabel(/Quantity/).fill("1");
-      await dialog.getByRole("button", { name: "Take to site" }).click();
-      await expect(dialog).toBeHidden();
+      await collectable.first().getByRole("checkbox").check();
+      await collectable.first().getByRole("textbox").fill("1");
+      await page.getByRole("button", { name: "Take 1 part to site" }).click();
       await expect(page.getByText("Saved on this phone").first()).toBeVisible();
+      /* Or it looks untaken, and gets booked a second time. */
+      await expect(stockList.getByText(/1.* taken, waiting to send/).first()).toBeVisible();
     });
 
     /*
@@ -195,20 +202,17 @@ test("engineer: offline mode end to end", async ({ browser }, testInfo) => {
 
     await sweep.step("Both reached the server: two more are on site", jobPath, async () => {
       await page.goto(jobPath);
-      await expect(page.getByRole("list", { name: "Job stock" })).toBeVisible();
+      await expect(page.getByRole("list", { name: "Still to take" })).toBeVisible();
       expect(await onSite(page, title)).toBe(before + 2);
     });
 
     await sweep.step("Bring the part back so stock is as it was", jobPath, async () => {
       await page.goto(jobPath);
-      const row = page.getByRole("list", { name: "Job stock" }).getByRole("listitem").filter({
-        hasText: title,
-      });
-      await row
-        .getByRole("button", { name: /^More for / })
+      await page.getByRole("tab", { name: /^On site/ }).click();
+      await page
+        .getByRole("button", { name: `Bring back ${title}` })
         .first()
         .click();
-      await page.getByRole("menuitem", { name: "Bring back to the store" }).click();
       const dialog = page.getByRole("dialog");
       await dialog.getByLabel("How many").fill("2");
       await dialog.getByRole("button", { name: "Bring back" }).click();

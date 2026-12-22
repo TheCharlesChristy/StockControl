@@ -121,6 +121,10 @@ export const testJob: JobDetailView = {
       createdById: "test-engineer",
       createdByName: "Sam Field",
       createdAt: "2026-07-21T09:00:00.000Z",
+      stores: [
+        { locationId: "location-1", code: "MAIN-A1", name: "Aisle A", quantity: "400.000" },
+        { locationId: "location-2", code: "MAIN-A2", name: "Aisle A", quantity: "20.000" },
+      ],
     },
   ],
   jobSiteStock: [

@@ -281,16 +281,18 @@ export async function adminTour(tour: Tour, invoiceFile: string): Promise<void> 
     await expect(dialog).toBeHidden();
   });
   await tour.step("Take 3 to site", async () => {
-    await page.getByRole("button", { name: "Take to site" }).first().click();
-    const dialog = page.getByRole("dialog");
-    await chooseFirstOption(page, dialog, "Take from store");
-    await dialog.getByLabel("Quantity").fill("3");
+    const main = page.getByRole("main");
+    await main.getByRole("checkbox", { name: itemName }).check();
+    await main.getByRole("textbox", { name: `How many ${itemName}` }).fill("3");
     await tour.pause(700);
-    await dialog.getByRole("button", { name: "Take to site", exact: true }).click();
-    await expect(dialog).toBeHidden();
+    await page.getByRole("button", { name: "Take 1 part to site" }).click();
+    await expect(page.getByText("1 part taken to site.")).toBeVisible();
     await tour.scrollThrough();
   });
   await tour.step("Finish the job (Office signs it off later)", async () => {
+    /* On a phone, finishing is beside what is on site rather than at the top. */
+    const onSite = page.getByRole("tab", { name: /^On site/ });
+    if (await onSite.isVisible()) await onSite.click();
     await page.getByRole("button", { name: /I've finished this job|Count what was used/ }).click();
     const dialog = page.getByRole("dialog");
     /* What was collected to site was used, so nothing needs putting back. */
