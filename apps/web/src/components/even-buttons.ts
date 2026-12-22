@@ -6,15 +6,20 @@
 export const evenOnPhoneSx = {
   "@media (max-width: 599.95px)": {
     "&:has(.MuiButton-root)": {
-      display: "grid",
-      gridTemplateColumns: "1fr 1fr",
-      gap: 1.25,
+      display: "flex",
+      flexWrap: "wrap",
+      alignItems: "stretch",
+      gap: "10px",
       width: "100%",
     },
     /* Pages often hand their buttons over already in a row of their own. */
     "& > .MuiStack-root": { display: "contents" },
-    "&& .MuiButton-root": { m: 0, px: 1.25 },
-    "& .MuiButton-root:last-child:nth-child(odd)": { gridColumn: "1 / -1" },
+    /*
+     * Half the row less half the gap, and free to grow, so an odd one out fills
+     * its line. Not :nth-child: Emotion logs an error about it in development,
+     * which the error notice then repeats without end.
+     */
+    "&& .MuiButton-root": { m: 0, px: 1.25, flex: "1 1 calc(50% - 5px)" },
   },
 } as const;
 
