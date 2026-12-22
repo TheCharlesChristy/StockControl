@@ -87,6 +87,15 @@ land on code:
   `packages/platform/database/src/retention/schedule.ts`, with the reason
   written down. Retaining something forever is a decision, so make it one.
 
+## UI
+
+[`docs/ui-guide.md`](docs/ui-guide.md) is the standard for how screens look and
+how a UI change gets made. Read it before touching `apps/web`. Its first rule is
+that clarity beats minimalism. In short: propose a short design for approval
+before building, use the tokens in `apps/web/src/theme.ts` rather than writing a
+colour, and put desktop and phone screenshots in the pull request. A test
+(`colour-ratchet.test.ts`) fails if a hand-written colour is added.
+
 ## Conventions
 
 - **Comments explain why, never what.** The codebase is deliberate about this:
