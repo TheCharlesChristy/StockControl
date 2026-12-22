@@ -9,11 +9,11 @@ Office and Admin users. Engineers do not see Buying.
 **Buying** opens on **Overview**, a board of what needs doing next, left to right:
 
 1. **To send**: orders written but not yet sent to the supplier.
-2. **Waiting for delivery**: orders sent, with something still to come.
+2. **On its way**: orders sent, with something still to come.
 3. **Needs an invoice**: delivered orders with no invoice yet.
-4. **To check and pay**: invoices that are in but not yet paid.
+4. **To pay**: invoices that are in but not yet paid.
 
-Select a card to open that order or invoice. The other tabs (Orders, Reorder, Invoices, Suppliers)
+Each card leads with the supplier. Select it to open that order or invoice. The other tabs (Orders, Reorder, Invoices, Suppliers)
 hold the full lists.
 
 ## What an order says

@@ -32,7 +32,7 @@ import type {
 import { useCallback, useEffect, useState, type ReactElement, type ReactNode } from "react";
 
 import { useApi } from "../api/ApiContext";
-import { ErrorState, PageHeader, StatTile, StatTileGrid } from "../components/DataStates";
+import { ErrorState, StatTile, StatTileGrid } from "../components/DataStates";
 import { DailyColumns, Legend, MonthStackChart, SERIES } from "../features/billing/BillingCharts";
 import { formatCount, formatDay, formatUsd } from "../features/billing/format";
 import {
@@ -45,6 +45,7 @@ import {
   type MonthProjection,
 } from "../features/billing/projection";
 import { useBillingSection } from "../features/billing/useBillingSection";
+import { PageActions } from "../layout/PageChrome";
 
 const DAY_MS = 86_400_000;
 
@@ -414,21 +415,16 @@ export function BillingPage(): ReactElement {
 
   return (
     <Box>
-      <PageHeader
-        eyebrow="Admin"
-        title="Costs"
-        description="What hosting and AI have cost this month, and where the month is likely to end up."
-        actions={
-          <Button
-            variant="outlined"
-            startIcon={busy ? <CircularProgress size={16} aria-hidden /> : <AutorenewRounded />}
-            onClick={refreshAll}
-            disabled={busy}
-          >
-            {busy ? "Refreshing…" : "Refresh"}
-          </Button>
-        }
-      />
+      <PageActions>
+        <Button
+          variant="outlined"
+          startIcon={busy ? <CircularProgress size={16} aria-hidden /> : <AutorenewRounded />}
+          onClick={refreshAll}
+          disabled={busy}
+        >
+          {busy ? "Refreshing…" : "Refresh"}
+        </Button>
+      </PageActions>
 
       <Alert severity="info" icon={<InfoOutlined />} sx={{ mb: 3 }}>
         These are estimates worked out from usage and published prices, not invoices. Railway and

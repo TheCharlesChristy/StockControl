@@ -2,7 +2,6 @@ import {
   Box,
   Button,
   Chip,
-  Paper,
   Stack,
   Table,
   TableBody,
@@ -23,7 +22,6 @@ import { EmptyState, ErrorState, formatDate, LoadingRows } from "../../component
 import {
   FilterSelect,
   matchesSearch,
-  SearchField,
   SortHeader,
   SortSelect,
   useSort,
@@ -33,6 +31,7 @@ import { PhoneList, PhoneListItem } from "../../components/PhoneList";
 import { usePhone } from "../../components/usePhone";
 import { formatPounds } from "../../money";
 import { openOrderStatuses, orderStatusColours, orderStatusLabels } from "./order-format";
+import { PageSearch } from "../../layout/PageChrome";
 
 type Filter = "open" | "finished" | "all";
 
@@ -113,7 +112,7 @@ export function OrdersTab(): ReactElement {
         alignItems={{ xs: "stretch", md: "center" }}
         useFlexGap
       >
-        <SearchField
+        <PageSearch
           label="Search orders"
           placeholder="Order, supplier or who raised it"
           value={search}
@@ -178,14 +177,20 @@ export function OrdersTab(): ReactElement {
       )}
       {shown.length > 0 &&
         (phone ? (
-          <Paper variant="outlined">
+          <Box>
             <PhoneList label="Purchase orders">
               {shown.map((order) => (
                 <PhoneListItem key={order.id}>
                   <Box
                     component={RouterLink}
                     to={`/purchasing/orders/${order.id}`}
-                    sx={{ display: "block", p: 1.75, color: "inherit", textDecoration: "none" }}
+                    sx={{
+                      display: "block",
+                      px: 2,
+                      py: 1.5,
+                      color: "inherit",
+                      textDecoration: "none",
+                    }}
                   >
                     <Stack direction="row" justifyContent="space-between" spacing={1}>
                       <Typography sx={{ fontWeight: 800 }}>{order.reference}</Typography>
@@ -203,9 +208,9 @@ export function OrdersTab(): ReactElement {
                 </PhoneListItem>
               ))}
             </PhoneList>
-          </Paper>
+          </Box>
         ) : (
-          <TableContainer component={Paper} variant="outlined">
+          <TableContainer>
             <Table aria-label="Purchase orders">
               <TableHead>
                 <TableRow>

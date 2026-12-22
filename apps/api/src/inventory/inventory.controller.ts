@@ -116,12 +116,14 @@ export class InventoryController {
     @Query("search") search?: string,
     @Query("limit") limit?: string,
     @Query("offset") offset?: string,
+    @Query("runningLow") runningLow?: string,
   ): Promise<ItemListResponse> {
     const user = requireCapability(request, "view");
 
     return this.catalogue.listItems({
       ...parsePaging(limit, offset),
       search,
+      belowThresholdOnly: runningLow === "true",
       viewerUserId: user.id,
     });
   }

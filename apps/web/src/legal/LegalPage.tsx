@@ -89,7 +89,13 @@ export function Rows({ rows }: { rows: readonly (readonly [string, ReactNode])[]
             borderColor: "divider",
           }}
         >
-          <Typography component="dt" variant="subtitle2" color="text.primary">
+          {/* Some terms carry a storage key, one long word wider than this column in some fonts. */}
+          <Typography
+            component="dt"
+            variant="subtitle2"
+            color="text.primary"
+            sx={{ overflowWrap: "anywhere" }}
+          >
             {term}
           </Typography>
           <Typography
@@ -299,6 +305,7 @@ function Neighbour({
         alignItems: next ? "flex-end" : "flex-start",
         gap: 0.25,
         p: 1.5,
+        minWidth: 0,
         border: 1,
         borderColor: "divider",
         borderRadius: 2,
@@ -311,7 +318,11 @@ function Neighbour({
       </Typography>
       <Stack direction={next ? "row-reverse" : "row"} spacing={0.75} alignItems="center">
         {next ? <ArrowForwardRounded fontSize="small" /> : <ArrowBackRounded fontSize="small" />}
-        <Typography variant="subtitle2" component="span">
+        <Typography
+          variant="subtitle2"
+          component="span"
+          sx={{ minWidth: 0, overflowWrap: "anywhere" }}
+        >
           {target.label}
         </Typography>
       </Stack>

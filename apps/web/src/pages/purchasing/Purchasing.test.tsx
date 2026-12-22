@@ -445,7 +445,7 @@ describe("an order", () => {
       "/purchase-orders/order-1": { order: { ...order, status: "Received" } },
     });
 
-    await screen.findByRole("heading", { name: "PO-0023" });
+    await screen.findByText(/^PO-0023, raised/u);
     expect(screen.queryByRole("button", { name: "Confirm delivery" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancel order" })).not.toBeInTheDocument();
   });

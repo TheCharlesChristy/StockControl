@@ -1,11 +1,9 @@
 import AddRounded from "@mui/icons-material/AddRounded";
-import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded";
 import {
   Alert,
   Box,
   Button,
   Chip,
-  IconButton,
   Paper,
   Stack,
   Table,
@@ -32,18 +30,19 @@ import {
 } from "../../components/DataStates";
 import {
   matchesSearch,
-  SearchField,
   SortHeader,
   SortSelect,
   useSort,
   type SortOption,
 } from "../../components/ListControls";
 import { usePhone } from "../../components/usePhone";
+import { listPanelSx } from "../../components/Rows";
 import { formatPounds } from "../../money";
 import { OrderLinesDialog } from "./OrderLinesDialog";
 import { orderStatusColours, orderStatusLabels } from "./order-format";
 import { PackDialog } from "./PackDialog";
 import { SupplierDialog } from "./SupplierDialog";
+import { BackLink, PageSearch } from "../../layout/PageChrome";
 
 const partSortOptions: readonly SortOption<SupplierItemView>[] = [
   { key: "part", label: "Part", value: (part) => part.itemName },
@@ -137,22 +136,13 @@ export function SupplierPage(): ReactElement {
       )}
       {data !== undefined && (
         <Stack spacing={3}>
+          <BackLink to="/purchasing?tab=suppliers" label="Suppliers" />
           <PageHeader
-            eyebrow="Supplier"
             title={data.name}
-            description={
+            detail={
               [data.contactName, data.phone, data.email]
                 .filter((value) => value !== null)
-                .join(" · ") || "No contact details yet."
-            }
-            leading={
-              <IconButton
-                component={RouterLink}
-                to="/purchasing?tab=suppliers"
-                aria-label="Back to suppliers"
-              >
-                <ArrowBackRounded />
-              </IconButton>
+                .join(", ") || "No contact details yet."
             }
             actions={
               <Stack direction="row" spacing={1}>
@@ -186,12 +176,12 @@ export function SupplierPage(): ReactElement {
             </Alert>
           )}
 
-          <Paper variant="outlined">
+          <Box>
             <Stack
               direction="row"
               alignItems="center"
               justifyContent="space-between"
-              sx={{ px: 2.5, py: 2 }}
+              sx={{ py: 1 }}
             >
               <Typography variant="h3" component="h2">
                 What they sell
@@ -202,7 +192,7 @@ export function SupplierPage(): ReactElement {
             </Stack>
             {(data.items.length >= SEARCH_PARTS_FROM || partSearch !== "") && (
               <Box sx={{ px: 2.5, pb: 2, display: "flex" }}>
-                <SearchField
+                <PageSearch
                   label="Search their parts"
                   placeholder="Part, reference or their code"
                   value={partSearch}
@@ -232,13 +222,16 @@ export function SupplierPage(): ReactElement {
                 </Typography>
               </Box>
             ) : phone ? (
-              <Stack divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
+              <Stack
+                sx={listPanelSx}
+                divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}
+              >
                 {parts.map((part) => (
                   <Box key={part.itemId} sx={{ px: 2, py: 1.5 }}>
                     <Typography
                       component={RouterLink}
                       to={`/inventory/${part.itemId}`}
-                      sx={{ fontWeight: 700, color: "text.primary", textDecoration: "none" }}
+                      sx={{ fontWeight: 700, color: "primary.main", textDecoration: "none" }}
                     >
                       {part.itemName}
                     </Typography>
@@ -313,7 +306,7 @@ export function SupplierPage(): ReactElement {
                           <Typography
                             component={RouterLink}
                             to={`/inventory/${part.itemId}`}
-                            sx={{ fontWeight: 700, color: "text.primary", textDecoration: "none" }}
+                            sx={{ fontWeight: 700, color: "primary.main", textDecoration: "none" }}
                           >
                             {part.itemName}
                           </Typography>
@@ -368,10 +361,10 @@ export function SupplierPage(): ReactElement {
                 </Table>
               </TableContainer>
             )}
-          </Paper>
+          </Box>
 
-          <Paper variant="outlined">
-            <Typography variant="h3" component="h2" sx={{ px: 2.5, py: 2 }}>
+          <Box>
+            <Typography variant="h3" component="h2" sx={{ py: 1 }}>
               Orders
             </Typography>
             {orders.status === "loading" && orders.data === undefined && (
@@ -387,14 +380,17 @@ export function SupplierPage(): ReactElement {
               />
             )}
             {orders.data !== undefined && orders.data.length > 0 && (
-              <Stack divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
+              <Stack
+                sx={listPanelSx}
+                divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}
+              >
                 {orders.data.map((order) => (
                   <Stack
                     key={order.id}
                     direction="row"
                     spacing={1.5}
                     alignItems="center"
-                    sx={{ px: 2.5, py: 1.5 }}
+                    sx={{ px: 2, py: 1.5 }}
                   >
                     <Typography
                       component={RouterLink}
@@ -418,7 +414,7 @@ export function SupplierPage(): ReactElement {
                 ))}
               </Stack>
             )}
-          </Paper>
+          </Box>
 
           {data.isActive && (
             <Box>

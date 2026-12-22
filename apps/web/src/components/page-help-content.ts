@@ -75,7 +75,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         ),
         guidedStep(
           "Submit the form",
-          "Select Sign in once both fields are complete. A successful sign-in opens Overview, or returns you to the item or job link you were trying to open.",
+          "Select Sign in once both fields are complete. A successful sign-in opens Home, or returns you to the item or job link you were trying to open.",
           "button[type=submit]",
           "Sign in button",
         ),
@@ -91,21 +91,21 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         [
           guidedStep(
             "Find a part",
-            "Type a name, code or barcode and press Enter. The Stock page opens with that search already filled in.",
+            "Press Find a part, job or place and type a name, code or barcode. Results appear as you type.",
             '[data-help-target="dashboard-find"]',
             "Find a part",
           ),
           guidedStep(
             "Open one of your jobs",
-            "Select a job number under Your jobs. Its detail page lets you take the stock set aside for you to the job site and bring back what you did not use.",
+            "Select a job under Your jobs. The two numbers beside it are what is still to take and what is already on site. Its detail page lets you take the stock set aside for you to the job site and bring back what you did not use.",
             '[data-help-target="dashboard-engineer-jobs"]',
             "Your jobs",
           ),
           guidedStep(
             "Check your requests",
-            "Your requests shows how many are waiting and how many were approved. Select View to see each one and its decision.",
+            "You asked for lists what you have requested and whether it is waiting, approved or turned down.",
             '[data-help-target="dashboard-engineer-requests"]',
-            "Your requests",
+            "You asked for",
           ),
         ],
       );
@@ -116,8 +116,8 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
       "Home shows what is waiting on you. A line only appears when there is something to do.",
       [
         guidedStep(
-          "Read Needs you",
-          "Each line is one thing waiting on you with one button that deals with it: Check a finished job, Order items running low, Return stock left on a closed job, or Confirm a delivery.",
+          "Start at the top",
+          "Each line under Also needs you is one thing waiting on you with one button that deals with it: check a finished job, order parts running low, return stock left on a closed job, or confirm a delivery.",
           '[data-help-target="dashboard-stats"]',
           "What is waiting on you",
         ),
@@ -129,58 +129,54 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         ),
         guidedStep(
           "Open the work record",
-          "Select a job number in Jobs coming up to set stock aside, assign people, or check what has already reached the site.",
+          "Select a job under Open jobs to set stock aside, assign people, or check what has already reached the site.",
           '[data-help-target="dashboard-jobs"]',
-          "Jobs coming up",
+          "Open jobs",
         ),
         guidedStep(
           "Look back when you need to",
-          "Also worth a look holds stock waiting to be taken to site and the latest movements. Select a heading to open it.",
+          "Stock waiting to be taken to site and Recent activity are closed until you select them.",
           '[data-help-target="dashboard-more"]',
-          "Also worth a look",
+          "Stock waiting and recent activity",
         ),
       ],
     );
   }
 
   if (path === "/inventory") {
-    return content(
-      "Inventory",
-      "Find an item, inspect its locations, then open or export the result you need.",
-      [
-        guidedStep(
-          "Search the catalogue",
-          "Enter an item name, code, barcode, or part number in Search inventory. The list refreshes as you type and keeps the result count paginated.",
-          '[data-help-target="inventory-search"]',
-          "Search inventory",
-        ),
-        guidedStep(
-          "Expand a row to see locations",
-          "Use the arrow at the start of a row. The location breakdown loads only when you open it. Free to take means store stock minus what is set aside for jobs.",
-          '[data-help-target="inventory-results"]',
-          "Inventory results",
-        ),
-        guidedStep(
-          "Open, create, or export",
-          "Select an item code to open its detail page. Office and Admin users can use New item to add a catalogue record, or More to download the current search or import items.",
-          '[data-help-target="inventory-actions"]',
-          "Inventory actions",
-        ),
-      ],
-    );
+    return content("Parts", "Find a part, see where it is and how much is free to take.", [
+      guidedStep(
+        "Search the catalogue",
+        "Type a name, code, barcode, or part number in the search box at the top. The list changes as you type. Running low shows only the parts below their minimum.",
+        '[data-help-target="inventory-search"]',
+        "Search and Running low",
+      ),
+      guidedStep(
+        "See where a part is",
+        "The outlined label on each row is the store it is in. On a computer, select a row to see every place that holds it. Free to take means store stock minus what is set aside for jobs.",
+        '[data-help-target="inventory-results"]',
+        "Parts list",
+      ),
+      guidedStep(
+        "Open, create, or export",
+        "Select a part to open it. Office and Admin users can use New part to add one, or More to download the current search or import from a spreadsheet.",
+        '[data-help-target="inventory-actions"]',
+        "New part and More",
+      ),
+    ]);
   }
 
   if (path === "/stock") {
     return content("Find stock", "Look up a part and see how much is free to take.", [
       guidedStep(
         "Search for a part",
-        "Type a name, code, barcode or part number. Free to take is what is in stores and not already set aside for a job.",
+        "Type a name, code, barcode or part number. The outlined label on each row is the store it is in. Free to take is what is in stores and not already set aside for a job.",
         '[data-help-target="find-stock-table"]',
         "Stock search",
       ),
       guidedStep(
         "Open it to take or request",
-        "Select an item code to open it. From there you can take it from a store, or ask the Office for more.",
+        "Select a part to open it. From there you can take it from a store, or ask the Office for more.",
       ),
     ]);
   }
@@ -209,7 +205,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
       [
         guidedStep(
           "Read before moving stock",
-          "Free to take is the number at the top, with what is set aside for jobs and out on job sites in a line beneath it. Check it and the Where it is table before choosing an operation.",
+          "Free to take is the number at the top, with what is set aside for jobs and out on job sites in a line beneath it. Check it and Where it is before choosing an operation.",
           '[data-help-target="item-stock-balances"]',
           "Stock summary and locations",
         ),
@@ -237,15 +233,15 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
     return content("Jobs", "Filter the work list, then open a job to handle its stock.", [
       guidedStep(
         "Search and filter the list",
-        "Search by job number, name, or customer. Use Open, Closed, or All, and use Assigned to me when you only need your own work.",
+        "Search by job number, name, or customer. Use the buttons beside it to show open, closed or all jobs, or only the ones assigned to you.",
         '[data-help-target="jobs-filters"]',
         "Job search and filters",
       ),
       guidedStep(
         "Open the job record",
-        "Select a job number in the table. The detail page shows assignees, stock set aside, stock at site, and activity.",
+        "Select a job to open it. The detail page shows assignees, stock set aside, stock at site, and activity.",
         '[data-help-target="jobs-results"]',
-        "Jobs table",
+        "Jobs list",
       ),
       guidedStep(
         role === "Engineer" ? "Ask for missing work" : "Create a job when work is confirmed",
@@ -305,7 +301,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         [
           guidedStep(
             "Raise a request from an item",
-            "Open an item detail page and select Request stock. Enter the quantity and, if relevant, the job it is for. Your request appears in Your stock requests on Overview.",
+            "Open an item detail page and select Request stock. Enter the quantity and, if relevant, the job it is for. Your request appears under You asked for on Home.",
           ),
           guidedStep(
             "Ask an authorised user to review it",
@@ -439,7 +435,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
 
   if (path.startsWith("/purchasing")) {
     return content(
-      "Purchasing",
+      "Buying",
       "Turn what is running low into orders, send them from your own email, and receive deliveries into stock.",
       [
         guidedStep(
@@ -456,7 +452,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         ),
         guidedStep(
           "Book in what arrives",
-          "On the Overview, press Confirm delivery on the order that arrived, then enter what actually came and what you paid each. Stock goes into the store you choose and the price becomes the part's last-paid cost.",
+          "On the Buying board, press Confirm delivery on the order that arrived, then enter what actually came and what you paid each. Stock goes into the store you choose and the price becomes the part's last-paid cost.",
         ),
         guidedStep(
           "Tell it who sells what",
@@ -634,8 +630,8 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         "Keep the page open while the loading indicator is visible. Do not submit the same action repeatedly while a button is busy.",
       ),
       guidedStep(
-        "Retry or return to Overview",
-        "If loading does not finish, select Try again when available. If the problem continues, return to Overview and open the page again.",
+        "Retry or go back to Home",
+        "If loading does not finish, select Try again when available. If the problem continues, go to Home and open the page again.",
         '[role="alert"]',
         "Page status",
       ),
@@ -655,7 +651,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
         ),
         guidedStep(
           "Report a repeated problem",
-          "Return to a working page and select Report an issue in the top bar. Include the page, the action you took, and the error text.",
+          "Return to a working page and select Report an issue in your account menu. Include the page, the action you took, and the error text.",
         ),
       ],
     );

@@ -1,10 +1,10 @@
 import ChevronRightRounded from "@mui/icons-material/ChevronRightRounded";
-import { Box, Paper, Stack, Typography } from "@mui/material";
+import { Box, Typography } from "@mui/material";
 import { useCallback, type ReactElement } from "react";
-import { Link as RouterLink } from "react-router-dom";
 
 import { useApi, useResource } from "../../api/ApiContext";
-import { ErrorState, LoadingRows, PageHeader } from "../../components/DataStates";
+import { ErrorState, LoadingRows } from "../../components/DataStates";
+import { ListRow, RowList } from "../../components/Rows";
 
 /**
  * The reports the office asks for most. Each opens a table that can be
@@ -18,11 +18,6 @@ export function ReportsPage(): ReactElement {
 
   return (
     <Box>
-      <PageHeader
-        eyebrow="Reports"
-        title="Reports"
-        description="Pick a report to read, download as a spreadsheet (CSV) or print. Opening one never changes anything."
-      />
       {reports.status === "loading" && reports.data === undefined && (
         <LoadingRows rows={4} label="Loading reports" />
       )}
@@ -30,45 +25,21 @@ export function ReportsPage(): ReactElement {
         <ErrorState error={reports.error} onRetry={reports.reload} />
       )}
       {reports.data !== undefined && (
-        <Box
-          component="ul"
-          aria-label="Reports"
-          sx={{
-            m: 0,
-            p: 0,
-            listStyle: "none",
-            display: "grid",
-            gap: 2,
-            gridTemplateColumns: { xs: "1fr", md: "repeat(2, 1fr)", lg: "repeat(3, 1fr)" },
-          }}
-        >
-          {reports.data.map((report) => (
-            <Box component="li" key={report.id}>
-              <Paper
-                variant="outlined"
-                component={RouterLink}
+        <Box sx={{ maxWidth: 760 }}>
+          <RowList label="Reports">
+            {reports.data.map((report) => (
+              <ListRow
+                key={report.id}
                 to={`/reports/${report.id}`}
-                sx={{
-                  display: "block",
-                  p: 2.5,
-                  height: "100%",
-                  color: "inherit",
-                  textDecoration: "none",
-                  "&:hover": { borderColor: "primary.main" },
-                }}
+                title={report.title}
+                end={<ChevronRightRounded color="action" />}
               >
-                <Stack direction="row" alignItems="center" spacing={1}>
-                  <Typography variant="h3" component="h2" sx={{ flex: 1 }}>
-                    {report.title}
-                  </Typography>
-                  <ChevronRightRounded color="action" />
-                </Stack>
-                <Typography color="text.secondary" sx={{ mt: 0.5 }}>
+                <Typography component="span" color="text.secondary">
                   {report.description}
                 </Typography>
-              </Paper>
-            </Box>
-          ))}
+              </ListRow>
+            ))}
+          </RowList>
         </Box>
       )}
     </Box>

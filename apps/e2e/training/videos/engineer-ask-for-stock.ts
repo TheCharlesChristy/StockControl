@@ -36,13 +36,14 @@ export const engineerAskForStock = defineVideo<AskScene>({
       "If you run short of something, you do not need to ring the office. Ask for it in the app. This video shows how.",
     );
     await rec.say("First find the part. Search for its name or its code.", async () => {
-      await rec.type(page.getByLabel("Find a part, code or barcode"), item.reference);
-      await page.keyboard.press("Enter");
-      await page.waitForURL(/\/stock\?search=/);
+      await rec.tap(
+        page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Stock" }),
+      );
+      await rec.type(page.getByLabel("Search inventory"), item.reference);
       await page.waitForTimeout(1200);
     });
     await rec.say("Press the part to open it.", async () => {
-      await rec.tap(page.getByRole("link", { name: new RegExp(item.reference) }).first());
+      await rec.tap(page.locator('main a[href^="/inventory/"]').first());
       await page.waitForURL(/\/inventory\/[0-9a-f-]+$/);
     });
     await rec.say(

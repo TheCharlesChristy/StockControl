@@ -8,7 +8,7 @@ interface BrandProps {
 
 export function Brand({ inverse = false, compact = false }: BrandProps): ReactElement {
   const width = compact ? 156 : 210;
-  const height = compact ? 47 : 66;
+  const height = compact ? 50 : 66;
   const imageTop = compact ? "-14px" : "-18.9px";
 
   return (

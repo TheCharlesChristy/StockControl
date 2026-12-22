@@ -1,4 +1,3 @@
-import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded";
 import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded";
 import ExpandMoreRounded from "@mui/icons-material/ExpandMoreRounded";
 import MoreHorizRounded from "@mui/icons-material/MoreHorizRounded";
@@ -13,23 +12,16 @@ import {
   Alert,
   Box,
   Button,
-  Chip,
   Dialog,
   DialogActions,
   DialogContent,
   DialogContentText,
   DialogTitle,
-  Divider,
+  IconButton,
   Menu,
   MenuItem,
   Paper,
   Stack,
-  Table,
-  TableBody,
-  TableCell,
-  TableContainer,
-  TableHead,
-  TableRow,
   Typography,
 } from "@mui/material";
 import type { ItemDetailView, ItemPhotoView, LocationView } from "@stockcontrol/contracts";
@@ -44,12 +36,10 @@ import { ApiError } from "../api/ApiClient";
 import { CreateItemDialog } from "../components/CreateItemDialog";
 import {
   ErrorState,
-  formatTransactionTime,
-  balanceKindLabel,
+  formatAmount,
   formatQuantity,
   LoadingRows,
   PageHeader,
-  transactionKindLabels,
 } from "../components/DataStates";
 import { formatPounds } from "../money";
 import { ItemQrCode } from "../components/ItemQrCode";
@@ -60,8 +50,12 @@ import { readImageFile } from "../components/photo-files";
 import { ReserveDialog } from "../components/ReserveDialog";
 import { StockOperationDialog, type StockOperation } from "../components/StockOperationDialog";
 import { StockRequestDialog } from "../components/StockRequestDialog";
-import { PhoneList, PhoneListItem } from "../components/PhoneList";
 import { usePhone } from "../components/usePhone";
+import { foldedPanelSx, ListRow, RowFigure, RowList, SectionHeading } from "../components/Rows";
+import { ShelfLabel } from "../components/ShelfLabel";
+import { StockLevelChip } from "../components/StockLevelChip";
+import { BackLink, PageMenuSlot, StickyAction } from "../layout/PageChrome";
+import { Movements } from "./item/Movements";
 import { ItemLocationDialog } from "./ItemLocationDialog";
 
 /**
@@ -72,28 +66,32 @@ function Folded({
   title,
   className,
   helpTarget,
+  unmount = false,
   children,
 }: {
   readonly title: string;
   readonly className?: string;
   readonly helpTarget?: string;
+  readonly unmount?: boolean;
   readonly children: ReactNode;
 }): ReactElement {
   return (
     <Accordion
       disableGutters
+      square
       elevation={0}
-      variant="outlined"
       className={className}
       data-help-target={helpTarget}
-      sx={{ "&::before": { display: "none" } }}
+      /* Nothing in a closed section is fetched, which for photos is most of the page. */
+      slotProps={{ transition: { unmountOnExit: unmount } }}
+      sx={foldedPanelSx}
     >
-      <AccordionSummary expandIcon={<ExpandMoreRounded />} sx={{ minHeight: 56, px: 2.5 }}>
-        <Typography variant="h3" component="h2">
+      <AccordionSummary expandIcon={<ExpandMoreRounded />} sx={{ minHeight: 56, px: 2 }}>
+        <Typography component="h2" sx={{ fontSize: "1.0625rem", fontWeight: 700 }}>
           {title}
         </Typography>
       </AccordionSummary>
-      <AccordionDetails sx={{ px: 2.5, pb: 2.5 }}>{children}</AccordionDetails>
+      <AccordionDetails sx={{ px: 2, pb: 2.5 }}>{children}</AccordionDetails>
     </Accordion>
   );
 }
@@ -162,21 +160,16 @@ function ItemPhotoGallery({
       .finally(() => setBusy(false));
   };
 
-  const [showPhotos, setShowPhotos] = useState(false);
-
   return (
-    <Paper variant="outlined" sx={{ p: 2.5 }}>
+    <Folded
+      title={item.photos.length === 0 ? "Photos" : `Photos (${String(item.photos.length)})`}
+      className="no-print"
+      unmount
+    >
       <Stack direction={{ xs: "column", sm: "row" }} justifyContent="space-between" spacing={1.5}>
-        <Box>
-          <Typography variant="h3" component="h2">
-            Photos
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            {item.photos.length === 0
-              ? "No photos yet."
-              : `${String(item.photos.length)} of 10 photos`}
-          </Typography>
-        </Box>
+        <Typography color="text.secondary">
+          {item.photos.length === 0 ? "No photos yet." : "Up to 10 photos."}
+        </Typography>
         {canManage && item.photos.length < 10 && (
           <Button
             component="label"
@@ -195,16 +188,6 @@ function ItemPhotoGallery({
         </Alert>
       )}
       {item.photos.length > 0 && (
-        <Button
-          size="small"
-          aria-expanded={showPhotos}
-          onClick={() => setShowPhotos((open) => !open)}
-          sx={{ mt: 1, ml: -1, minHeight: 44 }}
-        >
-          {showPhotos ? "Hide photos" : "Show photos"}
-        </Button>
-      )}
-      {item.photos.length > 0 && showPhotos && (
         <Stack direction="row" flexWrap="wrap" useFlexGap gap={2} sx={{ mt: 1 }}>
           {item.photos.map((photo) => (
             <Paper
@@ -268,7 +251,7 @@ function ItemPhotoGallery({
           ))}
         </Stack>
       )}
-    </Paper>
+    </Folded>
   );
 }
 
@@ -297,6 +280,7 @@ function ItemDetailPageContent(): ReactElement {
   const [reservedUrl, setReservedUrl] = useState<string | null>(null);
   const [operationLocation, setOperationLocation] = useState("");
   const receiveFromLink = params.get("receive") === "1";
+  const takeFromLink = params.get("take") === "1";
   const canIssue = useCapability("issue");
   const canRequestStock = useCapability("requestStock");
   const seesEveryonesActivity = useCapability("viewAllActivity");
@@ -317,18 +301,26 @@ function ItemDetailPageContent(): ReactElement {
 
   const data = item.data;
   const locationList: readonly LocationView[] = locations.data?.locations ?? [];
-  /* Engineers have no Inventory section, so their way back is the dashboard. */
+  /* An Engineer looks parts up in Find stock; the parts list is the office's. */
   const backTo = user?.role === "Engineer" ? "/stock" : "/inventory";
 
   const activeOperation =
-    operation ?? (canManageStock && data?.isActive === true && receiveFromLink ? "receive" : null);
+    operation ??
+    (data?.isActive !== true
+      ? null
+      : canManageStock && receiveFromLink
+        ? "receive"
+        : canIssue && takeFromLink
+          ? "issue"
+          : null);
 
   const closeOperation = (): void => {
     setOperation(null);
     setOperationLocation("");
-    if (receiveFromLink) {
+    if (receiveFromLink || takeFromLink) {
       const next = new URLSearchParams(params);
       next.delete("receive");
+      next.delete("take");
       setParams(next, { replace: true });
     }
   };
@@ -363,17 +355,64 @@ function ItemDetailPageContent(): ReactElement {
     setMoreActionsAnchor(null);
   };
 
+  const canAct = data?.isActive === true;
+  /* In the order people reach for them; the first is the page's one blue button. */
+  const actions = [
+    ...(canManageStock && canAct
+      ? [
+          {
+            label: "Add stock",
+            help: "item-receive",
+            track: "items.add-stock" as const,
+            run: () => setOperation("receive"),
+          },
+        ]
+      : []),
+    ...(canIssue && canAct
+      ? [{ label: "Take from store", help: "item-take", run: () => setOperation("issue") }]
+      : []),
+    ...(canRequestStock && canAct
+      ? [{ label: "Request stock", help: "item-request", run: () => setRequesting(true) }]
+      : []),
+  ];
+  /* A phone has room for two side by side; the rest wait in its "..." menu. */
+  const shown = phone ? actions.slice(0, 2) : actions;
+  const buttons = shown.map((action, index) => (
+    <Button
+      key={action.label}
+      variant={index === 0 ? "contained" : "outlined"}
+      data-help-target={action.help}
+      {...("track" in action ? { "data-track": action.track } : {})}
+      onClick={action.run}
+    >
+      {action.label}
+    </Button>
+  ));
+  const moreButton = phone ? (
+    <IconButton
+      aria-label="More"
+      data-help-target="item-more"
+      onClick={(event) => setMoreActionsAnchor(event.currentTarget)}
+      aria-haspopup="menu"
+      aria-expanded={moreActionsAnchor !== null}
+    >
+      <MoreHorizRounded />
+    </IconButton>
+  ) : (
+    <Button
+      variant="outlined"
+      data-help-target="item-more"
+      onClick={(event) => setMoreActionsAnchor(event.currentTarget)}
+      aria-haspopup="menu"
+      aria-expanded={moreActionsAnchor !== null}
+    >
+      More
+    </Button>
+  );
+
   return (
     <Box>
-      <Button
-        component={RouterLink}
-        to={backTo}
-        startIcon={<ArrowBackRounded />}
-        sx={{ mb: 1.5 }}
-        className="no-print"
-      >
-        {user?.role === "Engineer" ? "Back to stock" : "Back to inventory"}
-      </Button>
+      <BackLink to={backTo} label="Stock" />
 
       {item.status === "error" && item.error !== undefined && (
         <ErrorState error={item.error} onRetry={item.reload} />
@@ -384,143 +423,109 @@ function ItemDetailPageContent(): ReactElement {
       {data !== undefined && (
         <>
           <PageHeader
-            eyebrow={data.reference}
             title={data.name}
-            leading={<ItemAvatar name={data.name} photoUrl={data.coverPhotoUrl} size={56} />}
-            description={[
-              data.barcode === null ? undefined : `Barcode ${data.barcode}`,
-              data.partNumber === null ? undefined : `Part ${data.partNumber}`,
-            ]
-              .filter((part) => part !== undefined)
-              .join(" · ")}
+            leading={<ItemAvatar name={data.name} photoUrl={data.coverPhotoUrl} size={64} />}
+            detail={[
+              data.reference,
+              ...(data.partNumber === null ? [] : [`part number ${data.partNumber}`]),
+              ...(data.barcode === null ? [] : [`barcode ${data.barcode}`]),
+            ].join(", ")}
             actions={
-              // Wraps onto a second line rather than pushing the page wider: a
-              // role with all four operations does not fit one row on a phone.
-              <Stack
-                direction="row"
-                spacing={1}
-                useFlexGap
-                flexWrap="wrap"
-                justifyContent={{ xs: "flex-start", sm: "flex-end" }}
-                className="no-print"
-              >
-                {canManageStock && (
-                  <Button
-                    variant="contained"
-                    data-help-target="item-receive"
-                    data-track="items.add-stock"
-                    onClick={() => setOperation("receive")}
-                  >
-                    Add stock
-                  </Button>
-                )}
-                {canIssue && (
-                  <Button
-                    variant={canManageStock ? "outlined" : "contained"}
-                    data-help-target="item-take"
-                    onClick={() => setOperation("issue")}
-                  >
-                    Take from store
-                  </Button>
-                )}
-                {canRequestStock && (
-                  <Button
-                    variant={canManageStock || canIssue ? "outlined" : "contained"}
-                    data-help-target="item-request"
-                    onClick={() => setRequesting(true)}
-                  >
-                    Request stock
-                  </Button>
-                )}
+              phone ? undefined : (
                 <>
-                  <Button
-                    variant="outlined"
-                    data-help-target="item-more"
-                    startIcon={<MoreHorizRounded />}
-                    onClick={(event) => setMoreActionsAnchor(event.currentTarget)}
-                    aria-haspopup="menu"
-                    aria-expanded={moreActionsAnchor !== null}
-                  >
-                    More
-                  </Button>
-                  <Menu
-                    anchorEl={moreActionsAnchor}
-                    open={moreActionsAnchor !== null}
-                    onClose={closeMoreActions}
-                  >
-                    <MenuItem
-                      key="map"
-                      data-help-target="item-location"
-                      onClick={() => {
-                        closeMoreActions();
-                        setLocationMapOpen(true);
-                      }}
-                    >
-                      Show on map
-                    </MenuItem>
-                    {canReserve && data.isActive && (
-                      <MenuItem
-                        key="reserve"
-                        onClick={() => {
-                          closeMoreActions();
-                          setReserving(true);
-                        }}
-                      >
-                        Set aside for a job
-                      </MenuItem>
-                    )}
-                    {canManageStock && [
-                      <MenuItem
-                        key="transfer"
-                        data-track="item.move"
-                        onClick={() => {
-                          closeMoreActions();
-                          setOperation("transfer");
-                        }}
-                      >
-                        Move to another store
-                      </MenuItem>,
-                      <MenuItem
-                        key="adjust"
-                        data-track="item.fix-count"
-                        onClick={() => {
-                          closeMoreActions();
-                          setOperation("adjust");
-                        }}
-                      >
-                        Fix the count
-                      </MenuItem>,
-                    ]}
-                    {canManageCatalogue && [
-                      <MenuItem
-                        key="edit"
-                        onClick={() => {
-                          closeMoreActions();
-                          setEditing(true);
-                        }}
-                      >
-                        Edit item details
-                      </MenuItem>,
-                      <MenuItem
-                        key="archive"
-                        onClick={() => {
-                          closeMoreActions();
-                          if (data.isActive) {
-                            setConfirmingArchive(true);
-                          } else {
-                            toggleArchived();
-                          }
-                        }}
-                        disabled={archiving}
-                      >
-                        {data.isActive ? "Archive item" : "Restore item"}
-                      </MenuItem>,
-                    ]}
-                  </Menu>
+                  {buttons}
+                  {moreButton}
                 </>
-              </Stack>
+              )
             }
           />
+          {phone && <PageMenuSlot>{moreButton}</PageMenuSlot>}
+          <Menu
+            anchorEl={moreActionsAnchor}
+            open={moreActionsAnchor !== null}
+            onClose={closeMoreActions}
+          >
+            {actions.slice(shown.length).map((action) => (
+              <MenuItem
+                key={action.label}
+                data-help-target={action.help}
+                onClick={() => {
+                  closeMoreActions();
+                  action.run();
+                }}
+              >
+                {action.label}
+              </MenuItem>
+            ))}
+            <MenuItem
+              key="map"
+              data-help-target="item-location"
+              onClick={() => {
+                closeMoreActions();
+                setLocationMapOpen(true);
+              }}
+            >
+              Show on map
+            </MenuItem>
+            {canReserve && data.isActive && (
+              <MenuItem
+                key="reserve"
+                onClick={() => {
+                  closeMoreActions();
+                  setReserving(true);
+                }}
+              >
+                Set aside for a job
+              </MenuItem>
+            )}
+            {canManageStock && [
+              <MenuItem
+                key="transfer"
+                data-track="item.move"
+                onClick={() => {
+                  closeMoreActions();
+                  setOperation("transfer");
+                }}
+              >
+                Move to another store
+              </MenuItem>,
+              <MenuItem
+                key="adjust"
+                data-track="item.fix-count"
+                onClick={() => {
+                  closeMoreActions();
+                  setOperation("adjust");
+                }}
+              >
+                Fix the count
+              </MenuItem>,
+            ]}
+            {canManageCatalogue && [
+              <MenuItem
+                key="edit"
+                onClick={() => {
+                  closeMoreActions();
+                  setEditing(true);
+                }}
+              >
+                Edit its details
+              </MenuItem>,
+              <MenuItem
+                key="archive"
+                onClick={() => {
+                  closeMoreActions();
+                  if (data.isActive) {
+                    setConfirmingArchive(true);
+                  } else {
+                    toggleArchived();
+                  }
+                }}
+                disabled={archiving}
+              >
+                {data.isActive ? "Archive this part" : "Restore this part"}
+              </MenuItem>,
+            ]}
+          </Menu>
 
           {reservedUrl !== null && (
             <Alert severity="success" sx={{ mt: 2 }} onClose={() => setReservedUrl(null)}>
@@ -532,7 +537,7 @@ function ItemDetailPageContent(): ReactElement {
           )}
           {!data.isActive && (
             <Alert severity="info" sx={{ mb: 2.5 }} className="no-print">
-              This item is archived. Its history is kept, but it cannot be added, taken out or set
+              This part is archived. Its history is kept, but it cannot be added, taken out or set
               aside until it is restored.
             </Alert>
           )}
@@ -543,181 +548,140 @@ function ItemDetailPageContent(): ReactElement {
             </Alert>
           )}
 
-          <Stack spacing={3}>
-            <ItemPhotoGallery item={data} canManage={canManageCatalogue} onChanged={item.reload} />
-            {/*
-             * One figure leads, because "Free to take" is the number a person
-             * came for; the rest are context for it and read as a line. Every
-             * one carries the unit, so "677" is never ambiguous.
-             */}
-            <Paper
-              variant="outlined"
-              data-help-target="item-figures"
-              sx={{
-                p: { xs: 2, sm: 2.5 },
-                bgcolor: data.belowThreshold ? "#FEF3C7" : "#EAF0FC",
-                borderColor: "divider",
-              }}
-            >
-              <Typography
-                variant="caption"
-                sx={{ fontWeight: 750, color: data.belowThreshold ? "#92400E" : "#002477" }}
-              >
-                Free to take
-              </Typography>
-              <Typography
-                variant="h2"
-                component="p"
-                sx={{ color: data.belowThreshold ? "#92400E" : "#002477" }}
-              >
-                {formatQuantity(data.available)} {data.unit}
-              </Typography>
-              <Typography variant="body2" color="text.secondary">
-                {data.lowStockThreshold === null
-                  ? "In stores and not set aside for a job"
-                  : `In stores, not set aside · minimum ${formatQuantity(data.lowStockThreshold)}`}
-              </Typography>
-              <Stack
-                direction="row"
-                useFlexGap
-                flexWrap="wrap"
-                columnGap={2.5}
-                rowGap={0.5}
-                sx={{ mt: 1.5 }}
-              >
-                <Typography component="span" variant="body2">
-                  {formatQuantity(data.reserved)} {data.unit} set aside for jobs
-                </Typography>
-                <Typography component="span" variant="body2">
-                  {formatQuantity(data.atJobSites)} {data.unit} out on job sites
-                </Typography>
-                {Number(data.inVans) > 0 && (
-                  <Typography component="span" variant="body2">
-                    {formatQuantity(data.inVans)} {data.unit} in vans
+          <Box
+            sx={{
+              display: "grid",
+              gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1fr) 340px" },
+              columnGap: 6,
+              rowGap: 3,
+              alignItems: "start",
+            }}
+          >
+            <Stack spacing={3} className="no-print">
+              {/*
+               * One figure leads, because "Free to take" is the number a person
+               * came for; the rest are context for it and read as a line.
+               */}
+              <Box data-help-target="item-figures">
+                <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", gap: 1.25 }}>
+                  <Typography
+                    component="span"
+                    sx={{
+                      color: "primary.main",
+                      fontSize: "4.25rem",
+                      lineHeight: 1,
+                      fontWeight: 800,
+                      letterSpacing: "-0.03em",
+                    }}
+                  >
+                    {formatAmount(data.available, data.unit)}
                   </Typography>
-                )}
-              </Stack>
-            </Paper>
-
-            <Stack spacing={3}>
-              <Paper
-                variant="outlined"
-                data-help-target="item-stock-balances"
-                sx={{ flex: 1, width: "100%" }}
-                className="no-print"
-              >
-                <Typography variant="h3" component="h2" sx={{ px: 2.5, py: 2 }}>
-                  Where it is
+                  <Typography component="span" sx={{ fontSize: "1.25rem", fontWeight: 700 }}>
+                    free to take
+                  </Typography>
+                  {data.belowThreshold && (
+                    <Box component="span" sx={{ alignSelf: "center" }}>
+                      <StockLevelChip item={data} />
+                    </Box>
+                  )}
+                </Box>
+                <Typography color="text.secondary" sx={{ mt: 1 }}>
+                  {[
+                    Number(data.reserved) > 0
+                      ? `${formatAmount(data.reserved, data.unit)} more set aside for jobs`
+                      : "None set aside for a job",
+                    ...(Number(data.atJobSites) > 0
+                      ? [`${formatAmount(data.atJobSites, data.unit)} out on job sites`]
+                      : []),
+                    ...(Number(data.inVans) > 0
+                      ? [`${formatAmount(data.inVans, data.unit)} in vans`]
+                      : []),
+                    ...(data.lowStockThreshold === null
+                      ? []
+                      : [`minimum ${formatAmount(data.lowStockThreshold, data.unit)}`]),
+                  ].join(", ")}
                 </Typography>
-                <Divider />
-                {data.balances.length === 0 ? (
-                  <Box sx={{ px: 2.5, py: 3 }}>
-                    <Typography color="text.secondary">
-                      No stock is held anywhere for this item yet.
-                    </Typography>
-                  </Box>
-                ) : phone ? (
-                  <PhoneList label="Stock by location">
-                    {data.balances.map((balance) => (
-                      <PhoneListItem key={balance.locationId}>
-                        <Box sx={{ px: 2, py: 1.5 }}>
-                          <Stack direction="row" spacing={1.5} alignItems="center">
-                            <Box sx={{ flex: 1, minWidth: 0 }}>
-                              <Stack direction="row" spacing={1} alignItems="center">
-                                <Typography sx={{ fontWeight: 700 }}>
-                                  {balance.locationCode}
-                                </Typography>
-                                <Chip
-                                  label={balanceKindLabel(balance.kind)}
-                                  size="small"
-                                  variant="outlined"
-                                  color={balance.kind === "JobSite" ? "secondary" : "default"}
-                                />
-                              </Stack>
-                              <Typography variant="body2" color="text.secondary">
-                                {balance.locationName}
-                              </Typography>
-                            </Box>
-                            <Typography sx={{ fontSize: "1.1rem", fontWeight: 750 }}>
-                              {formatQuantity(balance.quantity)} {data.unit}
-                            </Typography>
-                          </Stack>
-                          {canManageStock &&
-                            data.isActive &&
-                            balance.kind !== "JobSite" &&
-                            Number(balance.quantity) > 0 && (
-                              <Button
-                                variant="outlined"
-                                fullWidth
-                                aria-label={`Fix the count at ${balance.locationCode}`}
-                                onClick={() => {
-                                  setOperationLocation(balance.locationId);
-                                  setOperation("adjust");
-                                }}
-                                sx={{ mt: 1 }}
-                              >
-                                Fix the count
-                              </Button>
-                            )}
-                        </Box>
-                      </PhoneListItem>
-                    ))}
-                  </PhoneList>
-                ) : (
-                  <TableContainer>
-                    <Table size="small" aria-label="Stock by location">
-                      <TableHead>
-                        <TableRow>
-                          <TableCell>Location</TableCell>
-                          <TableCell>Type</TableCell>
-                          <TableCell align="right">Quantity</TableCell>
-                          {canManageStock && data.isActive && <TableCell>Actions</TableCell>}
-                        </TableRow>
-                      </TableHead>
-                      <TableBody>
-                        {data.balances.map((balance) => (
-                          <TableRow key={balance.locationId}>
-                            <TableCell>
-                              <strong>{balance.locationCode}</strong>
-                              <Typography variant="body2" color="text.secondary">
-                                {balance.locationName}
-                              </Typography>
-                            </TableCell>
-                            <TableCell>
-                              <Chip
-                                label={balanceKindLabel(balance.kind)}
-                                size="small"
-                                variant="outlined"
-                                color={balance.kind === "JobSite" ? "secondary" : "default"}
-                              />
-                            </TableCell>
-                            <TableCell align="right">
-                              {formatQuantity(balance.quantity)} {data.unit}
-                            </TableCell>
-                            {canManageStock && data.isActive && (
-                              <TableCell>
-                                {balance.kind !== "JobSite" && Number(balance.quantity) > 0 && (
-                                  <Button
-                                    size="small"
-                                    onClick={() => {
-                                      setOperationLocation(balance.locationId);
-                                      setOperation("adjust");
-                                    }}
-                                  >
-                                    Fix the count
-                                  </Button>
-                                )}
-                              </TableCell>
-                            )}
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  </TableContainer>
-                )}
-              </Paper>
+              </Box>
 
-              <Stack spacing={1}>
+              <Box data-help-target="item-stock-balances">
+                <SectionHeading title="Where it is" />
+                {data.balances.length === 0 ? (
+                  <Typography color="text.secondary" sx={{ py: 1.5 }}>
+                    There is none anywhere yet.
+                  </Typography>
+                ) : (
+                  <RowList label="Stock by location">
+                    {data.balances.map((balance) => (
+                      <ListRow
+                        key={balance.locationId}
+                        title={<ShelfLabel code={balance.locationCode} size="large" />}
+                        end={
+                          <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+                            {canManageStock &&
+                              data.isActive &&
+                              balance.kind !== "JobSite" &&
+                              Number(balance.quantity) > 0 && (
+                                <Button
+                                  size="small"
+                                  aria-label={`Fix the count at ${balance.locationCode}`}
+                                  onClick={() => {
+                                    setOperationLocation(balance.locationId);
+                                    setOperation("adjust");
+                                  }}
+                                >
+                                  Fix the count
+                                </Button>
+                              )}
+                            <RowFigure value={formatAmount(balance.quantity, data.unit)} />
+                          </Box>
+                        }
+                      >
+                        <Typography component="span" variant="body2" color="text.secondary">
+                          {balance.kind === "JobSite"
+                            ? `On site: ${balance.locationName}`
+                            : balance.locationName}
+                        </Typography>
+                      </ListRow>
+                    ))}
+                  </RowList>
+                )}
+              </Box>
+
+              <Box data-help-target="item-transactions">
+                <SectionHeading
+                  title={seesEveryonesActivity ? "Last movements" : "What you moved"}
+                  action={
+                    <Button
+                      component={RouterLink}
+                      to={`/activity?itemId=${encodeURIComponent(data.reference)}`}
+                    >
+                      See the full log
+                    </Button>
+                  }
+                />
+                {data.recentTransactions.length === 0 ? (
+                  <Typography color="text.secondary" sx={{ py: 1.5 }}>
+                    {seesEveryonesActivity
+                      ? "None of this has moved yet."
+                      : "You have not moved any of this yet."}
+                  </Typography>
+                ) : (
+                  <Movements
+                    transactions={data.recentTransactions.slice(0, 5)}
+                    unit={data.unit}
+                    showWho={seesEveryonesActivity}
+                  />
+                )}
+              </Box>
+            </Stack>
+
+            <Box>
+              <ItemPhotoGallery
+                item={data}
+                canManage={canManageCatalogue}
+                onChanged={item.reload}
+              />
+              <>
                 {data.cost !== null && (
                   <Folded title="Cost" className="no-print" helpTarget="item-cost">
                     <Stack spacing={1.25}>
@@ -825,78 +789,10 @@ function ItemDetailPageContent(): ReactElement {
                     )}
                   </Box>
                 </Folded>
-              </Stack>
-            </Stack>
-
-            <Paper variant="outlined" className="no-print" data-help-target="item-transactions">
-              <Stack
-                direction="row"
-                alignItems="center"
-                justifyContent="space-between"
-                sx={{ px: 2.5, py: 2 }}
-              >
-                <Typography variant="h3" component="h2">
-                  {seesEveryonesActivity ? "Recent transactions" : "Your activity on this item"}
-                </Typography>
-                <Button
-                  component={RouterLink}
-                  to={`/activity?itemId=${encodeURIComponent(data.reference)}`}
-                  size="small"
-                >
-                  See the full log
-                </Button>
-              </Stack>
-              <Divider />
-              {data.recentTransactions.length === 0 ? (
-                <Box sx={{ px: 2.5, py: 3 }}>
-                  <Typography color="text.secondary">
-                    {seesEveryonesActivity
-                      ? "Nothing has moved for this item yet."
-                      : "You have not moved any of this item yet."}
-                  </Typography>
-                </Box>
-              ) : (
-                <TableContainer>
-                  <Table size="small" aria-label="Recent transactions">
-                    <TableHead>
-                      <TableRow>
-                        <TableCell>When</TableCell>
-                        <TableCell>What</TableCell>
-                        <TableCell align="right">Quantity</TableCell>
-                        <TableCell>From</TableCell>
-                        <TableCell>To</TableCell>
-                        {seesEveryonesActivity && <TableCell>Who</TableCell>}
-                        <TableCell>Reason</TableCell>
-                      </TableRow>
-                    </TableHead>
-                    <TableBody>
-                      {data.recentTransactions.slice(0, 5).map((transaction) => (
-                        <TableRow key={transaction.id}>
-                          <TableCell sx={{ whiteSpace: "nowrap" }}>
-                            {formatTransactionTime(transaction)}
-                          </TableCell>
-                          <TableCell>
-                            <Chip
-                              label={transactionKindLabels[transaction.kind]}
-                              size="small"
-                              variant="outlined"
-                            />
-                          </TableCell>
-                          <TableCell align="right">
-                            {formatQuantity(transaction.quantity)}
-                          </TableCell>
-                          <TableCell>{transaction.fromLocationCode ?? "—"}</TableCell>
-                          <TableCell>{transaction.toLocationCode ?? "—"}</TableCell>
-                          {seesEveryonesActivity && <TableCell>{transaction.actorName}</TableCell>}
-                          <TableCell>{transaction.reason ?? "—"}</TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                  </Table>
-                </TableContainer>
-              )}
-            </Paper>
-          </Stack>
+              </>
+            </Box>
+          </Box>
+          {phone && buttons.length > 0 && <StickyAction>{buttons}</StickyAction>}
 
           {reserving && (
             <ReserveDialog
@@ -963,8 +859,8 @@ function ItemDetailPageContent(): ReactElement {
             <DialogTitle>Archive {data.reference}?</DialogTitle>
             <DialogContent>
               <DialogContentText>
-                It cannot be received, taken out or reserved while archived, and it drops out of the
-                catalogue search. Its history is kept, and Restore brings it back.
+                It cannot be added, taken out or set aside while archived, and searches leave it
+                out. Its history is kept, and Restore brings it back.
               </DialogContentText>
             </DialogContent>
             <DialogActions>

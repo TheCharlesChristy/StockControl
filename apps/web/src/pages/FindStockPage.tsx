@@ -1,10 +1,12 @@
-import { Box } from "@mui/material";
+import MapOutlined from "@mui/icons-material/MapOutlined";
+import { Box, IconButton } from "@mui/material";
 import type { ReactElement } from "react";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { Link as RouterLink, Navigate, useSearchParams } from "react-router-dom";
 
 import { useAuth } from "../auth/AuthContext";
-import { PageHeader } from "../components/DataStates";
 import { InventoryTable } from "../components/InventoryTable";
+import { usePageChrome } from "../layout/PageChrome";
+import { colours } from "../theme";
 
 /**
  * The Engineer's stock search. It used to be the first thing on their Home
@@ -17,6 +19,7 @@ import { InventoryTable } from "../components/InventoryTable";
 export function FindStockPage(): ReactElement | null {
   const { user } = useAuth();
   const [params] = useSearchParams();
+  const phone = usePageChrome()?.compact === true;
 
   if (user === null) {
     return null;
@@ -28,16 +31,28 @@ export function FindStockPage(): ReactElement | null {
 
   return (
     <Box>
-      <PageHeader
-        eyebrow="Stock"
-        title="Find stock"
-        description="Search by name, code, barcode or part number. Free to take is what is in stores and not set aside for a job."
-      />
       <Box data-help-target="find-stock-table">
         <InventoryTable
           showReservedForYou
           initialSearch={params.get("search") ?? ""}
           searchControl="find.search"
+          searchAside={
+            phone ? (
+              <IconButton
+                component={RouterLink}
+                to="/locations"
+                aria-label="Show the map"
+                sx={{
+                  width: 52,
+                  height: 52,
+                  color: "primary.main",
+                  border: `1px solid ${colours.blueEdge}`,
+                }}
+              >
+                <MapOutlined />
+              </IconButton>
+            ) : undefined
+          }
         />
       </Box>
     </Box>

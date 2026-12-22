@@ -66,6 +66,26 @@ describe("the Jobs page", () => {
     expect(await screen.findByTestId("where")).toHaveTextContent("/jobs/job-7");
   });
 
+  // The status was once left to the filter alone, which hid it in the All list.
+  it("says where each job has got to in a Status column", async () => {
+    renderJobs([
+      job({ id: "a", number: "J-1" }),
+      job({ id: "b", number: "J-2", finishedAt: "2026-12-01T09:00:00Z" }),
+      job({ id: "c", number: "J-3", status: "Closed", closedAt: "2026-12-02T09:00:00Z" }),
+    ]);
+
+    const table = await screen.findByRole("table", { name: "Jobs" });
+    expect(within(table).getByRole("columnheader", { name: "Status" })).toBeVisible();
+    for (const [number, status] of [
+      ["J-1", "Open"],
+      ["J-2", "To check"],
+      ["J-3", "Closed"],
+    ] as const) {
+      const row = within(table).getByRole("link", { name: number }).closest("tr") as HTMLElement;
+      expect(within(row).getByText(status)).toBeVisible();
+    }
+  });
+
   // Issue 375: an optional board with a column for each place a job can be.
   it("shows a board of open, to check and closed jobs on request", async () => {
     renderJobs(
@@ -113,28 +133,11 @@ describe("the Stock requests page", () => {
   });
 
   // Issue 373: "Requests" did not say they were requests for stock.
-  it("is named Stock requests", async () => {
-    render(
-      <StockControlProviders
-        authClient={createStubAuthClient({ role: "Office" })}
-        apiClient={createFakeApiClient()}
-      >
-        <MemoryRouter>
-          <RequestsPage />
-        </MemoryRouter>
-      </StockControlProviders>,
-    );
-
-    expect(
-      await screen.findByRole("heading", { name: "Stock requests from the team" }),
-    ).toBeVisible();
-  });
-
   it("sorts requests into Waiting, Approved and Rejected columns on the board", async () => {
     const rows = [
-      request({ id: "r1", reference: "REQ-1", status: "Pending" }),
-      request({ id: "r2", reference: "REQ-2", status: "Approved" }),
-      request({ id: "r3", reference: "REQ-3", status: "Rejected" }),
+      request({ id: "r1", itemName: "Part 1", status: "Pending" }),
+      request({ id: "r2", itemName: "Part 2", status: "Approved" }),
+      request({ id: "r3", itemName: "Part 3", status: "Rejected" }),
     ];
     render(
       <StockControlProviders
@@ -150,13 +153,13 @@ describe("the Stock requests page", () => {
     );
 
     const waiting = await screen.findByRole("region", { name: "Waiting" });
-    expect(within(waiting).getByText(/REQ-1/u)).toBeVisible();
+    expect(within(waiting).getByText("Part 1")).toBeVisible();
     expect(within(waiting).getByRole("button", { name: "Approve" })).toBeVisible();
     expect(
-      within(screen.getByRole("region", { name: "Approved" })).getByText(/REQ-2/u),
+      within(screen.getByRole("region", { name: "Approved" })).getByText("Part 2"),
     ).toBeVisible();
     expect(
-      within(screen.getByRole("region", { name: "Rejected" })).getByText(/REQ-3/u),
+      within(screen.getByRole("region", { name: "Rejected" })).getByText("Part 3"),
     ).toBeVisible();
   });
 });

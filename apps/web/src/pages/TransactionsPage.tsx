@@ -15,7 +15,6 @@ import {
   Link,
   MenuItem,
   Pagination,
-  Paper,
   Stack,
   Table,
   TableBody,
@@ -41,14 +40,14 @@ import {
   EmptyState,
   ErrorState,
   formatTransactionTime,
-  formatQuantity,
+  formatAmount,
   LoadingRows,
-  PageHeader,
   transactionKindLabels,
 } from "../components/DataStates";
-import { ItemAvatar } from "../components/ItemAvatar";
 import { PhoneList, PhoneListItem } from "../components/PhoneList";
 import { usePhone } from "../components/usePhone";
+import { PageActions } from "../layout/PageChrome";
+import { ShelfLabel } from "../components/ShelfLabel";
 
 const PAGE_SIZE = 50;
 
@@ -67,6 +66,7 @@ function TransactionCard({
 }): ReactElement {
   const [expanded, setExpanded] = useState(false);
   const details: readonly (readonly [label: string, value: string | null])[] = [
+    ["Code", transaction.itemReference],
     ["From", transaction.fromLocationCode],
     ["To", transaction.toLocationCode],
     ["Job", transaction.jobNumber],
@@ -89,20 +89,17 @@ function TransactionCard({
         }}
       >
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Stack direction="row" spacing={1} alignItems="center" useFlexGap flexWrap="wrap">
-            <Chip label={transactionKindLabels[transaction.kind]} size="small" variant="outlined" />
-            <Typography sx={{ fontWeight: 700 }}>{transaction.itemReference}</Typography>
-          </Stack>
-          <Typography variant="body2" sx={{ mt: 0.5 }}>
+          <Typography sx={{ fontSize: "1.0625rem", fontWeight: 700, lineHeight: 1.3 }}>
             {transaction.itemName}
           </Typography>
+          <Typography variant="body2">{transactionKindLabels[transaction.kind]}</Typography>
           <Typography variant="body2" color="text.secondary">
-            {seesEveryone ? `${transaction.actorName} · ` : ""}
+            {seesEveryone ? `${transaction.actorName}, ` : ""}
             {formatTransactionTime(transaction)}
           </Typography>
         </Box>
         <Typography sx={{ fontSize: "1.1rem", fontWeight: 750, whiteSpace: "nowrap" }}>
-          {formatQuantity(transaction.quantity)} {transaction.unit}
+          {formatAmount(transaction.quantity, transaction.unit)}
         </Typography>
         {expanded ? <KeyboardArrowDownRounded /> : <KeyboardArrowRightRounded />}
       </ButtonBase>
@@ -142,7 +139,7 @@ function TransactionCard({
               fontWeight: 700,
             }}
           >
-            Open {transaction.itemReference}
+            Open this part
           </Link>
         </Box>
       </Collapse>
@@ -353,25 +350,16 @@ export function TransactionsPage(): ReactElement {
 
   return (
     <Box>
-      <PageHeader
-        eyebrow="Activity"
-        title={seesEveryone ? "Every change, and who made it" : "Your activity"}
-        description={
-          seesEveryone
-            ? "Nothing here can be edited or deleted. A mistake is put right with a new adjustment, so the original stays visible alongside the correction."
-            : "Everything you have added, taken from a store, moved, or taken to site. Nothing here can be edited or deleted."
-        }
-        actions={
-          <Button
-            variant="outlined"
-            data-help-target="transactions-export"
-            startIcon={<FileDownloadRounded />}
-            onClick={handleExport}
-          >
-            Export CSV
-          </Button>
-        }
-      />
+      <PageActions>
+        <Button
+          variant="outlined"
+          data-help-target="transactions-export"
+          startIcon={<FileDownloadRounded />}
+          onClick={handleExport}
+        >
+          Export CSV
+        </Button>
+      </PageActions>
 
       {exportFailed && (
         <Alert severity="error" sx={{ mb: 2 }} onClose={() => setExportFailed(false)}>
@@ -379,7 +367,7 @@ export function TransactionsPage(): ReactElement {
         </Alert>
       )}
 
-      <Paper variant="outlined" sx={{ mb: 2.5, p: { xs: 1.5, sm: 2 } }}>
+      <Box sx={{ mb: 2 }}>
         <Stack spacing={1}>
           <Button
             variant="outlined"
@@ -389,7 +377,7 @@ export function TransactionsPage(): ReactElement {
             }}
             aria-expanded={filtersOpen}
             aria-controls="transactions-filter-panel"
-            sx={{ minHeight: 44, alignSelf: "flex-start" }}
+            sx={{ minHeight: 44, alignSelf: { xs: "stretch", sm: "flex-start" } }}
           >
             {activeFilters.length === 0 ? "Filters" : `Filters (${activeFilters.length})`}
           </Button>
@@ -525,7 +513,7 @@ export function TransactionsPage(): ReactElement {
             />
           </Stack>
         </Collapse>
-      </Paper>
+      </Box>
 
       {transactions.status === "error" && transactions.error !== undefined && (
         <ErrorState error={transactions.error} onRetry={transactions.reload} />
@@ -535,13 +523,13 @@ export function TransactionsPage(): ReactElement {
 
       {data !== undefined && rows.length === 0 && (
         <EmptyState
-          title="No transactions match"
+          title="Nothing matches"
           description="Widen the date range, or clear the item and kind filters."
         />
       )}
 
       {data !== undefined && rows.length > 0 && (
-        <Paper variant="outlined" data-help-target="transactions-results">
+        <Box data-help-target="transactions-results">
           {phone ? (
             <PhoneList label="Transaction log">
               {rows.map((transaction) => (
@@ -558,12 +546,11 @@ export function TransactionsPage(): ReactElement {
                 <TableHead>
                   <TableRow>
                     <TableCell>When</TableCell>
-                    <TableCell>Action</TableCell>
-                    <TableCell>Item</TableCell>
+                    <TableCell>What</TableCell>
+                    <TableCell>Part</TableCell>
                     <TableCell align="right">Quantity</TableCell>
                     <TableCell>From</TableCell>
                     <TableCell>To</TableCell>
-                    <TableCell>Job</TableCell>
                     {seesEveryone && <TableCell>Who</TableCell>}
                     <TableCell>Reason</TableCell>
                   </TableRow>
@@ -571,45 +558,54 @@ export function TransactionsPage(): ReactElement {
                 <TableBody>
                   {rows.map((transaction) => (
                     <TableRow key={transaction.id} hover>
-                      <TableCell sx={{ whiteSpace: "nowrap" }}>
+                      <TableCell sx={{ minWidth: 130 }}>
                         {formatTransactionTime(transaction)}
                       </TableCell>
+                      <TableCell>{transactionKindLabels[transaction.kind]}</TableCell>
+                      <TableCell sx={{ minWidth: 200 }}>
+                        <Link
+                          component={RouterLink}
+                          to={`/inventory/${transaction.itemId}`}
+                          underline="hover"
+                          sx={{ fontWeight: 700 }}
+                        >
+                          {transaction.itemName}
+                        </Link>
+                        <Typography variant="body2" color="text.secondary">
+                          {transaction.itemReference}
+                        </Typography>
+                      </TableCell>
+                      <TableCell align="right" sx={{ whiteSpace: "nowrap", fontWeight: 700 }}>
+                        {formatAmount(transaction.quantity, transaction.unit)}
+                      </TableCell>
                       <TableCell>
-                        <Chip
-                          label={transactionKindLabels[transaction.kind]}
-                          size="small"
-                          variant="outlined"
-                        />
+                        {transaction.fromLocationCode === null ? (
+                          "–"
+                        ) : (
+                          <ShelfLabel code={transaction.fromLocationCode} />
+                        )}
                       </TableCell>
-                      <TableCell sx={{ minWidth: 180 }}>
-                        <Stack direction="row" spacing={1} alignItems="center">
-                          <ItemAvatar
-                            name={transaction.itemName}
-                            photoUrl={transaction.itemPhotoUrl}
-                            size={32}
-                          />
-                          <Box>
-                            <Link
-                              component={RouterLink}
-                              to={`/inventory/${transaction.itemId}`}
-                              underline="hover"
-                            >
-                              {transaction.itemReference}
-                            </Link>
+                      <TableCell>
+                        {transaction.toLocationCode === null ? (
+                          "–"
+                        ) : (
+                          <ShelfLabel code={transaction.toLocationCode} />
+                        )}
+                        {/* A site is named after its job, so the job is only said when it adds something. */}
+                        {transaction.jobNumber !== null &&
+                          transaction.jobNumber !== transaction.toLocationCode &&
+                          transaction.jobNumber !== transaction.fromLocationCode && (
                             <Typography variant="body2" color="text.secondary">
-                              {transaction.itemName}
+                              for {transaction.jobNumber}
                             </Typography>
-                          </Box>
-                        </Stack>
+                          )}
                       </TableCell>
-                      <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
-                        {formatQuantity(transaction.quantity)} {transaction.unit}
-                      </TableCell>
-                      <TableCell>{transaction.fromLocationCode ?? "—"}</TableCell>
-                      <TableCell>{transaction.toLocationCode ?? "—"}</TableCell>
-                      <TableCell>{transaction.jobNumber ?? "—"}</TableCell>
                       {seesEveryone && <TableCell>{transaction.actorName}</TableCell>}
-                      <TableCell sx={{ maxWidth: 220 }}>{transaction.reason ?? "—"}</TableCell>
+                      <TableCell sx={{ minWidth: 180, maxWidth: 260 }}>
+                        <Typography variant="body2" color="text.secondary">
+                          {transaction.reason ?? ""}
+                        </Typography>
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -621,10 +617,10 @@ export function TransactionsPage(): ReactElement {
             spacing={1.5}
             alignItems="center"
             justifyContent="space-between"
-            sx={{ px: 2, py: 1.5 }}
+            sx={{ py: 1.5 }}
           >
             <Typography variant="body2" color="text.secondary">
-              {data.total} transaction{data.total === 1 ? "" : "s"}
+              {data.total} {data.total === 1 ? "movement" : "movements"}
             </Typography>
             {pageCount > 1 && (
               <Pagination
@@ -635,7 +631,7 @@ export function TransactionsPage(): ReactElement {
               />
             )}
           </Stack>
-        </Paper>
+        </Box>
       )}
     </Box>
   );

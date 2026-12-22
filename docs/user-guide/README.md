@@ -12,7 +12,7 @@ available to each role.
 
 ### Engineer
 
-Start with [Overview](overview.md), then read [Item details](item-details.md), [Jobs](jobs.md),
+Start with [Home](overview.md), then read [Item details](item-details.md), [Jobs](jobs.md),
 [Job details](job-details.md), [Stock requests](stock-requests.md), [Scanning items](scan-an-item.md),
 and [Working offline](working-offline.md).
 Engineers can view stock, take it out, set it aside and take it to jobs, and ask Office users for stock.
@@ -20,7 +20,7 @@ Their activity views show their own actions.
 
 ### Office
 
-Start with [Overview](overview.md), then read [Inventory](inventory.md), [Item details](item-details.md),
+Start with [Home](overview.md), then read [Parts](inventory.md), [Item details](item-details.md),
 [Jobs](jobs.md), [Job details](job-details.md), [Stock requests](stock-requests.md), and
 [Transactions](transactions.md), and [Buying](buying.md). Office users operate the catalogue, stock, jobs, request queue,
 and full audit history.
@@ -35,8 +35,8 @@ and [User details](user-details.md). Admins also manage accounts and edit the ma
 | Guide                                               | What it covers                                                                |
 | --------------------------------------------------- | ----------------------------------------------------------------------------- |
 | [Sign in and navigation](sign-in-and-navigation.md) | Signing in, signing out, navigation, mobile navigation, and your profile link |
-| [Overview](overview.md)                             | The role-specific home page                                                   |
-| [Inventory](inventory.md)                           | Searching the catalogue, location breakdowns, CSV export, and creating items  |
+| [Home](overview.md)                                 | The role-specific home page                                                   |
+| [Parts](inventory.md)                               | Searching the catalogue, location breakdowns, CSV export, and creating items  |
 | [Item details](item-details.md)                     | Stock figures, direct stock operations, item maintenance, labels, and history |
 | [Jobs](jobs.md)                                     | Finding, filtering, and creating jobs                                         |
 | [Job details](job-details.md)                       | Assignments, reservations, collection, release, job-site stock, and closing   |

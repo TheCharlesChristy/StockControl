@@ -1,16 +1,6 @@
 import ArrowDownwardRounded from "@mui/icons-material/ArrowDownwardRounded";
 import ArrowUpwardRounded from "@mui/icons-material/ArrowUpwardRounded";
-import ClearRounded from "@mui/icons-material/ClearRounded";
-import SearchRounded from "@mui/icons-material/SearchRounded";
-import {
-  IconButton,
-  InputAdornment,
-  MenuItem,
-  Stack,
-  TableCell,
-  TableSortLabel,
-  TextField,
-} from "@mui/material";
+import { IconButton, MenuItem, Stack, TableCell, TableSortLabel, TextField } from "@mui/material";
 import { useCallback, useMemo, useState, type ReactElement, type ReactNode } from "react";
 
 export type SortDirection = "asc" | "desc";
@@ -105,52 +95,6 @@ export function matchesSearch(
   const haystack = fields.join(" ").toLowerCase();
 
   return words.every((word) => haystack.includes(word));
-}
-
-export function SearchField({
-  label,
-  placeholder,
-  value,
-  onChange,
-}: {
-  readonly label: string;
-  readonly placeholder: string;
-  readonly value: string;
-  readonly onChange: (next: string) => void;
-}): ReactElement {
-  return (
-    <TextField
-      type="search"
-      label={label}
-      placeholder={placeholder}
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-      slotProps={{
-        input: {
-          startAdornment: (
-            <InputAdornment position="start">
-              <SearchRounded fontSize="small" />
-            </InputAdornment>
-          ),
-          /* Our own button, so it looks and behaves the same in every browser. */
-          endAdornment:
-            value.length > 0 ? (
-              <InputAdornment position="end">
-                <IconButton
-                  size="small"
-                  aria-label="Clear the search box"
-                  onClick={() => onChange("")}
-                >
-                  <ClearRounded fontSize="small" />
-                </IconButton>
-              </InputAdornment>
-            ) : undefined,
-        },
-        htmlInput: { sx: { "&::-webkit-search-cancel-button": { display: "none" } } },
-      }}
-      sx={{ flex: 1, minWidth: { sm: 260 } }}
-    />
-  );
 }
 
 /** A column heading that sorts its table. Phone lists have no headings, so they use SortSelect. */

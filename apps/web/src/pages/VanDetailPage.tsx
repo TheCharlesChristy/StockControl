@@ -1,8 +1,6 @@
-import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded";
-import LocalShippingRounded from "@mui/icons-material/LocalShippingRounded";
-import { Alert, Box, Button, Chip, Snackbar, Stack, Typography } from "@mui/material";
+import { Alert, Box, Button, Chip, Snackbar, Typography } from "@mui/material";
 import { useCallback, useState, type ReactElement } from "react";
-import { Link as RouterLink, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 
 import { useApi, useResource } from "../api/ApiContext";
 import { useReloadWhenSent } from "../offline/OfflineContext";
@@ -16,10 +14,12 @@ import {
   LoadingRows,
   PageHeader,
 } from "../components/DataStates";
+import { ShelfLabel } from "../components/ShelfLabel";
+import { BackLink } from "../layout/PageChrome";
 import { UnderCountNotice } from "./stocktake/UnderCountNotice";
 import { VanDriversDialog } from "./vans/VanDriversDialog";
 import { VanLevelsDialog } from "./vans/VanLevelsDialog";
-import { VanLinesTable } from "./vans/VanLinesTable";
+import { VanLines } from "./vans/VanLinesTable";
 import { VanRestockDialog } from "./vans/VanRestockDialog";
 
 type Dialogs = "drivers" | "levels" | "restock" | null;
@@ -65,64 +65,50 @@ export function VanDetailPage(): ReactElement {
 
   return (
     <Box>
-      <Button
-        component={RouterLink}
-        to="/vans"
-        startIcon={<ArrowBackRounded />}
-        sx={{ mb: 1, minHeight: 44 }}
-      >
-        All vans
-      </Button>
+      <BackLink to="/vans" label={canManage ? "Vans" : "My van"} />
       <PageHeader
-        eyebrow={van.code}
         title={van.name}
-        description={
-          van.drivers.length === 0
-            ? "Nobody drives this van yet."
-            : `Driven by ${van.drivers.map((driver) => driver.displayName).join(" and ")}.`
+        detail={
+          <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1 }}>
+            <ShelfLabel code={van.code} />
+            <span>
+              {[
+                van.drivers.length === 0
+                  ? "Nobody drives this van yet"
+                  : `Driven by ${van.drivers.map((driver) => driver.displayName).join(" and ")}`,
+                van.belowLevelCount > 0
+                  ? `short of ${String(van.belowLevelCount)} ${van.belowLevelCount === 1 ? "part" : "parts"}`
+                  : "nothing is short",
+                van.lastTopUpAt === null
+                  ? "never topped up"
+                  : `topped up ${formatDate(van.lastTopUpAt)}`,
+              ].join(", ")}
+            </span>
+            {!van.isActive && <Chip size="small" label="Retired" />}
+          </Box>
         }
-        leading={<LocalShippingRounded color="primary" />}
         actions={
-          <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-            {canRestock && (
-              <Button variant="contained" onClick={() => setDialog("restock")}>
-                Ask the office to restock ({van.belowLevelCount})
-              </Button>
-            )}
-            {canManage && (
-              <>
-                <Button variant="outlined" onClick={() => setDialog("drivers")}>
-                  Drivers
+          canManage || canRestock ? (
+            <>
+              {canManage && (
+                <>
+                  <Button variant="outlined" onClick={() => setDialog("drivers")}>
+                    Drivers
+                  </Button>
+                  <Button variant="outlined" onClick={() => setDialog("levels")}>
+                    Usual levels
+                  </Button>
+                </>
+              )}
+              {canRestock && (
+                <Button variant="contained" onClick={() => setDialog("restock")}>
+                  Ask for it to be topped up
                 </Button>
-                <Button variant="outlined" onClick={() => setDialog("levels")}>
-                  Usual levels
-                </Button>
-              </>
-            )}
-          </Stack>
+              )}
+            </>
+          ) : undefined
         }
       />
-
-      <Stack direction="row" spacing={1} sx={{ mb: 2 }} flexWrap="wrap" useFlexGap>
-        {!van.isActive && <Chip color="default" label="Retired" />}
-        <Chip
-          variant="outlined"
-          color={van.belowLevelCount > 0 ? "warning" : "default"}
-          label={
-            van.belowLevelCount > 0
-              ? `${String(van.belowLevelCount)} below the usual level`
-              : "Everything at its usual level"
-          }
-        />
-        <Chip
-          variant="outlined"
-          label={
-            van.lastTopUpAt === null
-              ? "Never topped up"
-              : `Last topped up ${formatDate(van.lastTopUpAt)}`
-          }
-        />
-      </Stack>
 
       <UnderCountNotice locationId={van.id} />
 
@@ -149,7 +135,9 @@ export function VanDetailPage(): ReactElement {
           }
         />
       ) : (
-        <VanLinesTable lines={van.lines} />
+        <Box sx={{ maxWidth: 760 }}>
+          <VanLines lines={van.lines} label="Parts in this van" />
+        </Box>
       )}
 
       {canManage && (

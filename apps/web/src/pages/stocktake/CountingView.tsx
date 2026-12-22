@@ -28,6 +28,7 @@ import { useMemo, useState, type ReactElement } from "react";
 import { useApi } from "../../api/ApiContext";
 import { asApiError } from "../../api/as-api-error";
 import { formatQuantity } from "../../components/DataStates";
+import { listPanelSx } from "../../components/Rows";
 import { AddPartDialog } from "./AddPartDialog";
 import { CountSheet, type CountTarget } from "./CountSheet";
 
@@ -214,8 +215,8 @@ export function CountingView({
         Add a part that is not on the list
       </Button>
 
-      <Paper variant="outlined" sx={{ mb: 2 }}>
-        <Box component="ul" aria-label="Parts to count" sx={{ listStyle: "none", m: 0, p: 0 }}>
+      <Box sx={{ mb: 2 }}>
+        <Box component="ul" aria-label="Parts to count" sx={listPanelSx}>
           {shown.map((line) => (
             <Box
               component="li"
@@ -262,7 +263,7 @@ export function CountingView({
             Show {Math.min(PAGE, visible.length - shown.length)} more
           </Button>
         )}
-      </Paper>
+      </Box>
 
       <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} sx={{ mb: 2 }}>
         <Button

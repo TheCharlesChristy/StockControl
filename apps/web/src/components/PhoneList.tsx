@@ -1,9 +1,11 @@
 import { Box } from "@mui/material";
 import type { ReactElement, ReactNode } from "react";
 
+import { listPanelSx } from "./Rows";
+
 /**
  * The phone stand-in for a table body: a plain list, one card-like row per
- * record, meant to sit inside the same outlined paper the table sat in.
+ * record, on the same white panel the table would have.
  */
 export function PhoneList({
   label,
@@ -13,7 +15,7 @@ export function PhoneList({
   readonly children: ReactNode;
 }): ReactElement {
   return (
-    <Box component="ul" aria-label={label} sx={{ listStyle: "none", m: 0, p: 0 }}>
+    <Box component="ul" aria-label={label} sx={listPanelSx}>
       {children}
     </Box>
   );

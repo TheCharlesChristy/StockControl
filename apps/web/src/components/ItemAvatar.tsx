@@ -10,30 +10,32 @@ interface ItemAvatarProps {
   readonly sx?: SxProps<Theme>;
 }
 
-function initialFor(name: string): string {
-  return Array.from(name.trim())[0]?.toLocaleUpperCase() ?? "?";
-}
+/**
+ * A part's photo, small, beside its name. A part with no photo gets nothing: a
+ * coloured letter in its place looks like it means something and does not.
+ */
+export function ItemAvatar({
+  name,
+  photoUrl,
+  size = 40,
+  sx,
+}: ItemAvatarProps): ReactElement | null {
+  if (photoUrl === null || photoUrl === undefined) return null;
 
-/** The compact item identity used wherever an item name appears. */
-export function ItemAvatar({ name, photoUrl, size = 40, sx }: ItemAvatarProps): ReactElement {
   return (
     <ImagePreview src={photoUrl} alt={`${name} photo`}>
       <Avatar
-        src={photoUrl ?? undefined}
+        src={photoUrl}
+        variant="rounded"
         alt={`${name} photo`}
         sx={{
           width: size,
           height: size,
           flexShrink: 0,
-          fontSize: Math.max(12, Math.round(size * 0.42)),
-          fontWeight: 750,
-          bgcolor: "primary.light",
-          color: "primary.dark",
+          bgcolor: "action.hover",
           ...sx,
         }}
-      >
-        {initialFor(name)}
-      </Avatar>
+      />
     </ImagePreview>
   );
 }

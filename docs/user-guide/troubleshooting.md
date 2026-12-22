@@ -6,7 +6,7 @@ StockControl shows a loading state while a page or dialog is fetching data. Wait
 finish. Do not submit the same operation repeatedly while a button says **Working…**, **Saving…**,
 or **Submitting…**.
 
-If a list remains loading, use the available retry action or return to Overview and open the page
+If a list remains loading, use the available retry action or go to Home and open the page
 again.
 
 ## Error and retry
@@ -49,7 +49,7 @@ else to sign in for you.
 ## Page not found
 
 **Page not found** means the address is incorrect or the record no longer exists. Your inventory has
-not been changed. Return to Overview and search again.
+not been changed. go to Home and search again.
 
 ## Map save conflict
 

@@ -7,7 +7,6 @@ import {
   Dialog,
   DialogContent,
   DialogTitle,
-  Paper,
   Stack,
   Table,
   TableBody,
@@ -177,7 +176,7 @@ export function InvoicesSection({
               type its figures in.
             </Typography>
           ) : (
-            <TableContainer component={Paper} variant="outlined">
+            <TableContainer>
               <Table size="small" aria-label={`Invoices on ${order.reference}`}>
                 <TableHead>
                   <TableRow>
@@ -194,7 +193,7 @@ export function InvoicesSection({
                         <Typography
                           component={RouterLink}
                           to={`/purchasing/invoices/${invoice.id}`}
-                          sx={{ fontWeight: 700, color: "text.primary", textDecoration: "none" }}
+                          sx={{ fontWeight: 700, color: "primary.main", textDecoration: "none" }}
                         >
                           {invoice.invoiceNumber ?? "Number not entered"}
                         </Typography>

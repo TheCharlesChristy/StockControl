@@ -4,7 +4,7 @@ import type {
   PurchaseOrderDetailView,
   PurchaseOrderSummaryView,
 } from "@stockcontrol/contracts";
-import { useCallback, useState, type ReactElement } from "react";
+import { useCallback, useState, type ReactElement, type ReactNode } from "react";
 import { Link as RouterLink } from "react-router-dom";
 
 import { useApi, useResource } from "../../api/ApiContext";
@@ -12,7 +12,6 @@ import { asApiError } from "../../api/as-api-error";
 import { Board, BoardColumn } from "../../components/Board";
 import { ErrorState, formatDate, LoadingRows } from "../../components/DataStates";
 import { formatPounds } from "../../money";
-import { orderStatusColours, orderStatusLabels } from "./order-format";
 import { ReceiveOrderDialog } from "./ReceiveOrderDialog";
 
 /**
@@ -89,29 +88,24 @@ export function BuyingOverview(): ReactElement {
             <OrderCard
               key={order.id}
               order={order}
-              note="Not sent yet"
               action={{ label: "Send or print", to: `/purchasing/orders/${order.id}` }}
             />
           ))}
         </BoardColumn>
-        <BoardColumn
-          title="Waiting for delivery"
-          count={waiting.length}
-          empty="Nothing is waiting for a delivery."
-        >
+        <BoardColumn title="On its way" count={waiting.length} empty="No order is on its way.">
           {waiting.map((order) => (
             <OrderCard
               key={order.id}
               order={order}
               note={
                 order.status === "PartReceived"
-                  ? "Some has arrived, some is still to come"
+                  ? "Some has arrived"
                   : order.expectedOn === null
-                    ? "Ordered"
-                    : `Ordered · due ${formatDate(order.expectedOn)}`
+                    ? undefined
+                    : `Due ${formatDate(order.expectedOn)}`
               }
               action={{
-                label: "Confirm delivery",
+                label: order.status === "PartReceived" ? "Confirm the rest" : "Confirm delivery",
                 onClick: () => confirmDelivery(order),
                 busy: opening !== null,
               }}
@@ -127,12 +121,11 @@ export function BuyingOverview(): ReactElement {
             <OrderCard
               key={order.id}
               order={order}
-              note="All delivered · no invoice yet"
               action={{ label: "Add the invoice", to: `/purchasing/orders/${order.id}` }}
             />
           ))}
         </BoardColumn>
-        <BoardColumn title="To check and pay" count={toPay.length} empty="No invoice is waiting.">
+        <BoardColumn title="To pay" count={toPay.length} empty="No invoice is waiting.">
           {toPay.map((invoice) => (
             <InvoiceCard key={invoice.id} invoice={invoice} />
           ))}
@@ -153,100 +146,124 @@ export function BuyingOverview(): ReactElement {
   );
 }
 
+type CardAction =
+  | { readonly label: string; readonly to: string }
+  | { readonly label: string; readonly onClick: () => void; readonly busy: boolean };
+
+/**
+ * One order or invoice: who it is with, its number and its total, then the next
+ * step. The column already says what state it is in, so the card only speaks up
+ * about what the column does not say.
+ */
+function BoardCard({
+  to,
+  supplier,
+  reference,
+  total,
+  note,
+  action,
+  actionName,
+}: {
+  readonly to: string;
+  readonly supplier: string;
+  readonly reference: string;
+  readonly total: string | null;
+  readonly note?: ReactNode;
+  readonly action: CardAction;
+  readonly actionName: string;
+}): ReactElement {
+  return (
+    <Paper variant="outlined" sx={{ p: 2 }}>
+      <Typography
+        component={RouterLink}
+        to={to}
+        sx={{
+          display: "block",
+          fontSize: "1.0625rem",
+          fontWeight: 700,
+          lineHeight: 1.3,
+          color: "primary.main",
+          textDecoration: "none",
+          "&:hover": { textDecoration: "underline" },
+        }}
+      >
+        {supplier}
+      </Typography>
+      <Box
+        sx={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 1.25 }}
+      >
+        <Typography variant="body2" color="text.secondary" sx={{ minWidth: 0 }}>
+          {reference}
+        </Typography>
+        {total !== null && (
+          <Typography sx={{ fontSize: "1.0625rem", fontWeight: 700 }}>
+            {formatPounds(total)}
+          </Typography>
+        )}
+      </Box>
+      {note}
+      <Button
+        fullWidth
+        variant="contained"
+        sx={{ mt: 1.5 }}
+        aria-label={actionName}
+        {...("to" in action
+          ? { component: RouterLink, to: action.to }
+          : { onClick: action.onClick, disabled: action.busy })}
+      >
+        {action.label}
+      </Button>
+    </Paper>
+  );
+}
+
 function OrderCard({
   order,
   note,
   action,
 }: {
   readonly order: PurchaseOrderSummaryView;
-  readonly note: string;
-  readonly action:
-    | { readonly label: string; readonly to: string }
-    | { readonly label: string; readonly onClick: () => void; readonly busy: boolean };
+  readonly note?: string | undefined;
+  readonly action: CardAction;
 }): ReactElement {
   return (
-    <Paper variant="outlined" sx={{ p: 1.5 }}>
-      <Stack spacing={1}>
-        <Box>
-          <Typography
-            component={RouterLink}
-            to={`/purchasing/orders/${order.id}`}
-            sx={{ fontWeight: 800, color: "text.primary", textDecoration: "none" }}
-          >
-            {order.reference} · {order.supplierName}
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            {note}
-            {order.totalCost === null ? "" : ` · ${formatPounds(order.totalCost)}`}
-          </Typography>
-        </Box>
-        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-          {"to" in action ? (
-            <Button
-              size="small"
-              variant="contained"
-              component={RouterLink}
-              to={action.to}
-              aria-label={`${action.label}, ${order.reference}`}
-            >
-              {action.label}
-            </Button>
-          ) : (
-            <Button
-              size="small"
-              variant="contained"
-              onClick={action.onClick}
-              disabled={action.busy}
-              aria-label={`${action.label}, ${order.reference}`}
-            >
-              {action.label}
-            </Button>
-          )}
-          <Chip
-            size="small"
-            color={orderStatusColours[order.status]}
-            label={orderStatusLabels[order.status]}
-          />
-        </Stack>
-      </Stack>
-    </Paper>
+    <BoardCard
+      to={`/purchasing/orders/${order.id}`}
+      supplier={order.supplierName}
+      reference={order.reference}
+      total={order.totalCost}
+      note={note !== undefined && <Typography variant="body2">{note}</Typography>}
+      action={action}
+      actionName={`${action.label}, ${order.reference}`}
+    />
   );
 }
 
 function InvoiceCard({ invoice }: { readonly invoice: InvoiceSummaryView }): ReactElement {
   const label = invoice.checked ? "Mark as paid" : "Check it";
+  const to = `/purchasing/invoices/${invoice.id}`;
 
   return (
-    <Paper variant="outlined" sx={{ p: 1.5 }}>
-      <Stack spacing={1}>
-        <Box>
-          <Typography
-            component={RouterLink}
-            to={`/purchasing/invoices/${invoice.id}`}
-            sx={{ fontWeight: 800, color: "text.primary", textDecoration: "none" }}
-          >
-            {invoice.invoiceNumber ?? "Number not entered"} · {invoice.supplierName}
-          </Typography>
-          <Typography variant="body2" color="text.secondary">
-            {invoice.orderReference}
-            {invoice.grossTotal === null ? "" : ` · ${formatPounds(invoice.grossTotal)}`}
-            {invoice.dueOn === null ? "" : ` · due ${formatDate(invoice.dueOn)}`}
-          </Typography>
-        </Box>
-        <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ alignItems: "center" }}>
-          <Button
+    <BoardCard
+      to={to}
+      supplier={invoice.supplierName}
+      reference={invoice.invoiceNumber ?? "Number not entered"}
+      total={invoice.grossTotal}
+      note={
+        invoice.dueOn !== null &&
+        (invoice.overdue ? (
+          <Chip
             size="small"
-            variant="contained"
-            component={RouterLink}
-            to={`/purchasing/invoices/${invoice.id}`}
-            aria-label={`${label}, ${invoice.invoiceNumber ?? "invoice"} from ${invoice.supplierName}`}
-          >
-            {label}
-          </Button>
-          {invoice.overdue && <Chip size="small" color="error" label="Overdue" />}
-          {!invoice.checked && <Chip size="small" variant="outlined" label="Needs checking" />}
-        </Stack>
-      </Stack>
-    </Paper>
+            color="error"
+            label={`Due ${formatDate(invoice.dueOn)}, overdue`}
+            sx={{ mt: 0.75 }}
+          />
+        ) : (
+          <Typography variant="body2">Due {formatDate(invoice.dueOn)}</Typography>
+        ))
+      }
+      action={{ label, to }}
+      actionName={`${label}, ${invoice.invoiceNumber ?? "invoice"} from ${invoice.supplierName}`}
+    />
   );
 }

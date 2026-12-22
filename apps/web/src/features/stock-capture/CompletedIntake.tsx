@@ -60,7 +60,7 @@ export function CompletedIntake({
         </Stack>
       </Paper>
 
-      <Paper variant="outlined">
+      <Box>
         <Stack
           component="ul"
           sx={{ listStyle: "none", m: 0, p: 0 }}
@@ -94,7 +94,7 @@ export function CompletedIntake({
             {plural(committedEntryCount - entries.length, "item", "items")}.
           </Typography>
         )}
-      </Paper>
+      </Box>
 
       <Box>
         <Button variant="contained" size="large" onClick={onStartFrom}>

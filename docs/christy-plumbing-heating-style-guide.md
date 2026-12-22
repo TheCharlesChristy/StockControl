@@ -104,6 +104,11 @@ The site should feel designed around a real local business, not assembled from a
 
 ## 5. Typography
 
+> **StockControl itself is the exception.** This guide is for the website and printed material. The
+> app uses one typeface, Atkinson Hyperlegible Next, because it tells 0 from O and 1 from l and I
+> apart, which matters when somebody is reading a part code off a phone in a dim stockroom. Its
+> colours and components live in `apps/web/src/theme.ts`.
+
 ### Recommended font pairing
 
 ```text

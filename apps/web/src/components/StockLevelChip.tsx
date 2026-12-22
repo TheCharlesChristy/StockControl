@@ -2,11 +2,9 @@ import { Chip, type ChipProps } from "@mui/material";
 import type { ItemSummaryView } from "@stockcontrol/contracts";
 import type { ReactElement } from "react";
 
-import { formatQuantity } from "./DataStates";
-
 /**
- * Says how much is left, in the words an engineer would use, but only when the
- * item has a low-stock level and has fallen below it. A catalogue that has just
+ * Marks a part that is short, always beside the number that is left, and only
+ * when the item has a low-stock level and has fallen below it. A catalogue that has just
  * been imported has no stock yet and would otherwise be a wall of warnings.
  */
 export function StockLevelChip({
@@ -24,10 +22,9 @@ export function StockLevelChip({
 
   return (
     <Chip
-      label={none ? "None left" : `Only ${formatQuantity(item.available)} left`}
+      label={none ? "None left" : "Low"}
       size="small"
       color={none ? "error" : "warning"}
-      variant="outlined"
       {...(sx === undefined ? {} : { sx })}
     />
   );

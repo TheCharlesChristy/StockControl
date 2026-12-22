@@ -20,13 +20,7 @@ import { useCallback, type ReactElement } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { useApi, useResource } from "../api/ApiContext";
-import {
-  EmptyState,
-  ErrorState,
-  formatDateTime,
-  LoadingRows,
-  PageHeader,
-} from "../components/DataStates";
+import { EmptyState, ErrorState, formatDateTime, LoadingRows } from "../components/DataStates";
 
 const PAGE_SIZE = 50;
 const outcomes: readonly (McpToolCallOutcome | "Incomplete")[] = [
@@ -94,11 +88,6 @@ export function McpActivityPage(): ReactElement {
 
   return (
     <Box>
-      <PageHeader
-        eyebrow="Via ChatGPT"
-        title="ChatGPT activity"
-        description="Everything ChatGPT has looked at or changed, what it asked for, and what happened. Calls that did not finish are kept too."
-      />
       <Paper variant="outlined" sx={{ p: 2, mb: 2.5 }}>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
           <TextField
@@ -173,7 +162,7 @@ export function McpActivityPage(): ReactElement {
         />
       )}
       {activity.data !== undefined && activity.data.rows.length > 0 && (
-        <Paper variant="outlined">
+        <Box>
           <TableContainer>
             <Table aria-label="ChatGPT activity">
               <TableHead>
@@ -242,7 +231,7 @@ export function McpActivityPage(): ReactElement {
               </TableBody>
             </Table>
           </TableContainer>
-        </Paper>
+        </Box>
       )}
       {activity.data !== undefined && activity.data.total > PAGE_SIZE && (
         <Stack alignItems="center" sx={{ py: 2 }}>

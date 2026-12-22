@@ -69,7 +69,7 @@ export function CreateItemDialog({
 
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{editing ? `Edit ${item.reference}` : "New catalogue item"}</DialogTitle>
+      <DialogTitle>{editing ? `Edit ${item.reference}` : "New part"}</DialogTitle>
       <form onSubmit={handleSubmit} noValidate>
         <DialogContent dividers>
           <Stack spacing={2.5}>
@@ -95,7 +95,7 @@ export function CreateItemDialog({
               onChange={(event) => setUnit(event.target.value)}
               disabled={submitting}
               error={error?.fieldError("unit") !== undefined}
-              helperText={error?.fieldError("unit") ?? "ea, m, L, kg — one unit per item"}
+              helperText={error?.fieldError("unit") ?? "ea for things you count, or m, L or kg"}
             />
             <TextField
               label="Barcode"
@@ -121,7 +121,7 @@ export function CreateItemDialog({
               error={error?.fieldError("lowStockThreshold") !== undefined}
               helperText={
                 error?.fieldError("lowStockThreshold") ??
-                "Optional. Below this, the item is flagged on the dashboard."
+                "Optional. Below this, it shows as running low."
               }
             />
             <TextField
@@ -149,7 +149,7 @@ export function CreateItemDialog({
                 : "Creating…"
               : editing
                 ? "Save changes"
-                : "Create item"}
+                : "Create part"}
           </Button>
         </DialogActions>
       </form>

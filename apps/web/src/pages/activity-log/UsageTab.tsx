@@ -2,8 +2,9 @@ import { Box, Paper, Typography } from "@mui/material";
 import type { ReactElement } from "react";
 
 import { useApi, useResource } from "../../api/ApiContext";
-import { EmptyState, ErrorState, LoadingRows, PageHeader } from "../../components/DataStates";
+import { EmptyState, ErrorState, LoadingRows } from "../../components/DataStates";
 import { useWindowDays, WindowPicker } from "./WindowPicker";
+import { PageActions } from "../../layout/PageChrome";
 
 function Bar({
   label,
@@ -159,12 +160,13 @@ export function UsageTab(): ReactElement {
 
   return (
     <Box>
-      <PageHeader
-        eyebrow="Admin"
-        title="Team use"
-        description="How much the team uses the app, as a whole. It never ranks people or measures time on screen."
-        actions={<WindowPicker value={days} />}
-      />
+      <PageActions>
+        <WindowPicker value={days} />
+      </PageActions>
+      <Typography color="text.secondary" sx={{ mb: 2.5, maxWidth: 720 }}>
+        How much the team uses the app, as a whole. It never ranks people or measures time on
+        screen.
+      </Typography>
       {usage.status === "error" && usage.error !== undefined && (
         <ErrorState error={usage.error} onRetry={usage.reload} />
       )}

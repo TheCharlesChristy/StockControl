@@ -23,8 +23,8 @@ from the review queue but preserves the withdrawal in the item history.
 
 ## Review the queue — Office and Admin
 
-Open **Jobs** from navigation, then the **Stock requests** tab. The number beside the tab is how many are waiting. The default **Status** filter is **Waiting**. Change it to
-Approved, Rejected, Withdrawn, or All requests to review past decisions. Switch **List** to
+Open **Jobs** from navigation, then the **Stock requests** tab. The number beside the tab is how many are waiting. The page opens on **Waiting**. Choose
+**Approved**, **Rejected** or **All** to review past decisions. Switch **List** to
 **Board** for three columns (Waiting, Approved and Rejected), with Approve and Reject on each waiting card.
 
 Each request shows its status, item, requested quantity, requester, date, optional note, and named
@@ -56,5 +56,5 @@ A rejection reason is required and is shown with the decision-maker’s name.
 - **Rejected** — declined with a decision reason.
 - **Withdrawn** — cancelled by the requester.
 
-Related: [Overview](overview.md), [Item details](item-details.md), [Job details](job-details.md),
+Related: [Home](overview.md), [Item details](item-details.md), [Job details](job-details.md),
 [Transactions](transactions.md).

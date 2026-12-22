@@ -48,10 +48,7 @@ export const adminReportsActivityAndCosts = defineVideo({
     await rec.say(
       "History lists every stock movement, and who made it. Nothing here can be edited or deleted. A mistake is put right with a new entry, so the original stays visible.",
       async () => {
-        await rec.spotlight(
-          page.getByRole("heading", { name: "Every change, and who made it" }),
-          3200,
-        );
+        await rec.spotlight(page.getByRole("table", { name: "Transaction log" }), 3200);
       },
     );
     await rec.say(

@@ -40,6 +40,7 @@ import { cursorSx, fadeInSx, shimmerSx } from "./motion";
 import { StepList } from "./StepList";
 import { useAssistant, type FailedSend, type ThreadMessage } from "./use-assistant";
 import { useSmoothText, withoutUnfinishedTableRow } from "./use-smooth-text";
+import { colours } from "../../theme";
 
 const SUGGESTIONS = [
   "What is in the inventory?",
@@ -47,19 +48,6 @@ const SUGGESTIONS = [
   "What should I reorder?",
   "What was delivered this week?",
 ] as const;
-
-/*
- * Pixels spelled out: in MUI's sx a bare 1 means 100%, which made this heading
- * as wide as the page and gave the Assistant a sideways scroll on a desktop.
- */
-const visuallyHidden = {
-  position: "absolute",
-  width: "1px",
-  height: "1px",
-  overflow: "hidden",
-  clip: "rect(0 0 0 0)",
-  whiteSpace: "nowrap",
-} as const;
 
 /** Reading width: wide enough for a table, narrow enough to read a sentence. */
 const COLUMN = 760;
@@ -383,12 +371,9 @@ export function AssistantPage(): ReactElement {
         flexDirection: "column",
         flex: 1,
         minHeight: 0,
-        bgcolor: "background.paper",
+        bgcolor: "background.default",
       }}
     >
-      <Box component="h1" sx={visuallyHidden}>
-        Assistant
-      </Box>
       <ChatMenu chat={chat} status={info} phone={phone} headerSlot={headerSlot} />
 
       {(unavailable === "off" || unavailable === "limit") && (
@@ -528,7 +513,7 @@ export function AssistantPage(): ReactElement {
                   top: -24,
                   height: 24,
                   pointerEvents: "none",
-                  background: "linear-gradient(transparent, #fff)",
+                  background: `linear-gradient(transparent, ${colours.page})`,
                 },
           }}
         >

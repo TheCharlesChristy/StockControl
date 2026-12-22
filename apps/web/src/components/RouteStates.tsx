@@ -6,8 +6,9 @@ import { Alert, Box, Button, CircularProgress, Paper, Stack, Typography } from "
 import type { ReactElement, ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 
+import { usePageChrome } from "../layout/PageChrome";
+
 interface StatePanelProps {
-  readonly eyebrow: string;
   readonly title: string;
   readonly description: string;
   readonly icon: ReactNode;
@@ -16,13 +17,15 @@ interface StatePanelProps {
 }
 
 function StatePanel({
-  eyebrow,
   title,
   description,
   icon,
   actionLabel,
   onAction,
 }: StatePanelProps): ReactElement {
+  /* The frame names most pages itself, and a page has one main heading. */
+  const named = usePageChrome()?.named === true;
+
   return (
     <Paper
       variant="outlined"
@@ -31,8 +34,6 @@ function StatePanel({
         maxWidth: 680,
         mx: "auto",
         p: { xs: 3, sm: 5 },
-        borderColor: "divider",
-        bgcolor: "background.paper",
       }}
     >
       <Stack spacing={2} alignItems="flex-start">
@@ -49,14 +50,9 @@ function StatePanel({
         >
           {icon}
         </Box>
-        <Box>
-          <Typography variant="overline" color="primary.main">
-            {eyebrow}
-          </Typography>
-          <Typography component="h1" variant="h2" sx={{ mt: 0.5 }}>
-            {title}
-          </Typography>
-        </Box>
+        <Typography component={named ? "h2" : "h1"} variant="h2">
+          {title}
+        </Typography>
         <Typography color="text.secondary" sx={{ maxWidth: 560, lineHeight: 1.7 }}>
           {description}
         </Typography>
@@ -86,7 +82,7 @@ export function FullPageLoading(): ReactElement {
       <Stack spacing={2} alignItems="center">
         <CircularProgress size={36} thickness={4.5} aria-hidden="true" />
         <Typography color="text.secondary" fontWeight={700}>
-          Preparing your StockControl workspace…
+          Opening StockControl…
         </Typography>
       </Stack>
     </Box>
@@ -96,22 +92,10 @@ export function FullPageLoading(): ReactElement {
 export function LoadingPage(): ReactElement {
   return (
     <Box sx={{ py: { xs: 6, md: 10 } }}>
-      <Paper
-        role="status"
-        aria-live="polite"
-        variant="outlined"
-        sx={{ maxWidth: 620, mx: "auto", p: { xs: 4, sm: 6 } }}
-      >
-        <Stack spacing={2} alignItems="center" textAlign="center">
-          <CircularProgress size={38} aria-hidden="true" />
-          <Typography component="h1" variant="h3">
-            Loading workspace data
-          </Typography>
-          <Typography color="text.secondary">
-            We are checking the latest inventory state and permissions.
-          </Typography>
-        </Stack>
-      </Paper>
+      <Stack role="status" aria-live="polite" spacing={2} alignItems="center">
+        <CircularProgress size={36} aria-hidden="true" />
+        <Typography color="text.secondary">Loading…</Typography>
+      </Stack>
     </Box>
   );
 }
@@ -125,11 +109,10 @@ export function ErrorPage(): ReactElement {
         No stock changes were submitted.
       </Alert>
       <StatePanel
-        eyebrow="Something went wrong"
         title="This view could not be loaded"
-        description="Try the request again. If the problem continues, return to the overview and use the support details in Help."
+        description="Try the request again. If the problem continues, go back to Home."
         icon={<ErrorOutlineRounded />}
-        actionLabel="Return to overview"
+        actionLabel="Go to Home"
         onAction={() => {
           void navigate("/dashboard");
         }}
@@ -144,11 +127,10 @@ export function NotFoundPage(): ReactElement {
   return (
     <Box sx={{ py: { xs: 4, md: 8 } }}>
       <StatePanel
-        eyebrow="404"
         title="Page not found"
         description="The address may be incorrect, or the page may have moved. Your inventory data has not been changed."
         icon={<SearchOffRounded />}
-        actionLabel="Go to overview"
+        actionLabel="Go to Home"
         onAction={() => {
           void navigate("/dashboard");
         }}
@@ -163,11 +145,10 @@ export function AccessDeniedPage(): ReactElement {
   return (
     <Box sx={{ py: { xs: 4, md: 8 } }}>
       <StatePanel
-        eyebrow="Permission required"
         title="Access restricted"
         description="Your current role does not include this section. Ask an Admin if you need access for your work."
         icon={<LockOutlined />}
-        actionLabel="Return to overview"
+        actionLabel="Go to Home"
         onAction={() => {
           void navigate("/dashboard");
         }}
@@ -185,7 +166,6 @@ export function PlaceholderPage({ title, description }: PlaceholderPageProps): R
   return (
     <Box sx={{ py: { xs: 2, md: 4 } }}>
       <StatePanel
-        eyebrow="Foundation route"
         title={title}
         description={`${description} The protected route and responsive workspace are ready for the next vertical slice.`}
         icon={<ConstructionRounded />}

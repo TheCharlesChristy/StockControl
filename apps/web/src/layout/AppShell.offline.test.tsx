@@ -51,6 +51,12 @@ function renderShell(queue: readonly QueuedCommand[]): { readonly signOut: () =>
   return { signOut };
 }
 
+/** Signing out sits in the account menu, on every size of screen. */
+async function pressSignOut(): Promise<void> {
+  await userEvent.click(await screen.findByRole("button", { name: /^Your account/u }));
+  await userEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+}
+
 describe("signing out of a phone with actions still to send", () => {
   /*
    * Signing out leaves the saved actions on the phone to be sent next time,
@@ -61,7 +67,7 @@ describe("signing out of a phone with actions still to send", () => {
     const { signOut } = renderShell([waiting]);
     await screen.findByText(/Sending 1 saved action/u);
 
-    await userEvent.click(screen.getAllByRole("button", { name: /sign out/iu })[0]!);
+    await pressSignOut();
     const dialog = await screen.findByRole("dialog", {
       name: /sign out with things still to send/iu,
     });
@@ -75,7 +81,7 @@ describe("signing out of a phone with actions still to send", () => {
     const { signOut } = renderShell([waiting]);
     await screen.findByText(/Sending 1 saved action/u);
 
-    await userEvent.click(screen.getAllByRole("button", { name: /sign out/iu })[0]!);
+    await pressSignOut();
     await userEvent.click(await screen.findByRole("button", { name: "Sign out anyway" }));
 
     expect(signOut).toHaveBeenCalledOnce();
@@ -83,9 +89,7 @@ describe("signing out of a phone with actions still to send", () => {
 
   it("signs out without asking when nothing is waiting", async () => {
     const { signOut } = renderShell([]);
-    await screen.findAllByRole("button", { name: /sign out/iu });
-
-    await userEvent.click(screen.getAllByRole("button", { name: /sign out/iu })[0]!);
+    await pressSignOut();
 
     expect(signOut).toHaveBeenCalledOnce();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

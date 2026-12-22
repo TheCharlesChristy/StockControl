@@ -20,6 +20,8 @@ import type { SectionId, VisibleSection } from "../navigation";
 
 /** Tall enough for a thumb; the page and the map leave this much room beneath them. */
 export const BOTTOM_BAR_HEIGHT = 64;
+/** The room the bar takes, with the strip a phone keeps for its own home bar. */
+export const BAR_CLEARANCE = `calc(${String(BOTTOM_BAR_HEIGHT)}px + env(safe-area-inset-bottom))`;
 
 const slotSx = {
   flex: 1,

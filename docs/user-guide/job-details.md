@@ -9,8 +9,8 @@ jobs. An engineer says when they have finished; Office checks it and closes the 
 A line under the title says whether the job is Open, Closed or waiting to be checked, how many
 lines are set aside, and how many items are on site. Below it, four tabs keep the page short:
 
-- **Stock** (the first tab) has one line for each item on the job. Each line shows what is
-  **Set aside**, what is **On site**, and how much is **still to take**. One button sits on the
+- **Stock** (the first tab) has one line for each part on the job. Each line shows where the part is,
+  what is set aside, what is on site, and how much is still **to take**. One button sits on the
   line: **Take to site**. The three dots beside it hold **Bring back to the store** and (Office and
   Admin) **Don't need the rest**. A closed job shows **Return to a store** for leftovers instead.
   Freed and finished lines are under **Show earlier lines**.

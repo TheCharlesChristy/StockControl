@@ -90,7 +90,7 @@ export const navigationSections: readonly NavigationSection[] = [
       {
         path: "/dashboard",
         label: "Home",
-        title: "Overview",
+        title: "Home",
         description: "What needs you today.",
         roles: everyone,
       },
@@ -111,8 +111,8 @@ export const navigationSections: readonly NavigationSection[] = [
       },
       {
         path: "/inventory",
-        label: "Items",
-        title: "Inventory",
+        label: "Parts",
+        title: "Parts",
         description: "Find stock and see what is free to take in each store.",
         roles: office,
       },
@@ -192,7 +192,7 @@ export const navigationSections: readonly NavigationSection[] = [
       {
         path: "/purchasing",
         label: "Buying",
-        title: "Purchasing",
+        title: "Buying",
         description: "Turn what is running low into orders, and receive deliveries into stock.",
         roles: office,
       },

@@ -27,31 +27,41 @@ async function signIn(page: Page, who: Credentials): Promise<void> {
   await page.waitForURL((url) => !url.pathname.includes("sign-in"));
 }
 
-/** The display name of whoever is signed in, as the shell shows it. */
+/** The display name of whoever is signed in, as the account button says it. */
 async function signedInName(page: Page): Promise<string> {
-  return (
-    await page.getByRole("group", { name: "Signed in as" }).locator("p").first().innerText()
-  ).trim();
+  const label = await page
+    .getByRole("button", { name: /^Your account/ })
+    .getAttribute("aria-label");
+
+  return /Signed in as (.+), [^,]+$/.exec(label ?? "")?.[1] ?? "";
+}
+
+/** Signing out sits in the account menu, on every size of screen. */
+async function signOut(page: Page): Promise<void> {
+  await page.getByRole("button", { name: /^Your account/ }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/sign-in$/);
 }
 
 const statPhrases: Readonly<Record<string, string>> = {
-  "Set aside for jobs": "set aside for jobs",
+  "Set aside for jobs": "more set aside for jobs",
   "Out on job sites": "out on job sites",
 };
 
 /**
  * One of the item page's figures. "Free to take" is the large number at the
- * top; the others read as a line beneath it, such as "15 each set aside for jobs".
+ * top; the others read as one line beneath it, such as "15 more set aside for
+ * jobs, 6 out on job sites".
  */
 async function expectStat(page: Page, label: string, value: string): Promise<void> {
   const phrase = statPhrases[label];
 
   if (phrase === undefined) {
     await expect(
-      page.getByText(label, { exact: true }).locator("xpath=following-sibling::p[1]"),
+      page.getByText("free to take", { exact: true }).locator("xpath=preceding-sibling::span[1]"),
     ).toHaveText(value);
   } else {
-    await expect(page.getByText(`${value} ${phrase}`, { exact: true })).toBeVisible();
+    await expect(page.getByText(new RegExp(`(^|, )${value} ${phrase}`))).toBeVisible();
   }
 }
 
@@ -62,7 +72,7 @@ async function expectStat(page: Page, label: string, value: string): Promise<voi
  */
 async function createItemAndOpen(page: Page, name: string): Promise<string> {
   await page.goto("/inventory");
-  await page.getByRole("button", { name: "New item" }).click();
+  await page.getByRole("button", { name: "New part" }).click();
 
   /*
    * By accessible name, not by label text: a required MUI field renders its
@@ -71,7 +81,7 @@ async function createItemAndOpen(page: Page, name: string): Promise<string> {
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
   await dialog.getByRole("textbox", { name: "Unit", exact: true }).fill("each");
-  await dialog.getByRole("button", { name: "Create item" }).click();
+  await dialog.getByRole("button", { name: "Create part" }).click();
   await expect(dialog).toBeHidden();
 
   await page.getByLabel("Search inventory").fill(name);
@@ -79,13 +89,23 @@ async function createItemAndOpen(page: Page, name: string): Promise<string> {
   const row = page.getByRole("table", { name: "Inventory" }).locator("tbody tr").first();
   await expect(row).toContainText(name);
 
-  const link = row.getByRole("link").first();
-  const reference = (await link.innerText()).trim();
-
-  await link.click();
-  await page.waitForURL(/\/inventory\/[0-9a-f-]+$/);
+  await openFirstPart(page);
+  const reference =
+    /ITM-\d+/.exec(
+      await page
+        .getByText(/ITM-\d+/)
+        .first()
+        .innerText(),
+    )?.[0] ?? "";
 
   return reference;
+}
+
+/** With room for the panel, choosing a part shows it beside the list and Open goes to its page. */
+async function openFirstPart(page: Page): Promise<void> {
+  await page.getByRole("table", { name: "Inventory" }).locator("tbody tr").first().click();
+  await page.getByRole("link", { name: /^Open / }).click();
+  await page.waitForURL(/\/inventory\/[0-9a-f-]+$/);
 }
 
 /** Runs one of the four direct operations from the item detail page. */
@@ -138,22 +158,23 @@ test("Office can search inventory and see the per-location breakdown", async ({ 
 
   /*
    * Waits for the filtered results, not merely for any rows: clicking while the
-   * previous list is still on screen would expand a row that is about to be
+   * previous list is still on screen would choose a row that is about to be
    * replaced.
    */
   const firstRow = page.getByRole("table", { name: "Inventory" }).locator("tbody tr").first();
   await expect(firstRow).toContainText("cable");
 
   /*
-   * An expanded row shows either the per-location table or, for an item that
-   * holds nothing anywhere, the empty message. Both are correct outcomes.
+   * The panel beside the list shows either the places or, for a part that is
+   * held nowhere, the empty message. Both are correct outcomes.
    */
-  await firstRow.locator('button[aria-label^="Show locations"]').click();
+  const name = (await firstRow.getByRole("button").first().innerText()).trim();
+  await firstRow.click();
+  const panel = page.getByRole("region", { name, exact: true });
   await expect(
-    page
-      .getByRole("table", { name: /Locations holding/ })
-      .or(page.getByText("No stock is held anywhere for this item.")),
+    panel.getByRole("list").or(panel.getByText("There is none of this anywhere yet.")),
   ).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Take from store" })).toBeVisible();
 });
 
 /*
@@ -173,8 +194,8 @@ test("the demo journey: create, receive, reserve, collect, and account for it", 
   const reference = await createItemAndOpen(page, name);
   const itemUrl = page.url();
 
-  await expect(page.getByText("No stock is held anywhere for this item yet.")).toBeVisible();
-  await expectStat(page, "Free to take", "0 each");
+  await expect(page.getByText("There is none anywhere yet.")).toBeVisible();
+  await expectStat(page, "Free to take", "0");
 
   /* Receive 40 into a store: on hand and available both become 40. */
   await runOperation(page, { open: "Add stock", submit: "Add stock" }, async (dialog) => {
@@ -182,7 +203,7 @@ test("the demo journey: create, receive, reserve, collect, and account for it", 
     await dialog.getByLabel("Quantity").fill("40");
   });
 
-  await expectStat(page, "Free to take", "40 each");
+  await expectStat(page, "Free to take", "40");
 
   /* Reserve 15 against a job: availability drops, on hand does not move. */
   await page.goto("/jobs");
@@ -201,12 +222,12 @@ test("the demo journey: create, receive, reserve, collect, and account for it", 
   const reservationRow = page
     .getByRole("list", { name: "Job stock" })
     .getByRole("listitem")
-    .filter({ hasText: reference });
-  await expect(reservationRow).toContainText("Set aside 15 each");
+    .filter({ hasText: name });
+  await expect(reservationRow).toContainText(/Set aside 15/);
 
   await page.goto(itemUrl);
-  await expectStat(page, "Set aside for jobs", "15 each");
-  await expectStat(page, "Free to take", "25 each");
+  await expectStat(page, "Set aside for jobs", "15");
+  await expectStat(page, "Free to take", "25");
 
   /* Collect 6 of the 15: the remaining 9 stays reserved. */
   await page.goto(jobUrl);
@@ -219,9 +240,9 @@ test("the demo journey: create, receive, reserve, collect, and account for it", 
   await expect(collectDialog).toBeHidden();
 
   /* Set aside, on site and still to take sit on the same line. */
-  await expect(reservationRow).toContainText("Set aside 15 each");
-  await expect(reservationRow).toContainText("On site 6 each");
-  await expect(reservationRow).toContainText("9 each still to take");
+  await expect(reservationRow).toContainText(/Set aside 15/);
+  await expect(reservationRow).toContainText(/On site 6/);
+  await expect(reservationRow).toContainText(/9\s*to take/);
 
   /*
    * Collecting moved stock to the job site without changing the total, and
@@ -229,9 +250,9 @@ test("the demo journey: create, receive, reserve, collect, and account for it", 
    * reservation shrank by the same amount.
    */
   await page.goto(itemUrl);
-  await expectStat(page, "Out on job sites", "6 each");
-  await expectStat(page, "Set aside for jobs", "9 each");
-  await expectStat(page, "Free to take", "25 each");
+  await expectStat(page, "Out on job sites", "6");
+  await expectStat(page, "Set aside for jobs", "9");
+  await expectStat(page, "Free to take", "25");
 
   /* Every one of those changes is in the log, against the person who made it. */
   const actor = await signedInName(page);
@@ -273,9 +294,9 @@ test("transferring keeps the total, and an adjustment records its reason", async
   );
 
   /* Two locations now, and not one unit more or less than before. */
-  await expectStat(page, "Free to take", "40 each");
+  await expectStat(page, "Free to take", "40");
   await expect(
-    page.getByRole("table", { name: "Stock by location" }).locator("tbody tr"),
+    page.getByRole("list", { name: "Stock by location" }).getByRole("listitem"),
   ).toHaveCount(2);
 
   await runOperation(
@@ -288,10 +309,10 @@ test("transferring keeps the total, and an adjustment records its reason", async
     },
   );
 
-  await expectStat(page, "Free to take", "35 each");
+  await expectStat(page, "Free to take", "35");
   await expect(
     page
-      .getByRole("table", { name: "Recent transactions" })
+      .getByRole("table", { name: "Last movements" })
       .locator("tbody tr")
       .filter({ hasText: "Count fixed" }),
   ).toContainText("Cycle count during the demo");
@@ -337,7 +358,7 @@ test("an over-issue is refused with what is actually on the shelf", async ({ pag
 
   /* Refused means refused: nothing was taken. */
   await dialog.getByRole("button", { name: "Cancel" }).click();
-  await expectStat(page, "Free to take", "12 each");
+  await expectStat(page, "Free to take", "12");
 });
 
 /* Acceptance items 2 and 7: a phone-sized visitor scanning a label cold. */
@@ -389,11 +410,11 @@ test("role decides which sections and controls are offered", async ({ page }) =>
   for (const hidden of ["Buying", "Reports", "Admin"]) {
     await expect(menu.getByRole("link", { name: hidden, exact: true })).toHaveCount(0);
   }
-  await expect(page.getByRole("tab", { name: "Items" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: "Parts" })).toHaveCount(0);
   await expect(menu.getByRole("link", { name: "Jobs" })).toBeVisible();
   await expect(menu.getByRole("link", { name: "My van" })).toBeVisible();
 
-  await page.getByRole("table", { name: "Inventory" }).getByRole("link").first().click();
+  await openFirstPart(page);
   await expect(page.getByRole("button", { name: "Take from store" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Request stock" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add stock" })).toHaveCount(0);
@@ -407,7 +428,7 @@ test("an Engineer's log holds only their own activity", async ({ page }) => {
   await signIn(page, ENGINEER);
   await page.goto("/activity");
 
-  await expect(page.getByRole("heading", { name: "Your activity" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Transaction log" })).toBeVisible();
   /* No "Who" column, because every row is the same person. */
   await expect(page.getByRole("combobox", { name: "Who" })).toHaveCount(0);
 
@@ -428,7 +449,7 @@ test("an Engineer requests stock and the Office decides it", async ({ page }) =>
   await signIn(page, ENGINEER);
   await page.goto("/stock");
 
-  await page.getByRole("table", { name: "Inventory" }).getByRole("link").first().click();
+  await openFirstPart(page);
   await page.getByRole("button", { name: "Request stock" }).click();
 
   const dialog = page.getByRole("dialog");
@@ -438,12 +459,10 @@ test("an Engineer requests stock and the Office decides it", async ({ page }) =>
 
   await expect(dialog).toHaveCount(0);
   await page.goto("/dashboard");
-  await expect(page.getByRole("heading", { name: "Your requests" })).toBeVisible();
-  await page.getByRole("button", { name: "View" }).click();
+  await expect(page.getByRole("heading", { name: "You asked for" })).toBeVisible();
   await expect(page.getByText(note)).toBeVisible();
 
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page).toHaveURL(/\/sign-in$/);
+  await signOut(page);
 
   await signIn(page, OFFICE);
   await page.goto("/requests");
@@ -467,8 +486,7 @@ test("the user screen is reachable by an Admin and refused to an Office user", a
   await page.goto("/team");
   await expect(page.getByRole("heading", { name: "Access restricted" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page).toHaveURL(/\/sign-in$/);
+  await signOut(page);
 
   await signIn(page, { username: "admin.owner", password: "demo-password" });
   await page.goto("/team");
@@ -480,10 +498,9 @@ test("signing out ends the session and signing back in starts at the dashboard",
 }) => {
   await signIn(page, OFFICE);
   await page.goto("/activity");
-  await expect(page.getByRole("heading", { name: /Every change/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Reports" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Sign out" }).click();
-  await expect(page).toHaveURL(/\/sign-in$/);
+  await signOut(page);
 
   await page.goto("/inventory");
   await expect(page).toHaveURL(/\/sign-in$/);
@@ -491,7 +508,7 @@ test("signing out ends the session and signing back in starts at the dashboard",
   /* Back in at the top, not on whichever page the last session ended on. */
   await signIn(page, OFFICE);
   await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(page.getByRole("heading", { name: /Good to see you/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Hello/ })).toBeVisible();
 });
 
 test("the transaction log accounts for activity with its actor", async ({ page }) => {
@@ -528,7 +545,7 @@ test("the inventory list stays usable on a phone", async ({ page }) => {
   expect(await noSidewaysScroll(page), "the page itself must not scroll sideways").toBe(false);
   /* Cards, not a table: the figure someone came for sits beside each name. */
   await expect(
-    page.getByRole("list", { name: "Inventory" }).getByText("free to take").first(),
+    page.getByRole("list", { name: "Inventory" }).getByText("free").first(),
   ).toBeVisible();
 });
 

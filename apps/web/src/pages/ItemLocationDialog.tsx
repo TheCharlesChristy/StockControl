@@ -22,7 +22,7 @@ import type {
 import { useEffect, useMemo, useState, type ReactElement } from "react";
 
 import { ApiError, type ApiClient } from "../api/ApiClient";
-import { formatQuantity } from "../components/DataStates";
+import { formatAmount } from "../components/DataStates";
 import { ItemAvatar } from "../components/ItemAvatar";
 
 interface ItemLocationDialogProps {
@@ -165,7 +165,7 @@ function MapPreview({
                   </Typography>
                 </Box>
                 <Typography variant="body2" fontWeight={700}>
-                  {balance === undefined ? "—" : `${formatQuantity(balance.quantity)} ${itemUnit}`}
+                  {balance === undefined ? "—" : formatAmount(balance.quantity, itemUnit)}
                 </Typography>
               </Stack>
             );
@@ -291,7 +291,7 @@ export function ItemLocationDialog({
                     <strong>{balance.locationCode}</strong> — {balance.locationName}
                   </Typography>
                   <Typography fontWeight={700}>
-                    {formatQuantity(balance.quantity)} {item.unit}
+                    {formatAmount(balance.quantity, item.unit)}
                   </Typography>
                 </Stack>
               ))}

@@ -10,6 +10,7 @@ import type {
   ReservationView,
   StockRequestStatus,
   StockRequestView,
+  StoreHoldingView,
   TransactionView,
 } from "@stockcontrol/contracts";
 import type { STOCKCONTROL_SCHEMA, StockControlDatabase } from "@stockcontrol/platform-database";
@@ -138,6 +139,21 @@ async function balancesFor(
   }
 
   return grouped;
+}
+
+/** Where a part can be fetched from: stores in use with some left, fullest first. */
+function storesHolding(rows: readonly BalanceRow[]): readonly StoreHoldingView[] {
+  return rows
+    .filter((row) => row.kind === "Store" && row.is_active)
+    .map((row) => ({ row, quantity: quantityFromDatabase(row.quantity) }))
+    .filter(({ quantity }) => quantity > ZERO)
+    .sort((a, b) => (a.quantity === b.quantity ? 0 : a.quantity > b.quantity ? -1 : 1))
+    .map(({ row }) => ({
+      locationId: row.location_id,
+      code: row.code,
+      name: row.name,
+      quantity: row.quantity,
+    }));
 }
 
 async function photosFor(
@@ -277,6 +293,7 @@ function summarise(
     available: formatQuantity(availability.available),
     belowThreshold: threshold !== null && availability.available < threshold,
     coverPhotoUrl: photos.find((photo) => photo.isCover)?.url ?? null,
+    stores: storesHolding(balanceRows),
   };
 }
 
@@ -719,6 +736,8 @@ export async function listReservationsForJob(
     .orderBy("reservations.created_at", "desc")
     .execute();
 
+  const balances = await balancesFor(database, [...new Set(rows.map((row) => row.item_id))]);
+
   return rows.map((row) => ({
     id: row.id,
     itemId: row.item_id,
@@ -738,6 +757,7 @@ export async function listReservationsForJob(
     createdById: row.created_by_user_id,
     createdByName: row.created_by_name,
     createdAt: row.created_at.toISOString(),
+    stores: storesHolding(balances.get(row.item_id) ?? []),
   }));
 }
 
@@ -790,6 +810,8 @@ export async function listOpenReservations(
     .limit(options.limit)
     .execute();
 
+  const balances = await balancesFor(database, [...new Set(rows.map((row) => row.item_id))]);
+
   return rows.map((row) => ({
     id: row.id,
     itemId: row.item_id,
@@ -812,6 +834,7 @@ export async function listOpenReservations(
     jobId: row.job_id,
     jobNumber: row.job_number,
     jobName: row.job_name,
+    stores: storesHolding(balances.get(row.item_id) ?? []),
   }));
 }
 
@@ -935,6 +958,8 @@ export async function listStockRequests(
     .offset(query.offset)
     .execute();
 
+  const balances = await balancesFor(database, [...new Set(rows.map((row) => row.item_id))]);
+
   return {
     total: Number(totalRow?.total ?? 0),
     rows: rows.map((row) => ({
@@ -961,6 +986,7 @@ export async function listStockRequests(
       batchId: row.batch_id,
       createdAt: row.created_at.toISOString(),
       decidedAt: row.decided_at?.toISOString() ?? null,
+      stores: storesHolding(balances.get(row.item_id) ?? []),
     })),
   };
 }

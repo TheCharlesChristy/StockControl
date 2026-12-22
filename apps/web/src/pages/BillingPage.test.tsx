@@ -157,7 +157,6 @@ describe("BillingPage while it loads", () => {
       railway: () => deferred<Response>().promise,
     });
 
-    expect(screen.getByRole("heading", { name: "Costs" })).toBeInTheDocument();
     expect(screen.getByText(/not invoices/iu)).toBeInTheDocument();
     expect(tile(/This month so far/u)).toHaveAttribute("aria-busy", "true");
     expect(screen.getByRole("status", { name: "Loading costs" })).toBeInTheDocument();

@@ -266,7 +266,7 @@ describe("StockControl application routes", () => {
 
     await completeValidSignIn();
 
-    expect(await screen.findByRole("heading", { name: /Good to see you/u })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /Hello/u })).toBeInTheDocument();
   });
 
   it("signs an Admin into the role-aware dashboard shell", async () => {
@@ -281,9 +281,10 @@ describe("StockControl application routes", () => {
     });
     await user.click(screen.getByRole("button", { name: "Sign in" }));
 
-    expect(await screen.findByRole("heading", { name: /Good to see you/u })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /Hello/u })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Admin" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /^Your account/u }));
+    expect(await screen.findByRole("menuitem", { name: "Sign out" })).toBeInTheDocument();
   }, 15_000);
 
   /*
@@ -296,16 +297,17 @@ describe("StockControl application routes", () => {
     vi.spyOn(authClient, "signOut").mockRejectedValue(new Error("offline"));
     renderRoute("/dashboard", authClient);
 
-    await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^Your account/u }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Sign out" }));
 
     expect(await screen.findByText(/You are still signed in/u)).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: /Good to see you/u })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /Hello/u })).toBeInTheDocument();
   });
 
   it("shows counts and recent activity from the API rather than invented figures", async () => {
     renderRoute("/dashboard", new FakeAuthClient(userForRole("Admin")));
 
-    expect(await screen.findByRole("heading", { name: /Good to see you/u })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: /Hello/u })).toBeInTheDocument();
     expect(
       await screen.findByRole("heading", { name: "1 request to approve" }),
     ).toBeInTheDocument();
@@ -317,25 +319,24 @@ describe("StockControl application routes", () => {
   it("shows issue reporting only after the API confirms it is configured", async () => {
     renderRoute("/dashboard", new FakeAuthClient(userForRole("Admin")));
 
-    expect(await screen.findByRole("button", { name: "Report an issue" })).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: /^Your account/u }));
+    expect(await screen.findByRole("menuitem", { name: "Report an issue" })).toBeInTheDocument();
   });
 
   it("updates the document title and focuses main content after navigation", async () => {
     const user = userEvent.setup();
     renderRoute("/dashboard", new FakeAuthClient(userForRole("Admin")));
 
-    await screen.findByRole("heading", { name: /Good to see you/u });
+    await screen.findByRole("heading", { name: /Hello/u });
     await waitFor(() => {
-      expect(document.title).toBe("Overview · StockControl");
+      expect(document.title).toBe("Home · StockControl");
     });
 
     await user.click(screen.getByRole("link", { name: "Stock" }));
 
-    expect(
-      await screen.findByRole("heading", { name: "What you have, and where" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Stock" })).toBeInTheDocument();
     await waitFor(() => {
-      expect(document.title).toBe("Inventory · StockControl");
+      expect(document.title).toBe("Parts · StockControl");
       expect(screen.getByRole("main")).toHaveFocus();
     });
   });
@@ -352,9 +353,7 @@ describe("StockControl application routes", () => {
 
     await user.click(within(bar).getByRole("link", { name: "Stock" }));
 
-    expect(
-      await screen.findByRole("heading", { name: "What you have, and where" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Stock" })).toBeInTheDocument();
     expect(within(bar).getByRole("link", { name: "Stock" })).toHaveAttribute(
       "aria-current",
       "page",
@@ -547,9 +546,7 @@ describe("StockControl application routes", () => {
   it("hides the tab when ChatGPT access is not switched on, even for an Admin", async () => {
     renderRoute("/activity", createStubAuthClient({ role: "Admin" }));
 
-    expect(
-      await screen.findByRole("heading", { name: "Every change, and who made it" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Reports" })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "ChatGPT" })).not.toBeInTheDocument();
   });
 
@@ -557,9 +554,7 @@ describe("StockControl application routes", () => {
   it("sends the old Transactions address to Activity, keeping its filters", async () => {
     renderRoute("/transactions?itemId=ITM-0001", createStubAuthClient({ role: "Office" }));
 
-    expect(
-      await screen.findByRole("heading", { name: "Every change, and who made it" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Reports" })).toBeInTheDocument();
     expect(screen.getByLabelText(/Item/u)).toHaveValue("ITM-0001");
   });
 
@@ -581,17 +576,13 @@ describe("StockControl application routes", () => {
   it("gives an Admin the team section", async () => {
     renderRoute("/team", new FakeAuthClient(userForRole("Admin")));
 
-    expect(await screen.findByRole("heading", { name: "Who can do what" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Admin" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Admin" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Team" })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByRole("heading", { name: "Access restricted" })).not.toBeInTheDocument();
   });
 
   it.each([
-    {
-      path: "/loading",
-      heading: "Loading workspace data",
-    },
     {
       path: "/error",
       heading: "This view could not be loaded",
@@ -604,6 +595,12 @@ describe("StockControl application routes", () => {
     renderRoute(path, new FakeAuthClient(userForRole("Admin")));
 
     expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
+  });
+
+  it("says it is loading, out loud, while a page is on its way", async () => {
+    renderRoute("/loading", new FakeAuthClient(userForRole("Admin")));
+
+    expect(await screen.findByText("Loading…")).toBeInTheDocument();
   });
 });
 

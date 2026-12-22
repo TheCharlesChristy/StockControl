@@ -1,5 +1,5 @@
 import type { UserRole } from "./auth";
-import type { LocationBalanceView, TransactionView } from "./inventory";
+import type { LocationBalanceView, TransactionView, StoreHoldingView } from "./inventory";
 
 export const jobStatuses = ["Open", "Closed"] as const;
 export type JobStatus = (typeof jobStatuses)[number];
@@ -47,6 +47,8 @@ export interface ReservationView {
   readonly createdById: string;
   readonly createdByName: string;
   readonly createdAt: string;
+  /** The stores that hold the part, fullest first. Absent on a page saved before it was sent. */
+  readonly stores?: readonly StoreHoldingView[];
 }
 
 /** What became of one part on site when the job was finished. */

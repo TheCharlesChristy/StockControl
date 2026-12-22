@@ -1,4 +1,3 @@
-import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded";
 import AutoAwesomeRounded from "@mui/icons-material/AutoAwesomeRounded";
 import DeleteOutlineRounded from "@mui/icons-material/DeleteOutlineRounded";
 import FileDownloadRounded from "@mui/icons-material/FileDownloadRounded";
@@ -23,7 +22,7 @@ import type {
 } from "@stockcontrol/contracts";
 import { invoicePaymentStatuses } from "@stockcontrol/contracts";
 import { useCallback, useRef, useState, type ChangeEvent, type ReactElement } from "react";
-import { Link as RouterLink, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 
 import { useApi, useResource } from "../../api/ApiContext";
 import { asApiError } from "../../api/as-api-error";
@@ -34,6 +33,7 @@ import {
   LoadingRows,
   PageHeader,
 } from "../../components/DataStates";
+import { evenOnPhoneSx, SAME_WIDTH } from "../../components/even-buttons";
 import { formatPounds } from "../../money";
 import {
   INVOICE_FILE_ACCEPT,
@@ -43,6 +43,7 @@ import {
 } from "./invoice-format";
 import { OrderMatchReport } from "./OrderMatchReport";
 import { PackDialog } from "./PackDialog";
+import { BackLink } from "../../layout/PageChrome";
 
 /** "4.5000" reads as "4.50" in a box, and "10.000" as "10". */
 const money = (value: string | null): string => {
@@ -284,19 +285,13 @@ function InvoiceEditor({
 
   return (
     <Stack spacing={3}>
+      <BackLink
+        to={`/purchasing/orders/${invoice.purchaseOrderId}`}
+        label={invoice.orderReference}
+      />
       <PageHeader
-        eyebrow={`Purchasing · ${invoice.supplierName}`}
         title={invoice.invoiceNumber ?? "Invoice"}
-        description={`Against ${invoice.orderReference}, added ${formatDateTime(invoice.uploadedAt)} by ${invoice.uploadedByName}`}
-        leading={
-          <IconButton
-            component={RouterLink}
-            to={`/purchasing/orders/${invoice.purchaseOrderId}`}
-            aria-label="Back to the order"
-          >
-            <ArrowBackRounded />
-          </IconButton>
-        }
+        detail={`${invoice.supplierName}, for order ${invoice.orderReference}. Added ${formatDateTime(invoice.uploadedAt)} by ${invoice.uploadedByName}.`}
         actions={
           <Stack direction="row" spacing={1}>
             <Chip
@@ -417,6 +412,7 @@ function InvoiceEditor({
                     startIcon={<AutoAwesomeRounded />}
                     disabled={busy !== null || locked || !aiEnabled}
                     onClick={read}
+                    sx={{ minWidth: SAME_WIDTH.form }}
                   >
                     {busy === "read"
                       ? "Reading, this can take half a minute…"
@@ -703,7 +699,7 @@ function InvoiceEditor({
               />
 
               {invoice.paymentStatus !== "Void" && (
-                <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={evenOnPhoneSx}>
                   {invoice.checked ? (
                     <>
                       <Button disabled={busy !== null} onClick={() => save()}>
@@ -781,7 +777,12 @@ function InvoiceEditor({
                 />
               </Box>
               <Box>
-                <Button variant="outlined" disabled={busy !== null} onClick={pay}>
+                <Button
+                  variant="outlined"
+                  disabled={busy !== null}
+                  onClick={pay}
+                  sx={{ minWidth: SAME_WIDTH.form }}
+                >
                   Save payment status
                 </Button>
               </Box>

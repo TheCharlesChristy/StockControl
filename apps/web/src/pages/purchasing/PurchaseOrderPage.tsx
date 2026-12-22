@@ -1,4 +1,3 @@
-import ArrowBackRounded from "@mui/icons-material/ArrowBackRounded";
 import FileDownloadRounded from "@mui/icons-material/FileDownloadRounded";
 import PrintRounded from "@mui/icons-material/PrintRounded";
 import {
@@ -11,7 +10,6 @@ import {
   DialogContent,
   DialogContentText,
   DialogTitle,
-  IconButton,
   Paper,
   Stack,
   Table,
@@ -31,18 +29,21 @@ import { asApiError } from "../../api/as-api-error";
 import {
   ErrorState,
   formatDate,
+  formatAmount,
   formatQuantity,
   LoadingRows,
   PageHeader,
   StatTile,
   StatTileGrid,
 } from "../../components/DataStates";
+import { evenOnPhoneSx } from "../../components/even-buttons";
 import { downloadCsv } from "../../csv";
 import { formatPounds } from "../../money";
 import { InvoicesSection } from "./InvoicesSection";
 import { OrderLinesDialog } from "./OrderLinesDialog";
 import { orderCsv, orderStatusColours, orderStatusLabels } from "./order-format";
 import { ReceiveOrderDialog } from "./ReceiveOrderDialog";
+import { BackLink } from "../../layout/PageChrome";
 
 type Action = "edit" | "receive" | "cancel";
 
@@ -102,22 +103,13 @@ export function PurchaseOrderPage(): ReactElement {
       )}
       {data !== undefined && (
         <Stack spacing={3}>
+          <BackLink to="/purchasing?tab=orders" label="Orders" />
           <PageHeader
-            eyebrow="Purchasing"
-            title={data.reference}
-            description={`${data.supplierName} · raised ${formatDate(data.createdAt)} by ${data.createdByName}`}
-            leading={
-              <IconButton
-                component={RouterLink}
-                to="/purchasing?tab=orders"
-                aria-label="Back to orders"
-                className="no-print"
-              >
-                <ArrowBackRounded />
-              </IconButton>
-            }
+            title={data.supplierName}
+            detail={`${data.reference}, raised ${formatDate(data.createdAt)} by ${data.createdByName}`}
             actions={
               <Chip
+                size="small"
                 color={orderStatusColours[data.status]}
                 label={orderStatusLabels[data.status]}
               />
@@ -158,7 +150,14 @@ export function PurchaseOrderPage(): ReactElement {
             />
           </StatTileGrid>
 
-          <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" className="no-print">
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap
+            flexWrap="wrap"
+            className="no-print"
+            sx={evenOnPhoneSx}
+          >
             {data.status === "Draft" && (
               <Button variant="outlined" onClick={edit} disabled={busy}>
                 Edit order
@@ -198,13 +197,15 @@ export function PurchaseOrderPage(): ReactElement {
             )}
           </Stack>
 
-          <Alert severity="info" className="no-print">
-            StockControl does not email suppliers. Download the order or print it, then send it from
-            your own email
-            {data.supplierEmail === null ? "" : ` (${data.supplierEmail})`}
-            {data.supplierPhone === null ? "" : `, or ring ${data.supplierPhone}`}. Press I have
-            sent this order once you have.
-          </Alert>
+          {data.status === "Draft" && (
+            <Alert severity="info" className="no-print">
+              StockControl does not email suppliers. Download the order or print it, then send it
+              from your own email
+              {data.supplierEmail === null ? "" : ` (${data.supplierEmail})`}
+              {data.supplierPhone === null ? "" : `, or ring ${data.supplierPhone}`}. Press I have
+              sent this order once you have.
+            </Alert>
+          )}
 
           {data.note !== null && (
             <Paper variant="outlined" sx={{ p: 2.5 }}>
@@ -215,7 +216,7 @@ export function PurchaseOrderPage(): ReactElement {
             </Paper>
           )}
 
-          <TableContainer component={Paper} variant="outlined">
+          <TableContainer>
             <Table aria-label={`Lines on ${data.reference}`}>
               <TableHead>
                 <TableRow>
@@ -235,7 +236,7 @@ export function PurchaseOrderPage(): ReactElement {
                       <Typography
                         component={RouterLink}
                         to={`/inventory/${line.itemId}`}
-                        sx={{ fontWeight: 700, color: "text.primary", textDecoration: "none" }}
+                        sx={{ fontWeight: 700, color: "primary.main", textDecoration: "none" }}
                       >
                         {line.itemName}
                       </Typography>
@@ -253,11 +254,11 @@ export function PurchaseOrderPage(): ReactElement {
                     </TableCell>
                     <TableCell align="right">
                       {line.pack === null
-                        ? `${formatQuantity(line.quantityOrdered)} ${line.unit}`
+                        ? `${formatAmount(line.quantityOrdered, line.unit)}`
                         : formatQuantity(line.pack.packsOrdered)}
                       {line.pack !== null && (
                         <Typography variant="caption" display="block" color="text.secondary">
-                          = {formatQuantity(line.quantityOrdered)} {line.unit}
+                          = {formatAmount(line.quantityOrdered, line.unit)}
                         </Typography>
                       )}
                     </TableCell>

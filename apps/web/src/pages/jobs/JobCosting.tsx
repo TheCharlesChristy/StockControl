@@ -5,8 +5,6 @@ import {
   Box,
   Button,
   Chip,
-  Divider,
-  Paper,
   Stack,
   Table,
   TableBody,
@@ -19,7 +17,7 @@ import {
 import type { JobCostingView } from "@stockcontrol/contracts";
 import type { ReactElement } from "react";
 
-import { formatQuantity, StatTile, StatTileGrid } from "../../components/DataStates";
+import { formatAmount, formatQuantity, StatTile, StatTileGrid } from "../../components/DataStates";
 import { downloadCsv, toCsv } from "../../csv";
 import { formatPounds } from "../../money";
 
@@ -67,12 +65,12 @@ export function JobCosting({
         />
       </StatTileGrid>
 
-      <Paper variant="outlined">
+      <Box>
         <Stack
           direction="row"
           alignItems="center"
           justifyContent="space-between"
-          sx={{ px: 2.5, py: 2 }}
+          sx={{ py: 1 }}
           spacing={1}
         >
           <Typography variant="h3" component="h2">
@@ -92,9 +90,8 @@ export function JobCosting({
             </Button>
           </Stack>
         </Stack>
-        <Divider />
         {costing.lines.length === 0 ? (
-          <Box sx={{ px: 2.5, py: 3 }}>
+          <Box sx={{ py: 2 }}>
             <Typography color="text.secondary">Nothing has been used on this job yet.</Typography>
           </Box>
         ) : (
@@ -117,9 +114,7 @@ export function JobCosting({
                         {line.itemReference}
                       </Typography>
                     </TableCell>
-                    <TableCell align="right">
-                      {formatQuantity(line.quantity)} {line.unit}
-                    </TableCell>
+                    <TableCell align="right">{formatAmount(line.quantity, line.unit)}</TableCell>
                     <TableCell align="right">
                       {line.unitCost === null ? (
                         <Chip size="small" color="warning" label="No cost yet" />
@@ -144,7 +139,7 @@ export function JobCosting({
             </Table>
           </TableContainer>
         )}
-      </Paper>
+      </Box>
 
       {costing.partsWithoutCost > 0 && (
         <Alert severity="warning">

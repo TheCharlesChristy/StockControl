@@ -2,7 +2,6 @@ import {
   Box,
   MenuItem,
   Pagination,
-  Paper,
   Stack,
   Table,
   TableBody,
@@ -18,13 +17,8 @@ import { useSearchParams } from "react-router-dom";
 
 import { useApi, useResource } from "../../api/ApiContext";
 import { usePhone } from "../../components/usePhone";
-import {
-  EmptyState,
-  ErrorState,
-  formatDateTime,
-  LoadingRows,
-  PageHeader,
-} from "../../components/DataStates";
+import { EmptyState, ErrorState, formatDateTime, LoadingRows } from "../../components/DataStates";
+import { listPanelSx } from "../../components/Rows";
 import { useWindowDays, WindowPicker } from "./WindowPicker";
 
 const PAGE_SIZE = 50;
@@ -63,12 +57,11 @@ export function AuditTab(): ReactElement {
 
   return (
     <Box>
-      <PageHeader
-        eyebrow="Admin"
-        title="Who did what"
-        description="Every change made in the app: who, what, when and from which device. Looking at a page is not recorded. Stock changes are kept in full on the History tab."
-      />
-      <Paper variant="outlined" sx={{ p: 2, mb: 2.5 }}>
+      <Typography color="text.secondary" sx={{ mb: 2.5, maxWidth: 720 }}>
+        Every change made in the app: who, what, when and from which device. Looking at a page is
+        not recorded.
+      </Typography>
+      <Box sx={{ mb: 2.5 }}>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
           <WindowPicker value={days} />
           <TextField
@@ -87,7 +80,7 @@ export function AuditTab(): ReactElement {
             ))}
           </TextField>
         </Stack>
-      </Paper>
+      </Box>
       {audit.status === "error" && audit.error !== undefined && (
         <ErrorState error={audit.error} onRetry={audit.reload} />
       )}
@@ -99,7 +92,7 @@ export function AuditTab(): ReactElement {
         />
       )}
       {phone && audit.data !== undefined && audit.data.rows.length > 0 && (
-        <Paper variant="outlined">
+        <Box sx={{ ...listPanelSx, "& > div:last-of-type": { borderBottom: 0 } }}>
           {audit.data.rows.map((row) => (
             <Box key={row.id} sx={{ px: 2, py: 1.25, borderBottom: 1, borderColor: "divider" }}>
               <Typography fontWeight={750}>{row.summary}</Typography>
@@ -108,10 +101,10 @@ export function AuditTab(): ReactElement {
               </Typography>
             </Box>
           ))}
-        </Paper>
+        </Box>
       )}
       {!phone && audit.data !== undefined && audit.data.rows.length > 0 && (
-        <Paper variant="outlined">
+        <Box>
           <TableContainer>
             <Table aria-label="Who did what" size="small">
               <TableHead>
@@ -136,7 +129,7 @@ export function AuditTab(): ReactElement {
               </TableBody>
             </Table>
           </TableContainer>
-        </Paper>
+        </Box>
       )}
       {audit.data !== undefined && audit.data.total > PAGE_SIZE && (
         <Stack alignItems="center" sx={{ py: 2 }}>

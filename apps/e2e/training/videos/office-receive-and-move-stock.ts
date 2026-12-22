@@ -26,8 +26,8 @@ export const officeReceiveAndMoveStock = defineVideo({
         await page.getByLabel("Search inventory").fill("");
       },
     );
-    await rec.say("To add a part that is not here yet, press New item.", async () => {
-      await rec.tap(page.getByRole("button", { name: "New item" }));
+    await rec.say("To add a part that is not here yet, press New part.", async () => {
+      await rec.tap(page.getByRole("button", { name: "New part" }));
     });
     await rec.say(
       "Give it a name that your team will recognise, and say what you count it in. Each, metres, litres, or boxes.",
@@ -37,14 +37,21 @@ export const officeReceiveAndMoveStock = defineVideo({
         await rec.type(dialog.getByRole("textbox", { name: "Unit", exact: true }), "each");
       },
     );
-    await rec.say("Press Create item.", async () => {
-      await rec.tap(page.getByRole("dialog").getByRole("button", { name: "Create item" }));
+    await rec.say("Press Create part.", async () => {
+      await rec.tap(page.getByRole("dialog").getByRole("button", { name: "Create part" }));
       await page.getByRole("dialog").waitFor({ state: "hidden" });
     });
     await rec.say("Search for it, and open it.", async () => {
       await rec.type(page.getByLabel("Search inventory"), name);
       await page.waitForTimeout(1200);
-      await rec.tap(page.getByRole("link", { name: /ITM-/ }).first());
+      await rec.tap(
+        page
+          .getByRole("table", { name: "Inventory" })
+          .locator("tbody tr")
+          .first()
+          .getByRole("button"),
+      );
+      await rec.tap(page.getByRole("link", { name: /^Open / }));
       await page.waitForURL(/\/inventory\/[0-9a-f-]+$/);
     });
     await rec.say(

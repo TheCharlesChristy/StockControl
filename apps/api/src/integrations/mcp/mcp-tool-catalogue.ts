@@ -1274,6 +1274,22 @@ export const findToolSpec = (name: string): ToolSpec | undefined =>
 const idSchema = { type: "string", format: "uuid" } as const;
 const nullableIdSchema = { type: ["string", "null"], format: "uuid" } as const;
 
+/** Where to fetch a part from. Not required: it says nothing when no store holds any. */
+const storesSchema = {
+  type: "array",
+  items: {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      locationId: idSchema,
+      code: { type: "string" },
+      name: { type: "string" },
+      quantity: { type: "string" },
+    },
+    required: ["locationId", "code", "name", "quantity"],
+  },
+} as const;
+
 const itemSummarySchema = {
   type: "object",
   additionalProperties: false,
@@ -1295,6 +1311,7 @@ const itemSummarySchema = {
     available: { type: "string" },
     belowThreshold: { type: "boolean" },
     coverPhotoUrl: { type: ["string", "null"] },
+    stores: storesSchema,
   },
   required: [
     "id",
@@ -1503,6 +1520,7 @@ const reservationSchema = {
     createdById: idSchema,
     createdByName: { type: "string" },
     createdAt: { type: "string", format: "date-time" },
+    stores: storesSchema,
   },
   required: [
     "id",
@@ -1592,6 +1610,7 @@ const stockRequestSchema = {
     reservationId: nullableIdSchema,
     createdAt: { type: "string", format: "date-time" },
     decidedAt: { type: ["string", "null"], format: "date-time" },
+    stores: storesSchema,
   },
   required: [
     "id",

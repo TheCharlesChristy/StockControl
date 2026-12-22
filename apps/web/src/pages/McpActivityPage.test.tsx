@@ -127,7 +127,6 @@ describe("McpActivityPage", () => {
     const user = userEvent.setup();
     renderPage(activity, connections);
 
-    expect(await screen.findByRole("heading", { name: "ChatGPT activity" })).toBeInTheDocument();
     const table = await screen.findByRole("table", { name: "ChatGPT activity" });
     const row = within(table).getByText("search_items").closest("tr");
 

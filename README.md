@@ -65,12 +65,12 @@ The application is shaped around the role signed in, not switched on and off by 
   committed, and how much is committed for them; Home shows the jobs they are assigned to with the
   stock on each site, their own reservations and their own requests. Their transaction lists — the log, and an item's history — are narrowed to their own
   actions by the server, not by the browser.
-- **Office** — adds the catalogue (Stock > Items), the stock-request queue (Jobs > Requests), Buying, and the whole audit log (Reports > History). Their Overview is
-  what needs deciding: low stock, requests waiting, jobs coming up and reserved stock.
+- **Office** — adds the catalogue (Stock > Parts), the stock-request queue (Jobs > Requests), Buying, and the whole audit log (Reports > History). Their Home is
+  what needs deciding: requests waiting, finished jobs to check, low stock and deliveries.
 - **Admin** — the same as Office, plus the Admin section (Team, Sign-ins and alerts, Who did what, Team use and Costs). In Team: search the team, open a person to edit their
   email, name and role, review what they have been doing, and disable or delete the account.
 
-Every role gets the scan button in the bottom-right corner. It opens the camera to read an item's
+Every role gets the round scan button, in the bottom corner on a computer and the bottom bar on a phone. It opens the camera to read an item's
 QR code or barcode, and doubles as a text box for typing a code or using a handheld scanner.
 
 Every signed-in role can open **Locations** to see the maps, search by code, name or alias, and
@@ -99,18 +99,18 @@ demonstration has left the data untidy.
 
 Roughly fifteen minutes, following the same path the automated journey takes.
 
-1. **Sign in** as `office.desk@example.com`. The dashboard shows what is below its low-stock
-   threshold, the requests waiting on a decision, the jobs coming up, and what is reserved.
-2. **Inventory.** Search for `cable`. Expand a row to see which locations hold it. **Ready to use**
+1. **Sign in** as `office.desk@example.com`. Home shows the requests waiting on a decision, what is
+   below its low-stock threshold, and the open jobs.
+2. **Stock.** Search for `cable`. Select a row to see which locations hold it. **Free to take**
    counts store stock after open job commitments, never stock already dropped at a job site.
-3. **Open an item.** Press **New item** first if you would rather build one from scratch. Press
-   **Receive**, put 40 into a store, and watch **Total in stock** and **Ready to use** both move to 40.
-4. **Commit it to a job.** Open a job, choose **Reserve for this job**, and commit 15 of the item you
-   just received. Back on the item, **Ready to use** has dropped to 25 while **Total in stock** is
-   still 40 — nothing has moved yet.
-5. **Hand part of it over.** Choose **Collect to site** for 6 of the 15. The reservation now reads 15
-   committed, 6 at site, 9 remaining, and it stays open. On the item, 6 have moved to the job site,
-   34 remain in stores, and **Ready to use** is still 25.
+3. **Open an item.** Press **New part** first if you would rather build one from scratch. Press
+   **Add stock**, put 40 into a store, and watch **free to take** move to 40.
+4. **Commit it to a job.** Open a job, choose **Set aside stock**, and set aside 15 of the item you
+   just added. Back on the item, **free to take** has dropped to 25 with 15 more set aside for jobs —
+   nothing has moved yet.
+5. **Hand part of it over.** Choose **Take to site** for 6 of the 15. The line now reads 15
+   set aside, 6 on site and 9 to take, and it stays open. On the item, 6 have moved to the job site,
+   34 remain in stores, and **free to take** is still 25.
 6. **Try to break it.** Reserve 999999 of anything, or issue more than a location holds. Both are
    refused with the figure that is actually there, and nothing partial is written.
 7. **Scan the label.** Point a phone camera at the QR code on the item page. It opens that item. If

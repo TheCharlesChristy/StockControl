@@ -196,7 +196,7 @@ export function ReviewView({ stocktake, onChanged }: ReviewViewProps): ReactElem
       )}
 
       {rows.length === 0 ? null : phone ? (
-        <Paper variant="outlined" sx={{ mb: 2 }}>
+        <Box sx={{ mb: 2 }}>
           <Box component="ul" aria-label="Count differences" sx={{ listStyle: "none", m: 0, p: 0 }}>
             {rows.map((line) => (
               <Box
@@ -242,9 +242,9 @@ export function ReviewView({ stocktake, onChanged }: ReviewViewProps): ReactElem
               </Box>
             ))}
           </Box>
-        </Paper>
+        </Box>
       ) : (
-        <TableContainer component={Paper} variant="outlined" sx={{ mb: 2 }}>
+        <TableContainer sx={{ mb: 2 }}>
           <Table aria-label="Count differences" size="small">
             <TableHead>
               <TableRow>

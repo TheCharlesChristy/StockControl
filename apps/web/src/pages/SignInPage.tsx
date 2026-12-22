@@ -176,7 +176,7 @@ export function SignInPage(): ReactElement {
         minHeight: "100dvh",
         display: "grid",
         gridTemplateColumns: { xs: "1fr", md: "minmax(280px, 0.72fr) minmax(420px, 1.28fr)" },
-        bgcolor: "background.default",
+        bgcolor: "#F7F8FA",
         backgroundImage: {
           xs: "radial-gradient(circle at 50% 0%, #FFFFFF 0%, #F7F8FA 58%, #EDF1F6 100%)",
           md: "none",
@@ -189,7 +189,7 @@ export function SignInPage(): ReactElement {
           top: { xs: 12, sm: 20 },
           right: { xs: 12, sm: 24 },
           zIndex: 1,
-          borderRadius: 2,
+          borderRadius: "24px",
           bgcolor: "rgba(255,255,255,0.86)",
         }}
       >
@@ -237,7 +237,7 @@ export function SignInPage(): ReactElement {
               p: { xs: 3, sm: 5 },
               border: "1px solid",
               borderColor: "divider",
-              borderRadius: 3,
+              borderRadius: "36px",
               boxShadow: "0 20px 50px rgba(28, 45, 78, 0.1), 0 3px 10px rgba(28, 45, 78, 0.05)",
             }}
           >
@@ -251,7 +251,7 @@ export function SignInPage(): ReactElement {
                   flexShrink: 0,
                   color: "primary.main",
                   bgcolor: "primary.light",
-                  borderRadius: 2,
+                  borderRadius: "24px",
                 }}
               >
                 <LockRounded aria-hidden="true" />
@@ -378,7 +378,7 @@ export function SignInPage(): ReactElement {
                 borderTop: "1px solid",
                 borderColor: "divider",
                 bgcolor: "#F7F8FA",
-                borderRadius: "0 0 12px 12px",
+                borderRadius: "0 0 35px 35px",
               }}
             >
               <Typography

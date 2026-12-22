@@ -70,7 +70,7 @@ export function OrderMatchReport({
         </>
       )}
 
-      <TableContainer component={Paper} variant="outlined">
+      <TableContainer>
         <Table size="small" sx={{ minWidth: 520 }} aria-label={`Match for ${match.orderReference}`}>
           <TableHead>
             <TableRow>

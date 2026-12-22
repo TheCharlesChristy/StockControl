@@ -97,7 +97,7 @@ describe("StockControl automated accessibility checks", () => {
       </StockControlProviders>,
     );
 
-    await screen.findByRole("heading", { name: /Good to see you/u });
+    await screen.findByRole("heading", { name: /Hello/u });
     await expectNoAccessibilityViolations(container);
   });
 

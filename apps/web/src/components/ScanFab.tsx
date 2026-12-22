@@ -1,16 +1,6 @@
 import QrCodeScannerRounded from "@mui/icons-material/QrCodeScannerRounded";
 import { Fab, Tooltip } from "@mui/material";
-import { lazy, Suspense, useEffect, useState, type ReactElement } from "react";
-
-/*
- * The decoder is a large dependency and most sessions never open it, so it
- * loads the first time somebody presses the button rather than on every page.
- */
-const ScanSheet = lazy(async () => {
-  const module = await import("../features/scan/ScanSheet");
-
-  return { default: module.ScanSheet };
-});
+import { useEffect, useState, type ReactElement } from "react";
 
 /**
  * True while the person is reading down the page. The button then slides out
@@ -78,22 +68,5 @@ export function ScanFab({ onOpen }: { readonly onOpen: () => void }): ReactEleme
         <QrCodeScannerRounded />
       </Fab>
     </Tooltip>
-  );
-}
-
-/** The sheet itself, mounted only while open so the decoder stays unloaded. */
-export function ScanSheetHost({
-  open,
-  onClose,
-}: {
-  readonly open: boolean;
-  readonly onClose: () => void;
-}): ReactElement | null {
-  if (!open) return null;
-
-  return (
-    <Suspense fallback={null}>
-      <ScanSheet open onClose={onClose} />
-    </Suspense>
   );
 }

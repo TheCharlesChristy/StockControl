@@ -43,7 +43,7 @@ describe("the sections each role gets", () => {
 
 describe("the tabs inside a section", () => {
   it("shows Office the whole of Stock and an Engineer only the search and the map", () => {
-    expect(tabs("Office", "stock")).toEqual(["Items", "Map", "Vans", "Counts"]);
+    expect(tabs("Office", "stock")).toEqual(["Parts", "Map", "Vans", "Counts"]);
     expect(tabs("Engineer", "stock")).toEqual(["Find", "Map"]);
   });
 
@@ -90,7 +90,7 @@ describe("the tabs inside a section", () => {
 
 describe("where a page sits", () => {
   it("shows the tab strip only on a tab itself, not on a record opened from it", () => {
-    expect(placeRoute({ role: "Admin" }, "/inventory").tab?.label).toBe("Items");
+    expect(placeRoute({ role: "Admin" }, "/inventory").tab?.label).toBe("Parts");
 
     const item = placeRoute({ role: "Admin" }, "/inventory/abc");
     expect(item.section?.id).toBe("stock");

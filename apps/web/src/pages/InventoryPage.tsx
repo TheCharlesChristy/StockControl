@@ -1,100 +1,95 @@
 import AddRounded from "@mui/icons-material/AddRounded";
 import MoreHorizRounded from "@mui/icons-material/MoreHorizRounded";
-import { Alert, Box, Button, Menu, MenuItem, Stack } from "@mui/material";
+import { Alert, Box, Button, IconButton, Menu, MenuItem, Stack } from "@mui/material";
 import type { ItemDetailView } from "@stockcontrol/contracts";
-import { useRef, useState, type ReactElement } from "react";
-import { Link as RouterLink } from "react-router-dom";
+import { useRef, useState, type MouseEvent, type ReactElement } from "react";
+import { Link as RouterLink, useSearchParams } from "react-router-dom";
 
 import { useAuth } from "../auth/AuthContext";
 import { useCapability } from "../auth/useCapability";
 import { CreateItemDialog } from "../components/CreateItemDialog";
-import { LoadingRows, PageHeader } from "../components/DataStates";
+import { LoadingRows } from "../components/DataStates";
 import { InventoryTable, type InventoryTableHandle } from "../components/InventoryTable";
+import { PageActions, PageMenuSlot } from "../layout/PageChrome";
+import { usePhone } from "../components/usePhone";
 
 export function InventoryPage(): ReactElement {
-  const { user } = useAuth();
+  const { user, features } = useAuth();
   const canManageCatalogue = useCapability("manageCatalogue");
   const canManageStock = useCapability("manageStock");
   const [creating, setCreating] = useState(false);
   const [created, setCreated] = useState<ItemDetailView | null>(null);
+  const [params] = useSearchParams();
   const table = useRef<InventoryTableHandle>(null);
   const [exportFailed, setExportFailed] = useState(false);
+  const phone = usePhone();
   const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
 
   if (user === null) {
     return <LoadingRows />;
   }
 
+  /*
+   * Import and export are occasional jobs, so they share one menu and leave
+   * the page's buttons to the work people come here for.
+   */
+  const moreProps = {
+    "data-help-target": "inventory-more",
+    "aria-haspopup": "menu",
+    "aria-expanded": moreAnchor !== null,
+    onClick: (event: MouseEvent<HTMLElement>): void => setMoreAnchor(event.currentTarget),
+  } as const;
+  const moreButton = phone ? (
+    <IconButton aria-label="More" {...moreProps}>
+      <MoreHorizRounded />
+    </IconButton>
+  ) : (
+    <Button variant="outlined" {...moreProps}>
+      More
+    </Button>
+  );
+
   return (
     <Box>
-      <PageHeader
-        eyebrow="Inventory"
-        title="What you have, and where"
-        description="Search to find any item and see where it is."
-        actions={
-          <Stack
-            direction="row"
-            spacing={1.5}
-            useFlexGap
-            flexWrap="wrap"
-            data-help-target="inventory-actions"
+      {phone && <PageMenuSlot>{moreButton}</PageMenuSlot>}
+      <PageActions>
+        {!phone && moreButton}
+        {canManageCatalogue && (
+          <Button
+            variant={features.stockCapture && canManageStock ? "outlined" : "contained"}
+            data-help-target="inventory-new-item"
+            startIcon={<AddRounded />}
+            onClick={() => setCreating(true)}
           >
-            {/*
-             * Import and export are occasional jobs, so they share one menu
-             * and leave "New item" as the only button competing for attention.
-             */}
-            <Button
-              variant="outlined"
-              data-help-target="inventory-more"
-              startIcon={<MoreHorizRounded />}
-              aria-haspopup="menu"
-              aria-expanded={moreAnchor !== null}
-              onClick={(event) => setMoreAnchor(event.currentTarget)}
-            >
-              More
-            </Button>
-            <Menu
-              anchorEl={moreAnchor}
-              open={moreAnchor !== null}
-              onClose={() => setMoreAnchor(null)}
-            >
-              <MenuItem
-                data-help-target="inventory-export"
-                onClick={() => {
-                  setMoreAnchor(null);
-                  setExportFailed(false);
-                  /* A menu entry that does nothing is read as one that worked. */
-                  void table.current?.exportCsv().catch(() => {
-                    setExportFailed(true);
-                  });
-                }}
-              >
-                Download as a spreadsheet (CSV)
-              </MenuItem>
-              {canManageCatalogue && canManageStock && (
-                <MenuItem
-                  component={RouterLink}
-                  to="/inventory/import"
-                  data-help-target="inventory-import"
-                  onClick={() => setMoreAnchor(null)}
-                >
-                  Import items from a spreadsheet
-                </MenuItem>
-              )}
-            </Menu>
-            {canManageCatalogue && (
-              <Button
-                variant="contained"
-                data-help-target="inventory-new-item"
-                startIcon={<AddRounded />}
-                onClick={() => setCreating(true)}
-              >
-                New item
-              </Button>
-            )}
-          </Stack>
-        }
-      />
+            New part
+          </Button>
+        )}
+      </PageActions>
+      <Menu anchorEl={moreAnchor} open={moreAnchor !== null} onClose={() => setMoreAnchor(null)}>
+        <MenuItem
+          data-help-target="inventory-export"
+          onClick={() => {
+            setMoreAnchor(null);
+            setExportFailed(false);
+            /* A menu entry that does nothing is read as one that worked. */
+            void table.current?.exportCsv().catch(() => {
+              setExportFailed(true);
+            });
+          }}
+        >
+          Download as a spreadsheet (CSV)
+        </MenuItem>
+        {canManageCatalogue && canManageStock && (
+          <MenuItem
+            component={RouterLink}
+            to="/inventory/import"
+            data-help-target="inventory-import"
+            onClick={() => setMoreAnchor(null)}
+          >
+            Import items from a spreadsheet
+          </MenuItem>
+        )}
+      </Menu>
 
       {exportFailed && (
         <Alert severity="error" sx={{ mb: 2 }} onClose={() => setExportFailed(false)}>
@@ -118,7 +113,7 @@ export function InventoryPage(): ReactElement {
         </Alert>
       )}
 
-      <InventoryTable handleRef={table} />
+      <InventoryTable handleRef={table} initialSearch={params.get("search") ?? ""} />
 
       {creating && (
         <CreateItemDialog

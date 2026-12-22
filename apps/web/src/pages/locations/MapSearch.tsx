@@ -18,7 +18,8 @@ import {
 import type { ItemSummaryView, LocationSearchResult } from "@stockcontrol/contracts";
 import type { ReactElement, ReactNode } from "react";
 
-import { formatQuantity } from "./stock-presentation";
+import { formatAmount } from "../../components/DataStates";
+import { useClaimSearch } from "../../layout/PageChrome";
 
 interface MapSearchProps {
   readonly query: string;
@@ -61,6 +62,7 @@ export function MapSearch({
   onPickItem,
   children,
 }: MapSearchProps): ReactElement {
+  useClaimSearch();
   const ready = query.trim().length >= MIN_SEARCH_LENGTH;
   const showResults = open && query.length > 0;
   const nothing = ready && !searching && locationResults.length === 0 && itemResults.length === 0;
@@ -186,7 +188,7 @@ export function MapSearch({
                   </ListItemIcon>
                   <ListItemText
                     primary={item.name}
-                    secondary={`${item.reference} · ${formatQuantity(item.inStores)} ${item.unit} in the stores`}
+                    secondary={`${item.reference} · ${formatAmount(item.inStores, item.unit)} in the stores`}
                     slotProps={{ primary: { fontWeight: 700 }, secondary: { noWrap: true } }}
                   />
                 </ListItemButton>

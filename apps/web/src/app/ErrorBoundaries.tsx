@@ -50,12 +50,10 @@ class ResettableErrorBoundary extends Component<
 }
 
 function ErrorPanel({
-  eyebrow,
   title,
   description,
   actions,
 }: {
-  readonly eyebrow: string;
   readonly title: string;
   readonly description: string;
   readonly actions: ReactNode;
@@ -98,14 +96,9 @@ function ErrorPanel({
           >
             <ErrorOutlineRounded aria-hidden="true" />
           </Box>
-          <Box>
-            <Typography variant="overline" color="error.main">
-              {eyebrow}
-            </Typography>
-            <Typography component="h1" variant="h2" sx={{ mt: 0.5 }}>
-              {title}
-            </Typography>
-          </Box>
+          <Typography component="h1" variant="h2">
+            {title}
+          </Typography>
           <Typography color="text.secondary" sx={{ maxWidth: 560, lineHeight: 1.7 }}>
             {description}
           </Typography>
@@ -121,7 +114,6 @@ function ErrorPanel({
 function ApplicationErrorFallback({ onRetry }: BoundaryFallbackProps): ReactElement {
   return (
     <ErrorPanel
-      eyebrow="Application error"
       title="StockControl could not start"
       description="The application encountered an unexpected problem. Try again. If the problem continues, contact your administrator."
       actions={
@@ -136,16 +128,15 @@ function ApplicationErrorFallback({ onRetry }: BoundaryFallbackProps): ReactElem
 function RouteErrorFallback({ onRetry }: BoundaryFallbackProps): ReactElement {
   return (
     <ErrorPanel
-      eyebrow="Unexpected page error"
       title="This page could not be displayed"
-      description="Something unexpected interrupted this page. You can retry it or return to the overview."
+      description="Something unexpected interrupted this page. You can retry it or go back to Home."
       actions={
         <>
           <Button variant="contained" startIcon={<RefreshRounded />} onClick={onRetry}>
             Retry page
           </Button>
           <Button component={RouterLink} to="/dashboard" variant="outlined">
-            Return to overview
+            Go to Home
           </Button>
         </>
       }

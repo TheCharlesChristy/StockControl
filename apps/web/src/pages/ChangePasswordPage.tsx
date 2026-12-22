@@ -1,4 +1,4 @@
-import { Alert, Box, Button, Paper, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Box, Button, Stack, TextField, Typography } from "@mui/material";
 import { passwordPolicy } from "@stockcontrol/contracts";
 import { useState, type FormEvent, type ReactElement } from "react";
 import { useNavigate } from "react-router-dom";
@@ -7,6 +7,7 @@ import { ApiError } from "../api/ApiClient";
 import { useApi } from "../api/ApiContext";
 import { useAuth } from "../auth/AuthContext";
 import { PageHeader } from "../components/DataStates";
+import { BackLink } from "../layout/PageChrome";
 
 /**
  * Changing your own password.
@@ -78,17 +79,17 @@ export function ChangePasswordPage(): ReactElement {
 
   return (
     <Box>
+      {!required && <BackLink to="/profile" label="Profile" />}
       <PageHeader
-        eyebrow="Your account"
         title="Change your password"
-        description={
+        detail={
           required
             ? "This account is using a password somebody else chose. Set your own to continue."
             : "Changing your password signs out every other device."
         }
       />
 
-      <Paper sx={{ p: 3, maxWidth: 520 }}>
+      <Box sx={{ maxWidth: 520 }}>
         <form onSubmit={submit} noValidate>
           <Stack spacing={2}>
             {required && (
@@ -161,7 +162,7 @@ export function ChangePasswordPage(): ReactElement {
             </Typography>
           </Stack>
         </form>
-      </Paper>
+      </Box>
     </Box>
   );
 }

@@ -331,7 +331,7 @@ describe("booking stock from a scan", () => {
     });
 
     await userEvent.click(await screen.findByRole("button", { name: "No job" }));
-    await userEvent.click(screen.getByRole("button", { name: /^take 1 ea/iu }));
+    await userEvent.click(screen.getByRole("button", { name: /^take 1\b/iu }));
 
     await screen.findByRole("status");
     expect(requests.find((request) => request.path === "/stock/issue")?.body).toEqual({
