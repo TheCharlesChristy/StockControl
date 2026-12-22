@@ -326,7 +326,6 @@ export function StockRequestList({
               </Button>
               <Button
                 size="small"
-                variant="outlined"
                 color="error"
                 onClick={() => open(request, "reject")}
                 sx={{ minWidth: SAME_WIDTH.half }}

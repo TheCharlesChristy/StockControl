@@ -6,6 +6,7 @@ import { Link as RouterLink, Navigate, useSearchParams } from "react-router-dom"
 import { useAuth } from "../auth/AuthContext";
 import { InventoryTable } from "../components/InventoryTable";
 import { usePageChrome } from "../layout/PageChrome";
+import { colours } from "../theme";
 
 /**
  * The Engineer's stock search. It used to be the first thing on their Home
@@ -45,7 +46,7 @@ export function FindStockPage(): ReactElement | null {
                   width: 52,
                   height: 52,
                   color: "primary.main",
-                  bgcolor: "primary.light",
+                  border: `1px solid ${colours.blueEdge}`,
                 }}
               >
                 <MapOutlined />

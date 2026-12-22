@@ -574,6 +574,7 @@ function JobDetailPageContent(): ReactElement {
                 {data.status === "Open" && canManageJobs && (
                   <Button
                     variant="outlined"
+                    color="warning"
                     data-help-target="job-close"
                     onClick={() => setConfirmingClose(true)}
                     disabled={closing}

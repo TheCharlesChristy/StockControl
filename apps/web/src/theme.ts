@@ -2,12 +2,13 @@ import { alpha, createTheme } from "@mui/material/styles";
 
 /**
  * The whole palette: white, the company's blue, and the navy of the menu. Blue
- * is on the page's name, on where you are and on anything that can be pressed.
+ * is on where you are and on anything that can be pressed.
  * Amber means "this needs somebody", so it is kept for that alone.
  */
 export const colours = {
   ink: "#0E1B33",
   mute: "#4B5870",
+  title: "#3F4858",
   line: "#DDE3EC",
   /** Edges of things you can use; 3:1 against white and against the wash. */
   edge: "#7C889C",
@@ -19,10 +20,8 @@ export const colours = {
   blue: "#00309D",
   blueDark: "#002477",
   bluePale: "#E6ECFA",
-  /** A button that is not the main one, and its edge, which is 3:1 against the page. */
-  blueButton: "#C9D8F8",
-  blueButtonHover: "#B4C8F4",
-  blueButtonEdge: "#5B7FD6",
+  /** The edge of a button that is not the main one; 3:1 against the page. */
+  blueEdge: "#5B7FD6",
   /** Only ever a background, always with ink on it. */
   amber: "#FFC94A",
   amberPale: "#FFF4D6",
@@ -37,8 +36,16 @@ export const panel = {
   borderRadius: "12px",
 } as const;
 
+const hover = (colour: string): string => alpha(colour, 0.12);
+
 const heading = { letterSpacing: "-0.01em" } as const;
-const pageHeading = { ...heading, color: colours.blue } as const;
+/** A page's name is the company's own serif in slate, so blue is left for what can be pressed. */
+const pageHeading = {
+  color: colours.title,
+  fontFamily: '"DM Serif Display", Georgia, serif',
+  fontWeight: 400,
+  letterSpacing: "-0.01em",
+} as const;
 
 export const stockControlTheme = createTheme({
   cssVariables: true,
@@ -85,14 +92,12 @@ export const stockControlTheme = createTheme({
       '"Atkinson Hyperlegible Next", Verdana, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
     h1: {
       ...pageHeading,
-      fontSize: "clamp(1.625rem, 1.35rem + 1.2vw, 2.125rem)",
-      fontWeight: 800,
-      lineHeight: 1.18,
+      fontSize: "clamp(1.65rem, 3vw, 2.25rem)",
+      lineHeight: 1.15,
     },
     h2: {
       ...pageHeading,
-      fontSize: "1.5rem",
-      fontWeight: 800,
+      fontSize: "1.65rem",
       lineHeight: 1.2,
     },
     h3: {
@@ -190,35 +195,19 @@ export const stockControlTheme = createTheme({
           paddingInline: 10,
         },
         /*
-         * The second button on a page is lighter than the filled one, so the
-         * main thing to do stays plain, but it has an edge: a pale shape alone
-         * was too faint to be seen as something to press.
+         * Every button but the main one is see-through and fills in when pointed
+         * at. A phone has no pointing, so the edge has to say "press me" alone.
          */
-        outlined: {
-          borderColor: "transparent",
-          "&:hover": { borderColor: "transparent" },
-          "&.Mui-disabled": { borderColor: "transparent", backgroundColor: colours.wash },
-        },
+        outlined: { backgroundColor: "transparent" },
         outlinedPrimary: {
-          backgroundColor: colours.blueButton,
-          borderColor: colours.blueButtonEdge,
-          "&:hover": { backgroundColor: colours.blueButtonHover, borderColor: colours.blue },
+          borderColor: colours.blueEdge,
+          "&:hover": { backgroundColor: hover(colours.blue), borderColor: colours.blue },
         },
-        outlinedInherit: {
-          backgroundColor: "#FFFFFF",
-          borderColor: colours.edge,
-          "&:hover": { backgroundColor: colours.wash, borderColor: colours.mute },
-        },
-        outlinedError: {
-          backgroundColor: "#F9DAD6",
-          borderColor: "#D0675C",
-          "&:hover": { backgroundColor: "#F5C5BF", borderColor: colours.red },
-        },
-        outlinedWarning: {
-          backgroundColor: colours.amberPale,
-          borderColor: "#B07A1E",
-          "&:hover": { backgroundColor: "#FFEAB5", borderColor: "#8F5200" },
-        },
+        outlinedInherit: { borderColor: colours.edge },
+        outlinedError: { "&:hover": { backgroundColor: hover(colours.red) } },
+        outlinedWarning: { "&:hover": { backgroundColor: hover("#8F5200") } },
+        textPrimary: { "&:hover": { backgroundColor: hover(colours.blue) } },
+        textError: { "&:hover": { backgroundColor: hover(colours.red) } },
       },
     },
     MuiCard: {
@@ -383,7 +372,7 @@ export const stockControlTheme = createTheme({
           },
           "&.MuiChip-outlinedPrimary": {
             backgroundColor: colours.bluePale,
-            borderColor: colours.blueButtonEdge,
+            borderColor: colours.blueEdge,
           },
           "&.MuiChip-outlinedSuccess": {
             backgroundColor: "#E4F3EC",
