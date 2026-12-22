@@ -1291,8 +1291,12 @@ describe("Goods in", () => {
 
       const list = await screen.findByRole("navigation", { name: "Intakes" });
       expect(within(list).getByText("Workshop restock")).toBeInTheDocument();
-      // Both are waiting on a person, and the list says so without opening either.
-      expect(within(list).getAllByText("1 needs you")).toHaveLength(2);
+      // Both are waiting on a person, and the list says so without opening either. The
+      // current intake's readings arrive after the list is drawn, so a slow runner has
+      // to be waited for.
+      await waitFor(() => {
+        expect(within(list).getAllByText("1 needs you")).toHaveLength(2);
+      });
 
       // The newest is in front; the older one is there, just not shown.
       expect(screen.getByRole("textbox", { name: "Intake name" })).toHaveValue("");
