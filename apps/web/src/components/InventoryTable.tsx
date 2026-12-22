@@ -32,7 +32,7 @@ import { useApi, useResource } from "../api/ApiContext";
 import { useCapability } from "../auth/useCapability";
 import { downloadCsv, fetchAllRows, toCsv } from "../csv";
 import { PageSearch } from "../layout/PageChrome";
-import { colours } from "../theme";
+import { colours, panel } from "../theme";
 import { usage } from "../usage/tracker";
 import { EmptyState, ErrorState, formatAmount, LoadingRows } from "./DataStates";
 import { ListRow, RowFigure, RowList } from "./Rows";
@@ -134,8 +134,7 @@ function ItemPanel({ item }: { readonly item: ItemSummaryView }): ReactElement {
         position: "sticky",
         top: 88,
         p: 2.5,
-        borderRadius: "10px",
-        bgcolor: colours.wash,
+        ...panel,
       }}
     >
       <Typography component="h2" variant="h3">

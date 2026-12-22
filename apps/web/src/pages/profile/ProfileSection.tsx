@@ -3,6 +3,8 @@ import { Accordion, AccordionDetails, AccordionSummary, Typography } from "@mui/
 import type { ReactElement, ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 
+import { foldedPanelSx } from "../../components/Rows";
+
 /**
  * One part of the profile page, closed until it is wanted. A link that names it
  * (/profile#alerts, from the bell or the privacy pages) opens it, so a folded
@@ -30,17 +32,15 @@ export function ProfileSection({
       id={id}
       sx={{
         scrollMarginTop: 92,
-        borderTop: "1px solid",
-        borderColor: "divider",
-        "&::before": { display: "none" },
+        ...foldedPanelSx,
       }}
     >
-      <AccordionSummary expandIcon={<ExpandMoreRounded />} sx={{ minHeight: 56, px: 0 }}>
+      <AccordionSummary expandIcon={<ExpandMoreRounded />} sx={{ minHeight: 56, px: 2 }}>
         <Typography variant="h4" component="h3">
           {title}
         </Typography>
       </AccordionSummary>
-      <AccordionDetails sx={{ px: 0, pt: 0 }}>{children}</AccordionDetails>
+      <AccordionDetails sx={{ px: 2, pt: 0 }}>{children}</AccordionDetails>
     </Accordion>
   );
 }

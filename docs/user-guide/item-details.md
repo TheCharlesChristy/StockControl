@@ -19,8 +19,8 @@ Admin **Move to another store**, **Fix the count**, **Edit its details** and **A
 **Where it is** has one line for each place that holds the part. The blue label is the
 location's code, the same one that is on the shelf. Office and Admin can press **Fix the count** on
 the line that is wrong. Photos (**Show photos**), **Cost** and **Label, QR code and barcode** are closed until you open
-them; **Print label** is inside the last one. The history shows the latest five movements, with a
-link to the full log.
+them; **Print label** is inside the last one. **Last movements** shows the latest five, with where
+each one came **From** and went **To**, and a link to the full log.
 
 ## Direct stock operations
 

@@ -29,12 +29,12 @@ import {
   transactionKindLabels,
 } from "../components/DataStates";
 import { GlobalSearch } from "../components/GlobalSearch";
-import { ListRow, RowFigure, RowList, SectionHeading } from "../components/Rows";
+import { foldedPanelSx, ListRow, RowFigure, RowList, SectionHeading } from "../components/Rows";
 import { SetupChecklist } from "../components/SetupChecklist";
 import { StoreLabels } from "../components/ShelfLabel";
 import { StockRequestList } from "../components/StockRequestList";
+import { SAME_WIDTH } from "../components/even-buttons";
 import { usePageChrome } from "../layout/PageChrome";
-import { colours } from "../theme";
 
 /** Lists on Home stop at five rows; the full list is one tap away. */
 const HOME_ROWS = 5;
@@ -141,10 +141,10 @@ function NeedsLine({
         <Button
           component={RouterLink}
           to={to}
-          variant="outlined"
+          variant="contained"
           size="small"
           data-track="home.needs-line"
-          sx={{ flex: "none", minHeight: 44 }}
+          sx={{ flex: "none", minWidth: SAME_WIDTH.row, minHeight: 44 }}
         >
           {action}
         </Button>
@@ -174,16 +174,17 @@ function Folded({
       square
       slotProps={{ transition: { unmountOnExit: true } }}
       sx={{
-        borderTop: `1px solid ${colours.line}`,
-        "&::before": { display: "none" },
+        ...foldedPanelSx,
       }}
     >
-      <AccordionSummary expandIcon={<ExpandMoreRounded />} sx={{ minHeight: 56, px: 0 }}>
+      <AccordionSummary expandIcon={<ExpandMoreRounded />} sx={{ minHeight: 56, px: 2 }}>
         <Typography variant="h4" component="h2">
           {title}
         </Typography>
       </AccordionSummary>
-      <AccordionDetails sx={{ p: 0, pb: 2 }}>{children}</AccordionDetails>
+      <AccordionDetails sx={{ p: 0, borderTop: 1, borderColor: "divider" }}>
+        {children}
+      </AccordionDetails>
     </Accordion>
   );
 }

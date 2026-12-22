@@ -27,7 +27,11 @@ import { ApiError } from "../api/ApiClient";
 import { useApi } from "../api/ApiContext";
 import { useAuth } from "../auth/AuthContext";
 import { formatAmount, formatDateTime } from "./DataStates";
+import { SAME_WIDTH } from "./even-buttons";
+import { ItemAvatar } from "./ItemAvatar";
+import { listPanelSx } from "./Rows";
 import { StoreLabels } from "./ShelfLabel";
+import { usePhone } from "./usePhone";
 import { decimalInputSlotProps, decimalText } from "./decimal-input";
 
 function reservationPath(request: StockRequestView): string | null {
@@ -73,6 +77,7 @@ export function StockRequestList({
   stacked = false,
 }: StockRequestListProps): ReactElement {
   const api = useApi();
+  const phone = usePhone();
   const { user } = useAuth();
   const [dialog, setDialog] = useState<DecisionDialogState | null>(null);
   const [approved, setApproved] = useState<StockRequestView | null>(null);
@@ -200,81 +205,107 @@ export function StockRequestList({
 
   const renderRow = (request: StockRequestView, inGroup: boolean): ReactElement => {
     const asked = [
-      inGroup ? undefined : request.requestedByName,
-      inGroup || request.jobName === null ? undefined : `for ${request.jobName}`,
-      inGroup || request.vanName === null ? undefined : `to top up ${request.vanName}`,
-      inGroup ? undefined : formatDateTime(request.createdAt),
-    ].filter((part) => part !== undefined);
-    /* A list that is only waiting requests has already said so. */
-    const showStatus = !stacked && (request.status !== "Pending" || !canReview);
+      request.reference,
+      ...(inGroup ? [] : [request.requestedByName, formatDateTime(request.createdAt)]),
+      ...(inGroup || request.jobNumber === null
+        ? []
+        : [`for ${request.jobNumber} ${request.jobName ?? ""}`]),
+      ...(inGroup || request.vanName === null ? [] : [`to top up ${request.vanName}`]),
+    ];
+
+    const narrow = stacked || phone;
+    const noPhoto = request.itemPhotoUrl === null;
+    const amount = (
+      <Typography
+        component="span"
+        sx={{
+          fontSize: "1.25rem",
+          fontWeight: 800,
+          whiteSpace: "nowrap",
+          ...(narrow ? { ml: "auto" } : {}),
+        }}
+      >
+        {formatAmount(request.quantity, request.unit)}
+      </Typography>
+    );
 
     return (
       <ListItem
         key={request.id}
         divider={!inGroup}
-        disableGutters
+        disableGutters={inGroup}
         sx={{
           display: "flex",
-          flexWrap: stacked ? "wrap" : { xs: "wrap", sm: "nowrap" },
-          alignItems: "center",
+          flexDirection: stacked ? "column" : { xs: "column", sm: "row" },
+          alignItems: stacked ? "stretch" : { xs: "stretch", sm: "center" },
           columnGap: 2,
-          rowGap: 1,
-          py: inGroup ? 1 : 1.5,
+          rowGap: 1.25,
+          py: inGroup ? 1.25 : 1.75,
         }}
       >
-        <Typography
-          component="span"
-          sx={{
-            flex: "none",
-            minWidth: { xs: 36, sm: 60 },
-            fontSize: "1.375rem",
-            fontWeight: 700,
-            whiteSpace: "nowrap",
-          }}
-        >
-          {formatAmount(request.quantity, request.unit)}
-        </Typography>
-        <Box sx={{ flex: "1 1 180px", minWidth: 0 }}>
-          <Link
-            component={RouterLink}
-            to={`/inventory/${request.itemId}`}
-            underline="hover"
-            sx={{ fontSize: "1.0625rem", overflowWrap: "anywhere" }}
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Box
+            sx={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              columnGap: 1.25,
+              rowGap: 0.5,
+            }}
           >
-            {request.itemName}
-          </Link>
-          {asked.length > 0 && (
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
-              {asked.join(", ")}
-            </Typography>
-          )}
-          {!inGroup && request.note !== null && (
-            <Typography variant="body2" sx={{ mt: 0.25 }}>
-              “{request.note}”
-            </Typography>
-          )}
-          {request.decisionNote !== null && (
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
-              {request.decidedByName}: {request.decisionNote}
-            </Typography>
-          )}
-          {showStatus && (
             <Chip
               label={STATUS_LABELS[request.status]}
               size="small"
               color={STATUS_COLOURS[request.status]}
               variant="outlined"
-              sx={{ mt: 0.75 }}
             />
+            {/* A narrow row puts how many beside the status, and the name under both. */}
+            {narrow && amount}
+            <ItemAvatar name={request.itemName} photoUrl={request.itemPhotoUrl} size={32} />
+            <Link
+              component={RouterLink}
+              to={`/inventory/${request.itemId}`}
+              underline="hover"
+              sx={{
+                fontSize: "1.0625rem",
+                fontWeight: 700,
+                overflowWrap: "anywhere",
+                ...(narrow && noPhoto ? { flexBasis: "100%" } : {}),
+              }}
+            >
+              {request.itemName}
+            </Link>
+            {!narrow && amount}
+          </Box>
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            {asked.join(" · ")}
+          </Typography>
+          {!inGroup && request.note !== null && (
+            <Typography variant="body2" sx={{ mt: 0.5 }}>
+              “{request.note}”
+            </Typography>
+          )}
+          {request.decisionNote !== null && (
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              {request.decidedByName}: {request.decisionNote}
+            </Typography>
+          )}
+          {canReview && request.status === "Pending" && (request.stores ?? []).length > 0 && (
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 1 }}>
+              <Typography component="span" variant="body2" color="text.secondary">
+                In stock at
+              </Typography>
+              <StoreLabels stores={request.stores} />
+            </Box>
           )}
         </Box>
-        {canReview && request.status === "Pending" && <StoreLabels stores={request.stores} />}
         <Box
           sx={{
+            flex: "none",
             display: "flex",
             flexWrap: "wrap",
             gap: 1,
-            ml: "auto",
+            "& > .MuiButton-root": { flex: stacked ? 1 : { xs: 1, sm: "none" }, minHeight: 44 },
             "&:empty": { display: "none" },
           }}
         >
@@ -283,20 +314,31 @@ export function StockRequestList({
               See the job
             </Button>
           )}
+          {request.status === "Pending" && canReview && (
+            <>
+              <Button
+                size="small"
+                variant="contained"
+                onClick={() => open(request, "approve")}
+                sx={{ minWidth: SAME_WIDTH.half }}
+              >
+                Approve
+              </Button>
+              <Button
+                size="small"
+                variant="outlined"
+                color="error"
+                onClick={() => open(request, "reject")}
+                sx={{ minWidth: SAME_WIDTH.half }}
+              >
+                Reject
+              </Button>
+            </>
+          )}
           {request.status === "Pending" && user?.id === request.requestedById && (
             <Button size="small" disabled={busy} onClick={() => setWithdrawal(request)}>
               Withdraw request
             </Button>
-          )}
-          {request.status === "Pending" && canReview && (
-            <>
-              <Button size="small" onClick={() => open(request, "reject")}>
-                Reject
-              </Button>
-              <Button size="small" variant="outlined" onClick={() => open(request, "approve")}>
-                Approve
-              </Button>
-            </>
           )}
         </Box>
       </ListItem>
@@ -321,7 +363,14 @@ export function StockRequestList({
           )}
         </Alert>
       )}
-      <List disablePadding sx={requests.length === 0 ? { display: "none" } : undefined}>
+      <List
+        disablePadding
+        sx={
+          requests.length === 0
+            ? { display: "none" }
+            : { ...listPanelSx, "& > .MuiListItem-root:last-of-type": { borderBottom: 0 } }
+        }
+      >
         {groups.map((group) => {
           const [first] = group;
 
@@ -332,8 +381,7 @@ export function StockRequestList({
             <ListItem
               key={first.batchId ?? first.id}
               divider
-              disableGutters
-              sx={{ display: "block", py: 1.5 }}
+              sx={{ display: "block", py: 1.75 }}
               data-testid="request-basket"
             >
               <Typography sx={{ fontWeight: 700 }}>
@@ -341,19 +389,21 @@ export function StockRequestList({
               </Typography>
               <Typography variant="body2" color="text.secondary">
                 {[
-                  first.jobName === null ? undefined : `For ${first.jobName}`,
-                  first.vanName === null ? undefined : `To top up ${first.vanName}`,
                   formatDateTime(first.createdAt),
+                  first.jobNumber === null
+                    ? undefined
+                    : `for ${first.jobNumber} ${first.jobName ?? ""}`,
+                  first.vanName === null ? undefined : `to top up ${first.vanName}`,
                 ]
                   .filter((part) => part !== undefined)
-                  .join(", ")}
+                  .join(" · ")}
               </Typography>
               {first.note !== null && (
                 <Typography variant="body2" sx={{ mt: 0.5 }}>
                   “{first.note}”
                 </Typography>
               )}
-              <List disablePadding sx={{ mt: 0.5 }}>
+              <List disablePadding sx={{ mt: 1, pl: 2, borderLeft: 3, borderColor: "divider" }}>
                 {group.map((request) => renderRow(request, true))}
               </List>
             </ListItem>
@@ -445,6 +495,7 @@ export function StockRequestList({
           <Button onClick={close}>Cancel</Button>
           <Button
             variant="contained"
+            color={dialog?.kind === "reject" ? "error" : "primary"}
             onClick={submit}
             disabled={
               busy ||

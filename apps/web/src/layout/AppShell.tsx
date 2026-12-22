@@ -1,5 +1,4 @@
 import ChatBubbleOutlineRounded from "@mui/icons-material/ChatBubbleOutlineRounded";
-import QrCodeScannerRounded from "@mui/icons-material/QrCodeScannerRounded";
 import UnfoldMoreRounded from "@mui/icons-material/UnfoldMoreRounded";
 import {
   Alert,
@@ -39,6 +38,7 @@ import { ConsoleErrorNotifications } from "../components/ConsoleErrorNotificatio
 import { GlobalSearch } from "../components/GlobalSearch";
 import { PageHelp } from "../components/PageHelp";
 import { ReportIssueDialog } from "../components/ReportIssueDialog";
+import { ScanFab } from "../components/ScanFab";
 import { ScanSheetHost } from "../components/ScanSheetHost";
 import { QUEUE_CHANGED_EVENT } from "../features/stock-capture/queue-events";
 import { isLegalPath } from "../legal/documents";
@@ -464,6 +464,7 @@ export function AppShell(): ReactElement | null {
           width: { md: `calc(100% - ${String(drawerWidth)}px)` },
           ml: { md: `${String(drawerWidth)}px` },
           bgcolor: "#FFFFFF",
+          borderBottom: `1px solid ${colours.line}`,
         }}
       >
         <Box
@@ -502,18 +503,6 @@ export function AppShell(): ReactElement | null {
             alignItems="center"
             sx={{ ml: "auto", flex: "none" }}
           >
-            {desktopNavigation && !ownsItsOwnScanner && (
-              <Button
-                startIcon={<QrCodeScannerRounded />}
-                aria-label="Scan an item"
-                data-help-target="scan-item"
-                data-track="scan.open"
-                onClick={() => setScanOpen(true)}
-                sx={{ minHeight: 44 }}
-              >
-                Scan
-              </Button>
-            )}
             {desktopNavigation && isOffice && (
               <Button
                 component={RouterLink}
@@ -684,7 +673,7 @@ export function AppShell(): ReactElement | null {
                 ? 0
                 : isLocationWorkspace
                   ? { xs: 1.5, md: 2 }
-                  : { xs: `calc(${BAR_CLEARANCE} + 24px)`, md: 6 },
+                  : { xs: `calc(${BAR_CLEARANCE} + 24px)`, md: 10 },
             height: isLocationWorkspace ? "100%" : undefined,
             display: isLocationWorkspace ? "flex" : undefined,
             flexDirection: isLocationWorkspace ? "column" : undefined,
@@ -744,7 +733,9 @@ export function AppShell(): ReactElement | null {
         </Box>
       </Box>
 
-      {!desktopNavigation && (
+      {desktopNavigation ? (
+        !isLocationWorkspace && !ownsItsOwnScanner && <ScanFab onOpen={() => setScanOpen(true)} />
+      ) : (
         <BottomBar
           sections={sections}
           currentSection={currentSection}

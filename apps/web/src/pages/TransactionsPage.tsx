@@ -84,6 +84,7 @@ function TransactionCard({
           display: "flex",
           alignItems: "center",
           gap: 1,
+          px: 2,
           py: 1.5,
         }}
       >
@@ -103,7 +104,7 @@ function TransactionCard({
         {expanded ? <KeyboardArrowDownRounded /> : <KeyboardArrowRightRounded />}
       </ButtonBase>
       <Collapse in={expanded} unmountOnExit>
-        <Box sx={{ pb: 1.5 }}>
+        <Box sx={{ px: 2, pb: 1.5 }}>
           <Box
             component="dl"
             sx={{
@@ -376,7 +377,7 @@ export function TransactionsPage(): ReactElement {
             }}
             aria-expanded={filtersOpen}
             aria-controls="transactions-filter-panel"
-            sx={{ minHeight: 44, alignSelf: "flex-start" }}
+            sx={{ minHeight: 44, alignSelf: { xs: "stretch", sm: "flex-start" } }}
           >
             {activeFilters.length === 0 ? "Filters" : `Filters (${activeFilters.length})`}
           </Button>
@@ -557,7 +558,7 @@ export function TransactionsPage(): ReactElement {
                 <TableBody>
                   {rows.map((transaction) => (
                     <TableRow key={transaction.id} hover>
-                      <TableCell sx={{ whiteSpace: "nowrap" }}>
+                      <TableCell sx={{ minWidth: 130 }}>
                         {formatTransactionTime(transaction)}
                       </TableCell>
                       <TableCell>{transactionKindLabels[transaction.kind]}</TableCell>

@@ -25,7 +25,8 @@ pages that belong together, so there is one menu entry for Stock rather than one
 catalogue, the map, vans and counts.
 
 - **On a desktop,** the left-hand menu lists your sections, with your name at the bottom. The top bar
-  has one search box, the **Scan** button and the question mark, which explains the page you are on.
+  has one search box and the question mark, which explains the page you are on. The round **Scan**
+  button is in the bottom corner.
 - **On a phone,** a bar along the bottom lists your sections, with the **Scan** button in the middle.
   Office and Admin have a fifth button, **More**, for Buying, Reports, Admin and the Assistant.
 

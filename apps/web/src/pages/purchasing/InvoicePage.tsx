@@ -33,6 +33,7 @@ import {
   LoadingRows,
   PageHeader,
 } from "../../components/DataStates";
+import { evenOnPhoneSx, SAME_WIDTH } from "../../components/even-buttons";
 import { formatPounds } from "../../money";
 import {
   INVOICE_FILE_ACCEPT,
@@ -411,6 +412,7 @@ function InvoiceEditor({
                     startIcon={<AutoAwesomeRounded />}
                     disabled={busy !== null || locked || !aiEnabled}
                     onClick={read}
+                    sx={{ minWidth: SAME_WIDTH.form }}
                   >
                     {busy === "read"
                       ? "Reading, this can take half a minute…"
@@ -697,7 +699,7 @@ function InvoiceEditor({
               />
 
               {invoice.paymentStatus !== "Void" && (
-                <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+                <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={evenOnPhoneSx}>
                   {invoice.checked ? (
                     <>
                       <Button disabled={busy !== null} onClick={() => save()}>
@@ -775,7 +777,12 @@ function InvoiceEditor({
                 />
               </Box>
               <Box>
-                <Button variant="outlined" disabled={busy !== null} onClick={pay}>
+                <Button
+                  variant="outlined"
+                  disabled={busy !== null}
+                  onClick={pay}
+                  sx={{ minWidth: SAME_WIDTH.form }}
+                >
                   Save payment status
                 </Button>
               </Box>

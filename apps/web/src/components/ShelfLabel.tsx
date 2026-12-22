@@ -32,6 +32,9 @@ export function ShelfLabel({
         color: colours.blue,
         fontWeight: 700,
         whiteSpace: "nowrap",
+        /* One width for all but the longest codes, so a column of them lines up. */
+        textAlign: "center",
+        minWidth: size === "large" ? 112 : 88,
         ...(size === "large"
           ? { fontSize: "1.1875rem", lineHeight: "26px", px: 1.25 }
           : { fontSize: "0.9375rem", lineHeight: "21px", px: 0.875 }),

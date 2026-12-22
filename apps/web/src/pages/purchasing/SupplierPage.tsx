@@ -36,6 +36,7 @@ import {
   type SortOption,
 } from "../../components/ListControls";
 import { usePhone } from "../../components/usePhone";
+import { listPanelSx } from "../../components/Rows";
 import { formatPounds } from "../../money";
 import { OrderLinesDialog } from "./OrderLinesDialog";
 import { orderStatusColours, orderStatusLabels } from "./order-format";
@@ -221,9 +222,12 @@ export function SupplierPage(): ReactElement {
                 </Typography>
               </Box>
             ) : phone ? (
-              <Stack divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
+              <Stack
+                sx={listPanelSx}
+                divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}
+              >
                 {parts.map((part) => (
-                  <Box key={part.itemId} sx={{ py: 1.5 }}>
+                  <Box key={part.itemId} sx={{ px: 2, py: 1.5 }}>
                     <Typography
                       component={RouterLink}
                       to={`/inventory/${part.itemId}`}
@@ -376,14 +380,17 @@ export function SupplierPage(): ReactElement {
               />
             )}
             {orders.data !== undefined && orders.data.length > 0 && (
-              <Stack divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
+              <Stack
+                sx={listPanelSx}
+                divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}
+              >
                 {orders.data.map((order) => (
                   <Stack
                     key={order.id}
                     direction="row"
                     spacing={1.5}
                     alignItems="center"
-                    sx={{ py: 1.5 }}
+                    sx={{ px: 2, py: 1.5 }}
                   >
                     <Typography
                       component={RouterLink}

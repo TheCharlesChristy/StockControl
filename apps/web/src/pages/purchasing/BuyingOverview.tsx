@@ -204,7 +204,7 @@ function BoardCard({
       {note}
       <Button
         fullWidth
-        variant="outlined"
+        variant="contained"
         sx={{ mt: 1.5 }}
         aria-label={actionName}
         {...("to" in action

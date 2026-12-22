@@ -199,7 +199,7 @@ export function GlobalSearch(): ReactElement {
           justifyContent: "flex-start",
           borderRadius: "10px",
           border: `1.5px solid ${colours.edge}`,
-          bgcolor: colours.wash,
+          bgcolor: "#FFFFFF",
           color: colours.mute,
           fontFamily: "inherit",
           fontSize: "1.0625rem",

@@ -40,6 +40,7 @@ import { cursorSx, fadeInSx, shimmerSx } from "./motion";
 import { StepList } from "./StepList";
 import { useAssistant, type FailedSend, type ThreadMessage } from "./use-assistant";
 import { useSmoothText, withoutUnfinishedTableRow } from "./use-smooth-text";
+import { colours } from "../../theme";
 
 const SUGGESTIONS = [
   "What is in the inventory?",
@@ -370,7 +371,7 @@ export function AssistantPage(): ReactElement {
         flexDirection: "column",
         flex: 1,
         minHeight: 0,
-        bgcolor: "background.paper",
+        bgcolor: "background.default",
       }}
     >
       <ChatMenu chat={chat} status={info} phone={phone} headerSlot={headerSlot} />
@@ -512,7 +513,7 @@ export function AssistantPage(): ReactElement {
                   top: -24,
                   height: 24,
                   pointerEvents: "none",
-                  background: "linear-gradient(transparent, #fff)",
+                  background: `linear-gradient(transparent, ${colours.page})`,
                 },
           }}
         >

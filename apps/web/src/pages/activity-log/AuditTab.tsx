@@ -18,6 +18,7 @@ import { useSearchParams } from "react-router-dom";
 import { useApi, useResource } from "../../api/ApiContext";
 import { usePhone } from "../../components/usePhone";
 import { EmptyState, ErrorState, formatDateTime, LoadingRows } from "../../components/DataStates";
+import { listPanelSx } from "../../components/Rows";
 import { useWindowDays, WindowPicker } from "./WindowPicker";
 
 const PAGE_SIZE = 50;
@@ -91,9 +92,9 @@ export function AuditTab(): ReactElement {
         />
       )}
       {phone && audit.data !== undefined && audit.data.rows.length > 0 && (
-        <Box>
+        <Box sx={{ ...listPanelSx, "& > div:last-of-type": { borderBottom: 0 } }}>
           {audit.data.rows.map((row) => (
-            <Box key={row.id} sx={{ py: 1.25, borderBottom: 1, borderColor: "divider" }}>
+            <Box key={row.id} sx={{ px: 2, py: 1.25, borderBottom: 1, borderColor: "divider" }}>
               <Typography fontWeight={750}>{row.summary}</Typography>
               <Typography variant="body2" color="text.secondary">
                 {row.actorName}, {formatDateTime(row.occurredAt)}, {row.deviceLabel}

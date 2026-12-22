@@ -2,7 +2,7 @@ import { Box, Link, Typography } from "@mui/material";
 import type { ReactElement, ReactNode } from "react";
 import { Link as RouterLink } from "react-router-dom";
 
-import { colours } from "../theme";
+import { colours, panel } from "../theme";
 
 /** The figure at the end of a row, with the word that says what it counts. */
 export function RowFigure({
@@ -69,6 +69,7 @@ export function ListRow({
     display: "flex",
     alignItems: "center",
     gap: 1.75,
+    px: 2,
     py: 1.5,
     fontWeight: 400,
   } as const;
@@ -81,13 +82,37 @@ export function ListRow({
       {to === undefined ? (
         <Box sx={rowSx}>{inner}</Box>
       ) : (
-        <Link component={RouterLink} to={to} underline="none" color="inherit" sx={rowSx}>
+        <Link
+          component={RouterLink}
+          to={to}
+          underline="none"
+          color="inherit"
+          sx={{ ...rowSx, "&:hover": { bgcolor: colours.selected } }}
+        >
           {inner}
         </Link>
       )}
     </Box>
   );
 }
+
+/** Not a second edge where the list already sits in a panel of its own. */
+export const listPanelSx = {
+  ...panel,
+  overflow: "hidden",
+  listStyle: "none",
+  m: 0,
+  p: 0,
+  ".MuiPaper-root &": { border: 0, borderRadius: 0 },
+} as const;
+
+/** A section that starts closed, drawn as a panel of its own so it reads as something to open. */
+export const foldedPanelSx = {
+  ...panel,
+  mt: 1.25,
+  "&&": { borderRadius: "12px" },
+  "&::before": { display: "none" },
+} as const;
 
 export function RowList({
   label,
@@ -97,7 +122,7 @@ export function RowList({
   readonly children: ReactNode;
 }): ReactElement {
   return (
-    <Box component="ul" aria-label={label} sx={{ listStyle: "none", m: 0, p: 0 }}>
+    <Box component="ul" aria-label={label} sx={listPanelSx}>
       {children}
     </Box>
   );

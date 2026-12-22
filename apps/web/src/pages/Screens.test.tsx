@@ -293,7 +293,7 @@ describe("jobs waiting for sign-off", () => {
   it("does not offer an Engineer a sign-off filter, since signing off is the office's job", async () => {
     renderScreen(<JobsPage />, { role: "Engineer" });
 
-    await screen.findByRole("button", { name: "All open" });
+    await screen.findByRole("button", { name: "Open" });
 
     expect(screen.queryByRole("button", { name: "To check" })).toBeNull();
   });
@@ -574,8 +574,21 @@ describe("item detail", () => {
     expect(screen.getByRole("heading", { name: "What you moved" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Last movements" })).not.toBeInTheDocument();
 
-    const movements = screen.getByRole("list", { name: "Last movements" });
+    const movements = screen.getByRole("table", { name: "Last movements" });
     expect(within(movements).queryByText(/Olivia Desk/u)).not.toBeInTheDocument();
+  });
+
+  it("gives where stock came from and where it went a column each", async () => {
+    renderScreen(<ItemDetailPage />, options);
+
+    const movements = await screen.findByRole("table", { name: "Last movements" });
+
+    expect(
+      within(movements)
+        .getAllByRole("columnheader")
+        .map((heading) => heading.textContent),
+    ).toEqual(["What happened", "From", "To", "How many", "When"]);
+    expect(within(movements).getAllByText(/Olivia Desk/u).length).toBeGreaterThan(0);
   });
 
   it("offers Office the catalogue controls an Engineer does not get", async () => {

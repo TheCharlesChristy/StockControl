@@ -32,6 +32,7 @@ export function Board({
         display: "grid",
         borderRadius: "12px",
         bgcolor: colours.wash,
+        border: `1px solid ${colours.line}`,
         overflow: "hidden",
         py: { xs: 0, md: 1 },
         gridTemplateColumns: "minmax(0, 1fr)",
@@ -82,9 +83,21 @@ export function BoardColumn({
           <Typography component="h2" sx={{ fontSize: "1.125rem", fontWeight: 700 }}>
             {title}
           </Typography>
-          <Typography sx={{ fontSize: "1.125rem", fontWeight: 700 }} color="text.secondary">
+          <Box
+            component="span"
+            sx={{
+              minWidth: 28,
+              px: 0.75,
+              borderRadius: "14px",
+              bgcolor: "primary.main",
+              color: "#FFFFFF",
+              fontWeight: 700,
+              lineHeight: "28px",
+              textAlign: "center",
+            }}
+          >
             {count}
-          </Typography>
+          </Box>
         </Stack>
         {count === 0 ? <Typography color="text.secondary">{empty}</Typography> : children}
       </Stack>

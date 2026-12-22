@@ -260,7 +260,7 @@ export function PageSearch({
 export const searchBoxSx = {
   "& .MuiOutlinedInput-root": {
     height: { xs: 52, md: 46 },
-    bgcolor: colours.wash,
+    bgcolor: "#FFFFFF",
     fontSize: "1.0625rem",
     "& .MuiInputAdornment-root": { color: colours.mute },
   },

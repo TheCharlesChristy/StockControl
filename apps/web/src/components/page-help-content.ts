@@ -233,7 +233,7 @@ export function pageHelpFor(path: string, role?: UserRole): PageHelpContent {
     return content("Jobs", "Filter the work list, then open a job to handle its stock.", [
       guidedStep(
         "Search and filter the list",
-        "Search by job number, name, or customer. Use the buttons beneath to show open, closed or all jobs, or only your own.",
+        "Search by job number, name, or customer. Use the buttons beside it to show open, closed or all jobs, or only the ones assigned to you.",
         '[data-help-target="jobs-filters"]',
         "Job search and filters",
       ),

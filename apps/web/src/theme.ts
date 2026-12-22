@@ -11,18 +11,30 @@ export const colours = {
   line: "#DDE3EC",
   /** Edges of things you can use; 3:1 against white and against the wash. */
   edge: "#7C889C",
-  wash: "#F3F5F9",
+  /** Behind everything, so a white panel is plainly a panel. */
+  page: "#F5F7FA",
+  wash: "#EEF2F8",
   selected: "#F1F5FD",
   navy: "#071B3A",
   blue: "#00309D",
   blueDark: "#002477",
   bluePale: "#E6ECFA",
-  bluePaleHover: "#D6E0F6",
+  /** A button that is not the main one, and its edge, which is 3:1 against the page. */
+  blueButton: "#C9D8F8",
+  blueButtonHover: "#B4C8F4",
+  blueButtonEdge: "#5B7FD6",
   /** Only ever a background, always with ink on it. */
   amber: "#FFC94A",
   amberPale: "#FFF4D6",
   red: "#B42318",
   green: "#14694A",
+} as const;
+
+/** A list or a table is a white sheet with an edge, so where it starts and ends is never a guess. */
+export const panel = {
+  backgroundColor: "#FFFFFF",
+  border: `1px solid ${colours.line}`,
+  borderRadius: "12px",
 } as const;
 
 const heading = { letterSpacing: "-0.01em" } as const;
@@ -45,7 +57,7 @@ export const stockControlTheme = createTheme({
       contrastText: "#FFFFFF",
     },
     background: {
-      default: "#FFFFFF",
+      default: colours.page,
       paper: "#FFFFFF",
     },
     text: {
@@ -136,13 +148,13 @@ export const stockControlTheme = createTheme({
         html: {
           minWidth: 320,
           minHeight: "100%",
-          backgroundColor: "#FFFFFF",
+          backgroundColor: colours.page,
         },
         body: {
           minWidth: 320,
           minHeight: "100%",
           margin: 0,
-          backgroundColor: "#FFFFFF",
+          backgroundColor: colours.page,
           color: colours.ink,
         },
         "#root": {
@@ -178,9 +190,9 @@ export const stockControlTheme = createTheme({
           paddingInline: 10,
         },
         /*
-         * The second button on a page is pale rather than outlined, so the one
-         * filled button is plainly the main thing to do and a row of others
-         * does not turn into a row of boxes.
+         * The second button on a page is lighter than the filled one, so the
+         * main thing to do stays plain, but it has an edge: a pale shape alone
+         * was too faint to be seen as something to press.
          */
         outlined: {
           borderColor: "transparent",
@@ -188,20 +200,24 @@ export const stockControlTheme = createTheme({
           "&.Mui-disabled": { borderColor: "transparent", backgroundColor: colours.wash },
         },
         outlinedPrimary: {
-          backgroundColor: colours.bluePale,
-          "&:hover": { backgroundColor: colours.bluePaleHover },
+          backgroundColor: colours.blueButton,
+          borderColor: colours.blueButtonEdge,
+          "&:hover": { backgroundColor: colours.blueButtonHover, borderColor: colours.blue },
         },
         outlinedInherit: {
-          backgroundColor: colours.wash,
-          "&:hover": { backgroundColor: colours.line },
+          backgroundColor: "#FFFFFF",
+          borderColor: colours.edge,
+          "&:hover": { backgroundColor: colours.wash, borderColor: colours.mute },
         },
         outlinedError: {
-          backgroundColor: "#FCEBE9",
-          "&:hover": { backgroundColor: "#F8D9D5" },
+          backgroundColor: "#F9DAD6",
+          borderColor: "#D0675C",
+          "&:hover": { backgroundColor: "#F5C5BF", borderColor: colours.red },
         },
         outlinedWarning: {
           backgroundColor: colours.amberPale,
-          "&:hover": { backgroundColor: "#FFEAB5" },
+          borderColor: "#B07A1E",
+          "&:hover": { backgroundColor: "#FFEAB5", borderColor: "#8F5200" },
         },
       },
     },
@@ -239,7 +255,8 @@ export const stockControlTheme = createTheme({
     MuiToggleButtonGroup: {
       styleOverrides: {
         root: {
-          backgroundColor: colours.wash,
+          backgroundColor: "#FFFFFF",
+          border: `1px solid ${colours.edge}`,
           borderRadius: 10,
           padding: 3,
           gap: 3,
@@ -263,9 +280,8 @@ export const stockControlTheme = createTheme({
           borderColor: colours.edge,
           whiteSpace: "nowrap",
           "&.Mui-selected, &.Mui-selected:hover": {
-            color: colours.blue,
-            backgroundColor: "#FFFFFF",
-            boxShadow: `0 0 0 1.5px ${colours.blue}`,
+            color: "#FFFFFF",
+            backgroundColor: colours.blue,
           },
           "@media (pointer: coarse)": { minHeight: 44 },
         },
@@ -288,6 +304,12 @@ export const stockControlTheme = createTheme({
         },
       },
     },
+    /* A table is a panel, unless it is already in one. */
+    MuiTableContainer: {
+      styleOverrides: {
+        root: { ...panel, ".MuiPaper-root &": { border: 0, borderRadius: 0 } },
+      },
+    },
     MuiTable: {
       styleOverrides: {
         root: { fontVariantNumeric: "tabular-nums" },
@@ -299,8 +321,8 @@ export const stockControlTheme = createTheme({
         sizeSmall: { fontSize: "0.9375rem" },
         head: {
           fontSize: "0.9375rem",
-          fontWeight: 500,
-          color: colours.mute,
+          fontWeight: 700,
+          color: colours.ink,
           borderBottom: `1.5px solid ${colours.edge}`,
           backgroundColor: "#FFFFFF",
         },
@@ -325,22 +347,22 @@ export const stockControlTheme = createTheme({
         },
       },
     },
-    /*
-     * Square corners, so a word that only tells you something is never mistaken
-     * for a round button. Amber is the one that asks for something.
-     */
     MuiAvatar: {
       styleOverrides: {
         root: { fontWeight: 700 },
         colorDefault: { backgroundColor: colours.bluePale, color: colours.blue },
       },
     },
+    /*
+     * Fully round, so a status is never mistaken for a button or for the square
+     * label of a place. Amber is the one that asks for something.
+     */
     MuiChip: {
       styleOverrides: {
         root: {
           fontWeight: 700,
           fontSize: "0.9375rem",
-          borderRadius: 5,
+          borderRadius: 16,
           "&.MuiChip-filledDefault": { backgroundColor: colours.wash, color: colours.mute },
           /* Pale, because a solid blue shape on a page is a button and nothing else. */
           "&.MuiChip-filledPrimary, &.MuiChip-filledInfo": {
@@ -352,24 +374,24 @@ export const stockControlTheme = createTheme({
           "&.MuiChip-outlinedDefault": {
             backgroundColor: colours.wash,
             color: colours.mute,
-            borderColor: "transparent",
+            borderColor: colours.edge,
           },
           "&.MuiChip-outlinedWarning": {
-            backgroundColor: colours.amber,
-            color: colours.ink,
-            borderColor: "transparent",
+            backgroundColor: colours.amberPale,
+            color: "#7A4600",
+            borderColor: "#B07A1E",
           },
           "&.MuiChip-outlinedPrimary": {
             backgroundColor: colours.bluePale,
-            borderColor: "transparent",
+            borderColor: colours.blueButtonEdge,
           },
           "&.MuiChip-outlinedSuccess": {
             backgroundColor: "#E4F3EC",
-            borderColor: "transparent",
+            borderColor: "#4E9478",
           },
           "&.MuiChip-outlinedError": {
             backgroundColor: "#FCEBE9",
-            borderColor: "transparent",
+            borderColor: "#D0675C",
           },
         },
         sizeSmall: { fontSize: "0.875rem" },

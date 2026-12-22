@@ -317,7 +317,7 @@ export function UsersPage(): ReactElement {
 
                 return (
                   <PhoneListItem key={row.id}>
-                    <Box sx={{ py: 1.5 }}>
+                    <Box sx={{ px: 2, py: 1.5 }}>
                       <Stack direction="row" spacing={1.5} alignItems="center">
                         <ImagePreview
                           src={row.profilePhotoUrl}

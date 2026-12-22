@@ -28,6 +28,7 @@ import { useMemo, useState, type ReactElement } from "react";
 import { useApi } from "../../api/ApiContext";
 import { asApiError } from "../../api/as-api-error";
 import { formatQuantity } from "../../components/DataStates";
+import { listPanelSx } from "../../components/Rows";
 import { AddPartDialog } from "./AddPartDialog";
 import { CountSheet, type CountTarget } from "./CountSheet";
 
@@ -215,7 +216,7 @@ export function CountingView({
       </Button>
 
       <Box sx={{ mb: 2 }}>
-        <Box component="ul" aria-label="Parts to count" sx={{ listStyle: "none", m: 0, p: 0 }}>
+        <Box component="ul" aria-label="Parts to count" sx={listPanelSx}>
           {shown.map((line) => (
             <Box
               component="li"

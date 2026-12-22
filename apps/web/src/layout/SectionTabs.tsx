@@ -30,7 +30,7 @@ export const pageActionsRowSx = {
   width: { xs: "100%", md: "auto" },
   ml: { md: "auto" },
   mb: { xs: 0.75, md: 0 },
-  "& > .MuiButton-root, & > div > .MuiButton-root": { flex: { xs: "1 1 auto", md: "none" } },
+  "& > .MuiButton-root, & > div > .MuiButton-root": { flex: { xs: "1 1 140px", md: "none" } },
   "&:not(:has(a, button))": { display: "none" },
 } as const;
 

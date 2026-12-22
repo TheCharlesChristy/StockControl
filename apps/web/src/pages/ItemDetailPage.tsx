@@ -37,11 +37,9 @@ import { CreateItemDialog } from "../components/CreateItemDialog";
 import {
   ErrorState,
   formatAmount,
-  formatTransactionTime,
   formatQuantity,
   LoadingRows,
   PageHeader,
-  transactionKindLabels,
 } from "../components/DataStates";
 import { formatPounds } from "../money";
 import { ItemQrCode } from "../components/ItemQrCode";
@@ -53,11 +51,11 @@ import { ReserveDialog } from "../components/ReserveDialog";
 import { StockOperationDialog, type StockOperation } from "../components/StockOperationDialog";
 import { StockRequestDialog } from "../components/StockRequestDialog";
 import { usePhone } from "../components/usePhone";
-import { ListRow, RowFigure, RowList, SectionHeading } from "../components/Rows";
+import { foldedPanelSx, ListRow, RowFigure, RowList, SectionHeading } from "../components/Rows";
 import { ShelfLabel } from "../components/ShelfLabel";
 import { StockLevelChip } from "../components/StockLevelChip";
 import { BackLink, PageMenuSlot, StickyAction } from "../layout/PageChrome";
-import { colours } from "../theme";
+import { Movements } from "./item/Movements";
 import { ItemLocationDialog } from "./ItemLocationDialog";
 
 /**
@@ -86,14 +84,14 @@ function Folded({
       data-help-target={helpTarget}
       /* Nothing in a closed section is fetched, which for photos is most of the page. */
       slotProps={{ transition: { unmountOnExit: unmount } }}
-      sx={{ "&::before": { display: "none" }, borderBottom: `1px solid ${colours.line}` }}
+      sx={foldedPanelSx}
     >
-      <AccordionSummary expandIcon={<ExpandMoreRounded />} sx={{ minHeight: 56, px: 0 }}>
+      <AccordionSummary expandIcon={<ExpandMoreRounded />} sx={{ minHeight: 56, px: 2 }}>
         <Typography component="h2" sx={{ fontSize: "1.0625rem", fontWeight: 700 }}>
           {title}
         </Typography>
       </AccordionSummary>
-      <AccordionDetails sx={{ px: 0, pb: 2.5 }}>{children}</AccordionDetails>
+      <AccordionDetails sx={{ px: 2, pb: 2.5 }}>{children}</AccordionDetails>
     </Accordion>
   );
 }
@@ -254,35 +252,6 @@ function ItemPhotoGallery({
         </Stack>
       )}
     </Folded>
-  );
-}
-
-/** Which shelf it left and which it went to, drawn as shelves. */
-function Movement({
-  from,
-  to,
-}: {
-  readonly from: string | null;
-  readonly to: string | null;
-}): ReactElement | null {
-  if (from === null && to === null) return null;
-
-  return (
-    <Box
-      component="span"
-      sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 0.75, my: 0.25 }}
-    >
-      {from !== null && (
-        <>
-          from <ShelfLabel code={from} />
-        </>
-      )}
-      {to !== null && (
-        <>
-          to <ShelfLabel code={to} />
-        </>
-      )}
-    </Box>
   );
 }
 
@@ -697,27 +666,11 @@ function ItemDetailPageContent(): ReactElement {
                       : "You have not moved any of this yet."}
                   </Typography>
                 ) : (
-                  <RowList label="Last movements">
-                    {data.recentTransactions.slice(0, 5).map((transaction) => (
-                      <ListRow
-                        key={transaction.id}
-                        title={transactionKindLabels[transaction.kind]}
-                        end={<RowFigure value={formatAmount(transaction.quantity, data.unit)} />}
-                      >
-                        <Movement
-                          from={transaction.fromLocationCode}
-                          to={transaction.toLocationCode}
-                        />
-                        <Typography component="span" variant="body2" color="text.secondary">
-                          {[
-                            formatTransactionTime(transaction),
-                            ...(seesEveryonesActivity ? [transaction.actorName] : []),
-                            ...(transaction.reason === null ? [] : [transaction.reason]),
-                          ].join(", ")}
-                        </Typography>
-                      </ListRow>
-                    ))}
-                  </RowList>
+                  <Movements
+                    transactions={data.recentTransactions.slice(0, 5)}
+                    unit={data.unit}
+                    showWho={seesEveryonesActivity}
+                  />
                 )}
               </Box>
             </Stack>

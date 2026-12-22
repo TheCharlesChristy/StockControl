@@ -133,7 +133,7 @@ function CountTable({
               <Box
                 component={RouterLink}
                 to={`/stocktakes/${count.id}`}
-                sx={{ display: "block", py: 1.5, color: "inherit", textDecoration: "none" }}
+                sx={{ display: "block", px: 2, py: 1.5, color: "inherit", textDecoration: "none" }}
               >
                 <Typography sx={{ fontWeight: 800 }}>{count.locationName}</Typography>
                 <Typography variant="body2" color="text.secondary">

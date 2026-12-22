@@ -312,8 +312,8 @@ test("transferring keeps the total, and an adjustment records its reason", async
   await expectStat(page, "Free to take", "35");
   await expect(
     page
-      .getByRole("list", { name: "Last movements" })
-      .getByRole("listitem")
+      .getByRole("table", { name: "Last movements" })
+      .locator("tbody tr")
       .filter({ hasText: "Count fixed" }),
   ).toContainText("Cycle count during the demo");
 });

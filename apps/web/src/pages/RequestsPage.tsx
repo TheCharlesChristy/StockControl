@@ -113,7 +113,7 @@ export function RequestsPage(): ReactElement {
       )}
 
       {data !== undefined && view === "list" && (
-        <Box data-help-target="requests-list" sx={{ maxWidth: 960 }}>
+        <Box data-help-target="requests-list">
           <StockRequestList requests={data.rows} canReview onChanged={requests.reload} />
         </Box>
       )}

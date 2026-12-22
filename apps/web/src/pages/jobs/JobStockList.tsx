@@ -20,7 +20,7 @@ import { useState, type ReactElement } from "react";
 import { Link as RouterLink } from "react-router-dom";
 
 import { formatAmount } from "../../components/DataStates";
-import { RowFigure } from "../../components/Rows";
+import { listPanelSx, RowFigure } from "../../components/Rows";
 import { StoreLabels } from "../../components/ShelfLabel";
 import { colours } from "../../theme";
 
@@ -131,7 +131,7 @@ export function JobStockList({
       component="ul"
       aria-label="Job stock"
       data-help-target="job-reservations"
-      sx={{ listStyle: "none", m: 0, p: 0 }}
+      sx={{ ...listPanelSx, "& > li:last-of-type": { borderBottom: 0 } }}
     >
       {rows.map((row) => {
         const reserved = sum(row.open.map((reservation) => reservation.quantityReserved));
@@ -149,9 +149,10 @@ export function JobStockList({
             id={row.open[0] === undefined ? undefined : `reservation-${row.open[0].id}`}
             tabIndex={focused ? -1 : undefined}
             sx={{
+              px: 2,
               py: 1.75,
               borderBottom: `1px solid ${colours.line}`,
-              ...(focused ? { bgcolor: "action.selected", px: 1.5, mx: -1.5 } : {}),
+              ...(focused ? { bgcolor: "action.selected" } : {}),
             }}
           >
             <Stack direction="row" spacing={2} alignItems="flex-start">
@@ -203,7 +204,7 @@ export function JobStockList({
                 toTake.map((reservation) => (
                   <Button
                     key={reservation.id}
-                    variant="outlined"
+                    variant="contained"
                     data-track="job.take-to-site"
                     onClick={() => onCollect(reservation)}
                   >

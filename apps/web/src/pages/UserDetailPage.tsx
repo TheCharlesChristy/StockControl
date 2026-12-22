@@ -49,6 +49,7 @@ import {
 import { ItemAvatar } from "../components/ItemAvatar";
 import { ImagePreview } from "../components/ImagePreview";
 import { StockRequestList } from "../components/StockRequestList";
+import { SAME_WIDTH } from "../components/even-buttons";
 import { readImageFile } from "../components/photo-files";
 import { BackLink } from "../layout/PageChrome";
 
@@ -262,7 +263,12 @@ function DetailsForm({
           )}
 
           <Box>
-            <Button type="submit" variant="contained" disabled={saving}>
+            <Button
+              type="submit"
+              variant="contained"
+              disabled={saving}
+              sx={{ minWidth: SAME_WIDTH.form }}
+            >
               {saving ? "Saving…" : "Save changes"}
             </Button>
           </Box>
@@ -348,6 +354,7 @@ function PasswordReset({ user }: { readonly user: UserView }): ReactElement {
             variant="outlined"
             color="warning"
             disabled={saving || newPassword.length === 0}
+            sx={{ minWidth: SAME_WIDTH.form }}
           >
             {saving ? "Resetting…" : "Reset password"}
           </Button>

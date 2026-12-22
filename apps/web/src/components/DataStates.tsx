@@ -7,6 +7,7 @@ import type { ReactElement, ReactNode } from "react";
 
 import type { ApiError } from "../api/ApiClient";
 import { colours } from "../theme";
+import { evenOnPhoneSx } from "./even-buttons";
 
 /**
  * What each kind of movement is called on screen. The stored kind is `Issue`,
@@ -204,7 +205,13 @@ export function PageHeader({ title, detail, leading, actions }: PageHeaderProps)
        * row that overflows its container drags the whole page sideways with it.
        */}
       {actions !== undefined && (
-        <Stack direction="row" spacing={1.25} useFlexGap flexWrap="wrap" sx={{ flexShrink: 0 }}>
+        <Stack
+          direction="row"
+          spacing={1.25}
+          useFlexGap
+          flexWrap="wrap"
+          sx={{ flexShrink: 0, ...evenOnPhoneSx }}
+        >
           {actions}
         </Stack>
       )}
@@ -253,7 +260,7 @@ export function StatTileGrid({
 }
 
 const tones = {
-  neutral: { background: colours.wash, foreground: colours.ink },
+  neutral: { background: "#FFFFFF", foreground: colours.ink },
   primary: { background: colours.bluePale, foreground: colours.ink },
   warning: { background: colours.amberPale, foreground: colours.ink },
 } as const;

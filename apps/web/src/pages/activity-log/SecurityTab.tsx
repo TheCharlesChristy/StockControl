@@ -24,6 +24,7 @@ import {
   StatTile,
   StatTileGrid,
 } from "../../components/DataStates";
+import { listPanelSx } from "../../components/Rows";
 import { useWindowDays, WindowPicker } from "./WindowPicker";
 import { PageActions } from "../../layout/PageChrome";
 
@@ -121,36 +122,39 @@ export function SecurityTab(): ReactElement {
       </Paper>
 
       <Box sx={{ mt: 2.5 }}>
-        <Typography variant="h4" component="h2" sx={{ p: 2, pb: 1 }}>
+        <Typography variant="h4" component="h2" sx={{ pb: 1 }}>
           Sign-in record
         </Typography>
         {data !== undefined && data.signIns.length === 0 && (
           <EmptyState title="No sign-ins yet" description="They appear here as people sign in." />
         )}
-        {phone &&
-          data?.signIns.map((row) => {
-            const result = resultLabel[row.kind];
-            return (
-              <Box key={row.id} sx={{ py: 1.25, borderTop: 1, borderColor: "divider" }}>
-                <Stack
-                  direction="row"
-                  spacing={1}
-                  alignItems="center"
-                  justifyContent="space-between"
-                >
-                  <Typography fontWeight={750}>{row.personName ?? "Unknown name"}</Typography>
-                  <Chip size="small" color={result.color} label={result.label} />
-                </Stack>
-                <Typography variant="body2" color="text.secondary">
-                  {formatDateTime(row.occurredAt)}
-                </Typography>
-                <Typography variant="body2">
-                  {row.deviceLabel}, {row.ipAddress}
-                </Typography>
-                <Flags row={row} />
-              </Box>
-            );
-          })}
+        {phone && data !== undefined && data.signIns.length > 0 && (
+          <Box sx={{ ...listPanelSx, "& > div:first-of-type": { borderTop: 0 } }}>
+            {data.signIns.map((row) => {
+              const result = resultLabel[row.kind];
+              return (
+                <Box key={row.id} sx={{ px: 2, py: 1.25, borderTop: 1, borderColor: "divider" }}>
+                  <Stack
+                    direction="row"
+                    spacing={1}
+                    alignItems="center"
+                    justifyContent="space-between"
+                  >
+                    <Typography fontWeight={750}>{row.personName ?? "Unknown name"}</Typography>
+                    <Chip size="small" color={result.color} label={result.label} />
+                  </Stack>
+                  <Typography variant="body2" color="text.secondary">
+                    {formatDateTime(row.occurredAt)}
+                  </Typography>
+                  <Typography variant="body2">
+                    {row.deviceLabel}, {row.ipAddress}
+                  </Typography>
+                  <Flags row={row} />
+                </Box>
+              );
+            })}
+          </Box>
+        )}
         {!phone && data !== undefined && data.signIns.length > 0 && (
           <TableContainer>
             <Table aria-label="Sign-in record" size="small">

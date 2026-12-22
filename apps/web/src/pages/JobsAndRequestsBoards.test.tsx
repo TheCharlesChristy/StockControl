@@ -49,7 +49,7 @@ function renderJobs(jobs: readonly JobSummaryView[], route = "/jobs"): void {
 
 describe("the Jobs page", () => {
   // Issue 374: only the job number was a link, so clicking anywhere else on the row did nothing.
-  it("opens a job when its row is clicked, not just its name", async () => {
+  it("opens a job when its row is clicked, not just its number", async () => {
     renderJobs([job({ id: "job-7", number: "J-7", name: "Boiler swap" })]);
 
     await userEvent.click(await screen.findByText("Boiler swap"));
@@ -57,13 +57,33 @@ describe("the Jobs page", () => {
     expect(await screen.findByTestId("where")).toHaveTextContent("/jobs/job-7");
   });
 
-  // Clicking the name itself is also a row click, which would otherwise navigate twice.
-  it("follows the link on the job's name once", async () => {
-    renderJobs([job({ id: "job-7", number: "J-7", name: "Boiler swap" })]);
+  // Clicking the number itself is also a row click, which would otherwise navigate twice.
+  it("follows the job number link once", async () => {
+    renderJobs([job({ id: "job-7", number: "J-7" })]);
 
-    await userEvent.click(await screen.findByRole("link", { name: "Boiler swap" }));
+    await userEvent.click(await screen.findByRole("link", { name: "J-7" }));
 
     expect(await screen.findByTestId("where")).toHaveTextContent("/jobs/job-7");
+  });
+
+  // The status was once left to the filter alone, which hid it in the All list.
+  it("says where each job has got to in a Status column", async () => {
+    renderJobs([
+      job({ id: "a", number: "J-1" }),
+      job({ id: "b", number: "J-2", finishedAt: "2026-12-01T09:00:00Z" }),
+      job({ id: "c", number: "J-3", status: "Closed", closedAt: "2026-12-02T09:00:00Z" }),
+    ]);
+
+    const table = await screen.findByRole("table", { name: "Jobs" });
+    expect(within(table).getByRole("columnheader", { name: "Status" })).toBeVisible();
+    for (const [number, status] of [
+      ["J-1", "Open"],
+      ["J-2", "To check"],
+      ["J-3", "Closed"],
+    ] as const) {
+      const row = within(table).getByRole("link", { name: number }).closest("tr") as HTMLElement;
+      expect(within(row).getByText(status)).toBeVisible();
+    }
   });
 
   // Issue 375: an optional board with a column for each place a job can be.

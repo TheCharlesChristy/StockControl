@@ -22,6 +22,7 @@ import { CHANGE_PASSWORD_PATH } from "../auth/RouteGuards";
 import { ImagePreview } from "../components/ImagePreview";
 import { useScrollToHash } from "../legal/useScrollToHash";
 import { YourRights } from "../legal/YourRights";
+import { SAME_WIDTH } from "../components/even-buttons";
 import { readImageFile } from "../components/photo-files";
 
 function initials(displayName: string): string {
@@ -161,6 +162,7 @@ export function ProfilePage(): ReactElement {
                 data-help-target="profile-photo"
                 startIcon={<PhotoCameraRounded />}
                 disabled={busy}
+                sx={{ minWidth: SAME_WIDTH.form }}
               >
                 {busy ? "Saving…" : "Choose photo"}
                 <input hidden type="file" accept="image/png,image/jpeg" onChange={upload} />
@@ -203,7 +205,7 @@ export function ProfilePage(): ReactElement {
             to={CHANGE_PASSWORD_PATH}
             variant="outlined"
             startIcon={<LockResetRounded />}
-            sx={{ mt: 1 }}
+            sx={{ mt: 1, minWidth: SAME_WIDTH.form }}
           >
             Change password
           </Button>

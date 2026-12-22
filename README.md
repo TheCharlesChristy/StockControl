@@ -70,7 +70,7 @@ The application is shaped around the role signed in, not switched on and off by 
 - **Admin** — the same as Office, plus the Admin section (Team, Sign-ins and alerts, Who did what, Team use and Costs). In Team: search the team, open a person to edit their
   email, name and role, review what they have been doing, and disable or delete the account.
 
-Every role gets the Scan button, in the top bar on a computer and the bottom bar on a phone. It opens the camera to read an item's
+Every role gets the round scan button, in the bottom corner on a computer and the bottom bar on a phone. It opens the camera to read an item's
 QR code or barcode, and doubles as a text box for typing a code or using a handheld scanner.
 
 Every signed-in role can open **Locations** to see the maps, search by code, name or alias, and

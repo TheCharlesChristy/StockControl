@@ -184,7 +184,13 @@ export function OrdersTab(): ReactElement {
                   <Box
                     component={RouterLink}
                     to={`/purchasing/orders/${order.id}`}
-                    sx={{ display: "block", py: 1.5, color: "inherit", textDecoration: "none" }}
+                    sx={{
+                      display: "block",
+                      px: 2,
+                      py: 1.5,
+                      color: "inherit",
+                      textDecoration: "none",
+                    }}
                   >
                     <Stack direction="row" justifyContent="space-between" spacing={1}>
                       <Typography sx={{ fontWeight: 800 }}>{order.reference}</Typography>

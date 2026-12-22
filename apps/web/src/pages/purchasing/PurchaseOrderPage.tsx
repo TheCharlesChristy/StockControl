@@ -36,6 +36,7 @@ import {
   StatTile,
   StatTileGrid,
 } from "../../components/DataStates";
+import { evenOnPhoneSx } from "../../components/even-buttons";
 import { downloadCsv } from "../../csv";
 import { formatPounds } from "../../money";
 import { InvoicesSection } from "./InvoicesSection";
@@ -149,7 +150,14 @@ export function PurchaseOrderPage(): ReactElement {
             />
           </StatTileGrid>
 
-          <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" className="no-print">
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap
+            flexWrap="wrap"
+            className="no-print"
+            sx={evenOnPhoneSx}
+          >
             {data.status === "Draft" && (
               <Button variant="outlined" onClick={edit} disabled={busy}>
                 Edit order
