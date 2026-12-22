@@ -89,7 +89,13 @@ export function Rows({ rows }: { rows: readonly (readonly [string, ReactNode])[]
             borderColor: "divider",
           }}
         >
-          <Typography component="dt" variant="subtitle2" color="text.primary">
+          {/* Some terms carry a storage key, one long word wider than this column in some fonts. */}
+          <Typography
+            component="dt"
+            variant="subtitle2"
+            color="text.primary"
+            sx={{ overflowWrap: "anywhere" }}
+          >
             {term}
           </Typography>
           <Typography
