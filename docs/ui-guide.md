@@ -1,5 +1,7 @@
 # UI guide
 
+See it drawn with the real colours and components: [`ui-guide.html`](ui-guide.html).
+
 How StockControl looks and how a UI change gets made. It records decisions the
 product owner has already made, mostly in review, so they are not asked for
 twice. Where this page and a screen disagree, the screen is probably wrong;
@@ -33,7 +35,8 @@ in a component.
 - **Every other button is transparent with a blue edge** and fills with a faint
   tint when pointed at. The edge is deliberate: a phone has no hover, so the
   edge alone has to say "press me".
-- **No pale blue filled buttons.** Nothing in the app is a pale blue pill.
+- **No pale blue filled buttons.** The only pale blue shapes are status chips,
+  which are fully round and cannot be pressed.
 - **Reject** is red text on a transparent button that fills with a faint red on
   hover. Close job keeps its orange outline.
 - **Buttons near each other are one width**, whatever they say. Use
