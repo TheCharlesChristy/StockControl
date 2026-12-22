@@ -23,7 +23,7 @@ import { Link as RouterLink, useNavigate } from "react-router-dom";
 
 import { formatAmount } from "../../components/DataStates";
 import { decimalInputSlotProps, decimalText } from "../../components/decimal-input";
-import { RowFigure, SectionHeading } from "../../components/Rows";
+import { listPanelSx, RowFigure, SectionHeading } from "../../components/Rows";
 import { StoreLabels } from "../../components/ShelfLabel";
 import { colours } from "../../theme";
 import { planTake, stepAmount, storesOf, type JobStockRow } from "./job-stock";
@@ -40,6 +40,8 @@ export interface JobStockActions {
   readonly onPutBack: (balance: LocationBalanceView) => void;
   readonly onReturn: (itemId: string, siteLocationId: string) => void;
 }
+
+const stockPanelSx = { ...listPanelSx, "& > li:last-of-type": { borderBottom: 0 } } as const;
 
 const amount = (value: number, unit: string | undefined): string =>
   formatAmount(value.toFixed(3), unit);
@@ -99,7 +101,7 @@ function AmountPicker({
   const unit = amount(0, row.unit).slice(1).trim();
 
   return (
-    <Box sx={{ display: "inline-flex", alignItems: "center" }}>
+    <Box sx={{ display: "inline-flex", alignItems: "center", ml: "auto" }}>
       <IconButton
         aria-label={`One fewer ${row.name}`}
         disabled={disabled || Number(value) <= Math.min(1, row.most)}
@@ -368,7 +370,7 @@ function ToTakeList(props: ToTakeProps): ReactElement {
   const entriesFor = useLineEntries(props);
 
   return (
-    <Box component="ul" aria-label="Still to take" sx={{ listStyle: "none", m: 0, p: 0 }}>
+    <Box component="ul" aria-label="Still to take" sx={stockPanelSx}>
       {rows.map((row) => {
         const { value, problem, pickable, focused } = pickState(row, props);
 
@@ -379,9 +381,7 @@ function ToTakeList(props: ToTakeProps): ReactElement {
             id={rowId(row)}
             tabIndex={focused ? -1 : undefined}
             sx={{
-              /* Edge to edge, so a ticked row reads as one band rather than a box in a box. */
-              mx: { xs: -2, sm: -3 },
-              px: { xs: 2, sm: 3 },
+              px: 2,
               py: 1.25,
               borderBottom: `1px solid ${colours.line}`,
               ...(value === undefined ? {} : { bgcolor: colours.selected }),
@@ -548,7 +548,7 @@ export function OnSite({
           Nothing is on site for this job.
         </Typography>
       ) : (
-        <Box component="ul" aria-label="On site" sx={{ listStyle: "none", m: 0, p: 0 }}>
+        <Box component="ul" aria-label="On site" sx={stockPanelSx}>
           {rows.map((row) => {
             const { balance } = row;
             const itemId = balance?.itemId;
@@ -561,6 +561,7 @@ export function OnSite({
                   display: "flex",
                   alignItems: "center",
                   gap: 2,
+                  px: 2,
                   py: 1.5,
                   borderBottom: `1px solid ${colours.line}`,
                 }}

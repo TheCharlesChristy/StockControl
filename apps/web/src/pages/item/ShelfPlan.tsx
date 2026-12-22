@@ -7,7 +7,7 @@ import type {
 } from "@stockcontrol/contracts";
 import type { ReactElement } from "react";
 
-import { colours } from "../../theme";
+import { colours, panel } from "../../theme";
 
 /** The map is a square of this many units, whatever shape the building is. */
 const UNITS = 1000;
@@ -124,7 +124,8 @@ export function StoreDrawing({
       component="svg"
       {...(label === undefined ? { "aria-hidden": true } : { role: "img", "aria-label": label })}
       viewBox={[view.x, view.y, view.width, view.height].join(" ")}
-      sx={{ display: "block", width: "100%", maxHeight: 440 }}
+      sx={{ display: "block", width: "100%", maxHeight: 240 }}
+      preserveAspectRatio="xMinYMid meet"
     >
       {map.background.kind === "FloorPlan" && map.background.downloadPath !== undefined && (
         <image
@@ -195,7 +196,7 @@ export function ShelfPlan({
   readonly maps: readonly MapView[] | undefined;
   readonly onOpen: () => void;
 }): ReactElement | null {
-  const frame = { width: "100%", maxWidth: 480, borderRadius: "10px", my: 1 } as const;
+  const frame = { ...panel, width: "100%", mb: 1.25 } as const;
 
   if (maps === undefined) {
     return <Skeleton variant="rounded" sx={{ ...frame, height: 190 }} />;
@@ -214,10 +215,10 @@ export function ShelfPlan({
         ...frame,
         display: "block",
         fontFamily: "inherit",
-        p: 1.25,
-        bgcolor: colours.wash,
+        px: 2,
+        py: 1.5,
         textAlign: "left",
-        "&:hover": { bgcolor: colours.bluePale },
+        "&:hover": { bgcolor: colours.selected },
       }}
     >
       <StoreDrawing map={map} view={stripAround(map.locations, shelf)} item={item} />
