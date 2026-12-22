@@ -549,7 +549,7 @@ function JobDetailPageContent(): ReactElement {
 
   const setAsideButton = data?.status === "Open" && canReserve && (
     <Button
-      variant="outlined"
+      variant={wide ? "contained" : "outlined"}
       startIcon={<AddRounded />}
       data-help-target="job-reserve"
       onClick={() => setReserving(true)}
