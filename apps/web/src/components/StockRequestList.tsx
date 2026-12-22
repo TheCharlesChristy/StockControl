@@ -239,7 +239,6 @@ export function StockRequestList({
             component={RouterLink}
             to={`/inventory/${request.itemId}`}
             underline="hover"
-            color="inherit"
             sx={{ fontSize: "1.0625rem", overflowWrap: "anywhere" }}
           >
             {request.itemName}
@@ -291,7 +290,7 @@ export function StockRequestList({
           )}
           {request.status === "Pending" && canReview && (
             <>
-              <Button size="small" color="inherit" onClick={() => open(request, "reject")}>
+              <Button size="small" onClick={() => open(request, "reject")}>
                 Reject
               </Button>
               <Button size="small" variant="outlined" onClick={() => open(request, "approve")}>

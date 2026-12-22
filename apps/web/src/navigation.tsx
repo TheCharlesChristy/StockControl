@@ -1,9 +1,9 @@
-import BarChartRounded from "@mui/icons-material/BarChartRounded";
-import HomeOutlined from "@mui/icons-material/HomeOutlined";
-import Inventory2Outlined from "@mui/icons-material/Inventory2Outlined";
-import LocalShippingOutlined from "@mui/icons-material/LocalShippingOutlined";
-import ManageAccountsOutlined from "@mui/icons-material/ManageAccountsOutlined";
-import ShoppingCartOutlined from "@mui/icons-material/ShoppingCartOutlined";
+import AssessmentRounded from "@mui/icons-material/AssessmentRounded";
+import HomeRounded from "@mui/icons-material/HomeRounded";
+import Inventory2Rounded from "@mui/icons-material/Inventory2Rounded";
+import LocalShippingRounded from "@mui/icons-material/LocalShippingRounded";
+import ManageAccountsRounded from "@mui/icons-material/ManageAccountsRounded";
+import ShoppingCartRounded from "@mui/icons-material/ShoppingCartRounded";
 import WorkOutlineRounded from "@mui/icons-material/WorkOutlineRounded";
 import type { SvgIconProps } from "@mui/material/SvgIcon";
 import type { ComponentType } from "react";
@@ -85,7 +85,7 @@ export const navigationSections: readonly NavigationSection[] = [
     id: "home",
     label: "Home",
     description: "What needs you today.",
-    icon: HomeOutlined,
+    icon: HomeRounded,
     tabs: [
       {
         path: "/dashboard",
@@ -100,7 +100,7 @@ export const navigationSections: readonly NavigationSection[] = [
     id: "stock",
     label: "Stock",
     description: "Find stock, see where it is, and keep it counted.",
-    icon: Inventory2Outlined,
+    icon: Inventory2Rounded,
     tabs: [
       {
         path: "/stock",
@@ -165,7 +165,7 @@ export const navigationSections: readonly NavigationSection[] = [
     id: "van",
     label: "My van",
     description: "What is in your van, and counting it.",
-    icon: LocalShippingOutlined,
+    icon: LocalShippingRounded,
     tabs: [
       {
         path: "/vans",
@@ -187,7 +187,7 @@ export const navigationSections: readonly NavigationSection[] = [
     id: "buying",
     label: "Buying",
     description: "Turn what is running low into orders, and receive deliveries into stock.",
-    icon: ShoppingCartOutlined,
+    icon: ShoppingCartRounded,
     tabs: [
       {
         path: "/purchasing",
@@ -202,7 +202,7 @@ export const navigationSections: readonly NavigationSection[] = [
     id: "reports",
     label: "Reports",
     description: "Stock value, job costs, usage and the history of every change.",
-    icon: BarChartRounded,
+    icon: AssessmentRounded,
     tabs: [
       {
         path: "/reports",
@@ -234,7 +234,7 @@ export const navigationSections: readonly NavigationSection[] = [
     id: "admin",
     label: "Admin",
     description: "People, security and what the system costs.",
-    icon: ManageAccountsOutlined,
+    icon: ManageAccountsRounded,
     tabs: [
       {
         path: "/team",

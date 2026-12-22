@@ -82,13 +82,16 @@ const navigationButtonSx = {
   px: 1.5,
   gap: 1.5,
   borderRadius: "8px",
-  color: colours.ink,
+  color: "rgba(255,255,255,0.78)",
   "& .MuiListItemIcon-root": { minWidth: 0, color: "inherit" },
   "& .MuiListItemText-primary": { fontSize: "1.0625rem", fontWeight: 500 },
-  "&:hover": { bgcolor: colours.line },
-  "&.Mui-selected, &.Mui-selected:hover": {
-    bgcolor: "#FFFFFF",
-    boxShadow: `0 0 0 1.5px ${colours.ink}`,
+  "&:hover": { color: "#FFFFFF", bgcolor: "rgba(255,255,255,0.08)" },
+  "&.Mui-focusVisible": { outlineColor: "#FFFFFF", outlineOffset: -3 },
+  "&.Mui-selected": {
+    color: "#FFFFFF",
+    bgcolor: "rgba(234,240,252,0.14)",
+    boxShadow: "inset 3px 0 0 #FFFFFF",
+    "&:hover": { bgcolor: "rgba(234,240,252,0.2)" },
     "& .MuiListItemText-primary": { fontWeight: 700 },
   },
 } as const;
@@ -282,9 +285,8 @@ export function AppShell(): ReactElement | null {
       sx={{
         width: 34,
         height: 34,
-        color: colours.ink,
-        bgcolor: desktopNavigation ? "#FFFFFF" : colours.wash,
-        boxShadow: `0 0 0 1px ${colours.line}`,
+        color: "primary.main",
+        bgcolor: "primary.light",
         fontSize: "0.875rem",
         fontWeight: 700,
       }}
@@ -296,7 +298,7 @@ export function AppShell(): ReactElement | null {
   const drawerContent = (
     <Stack sx={{ height: "100%", px: 1.75, pt: 2, pb: 1.5 }} aria-label="Primary navigation">
       <Box sx={{ mb: 2 }}>
-        <Brand compact />
+        <Brand compact inverse />
       </Box>
       <List
         component="nav"
@@ -307,9 +309,6 @@ export function AppShell(): ReactElement | null {
           display: "flex",
           flexDirection: "column",
           gap: 0.5,
-          /* The outline round the chosen section is drawn outside its box. */
-          p: "2px",
-          m: "-2px",
           overflowY: "auto",
         }}
       >
@@ -353,7 +352,6 @@ export function AppShell(): ReactElement | null {
             ...navigationButtonSx,
             mt: "auto",
             minHeight: 40,
-            color: colours.mute,
             "& .MuiListItemText-primary": { fontSize: "0.9375rem" },
           }}
         >
@@ -372,8 +370,12 @@ export function AppShell(): ReactElement | null {
           gap: 1.25,
           justifyContent: "flex-start",
           textAlign: "left",
-          borderRadius: "8px",
-          "&:hover": { bgcolor: colours.line },
+          borderRadius: "10px",
+          color: "#FFFFFF",
+          bgcolor: "rgba(255,255,255,0.07)",
+          border: "1px solid rgba(255,255,255,0.09)",
+          "&:hover": { bgcolor: "rgba(255,255,255,0.12)" },
+          "&.Mui-focusVisible": { outlineColor: "#FFFFFF" },
         }}
       >
         {avatar}
@@ -381,11 +383,16 @@ export function AppShell(): ReactElement | null {
           <Typography noWrap sx={{ fontWeight: 700, lineHeight: 1.25 }}>
             {user.displayName}
           </Typography>
-          <Typography noWrap variant="caption" component="p" color="text.secondary">
+          <Typography
+            noWrap
+            variant="caption"
+            component="p"
+            sx={{ color: "rgba(255,255,255,0.72)" }}
+          >
             {user.role}
           </Typography>
         </Box>
-        <UnfoldMoreRounded fontSize="small" sx={{ color: colours.mute }} />
+        <UnfoldMoreRounded fontSize="small" sx={{ color: "rgba(255,255,255,0.72)" }} />
       </ButtonBase>
     </Stack>
   );
@@ -497,7 +504,6 @@ export function AppShell(): ReactElement | null {
           >
             {desktopNavigation && !ownsItsOwnScanner && (
               <Button
-                color="inherit"
                 startIcon={<QrCodeScannerRounded />}
                 aria-label="Scan an item"
                 data-help-target="scan-item"
@@ -510,7 +516,6 @@ export function AppShell(): ReactElement | null {
             )}
             {desktopNavigation && isOffice && (
               <Button
-                color="inherit"
                 component={RouterLink}
                 to="/assistant"
                 startIcon={<ChatBubbleOutlineRounded />}
@@ -624,7 +629,7 @@ export function AppShell(): ReactElement | null {
                 width: drawerWidth,
                 boxSizing: "border-box",
                 borderRight: 0,
-                bgcolor: colours.wash,
+                bgcolor: colours.navy,
               },
             },
           }}

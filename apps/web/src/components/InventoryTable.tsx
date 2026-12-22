@@ -147,7 +147,13 @@ function ItemPanel({ item }: { readonly item: ItemSummaryView }): ReactElement {
       <Box sx={{ display: "flex", alignItems: "baseline", gap: 1, mt: 2, flexWrap: "wrap" }}>
         <Typography
           component="span"
-          sx={{ fontSize: "3rem", fontWeight: 800, lineHeight: 1, letterSpacing: "-0.03em" }}
+          sx={{
+            color: "primary.main",
+            fontSize: "3rem",
+            fontWeight: 800,
+            lineHeight: 1,
+            letterSpacing: "-0.03em",
+          }}
         >
           {formatAmount(item.available, item.unit)}
         </Typography>
@@ -247,12 +253,7 @@ function ItemRow({
     >
       <TableCell sx={{ width: "50%" }}>
         {onSelect === undefined ? (
-          <Link
-            component={RouterLink}
-            to={`/inventory/${item.id}`}
-            underline="hover"
-            color="inherit"
-          >
+          <Link component={RouterLink} to={`/inventory/${item.id}`} underline="hover">
             {item.name}
           </Link>
         ) : (
@@ -260,7 +261,6 @@ function ItemRow({
             component="button"
             type="button"
             underline="none"
-            color="inherit"
             aria-pressed={selected}
             sx={{ font: "inherit", fontWeight: 700, textAlign: "left" }}
           >
@@ -432,7 +432,7 @@ export function InventoryTable({
             setRunningLow((only) => !only);
             setPage(1);
           }}
-          sx={{ borderRadius: "10px", color: "text.primary" }}
+          sx={{ borderRadius: "10px", color: "primary.main" }}
         >
           Running low
         </ToggleButton>

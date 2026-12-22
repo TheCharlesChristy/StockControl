@@ -123,9 +123,7 @@ describe("StockControl application routes", () => {
   it("redirects an anonymous protected-route visit to sign in", async () => {
     renderRoute("/inventory");
 
-    expect(
-      await screen.findByRole("heading", { name: "Sign in to StockControl" }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
     expect(screen.getByLabelText("Username")).toHaveAttribute("autocomplete", "username");
     expect(screen.getByLabelText("Password")).toHaveAttribute("autocomplete", "current-password");
   });

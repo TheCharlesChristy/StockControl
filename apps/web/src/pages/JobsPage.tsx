@@ -346,7 +346,6 @@ export function JobsPage(): ReactElement {
                           component={RouterLink}
                           to={`/jobs/${job.id}`}
                           underline="hover"
-                          color="inherit"
                           sx={{ fontWeight: 700 }}
                         >
                           {job.name}
@@ -456,7 +455,9 @@ function JobsColumn({
           to={`/jobs/${job.id}`}
           sx={{ display: "block", p: 2, color: "text.primary", textDecoration: "none" }}
         >
-          <Typography sx={{ fontSize: "1.0625rem", fontWeight: 700, lineHeight: 1.3 }}>
+          <Typography
+            sx={{ fontSize: "1.0625rem", fontWeight: 700, lineHeight: 1.3, color: "primary.main" }}
+          >
             {job.name}
           </Typography>
           <Typography variant="body2" color="text.secondary">

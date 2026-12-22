@@ -566,7 +566,6 @@ export function TransactionsPage(): ReactElement {
                           component={RouterLink}
                           to={`/inventory/${transaction.itemId}`}
                           underline="hover"
-                          color="inherit"
                           sx={{ fontWeight: 700 }}
                         >
                           {transaction.itemName}

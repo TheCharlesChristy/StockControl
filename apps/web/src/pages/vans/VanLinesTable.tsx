@@ -30,7 +30,7 @@ function LevelBar({ line }: { readonly line: VanLineView }): ReactElement | null
           display: "block",
           height: "100%",
           width: `${String(share * 100)}%`,
-          bgcolor: colours.ink,
+          bgcolor: colours.blue,
         }}
       />
     </Box>

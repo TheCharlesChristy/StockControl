@@ -161,7 +161,6 @@ export function JobStockList({
                     component={RouterLink}
                     to={`/inventory/${row.itemId}`}
                     underline="hover"
-                    color="inherit"
                     sx={{ fontSize: "1.0625rem", fontWeight: 700, lineHeight: 1.3 }}
                   >
                     {row.name}

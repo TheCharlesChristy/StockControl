@@ -13,7 +13,7 @@
 
 The table shows:
 
-- **Where:** the store it is in. The outlined label is the location's code. **2 more** means two
+- **Where:** the store it is in. The blue label is the location's code. **2 more** means two
   other stores hold it too.
 - **In stock:** all locations combined.
 - **Free to take:** store stock that is not set aside for a job.

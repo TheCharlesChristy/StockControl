@@ -51,7 +51,12 @@ export function ListRow({
       <Box sx={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 0.5 }}>
         <Typography
           component="span"
-          sx={{ fontSize: "1.0625rem", fontWeight: 700, lineHeight: 1.3 }}
+          sx={{
+            fontSize: "1.0625rem",
+            fontWeight: 700,
+            lineHeight: 1.3,
+            ...(to === undefined ? {} : { color: "primary.main" }),
+          }}
         >
           {title}
         </Typography>

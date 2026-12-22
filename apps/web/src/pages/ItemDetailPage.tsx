@@ -598,6 +598,7 @@ function ItemDetailPageContent(): ReactElement {
                   <Typography
                     component="span"
                     sx={{
+                      color: "primary.main",
                       fontSize: "4.25rem",
                       lineHeight: 1,
                       fontWeight: 800,

@@ -16,7 +16,7 @@ The main buttons are the ones people use most: **Add stock** (Office and Admin),
 and **Request stock**. **More** holds **Set aside for a job**, **Show on map**, and for Office and
 Admin **Move to another store**, **Fix the count**, **Edit its details** and **Archive this part**.
 
-**Where it is** has one line for each place that holds the part. The outlined label is the
+**Where it is** has one line for each place that holds the part. The blue label is the
 location's code, the same one that is on the shelf. Office and Admin can press **Fix the count** on
 the line that is wrong. Photos (**Show photos**), **Cost** and **Label, QR code and barcode** are closed until you open
 them; **Print label** is inside the last one. The history shows the latest five movements, with a

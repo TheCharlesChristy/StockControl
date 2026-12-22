@@ -182,7 +182,7 @@ function BoardCard({
           fontSize: "1.0625rem",
           fontWeight: 700,
           lineHeight: 1.3,
-          color: "text.primary",
+          color: "primary.main",
           textDecoration: "none",
           "&:hover": { textDecoration: "underline" },
         }}

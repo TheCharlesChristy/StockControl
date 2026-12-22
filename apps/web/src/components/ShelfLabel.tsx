@@ -5,7 +5,7 @@ import type { ReactElement } from "react";
 import { colours } from "../theme";
 
 /**
- * A place, drawn the way it is on the shelf: black on white in a black edge.
+ * A place, drawn the way it is on the shelf: a white label in a blue edge.
  * It is the only thing in the app that looks like this, so "where is it" can be
  * found by eye on any page before anything has been read.
  */
@@ -26,10 +26,10 @@ export function ShelfLabel({
         textOverflow: "ellipsis",
         boxSizing: "border-box",
         verticalAlign: "middle",
-        border: `1.5px solid ${colours.ink}`,
+        border: `1.5px solid ${colours.blue}`,
         borderRadius: "3px",
         bgcolor: "#FFFFFF",
-        color: colours.ink,
+        color: colours.blue,
         fontWeight: 700,
         whiteSpace: "nowrap",
         ...(size === "large"

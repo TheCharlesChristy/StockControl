@@ -1,8 +1,9 @@
 import { alpha, createTheme } from "@mui/material/styles";
 
 /**
- * The whole palette. Blue means "you can press this", amber means "this needs
- * somebody", and nothing else is coloured, so either one is worth looking at.
+ * The whole palette: white, the company's blue, and the navy of the menu. Blue
+ * is on the page's name, on where you are and on anything that can be pressed.
+ * Amber means "this needs somebody", so it is kept for that alone.
  */
 export const colours = {
   ink: "#0E1B33",
@@ -12,6 +13,7 @@ export const colours = {
   edge: "#7C889C",
   wash: "#F3F5F9",
   selected: "#F1F5FD",
+  navy: "#071B3A",
   blue: "#00309D",
   blueDark: "#002477",
   bluePale: "#E6ECFA",
@@ -23,7 +25,8 @@ export const colours = {
   green: "#14694A",
 } as const;
 
-const heading = { color: colours.ink, letterSpacing: "-0.01em" } as const;
+const heading = { letterSpacing: "-0.01em" } as const;
+const pageHeading = { ...heading, color: colours.blue } as const;
 
 export const stockControlTheme = createTheme({
   cssVariables: true,
@@ -36,8 +39,8 @@ export const stockControlTheme = createTheme({
       contrastText: "#FFFFFF",
     },
     secondary: {
-      main: colours.ink,
-      dark: "#071021",
+      main: colours.navy,
+      dark: "#040F22",
       light: colours.bluePale,
       contrastText: "#FFFFFF",
     },
@@ -69,13 +72,13 @@ export const stockControlTheme = createTheme({
     fontFamily:
       '"Atkinson Hyperlegible Next", Verdana, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif',
     h1: {
-      ...heading,
+      ...pageHeading,
       fontSize: "clamp(1.625rem, 1.35rem + 1.2vw, 2.125rem)",
       fontWeight: 800,
       lineHeight: 1.18,
     },
     h2: {
-      ...heading,
+      ...pageHeading,
       fontSize: "1.5rem",
       fontWeight: 800,
       lineHeight: 1.2,
@@ -223,7 +226,7 @@ export const stockControlTheme = createTheme({
     MuiIconButton: {
       styleOverrides: {
         root: {
-          color: colours.ink,
+          color: colours.blue,
           borderRadius: 10,
           "@media (pointer: coarse)": {
             minWidth: 44,
@@ -260,9 +263,9 @@ export const stockControlTheme = createTheme({
           borderColor: colours.edge,
           whiteSpace: "nowrap",
           "&.Mui-selected, &.Mui-selected:hover": {
-            color: colours.ink,
+            color: colours.blue,
             backgroundColor: "#FFFFFF",
-            boxShadow: `0 0 0 1.5px ${colours.ink}`,
+            boxShadow: `0 0 0 1.5px ${colours.blue}`,
           },
           "@media (pointer: coarse)": { minHeight: 44 },
         },
@@ -270,7 +273,7 @@ export const stockControlTheme = createTheme({
     },
     MuiTabs: {
       styleOverrides: {
-        indicator: { height: 3, backgroundColor: colours.ink },
+        indicator: { height: 3, backgroundColor: colours.blue },
       },
     },
     MuiTab: {
@@ -281,7 +284,7 @@ export const stockControlTheme = createTheme({
           fontSize: "1.0625rem",
           fontWeight: 500,
           color: colours.mute,
-          "&.Mui-selected": { color: colours.ink, fontWeight: 700 },
+          "&.Mui-selected": { color: colours.blue, fontWeight: 700 },
         },
       },
     },
@@ -398,7 +401,7 @@ export const stockControlTheme = createTheme({
         root: { fontSize: "1rem", color: colours.ink, alignItems: "center" },
         standardWarning: { backgroundColor: colours.amberPale },
         standardInfo: { backgroundColor: colours.wash },
-        filledInfo: { backgroundColor: colours.ink, color: "#FFFFFF" },
+        filledInfo: { backgroundColor: colours.blue, color: "#FFFFFF" },
       },
     },
     MuiOutlinedInput: {

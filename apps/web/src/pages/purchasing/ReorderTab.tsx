@@ -419,7 +419,7 @@ function ReorderLine({
           <Typography
             component={RouterLink}
             to={`/inventory/${line.itemId}`}
-            sx={{ fontWeight: 700, color: "text.primary", textDecoration: "none" }}
+            sx={{ fontWeight: 700, color: "primary.main", textDecoration: "none" }}
           >
             {line.itemName}
           </Typography>

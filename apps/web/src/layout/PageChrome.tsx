@@ -137,7 +137,7 @@ export function StickyAction({ children }: { readonly children: ReactNode }): Re
   return (
     <>
       {/* The room it covers, so the last row can still be scrolled clear of it. */}
-      <Box aria-hidden="true" sx={{ height: 72 }} />
+      <Box aria-hidden="true" sx={{ height: 86 }} />
       <Box
         className="no-print"
         sx={{
@@ -149,7 +149,9 @@ export function StickyAction({ children }: { readonly children: ReactNode }): Re
           display: "flex",
           gap: 1.25,
           px: { xs: 2, sm: 3 },
-          py: 1.25,
+          pt: 1.25,
+          /* The scan button stands up out of the bar below; this keeps it off these buttons. */
+          pb: 3,
           bgcolor: "#FFFFFF",
           borderTop: `1px solid ${colours.line}`,
           "& > .MuiButton-contained": { flex: 1, minHeight: 52, fontSize: "1.0625rem" },

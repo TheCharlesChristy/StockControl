@@ -202,7 +202,7 @@ export function InvoicesTab(): ReactElement {
                       <Typography
                         component={RouterLink}
                         to={`/purchasing/invoices/${invoice.id}`}
-                        sx={{ fontWeight: 700, color: "text.primary", textDecoration: "none" }}
+                        sx={{ fontWeight: 700, color: "primary.main", textDecoration: "none" }}
                       >
                         {invoice.invoiceNumber ?? "Number not entered"}
                       </Typography>

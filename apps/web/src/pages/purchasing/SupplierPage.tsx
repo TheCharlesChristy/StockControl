@@ -227,7 +227,7 @@ export function SupplierPage(): ReactElement {
                     <Typography
                       component={RouterLink}
                       to={`/inventory/${part.itemId}`}
-                      sx={{ fontWeight: 700, color: "text.primary", textDecoration: "none" }}
+                      sx={{ fontWeight: 700, color: "primary.main", textDecoration: "none" }}
                     >
                       {part.itemName}
                     </Typography>
@@ -302,7 +302,7 @@ export function SupplierPage(): ReactElement {
                           <Typography
                             component={RouterLink}
                             to={`/inventory/${part.itemId}`}
-                            sx={{ fontWeight: 700, color: "text.primary", textDecoration: "none" }}
+                            sx={{ fontWeight: 700, color: "primary.main", textDecoration: "none" }}
                           >
                             {part.itemName}
                           </Typography>

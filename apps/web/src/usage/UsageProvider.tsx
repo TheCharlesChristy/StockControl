@@ -141,7 +141,7 @@ export function UsageProvider({ children }: { readonly children: ReactNode }): R
         // buttons blocks the very thing the person opened the dialog to do. Raised
         // clear of the page's own bottom row for the same reason: the map's drawing
         // tools, and the main button of a part or van on a phone.
-        sx={{ mb: { xs: 18, md: 10 }, zIndex: (theme) => theme.zIndex.modal - 1 }}
+        sx={{ mb: { xs: 20, md: 10 }, zIndex: (theme) => theme.zIndex.modal - 1 }}
       >
         <Alert
           severity="info"

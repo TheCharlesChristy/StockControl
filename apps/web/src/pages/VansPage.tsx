@@ -204,7 +204,7 @@ function VanTable({ vans }: { readonly vans: readonly VanSummaryView[] }): React
                   <Typography
                     component={RouterLink}
                     to={`/vans/${van.id}`}
-                    sx={{ fontWeight: 700, color: "text.primary", textDecoration: "none" }}
+                    sx={{ fontWeight: 700, color: "primary.main", textDecoration: "none" }}
                   >
                     {van.name}
                   </Typography>
