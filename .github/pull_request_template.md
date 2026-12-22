@@ -27,6 +27,15 @@ Delete any line that does not apply, rather than ticking it blindly.
 - [ ] Configuration a deployment needs is in `.env.example` and the Railway
       runbook, and production has no silently inferred fallback.
 
+## A change to what people see
+
+Delete this section if the pull request changes no screen.
+
+- [ ] Desktop and phone screenshots of what is new or changed are above.
+- [ ] A design was approved first, or the reason it was not is stated.
+- [ ] Checked against `docs/ui-guide.md`: theme colours only, one solid button
+      per area, buttons side by side one width, shelf labels, plain words.
+
 ## Anything a reviewer should look at hardest
 
 <!-- The part you are least sure about. -->

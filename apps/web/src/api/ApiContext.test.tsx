@@ -85,7 +85,9 @@ describe("remembering what a list showed last time", () => {
       </AuthProvider>,
     );
     expect(await screen.findByText("loading")).toBeInTheDocument();
-
+    // The request is made in an effect, after "loading" is already on screen. Resolving
+    // before it exists silently did nothing, and the test then waited in vain on a slow runner.
+    await waitFor(() => expect(pending).toHaveLength(1));
     await act(async () => {
       pending[0]?.resolve("first");
       await Promise.resolve();
@@ -96,7 +98,7 @@ describe("remembering what a list showed last time", () => {
     await toggle();
     await toggle();
     expect(screen.getByText("showing first")).toBeInTheDocument();
-    expect(pending).toHaveLength(2);
+    await waitFor(() => expect(pending).toHaveLength(2));
 
     await act(async () => {
       pending[1]?.resolve("second");
@@ -120,6 +122,7 @@ describe("remembering what a list showed last time", () => {
       </AuthProvider>,
     );
     await screen.findByText("loading");
+    await waitFor(() => expect(pending).toHaveLength(1));
     await act(async () => {
       pending[0]?.resolve("before");
       await Promise.resolve();

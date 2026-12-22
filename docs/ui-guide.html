@@ -1,0 +1,581 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>StockControl UI guide, drawn</title>
+    <style>
+      /* Fonts sit beside the app's own; the browser reaches no third party. */
+      @font-face {
+        font-family: "Atkinson Hyperlegible Next";
+        font-weight: 200 800;
+        src: url("../apps/web/public/fonts/atkinson-hyperlegible-next-latin.woff2") format("woff2");
+      }
+      @font-face {
+        font-family: "DM Serif Display";
+        font-weight: 400;
+        src: url("../apps/web/public/fonts/dm-serif-display-latin.woff2") format("woff2");
+      }
+      /* Values copied from apps/web/src/theme.ts. */
+      :root {
+        --ink: #0e1b33;
+        --mute: #4b5870;
+        --title: #3f4858;
+        --line: #dde3ec;
+        --edge: #7c889c;
+        --page: #f5f7fa;
+        --wash: #eef2f8;
+        --navy: #071b3a;
+        --blue: #00309d;
+        --blue-dark: #002477;
+        --blue-pale: #e6ecfa;
+        --blue-edge: #5b7fd6;
+        --amber: #ffc94a;
+        --amber-pale: #fff4d6;
+        --red: #b42318;
+        --green: #14694a;
+        --warn: #8f5200;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--page);
+        color: var(--ink);
+        font:
+          400 1rem/1.45 "Atkinson Hyperlegible Next",
+          Verdana,
+          system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 980px;
+        margin: 0 auto;
+        padding: 20px 16px 64px;
+      }
+      h1 {
+        font:
+          400 clamp(1.65rem, 3vw, 2.25rem)/1.15 "DM Serif Display",
+          Georgia,
+          serif;
+        color: var(--title);
+        letter-spacing: -0.01em;
+        margin: 8px 0 6px;
+      }
+      h2 {
+        font-size: 1.1875rem;
+        margin: 36px 0 4px;
+      }
+      p {
+        margin: 4px 0 12px;
+        color: var(--mute);
+      }
+      .rule {
+        font-size: 0.9375rem;
+      }
+      .panel {
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      .pad {
+        padding: 16px;
+      }
+      .grid {
+        display: grid;
+        gap: 12px;
+      }
+      .cols {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      @media (max-width: 640px) {
+        .cols {
+          grid-template-columns: 1fr;
+        }
+      }
+      .tag {
+        display: inline-block;
+        font-size: 0.8125rem;
+        font-weight: 700;
+        border-radius: 6px;
+        padding: 1px 8px;
+        margin-right: 6px;
+      }
+      .do {
+        background: #e4f3ec;
+        color: var(--green);
+      }
+      .dont {
+        background: #fcebe9;
+        color: var(--red);
+      }
+      .cap {
+        font-size: 0.875rem;
+        color: var(--mute);
+        margin-top: 8px;
+      }
+      /* swatches */
+      .sw {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+        gap: 10px;
+      }
+      .sw div {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        overflow: hidden;
+        background: #fff;
+        font-size: 0.875rem;
+      }
+      .sw i {
+        display: block;
+        height: 48px;
+        border-bottom: 1px solid var(--line);
+      }
+      .sw b {
+        display: block;
+        padding: 6px 8px 0;
+      }
+      .sw span {
+        display: block;
+        padding: 0 8px 8px;
+        color: var(--mute);
+      }
+      /* buttons, as MuiButton renders them */
+      .btn {
+        font-family: inherit;
+        font-size: 1rem;
+        font-weight: 700;
+        line-height: 1.3;
+        min-height: 48px;
+        padding: 0 18px;
+        border-radius: 10px;
+        border: 1px solid transparent;
+        background: transparent;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        white-space: nowrap;
+      }
+      .solid {
+        background: var(--blue);
+        color: #fff;
+      }
+      .solid:hover {
+        background: var(--blue-dark);
+      }
+      .outline {
+        color: var(--blue);
+        border-color: var(--blue-edge);
+      }
+      .outline:hover {
+        background: rgba(0, 48, 157, 0.12);
+        border-color: var(--blue);
+      }
+      .reject {
+        color: var(--red);
+      }
+      .reject:hover {
+        background: rgba(180, 35, 24, 0.12);
+      }
+      .close {
+        color: var(--warn);
+        border-color: rgba(143, 82, 0, 0.5);
+      }
+      .close:hover {
+        background: rgba(143, 82, 0, 0.12);
+        border-color: var(--warn);
+      }
+      .w192 {
+        width: 192px;
+      }
+      .bad-pale {
+        background: var(--blue-pale);
+        color: var(--blue);
+      }
+      .bad-red {
+        background: #fcebe9;
+        color: var(--red);
+      }
+      .row-btns {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+      }
+      /* page title */
+      .title-good {
+        font:
+          400 2rem/1.15 "DM Serif Display",
+          Georgia,
+          serif;
+        color: var(--title);
+      }
+      .title-bad {
+        font:
+          700 2rem/1.15 "Atkinson Hyperlegible Next",
+          sans-serif;
+        color: var(--blue);
+      }
+      /* shelf label */
+      .shelf {
+        display: inline-block;
+        min-width: 88px;
+        text-align: center;
+        border: 1.5px solid var(--blue);
+        border-radius: 3px;
+        background: #fff;
+        color: var(--blue);
+        font-weight: 700;
+        font-size: 0.9375rem;
+        line-height: 21px;
+        padding: 0 7px;
+        vertical-align: middle;
+        white-space: nowrap;
+      }
+      /* chips */
+      .chip {
+        display: inline-block;
+        border-radius: 16px;
+        font-weight: 700;
+        font-size: 0.875rem;
+        line-height: 24px;
+        padding: 0 10px;
+        border: 1px solid;
+      }
+      .c-open {
+        background: var(--blue-pale);
+        border-color: var(--blue-edge);
+        color: var(--blue);
+      }
+      .c-check {
+        background: var(--amber-pale);
+        border-color: #b07a1e;
+        color: #7a4600;
+      }
+      .c-ok {
+        background: #e4f3ec;
+        border-color: #4e9478;
+        color: var(--green);
+      }
+      .c-no {
+        background: #fcebe9;
+        border-color: #d0675c;
+        color: var(--red);
+      }
+      .c-plain {
+        background: var(--wash);
+        border-color: var(--edge);
+        color: var(--mute);
+      }
+      /* list rows */
+      ul.rows {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      ul.rows li {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--line);
+      }
+      ul.rows li:last-of-type {
+        border-bottom: 0;
+      }
+      .grow {
+        flex: 1;
+        min-width: 0;
+      }
+      .name {
+        font-weight: 700;
+        font-size: 1.0625rem;
+        line-height: 1.3;
+      }
+      .sub {
+        font-size: 0.9375rem;
+        color: var(--mute);
+      }
+      .fig {
+        font-size: 1.5rem;
+        font-weight: 700;
+        line-height: 1.1;
+      }
+      @media (max-width: 640px) {
+        ul.rows li.req {
+          flex-wrap: wrap;
+        }
+        ul.rows li.req .acts {
+          width: 100%;
+          display: flex;
+          gap: 10px;
+        }
+        ul.rows li.req .acts .btn {
+          flex: 1 1 0;
+          width: auto;
+        }
+      }
+      .tabs {
+        display: flex;
+        gap: 4px;
+        border-bottom: 1px solid var(--line);
+      }
+      .tab {
+        padding: 10px 14px;
+        font-size: 1.0625rem;
+        color: var(--mute);
+      }
+      .tab.on {
+        color: var(--blue);
+        font-weight: 700;
+        border-bottom: 3px solid var(--blue);
+      }
+      /* sidebar */
+      .side {
+        background: var(--navy);
+        color: #fff;
+        border-radius: 12px;
+        padding: 12px;
+        display: grid;
+        gap: 4px;
+        max-width: 240px;
+      }
+      .side span {
+        padding: 10px 12px;
+        border-radius: 10px;
+        font-weight: 700;
+        opacity: 0.85;
+      }
+      .side .on {
+        background: rgba(255, 255, 255, 0.14);
+        opacity: 1;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 10px 16px;
+        border-bottom: 1px solid var(--line);
+        font-size: 0.9375rem;
+        vertical-align: top;
+      }
+      th {
+        color: var(--mute);
+      }
+      tr:last-child td {
+        border-bottom: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>How StockControl looks</h1>
+      <p>
+        The rules in <code>docs/ui-guide.md</code>, drawn with the app's real colours, fonts and
+        button styles. Hover over a button to see what it does. First rule:
+        <b>clarity beats minimalism</b>.
+      </p>
+
+      <h2>Colour</h2>
+      <p class="rule">
+        White panels on a light grey page, the company blue, the navy sidebar. Amber only means
+        "needs somebody". Red only for rejecting or destroying, as text.
+      </p>
+      <div class="sw">
+        <div><i style="background: #fff"></i><b>Panel</b><span>#FFFFFF</span></div>
+        <div><i style="background: var(--page)"></i><b>Page</b><span>#F5F7FA</span></div>
+        <div><i style="background: var(--blue)"></i><b>Company blue</b><span>#00309D</span></div>
+        <div><i style="background: var(--navy)"></i><b>Sidebar navy</b><span>#071B3A</span></div>
+        <div><i style="background: var(--title)"></i><b>Page title</b><span>#3F4858</span></div>
+        <div><i style="background: var(--ink)"></i><b>Text</b><span>#0E1B33</span></div>
+        <div>
+          <i style="background: var(--amber)"></i><b>Amber: needs somebody</b><span>#FFC94A</span>
+        </div>
+        <div>
+          <i style="background: var(--red)"></i><b>Red: reject, destroy</b><span>#B42318</span>
+        </div>
+      </div>
+
+      <h2>Page title</h2>
+      <p class="rule">DM Serif Display, slate, the page name once. Never blue.</p>
+      <div class="cols">
+        <div class="panel pad">
+          <span class="tag do">Do</span>
+          <div class="title-good">Stock requests</div>
+        </div>
+        <div class="panel pad">
+          <span class="tag dont">Don't</span>
+          <div class="title-bad">Stock requests</div>
+        </div>
+      </div>
+
+      <h2>Buttons</h2>
+      <p class="rule">
+        One solid blue button for the next job. Everything else is see-through with a blue edge and
+        fills when pointed at. Side by side, buttons are one width.
+      </p>
+      <div class="panel pad">
+        <div class="row-btns">
+          <button class="btn solid">Approve</button>
+          <button class="btn outline">Take from store</button>
+          <button class="btn outline">More</button>
+          <button class="btn close">Close job</button>
+          <button class="btn reject">Reject</button>
+        </div>
+        <div class="cap">
+          Solid blue: the next job. Blue edge: everything else. Orange outline: Close job. Red text:
+          Reject, filling faint red on hover.
+        </div>
+      </div>
+      <div class="cols" style="margin-top: 12px">
+        <div class="panel pad">
+          <span class="tag do">Do</span>
+          <div class="row-btns"><button class="btn solid w192">Check</button></div>
+          <div class="row-btns" style="margin-top: 10px">
+            <button class="btn solid w192">Order them</button>
+          </div>
+          <div class="row-btns" style="margin-top: 10px">
+            <button class="btn solid w192">Confirm delivery</button>
+          </div>
+          <div class="cap">Buttons in a list are one width, whatever they say.</div>
+        </div>
+        <div class="panel pad">
+          <span class="tag dont">Don't</span>
+          <div class="row-btns">
+            <button class="btn bad-pale">Take from store</button
+            ><button class="btn bad-red">Reject</button>
+          </div>
+          <div class="cap">
+            No pale blue buttons. No pale red fill on Reject. Too soft to read as buttons, and the
+            old blue was disliked.
+          </div>
+        </div>
+      </div>
+
+      <h2>Places</h2>
+      <p class="rule">
+        A shelf label is the only thing that looks like this. One width, the same spot on every row.
+      </p>
+      <div class="panel">
+        <ul class="rows">
+          <li>
+            <div class="grow">
+              <div class="name">M12 × 50 mm stainless A4 hex bolt</div>
+              <div class="sub">In stock at <span class="shelf">CAGE</span> +1</div>
+            </div>
+            <div class="fig">20</div>
+          </li>
+          <li>
+            <div class="grow">
+              <div class="name">Contact cleaner</div>
+              <div class="sub">In stock at <span class="shelf">CAGE-01</span></div>
+            </div>
+            <div class="fig">
+              100 <span class="sub" style="font-size: 0.9375rem; font-weight: 400">L</span>
+            </div>
+          </li>
+          <li>
+            <div class="grow">
+              <div class="name">6 A RCBO</div>
+              <div class="sub">In stock at <span class="shelf">CAGE-02</span></div>
+            </div>
+            <div class="fig">24</div>
+          </li>
+        </ul>
+      </div>
+      <div class="cap">Name, shelf label and number on every part row.</div>
+
+      <h2>Lists, rows and status</h2>
+      <p class="rule">
+        A list is a white panel with an edge. The button that does the next job is solid blue, also
+        on rows. Status chips are round, pale and cannot be pressed.
+      </p>
+      <div class="panel">
+        <ul class="rows">
+          <li class="req">
+            <div class="grow">
+              <span class="chip c-check">Waiting</span>
+              <span class="name">M8 zinc-plated washer, form A</span> <b>6</b>
+              <div class="sub">REQ-0007 · Sam Fitter · 22 Dec 2026, 11:25</div>
+            </div>
+            <div class="acts row-btns">
+              <button class="btn solid w192">Approve</button
+              ><button class="btn reject w192">Reject</button>
+            </div>
+          </li>
+          <li class="req">
+            <div class="grow">
+              <span class="chip c-open">Open</span> <span class="chip c-ok">Done</span>
+              <span class="chip c-no">Rejected</span> <span class="chip c-plain">Closed</span>
+              <div class="sub">
+                Status chips: blue, green, red, grey. Amber, above, is the one that asks.
+              </div>
+            </div>
+          </li>
+        </ul>
+      </div>
+
+      <h2>Tabs and sidebar</h2>
+      <div class="cols">
+        <div class="panel pad">
+          <div class="tabs">
+            <span class="tab on">Jobs</span><span class="tab">Stock requests</span>
+          </div>
+          <div class="cap">Links, tabs and the place you are, are blue.</div>
+        </div>
+        <div class="side">
+          <span class="on">Home</span><span>Stock</span><span>Jobs</span><span>Buying</span
+          ><span>Reports</span>
+        </div>
+      </div>
+
+      <h2>Words</h2>
+      <p class="rule">Plain English a stockroom would use. One word per thing.</p>
+      <div class="panel">
+        <table>
+          <tr>
+            <th>Say</th>
+            <th>Not</th>
+          </tr>
+          <tr>
+            <td>Free to take</td>
+            <td>Available, Ready to use</td>
+          </tr>
+          <tr>
+            <td>Set aside</td>
+            <td>Committed, Reserved</td>
+          </tr>
+          <tr>
+            <td>Take to site</td>
+            <td>Collect to site</td>
+          </tr>
+          <tr>
+            <td>Bring back to the store</td>
+            <td>Put back</td>
+          </tr>
+          <tr>
+            <td>I've finished this job · Close job</td>
+            <td>Finish, Sign off</td>
+          </tr>
+          <tr>
+            <td>Add stock</td>
+            <td>Receive, Goods in</td>
+          </tr>
+          <tr>
+            <td>Move to another store · Fix the count</td>
+            <td>Transfer between stores · Correct count</td>
+          </tr>
+        </table>
+      </div>
+    </main>
+  </body>
+</html>
